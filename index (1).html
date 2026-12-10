@@ -13,81 +13,102 @@
       --bg:#09090b;--bg-2:#111114;--panel:#16161a;--panel-2:#1e1f24;--panel-3:#27282f;
       --line:rgba(255,255,255,.08);--line-s:rgba(255,255,255,.15);
       --ink:#fafafa;--ink-2:#a1a1aa;--muted:#71717a;
-      --pink:#e12d84;--pink-2:#f472b6;--cyan:#38bdf8;--mint:#22c55e;--amber:#f59e0b;--rose:#ef4444;
+      --pink:#e12d84;--pink-2:#f472b6;--pink-rgb:225,45,132;--cyan:#38bdf8;--mint:#22c55e;--amber:#f59e0b;--rose:#ef4444;
       --dc-bg:#313338;--dc-side:#2b2d31;--dc-text:#dbdee1;--dc-muted:#949ba4;--dc-blurple:#5865f2;
       --font:"Prompt","Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
       --ease:cubic-bezier(.16,1,.3,1);
     }
+    html[data-accent="cyan"]{--pink:#0ea5e9;--pink-2:#38bdf8;--pink-rgb:14,165,233}
+    html[data-accent="gold"]{--pink:#d97706;--pink-2:#fbbf24;--pink-rgb:217,119,6}
+    html[data-accent="violet"]{--pink:#9333ea;--pink-2:#c084fc;--pink-rgb:147,51,234}
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
-    body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 42% at 50% -12%,rgba(225,45,132,.17),transparent 62%),radial-gradient(ellipse 55% 38% at 92% 95%,rgba(56,189,248,.09),transparent 65%),radial-gradient(rgba(255,255,255,.04) 1px,transparent 1px);background-size:100% 100%,100% 100%,24px 24px;z-index:0}
+    body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 42% at 50% -12%,rgba(var(--pink-rgb),.18),transparent 62%),radial-gradient(ellipse 55% 38% at 92% 95%,rgba(56,189,248,.09),transparent 65%),radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:100% 100%,100% 100%,24px 24px;z-index:0}
+    #studioBgCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.65}
     button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
-    @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.intro-curtain{display:none!important}}
+    @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.intro-curtain,#studioBgCanvas{display:none!important}}
     .load-bar{position:fixed;top:0;left:0;height:2px;width:0;z-index:130;background:linear-gradient(90deg,var(--pink),var(--cyan));opacity:0;pointer-events:none;transition:width .25s var(--ease),opacity .2s}
     .load-bar.go{opacity:1;width:72%}.load-bar.done{opacity:0;width:100%}
-    .intro-curtain{position:fixed;inset:0;z-index:160;background:radial-gradient(ellipse 65% 55% at 50% 45%,rgba(225,45,132,.2),rgba(9,9,11,.98) 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .45s var(--ease),transform .45s var(--ease);cursor:pointer}
-    .intro-curtain.leave{opacity:0;transform:scale(1.03);pointer-events:none}
-    .intro-emblem{width:58px;height:58px;border-radius:16px;background:linear-gradient(135deg,#ec3890 0%,#b81d69 100%);display:grid;place-items:center;font-weight:700;font-size:24px;color:#fff;box-shadow:0 12px 38px rgba(225,45,132,.48),inset 0 1px 0 rgba(255,255,255,.32);animation:introPop .45s var(--ease) both}
-    .intro-title{font-size:20px;font-weight:700;letter-spacing:-.02em;color:#fff;animation:introPop .48s var(--ease) .06s both}
-    .intro-bar{width:148px;height:3px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
-    .intro-bar::after{content:"";display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--pink),var(--cyan));transform-origin:left;animation:introSweep .65s var(--ease) both}
-    @keyframes introPop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+    .intro-curtain{position:fixed;inset:0;z-index:160;background:radial-gradient(ellipse 68% 58% at 50% 45%,rgba(var(--pink-rgb),.22),rgba(9,9,11,.98) 72%);backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .55s var(--ease),transform .55s var(--ease);cursor:pointer}
+    .intro-curtain.leave{opacity:0;transform:translateY(-18px) scale(1.03);pointer-events:none}
+    .intro-emblem{width:68px;height:68px;border-radius:18px;background:linear-gradient(135deg,var(--pink) 0%,#7c1d5f 100%);display:grid;place-items:center;color:#fff;box-shadow:0 16px 46px rgba(var(--pink-rgb),.48),inset 0 1px 0 rgba(255,255,255,.35);animation:introPop .5s var(--ease) both}
+    .intro-emblem svg{width:38px;height:38px}
+    .intro-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:introDraw .8s var(--ease) .1s forwards}
+    @keyframes introDraw{to{stroke-dashoffset:0}}
+    .intro-title{font-size:22px;font-weight:700;letter-spacing:-.02em;color:#fff;animation:introPop .5s var(--ease) .08s both}
+    .intro-sub{font-size:12.5px;color:var(--ink-2);animation:introPop .5s var(--ease) .14s both}
+    .intro-bar{width:172px;height:3px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+    .intro-bar::after{content:"";display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--pink),var(--cyan));transform-origin:left;animation:introSweep .95s var(--ease) both}
+    @keyframes introPop{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}
     @keyframes introSweep{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     .toast-wrap{position:fixed;left:20px;bottom:20px;z-index:140;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 40px));pointer-events:none}
     .toast-item{pointer-events:auto;background:rgba(20,21,26,.94);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:10px 14px;font-size:12.5px;color:var(--ink);box-shadow:0 14px 34px rgba(0,0,0,.55);animation:toastIn .22s var(--ease) both}
     .toast-item.ok{border-color:rgba(34,197,94,.4);color:#bbf7d0}.toast-item.err{border-color:rgba(239,68,68,.45);color:#fecaca}
     @keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
-    /* TOP GLASS NAVBAR */
-    .nav-wrap{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.76);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.075);box-shadow:0 4px 24px rgba(0,0,0,.28)}
-    .nav-in{max-width:1260px;margin:0 auto;height:64px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+    /* TOP GLASS NAVBAR (CLEAN 3-ZONE) */
+    .nav-wrap{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.8);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.075);box-shadow:0 4px 24px rgba(0,0,0,.28)}
+    .nav-in{max-width:1280px;margin:0 auto;height:62px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:16px}
     .brand{display:flex;align-items:center;gap:10px;cursor:pointer;flex-shrink:0}
-    .brand-mark,.dc-ava{overflow:hidden;background:linear-gradient(135deg,#ec3890 0%,#b81d69 100%);color:#fff;font-weight:700;display:grid;place-items:center;flex-shrink:0}
-    .brand-mark{width:34px;height:34px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(225,45,132,.38),inset 0 1px 0 rgba(255,255,255,.28)}
+    .brand-mark,.dc-ava{overflow:hidden;background:linear-gradient(135deg,var(--pink) 0%,#7c1d5f 100%);color:#fff;font-weight:700;display:grid;place-items:center;flex-shrink:0}
+    .brand-mark{width:34px;height:34px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(var(--pink-rgb),.38),inset 0 1px 0 rgba(255,255,255,.28)}
     .dc-ava{width:36px;height:36px;border-radius:50%;font-size:14px}
     .brand-mark img,.dc-ava img{width:100%;height:100%;object-fit:cover;display:block}
-    .nav-pills{display:none;align-items:center;gap:4px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);padding:4px;border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+    .nav-pills{display:none;align-items:center;gap:6px}
     @media (min-width:960px){.nav-pills{display:inline-flex}}
-    .np{font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:1px solid transparent;padding:6px 13px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:background .15s,color .15s,border-color .15s}
-    .np svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
-    .np:hover{color:#fff;background:rgba(255,255,255,.055)}
-    .np.active{background:linear-gradient(180deg,#25262e 0%,#1d1e24 100%);border-color:rgba(255,255,255,.1);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08)}
+    .np{position:relative;font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:none;padding:8px 11px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;transition:color .16s,background .16s}
+    .np::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--pink),var(--cyan));transform:scaleX(0);transform-origin:center;transition:transform .2s var(--ease)}
+    .np svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
+    .np:hover{color:#fff;background:rgba(255,255,255,.04)}
+    .np.active{color:#fff}
+    .np.active::after{transform:scaleX(1)}
     .np.active svg{color:var(--pink-2);opacity:1}
-    .np.admin-p{color:#fbbf24}.np.admin-p.active{background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.3)}
-    .nav-r{display:flex;align-items:center;gap:8px}
-    .icon-btn{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s}
+    .np.admin-p{color:#fbbf24}
+    .nav-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
+    .accent-dots{display:none;align-items:center;gap:5px;padding:0 4px}
+    @media (min-width:1120px){.accent-dots{display:inline-flex}}
+    .acc-dot{width:14px;height:14px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .15s,border-color .15s}
+    .acc-dot:hover{transform:scale(1.18)}
+    .acc-dot.active{border-color:#fff}
+    .icon-btn{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s}
     .icon-btn:hover{background:rgba(255,255,255,.08);border-color:var(--line-s)}
     @media (min-width:960px){.mob-only{display:none!important}}
-    .wallet-pill{font:inherit;font-size:12.5px;font-weight:600;font-family:var(--mono);background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.24);color:#86efac;padding:6px 12px;border-radius:10px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s}
+    .wallet-pill{font:inherit;font-size:12.5px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.24);color:#86efac;padding:6px 11px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,border-color .15s}
     .wallet-pill:hover{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.4)}
     .kbd{font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
 
-    /* SLEEK MOBILE SHEET (ONLY 5 BIG CLEAN CARDS) */
+    /* SLEEK MOBILE SHEET */
     .mob-bg{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);backdrop-filter:blur(8px)}.mob-bg.open{display:block}
-    .mob-sheet{position:fixed;top:0;bottom:0;left:0;z-index:75;width:min(308px,85vw);background:linear-gradient(180deg,#15161b 0%,#0b0b0e 100%);border-right:1px solid rgba(255,255,255,.1);box-shadow:20px 0 60px rgba(0,0,0,.65);padding:18px 14px;display:flex;flex-direction:column;gap:9px;transform:translateX(-100%);transition:transform .26s var(--ease)}
+    .mob-sheet{position:fixed;top:0;bottom:0;left:0;z-index:75;width:min(308px,85vw);background:linear-gradient(180deg,#15161b 0%,#0b0b0e 100%);border-right:1px solid rgba(255,255,255,.1);box-shadow:20px 0 60px rgba(0,0,0,.65);padding:18px 14px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;transform:translateX(-100%);transition:transform .26s var(--ease)}
     .mob-sheet.open{transform:translateX(0)}
-    .mob-card{font:inherit;width:100%;text-align:left;background:rgba(255,255,255,.028);border:1px solid rgba(255,255,255,.075);border-radius:12px;padding:12px 13px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s,background .15s,transform .15s}
+    .mob-card{font:inherit;width:100%;text-align:left;background:rgba(255,255,255,.028);border:1px solid rgba(255,255,255,.075);border-radius:12px;padding:11px 12px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s,background .15s}
     .mob-card:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.14)}
-    .mob-card.active{background:linear-gradient(90deg,rgba(225,45,132,.16) 0%,rgba(225,45,132,.04) 100%);border-color:rgba(225,45,132,.4)}
+    .mob-card.active{background:linear-gradient(90deg,rgba(var(--pink-rgb),.16) 0%,rgba(var(--pink-rgb),.04) 100%);border-color:rgba(var(--pink-rgb),.4)}
     .mob-ico{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.05);color:var(--ink-2);display:grid;place-items:center;flex-shrink:0}
-    .mob-card.active .mob-ico{background:rgba(225,45,132,.24);color:var(--pink-2)}
+    .mob-card.active .mob-ico{background:rgba(var(--pink-rgb),.24);color:var(--pink-2)}
     .mob-ico svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 
     /* MAIN WORKSPACE */
-    .wrap{position:relative;z-index:1;max-width:1260px;margin:0 auto;padding:28px 18px 92px}
-    @media (min-width:768px){.wrap{padding:38px 28px 104px}}
+    .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:28px 18px 92px}
+    @media (min-width:768px){.wrap{padding:34px 28px 104px}}
     .nav-ext{font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);text-decoration:none;padding:6px 4px;border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;transition:color .15s,border-color .15s}
     .nav-ext:hover{color:#fff;border-bottom-color:var(--pink-2)}
     @media (max-width:639px){.nav-ext{display:none}}
     .view{display:none}.view.active{display:block;animation:vIn .26s var(--ease)}
     @keyframes vIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     .view.active .kpi{animation:staggerUp .35s var(--ease) both}
-    .view.active .kpi:nth-child(2){animation-delay:40ms}.view.active .kpi:nth-child(3){animation-delay:80ms}.view.active .kpi:nth-child(4){animation-delay:120ms}
+    .view.active .kpi:nth-child(2){animation-delay:45ms}.view.active .kpi:nth-child(3){animation-delay:90ms}.view.active .kpi:nth-child(4){animation-delay:135ms}
     .view.active .m-card{animation:staggerUp .38s var(--ease) both}
-    .view.active .m-card:nth-child(2){animation-delay:50ms}.view.active .m-card:nth-child(3){animation-delay:100ms}.view.active .m-card:nth-child(4){animation-delay:150ms}
+    .view.active .m-card:nth-child(2){animation-delay:55ms}.view.active .m-card:nth-child(3){animation-delay:110ms}.view.active .m-card:nth-child(4){animation-delay:165ms}
     @keyframes staggerUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
     .hidden{display:none!important}
+    .wave-box{background:#0b0c10;border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:12px}
+    .wave-canvas{width:100%;height:76px;display:block}
+    .typing-dots{display:inline-flex;align-items:center;gap:4px;padding:4px 2px}
+    .typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--pink-2);animation:dotWave 1.1s infinite ease-in-out}
+    .typing-dots span:nth-child(2){animation-delay:.16s}.typing-dots span:nth-child(3){animation-delay:.32s}
+    @keyframes dotWave{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
 
     /* SIGNATURE HERO GENERATOR */
     .hero-gen{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(520px circle at var(--mx,50%) var(--my,0%),rgba(225,45,132,.14),transparent 65%),radial-gradient(ellipse 90% 80% at 50% -30%,rgba(225,45,132,.16),transparent 65%),linear-gradient(180deg,rgba(26,27,33,.94) 0%,rgba(16,17,21,.98) 100%);border-radius:20px;padding:30px 22px;margin-bottom:24px;box-shadow:0 24px 64px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.1)}
@@ -237,10 +258,18 @@
   </style>
 </head>
 <body>
+  <canvas id="studioBgCanvas" aria-hidden="true"></canvas>
   <div class="load-bar" id="loadBar"></div>
   <div class="intro-curtain hidden" id="introCurtain" onclick="dismissIntro()" title="คลิกเพื่อข้าม">
-    <div class="intro-emblem">M</div>
+    <div class="intro-emblem">
+      <svg viewBox="0 0 48 48" fill="none">
+        <path class="intro-stroke" d="M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="19" cy="26.5" r="2.3" fill="#fff"/>
+        <circle cx="29" cy="26.5" r="2.3" fill="#fff"/>
+      </svg>
+    </div>
     <div class="intro-title">meovv Discord Studio</div>
+    <div class="intro-sub">Server Architect · Creative Studio · Store &amp; Bot</div>
     <div class="intro-bar"></div>
   </div>
   <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
@@ -252,22 +281,28 @@
         <button type="button" class="icon-btn mob-only" onclick="toggleMob(true)" aria-label="เมนู">☰</button>
         <div class="brand" onclick="goView('home')">
           <div class="brand-mark">M</div>
-          <span style="font-size:15.5px;font-weight:700;white-space:nowrap;" id="sbBrandName">meovv</span>
+          <span style="font-size:16px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;" id="sbBrandName">meovv</span>
         </div>
       </div>
 
-      <nav class="nav-pills">
+      <nav class="nav-pills" aria-label="Primary">
         <button class="np active" data-view="home" onclick="goView('home')"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>ภาพรวม</button>
         <button class="np" data-view="serveros" onclick="goView('serveros')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>Server OS</button>
         <button class="np" data-view="studio" onclick="goView('studio')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>Studio</button>
-        <button class="np" data-view="security" onclick="goView('security')"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg>Bot &amp; ร้านค้า</button>
-        <button class="np" data-view="shop" onclick="goView('shop')"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg>แพ็กเกจ &amp; สลิป</button>
+        <button class="np" data-view="security" onclick="goView('security')"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg>Bot &amp; Shield</button>
+        <button class="np" data-view="shop" onclick="goView('shop')"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg>ร้านค้า &amp; การเงิน</button>
         <button class="np admin-p hidden" id="navAdminBtn" data-view="admin" onclick="goView('admin')">★ Admin</button>
       </nav>
 
       <div class="nav-r">
         <a href="/store" class="nav-ext">หน้าร้าน</a>
         <a href="/invite" class="nav-ext">เชิญบอท</a>
+        <div class="accent-dots" role="group" aria-label="ธีมสี Studio">
+          <button type="button" class="acc-dot active" data-accent="rose" style="background:#e12d84;" title="Rose Pink" onclick="setStudioAccent('rose')"></button>
+          <button type="button" class="acc-dot" data-accent="cyan" style="background:#38bdf8;" title="Cyber Cyan" onclick="setStudioAccent('cyan')"></button>
+          <button type="button" class="acc-dot" data-accent="gold" style="background:#f0b232;" title="Royal Gold" onclick="setStudioAccent('gold')"></button>
+          <button type="button" class="acc-dot" data-accent="violet" style="background:#a855f7;" title="Violet Pulse" onclick="setStudioAccent('violet')"></button>
+        </div>
         <button type="button" class="icon-btn" onclick="openCmdPalette()" title="ค้นหา (⌘K)">⌘</button>
         <button type="button" class="wallet-pill" onclick="goView('shop');swShopTab('wallet')"><span id="topWalletBalance">฿0</span></button>
         <button type="button" class="btn btn-secondary btn-sm" id="authBtn" onclick="openAuthModal()">เข้าสู่ระบบ</button>
@@ -275,7 +310,7 @@
     </div>
   </header>
 
-  <!-- MOBILE SHEET (5 LARGE CLEAN CARDS) -->
+  <!-- MOBILE SHEET -->
   <div class="mob-bg" id="mobBg" onclick="toggleMob(false)"></div>
   <aside class="mob-sheet" id="mobSheet">
     <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:4px;">
@@ -284,12 +319,12 @@
     </div>
     <button class="mob-card active" data-view="home" onclick="goView('home')"><span class="mob-ico"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">ภาพรวม &amp; สร้างเซิร์ฟ 3 วิ</div><div style="font-size:11px;color:var(--muted);">พิมพ์แนวเซิร์ฟแล้วสร้างทันที</div></div></button>
     <button class="mob-card" data-view="serveros" onclick="goView('serveros')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Server OS (จอคู่)</div><div style="font-size:11px;color:var(--muted);">ออกแบบหมวด/ห้อง/ยศ + จำลองสด</div></div></button>
-    <button class="mob-card" data-view="studio" onclick="goView('studio')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Creative Studio</div><div style="font-size:11px;color:var(--muted);">การ์ด · .GIF · แบนเนอร์ · Bio · เสียง</div></div></button>
-    <button class="mob-card" data-view="security" onclick="goView('security')"><span class="mob-ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Bot &amp; จัดการร้าน</div><div style="font-size:11px;color:var(--muted);">คุมบอท · สต็อก · ออเดอร์ · กระเป๋าลูกค้า</div></div></button>
-    <button class="mob-card" data-view="shop" onclick="goView('shop')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">แพ็กเกจ &amp; สลิป</div><div style="font-size:11px;color:var(--muted);">แพ็กเกจ · สินค้า DeCoS · วอเล็ต</div></div></button>
+    <button class="mob-card" data-view="studio" onclick="goView('studio')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Creative Studio</div><div style="font-size:11px;color:var(--muted);">การ์ด · แบนเนอร์ · Bio · .GIF · เสียง</div></div></button>
+    <button class="mob-card" data-view="security" onclick="goView('security')"><span class="mob-ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Bot &amp; Shield</div><div style="font-size:11px;color:var(--muted);">คุมบอทสด · ป้องกัน 5 ชั้น · โค้ด &amp; SQL</div></div></button>
+    <button class="mob-card" data-view="shop" onclick="goView('shop')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">ร้านค้า &amp; การเงิน</div><div style="font-size:11px;color:var(--muted);">แพ็กเกจ · วอเล็ต · DeCoS · สต็อก &amp; ออเดอร์</div></div></button>
     <a class="mob-card" href="/store" style="text-decoration:none;"><span class="mob-ico">🛍️</span><div><div style="font-weight:600;font-size:13.5px;">หน้าร้านค้า (/store)</div><div style="font-size:11px;color:var(--muted);">สต็อกดิจิทัล · VIP · DeCoS · AI</div></div></a>
     <a class="mob-card" href="/invite" style="text-decoration:none;"><span class="mob-ico">🤖</span><div><div style="font-weight:600;font-size:13.5px;">หน้าเชิญบอท (/invite)</div><div style="font-size:11px;color:var(--muted);">HUD เชิญบอท &amp; ตัวอย่างแชท</div></div></a>
-    <button class="mob-card hidden" id="mobAdminBtn" data-view="admin" onclick="goView('admin')" style="border-color:rgba(245,158,11,.3);"><span class="mob-ico" style="color:#fbbf24;">★</span><div><div style="font-weight:600;font-size:13.5px;color:#fbbf24;">หลังบ้านร้าน (Admin)</div><div style="font-size:11px;color:var(--muted);">คิวงาน · โค้ด · SQL · โปรโมต</div></div></button>
+    <button class="mob-card hidden" id="mobAdminBtn" data-view="admin" onclick="goView('admin')" style="border-color:rgba(245,158,11,.3);"><span class="mob-ico" style="color:#fbbf24;">★</span><div><div style="font-weight:600;font-size:13.5px;color:#fbbf24;">หลังบ้านร้าน (Admin)</div><div style="font-size:11px;color:var(--muted);">คิวงาน · โค้ด · สคริปต์ · เปิดร้าน</div></div></button>
   </aside>
 
   <main class="wrap">
@@ -321,9 +356,9 @@
 
       <div class="bento">
         <div class="m-card" onclick="goView('serveros')"><div class="m-top"><span class="m-ico c-pink"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Server OS · จอคู่จำลองสด</div><h3>ออกแบบโครงสร้างเซิร์ฟเวอร์</h3><p>แก้หมวดหมู่ ห้องแชท/เสียง และยศฝั่งซ้าย เห็นเซิร์ฟเวอร์จำลองอัปเดตสดและส่งขึ้นบอท /meovv</p></div>
-        <div class="m-card" onclick="goView('studio')"><div class="m-top"><span class="m-ico c-cyan"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Creative Studio · การ์ด &amp; .GIF</div><h3>แต่งการ์ดและสื่อในแชท</h3><p>แต่งการ์ด 3 Embed, ส่งเข้าห้องผ่านบอทจริง, อิโมจิ .GIF, แบนเนอร์ 1200×400 และตัดเสียง 5 วิ</p></div>
-        <div class="m-card" onclick="goView('security')"><div class="m-top"><span class="m-ico c-mint"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Bot Console · ควบคุมบอท &amp; สต็อก</div><h3>จัดการบอทจริง &amp; ออเดอร์</h3><p>เริ่ม/หยุดบอท, ตั้งค่า config.json, จัดการสต็อก/ออเดอร์เว็บ, ปรับยอดลูกค้า และระบบป้องกัน 5 ชั้น</p></div>
-        <div class="m-card" onclick="goView('shop')"><div class="m-top"><span class="m-ico c-amber"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Packages · คิวงาน &amp; TrueMoney</div><h3>แพ็กเกจ &amp; ตรวจสลิป</h3><p>แพ็กเกจ 39–149฿, เช็กคิวงาน, ค้นหากรอบโปรไฟล์ DeCoS และตรวจสลิป EMVCo/CRC16</p></div>
+        <div class="m-card" onclick="goView('studio')"><div class="m-top"><span class="m-ico c-cyan"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Creative Studio · 5 สตูดิโอ</div><h3>แต่งการ์ด แบนเนอร์ Bio &amp; .GIF</h3><p>แต่งการ์ด 3 Embed, แบนเนอร์ 1200×400, หน้า Bio Discord, อิโมจิ .GIF และซาวด์บอร์ด 5 วิพร้อม Waveform</p></div>
+        <div class="m-card" onclick="goView('security')"><div class="m-top"><span class="m-ico c-mint"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">Bot &amp; Shield · ควบคุมบอท &amp; โค้ด</div><h3>คุมบอทจริง ป้องกัน 5 ชั้น &amp; SQL</h3><p>เริ่ม/หยุดบอท, ตั้งค่า config.json, ทดสอบ Terminal กันดักซอง/Anti-Nuke และส่งออกโค้ดบอท &amp; SQL</p></div>
+        <div class="m-card" onclick="goView('shop')"><div class="m-top"><span class="m-ico c-amber"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg></span><span class="m-arr">↗</span></div><div class="m-meta">ร้านค้า &amp; การเงิน · สต็อก &amp; สลิป</div><h3>แพ็กเกจ วอเล็ต DeCoS &amp; สต็อก</h3><p>แพ็กเกจ 39–149฿, ตรวจสลิป EMVCo/CRC16, ค้นหากรอบ DeCoS และจัดการสต็อก/ออเดอร์ /store</p></div>
       </div>
 
       <div class="eco-bar">
@@ -400,14 +435,15 @@
       </div>
     </section>
 
-    <!-- 3. UNIFIED CREATIVE STUDIO (4 CLEAN TABS) -->
+    <!-- 3. UNIFIED CREATIVE STUDIO (5 CLEAN FOCUSED TABS) -->
     <section id="view-studio" class="view">
-      <div class="page-head"><div><h2>Creative Studio</h2><p>รวมทุกเครื่องมือสร้างงาน Discord ไว้ในสตูดิโอเดียว</p></div></div>
+      <div class="page-head"><div><h2>Creative Studio</h2><p>เครื่องมือออกแบบสื่อ Discord ครบวงจร แยกหมวดชัดใช้งานลื่นไหล</p></div></div>
       <div class="seg-bar">
         <button type="button" class="seg-btn active" id="stCard" onclick="swStudioTab('card')">การ์ด Embed</button>
+        <button type="button" class="seg-btn" id="stBan" onclick="swStudioTab('ban')">แบนเนอร์ &amp; ชุดธีม</button>
+        <button type="button" class="seg-btn" id="stBio" onclick="swStudioTab('bio')">หน้า Bio Discord</button>
         <button type="button" class="seg-btn" id="stEmj" onclick="swStudioTab('emj')">อิโมจิ .GIF &amp; ชื่อห้อง</button>
-        <button type="button" class="seg-btn" id="stBan" onclick="swStudioTab('ban')">แบนเนอร์ &amp; หน้า Bio</button>
-        <button type="button" class="seg-btn" id="stSnd" onclick="swStudioTab('snd')">ทำเสียง 5 วิ (.WAV)</button>
+        <button type="button" class="seg-btn" id="stSnd" onclick="swStudioTab('snd')">ซาวด์บอร์ด 5 วิ (.WAV)</button>
       </div>
 
       <!-- Studio Tab 1: Card Studio -->
@@ -489,81 +525,92 @@
         </div>
       </div>
 
-      <!-- Studio Tab 3: Banner 1200x400 + Theme Kit + Discord Bio -->
+      <!-- Studio Tab 3: Banner 1200x400 + Theme Kit -->
       <div id="spBan" class="split-2 hidden">
         <div class="panel">
-          <div class="panel-head"><h3 class="panel-title">แบนเนอร์ 1200×400 &amp; ชุดธีม 1 คลิก</h3></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#2a0822','#e12d84')">ชมพู-ดำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#082032','#38bdf8')">ฟ้า-ดำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#2b1c06','#f0b232')">ทอง-ดำ</button><label class="btn btn-primary btn-sm" style="cursor:pointer;">อัปโหลดพื้นหลัง<input type="file" accept="image/*" class="hidden" onchange="handleBmBg(this.files[0])"></label></div>
+          <div class="panel-head"><h3 class="panel-title">แบนเนอร์เซิร์ฟเวอร์ 1200×400 &amp; ชุดธีม 1 คลิก</h3></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#2a0822','#e12d84')">ชมพู-ดำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#082032','#38bdf8')">ฟ้า-ดำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#2b1c06','#f0b232')">ทอง-ดำ</button><button type="button" class="btn btn-secondary btn-sm" onclick="setBmPreset('#1c0b33','#a855f7')">ม่วง-ดำ</button><label class="btn btn-primary btn-sm" style="cursor:pointer;">อัปโหลดพื้นหลัง<input type="file" accept="image/*" class="hidden" onchange="handleBmBg(this.files[0])"></label></div>
           <div class="grid-2"><div class="field"><label class="fl">หัวข้อหลัก</label><input type="text" id="bmTitle" value="ช่องทางติดตาม meovv" oninput="drawBanner()"></div><div class="field"><label class="fl">คำอธิบายรอง</label><input type="text" id="bmSub" value="ลิงก์หลักของร้านทั้งหมดอยู่ที่นี่" oninput="drawBanner()"></div></div>
           <div class="grid-2"><div class="field"><label class="fl">สีซ้าย</label><input type="color" id="bmC1" value="#2a0822" oninput="drawBanner()"></div><div class="field"><label class="fl">สีขวา</label><input type="color" id="bmC2" value="#e12d84" oninput="drawBanner()"></div></div>
-          <canvas id="bannerCanvas" width="1200" height="400" style="width:100%;height:auto;border-radius:8px;display:block;margin-bottom:10px;"></canvas>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><a id="bmDl" class="btn btn-primary btn-sm" download="meovv-banner.png">ดาวน์โหลดแบนเนอร์</a><a id="kitIconDl" class="btn btn-secondary btn-sm" download="meovv-icon-256.png">ไอคอน 256px</a><canvas id="kitIconCanvas" width="256" height="256" class="hidden"></canvas></div>
-          <div id="kitSwatches" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
+          <div id="kitSwatches" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
           <div id="bmStatus" class="status-box"></div>
         </div>
-        <div class="panel">
-          <div class="panel-head"><h3 class="panel-title">หน้าโปรไฟล์ Bio สไตล์ Discord</h3><div style="display:flex;gap:6px;"><button type="button" class="btn btn-secondary btn-sm" onclick="copyBioShare()">#bio=</button><button type="button" class="btn btn-primary btn-sm" onclick="exportBioPng()">PNG</button></div></div>
-          <div class="grid-2"><div class="field"><label class="fl">ชื่อ</label><input type="text" id="bioName" value="meovv" oninput="renderBio()"></div><div class="field"><label class="fl">Handle</label><input type="text" id="bioHandle" value="@meovv.studio" oninput="renderBio()"></div></div>
-          <div class="grid-2"><div class="field"><label class="fl">สถานะ</label><select id="bioStat" onchange="renderBio()"><option value="#23a55a">ออนไลน์</option><option value="#f0b232">ไม่อยู่</option><option value="#da373c">ห้ามรบกวน</option></select></div><div class="field"><label class="fl">สีธีม</label><input type="color" id="bioCol" value="#e12d84" oninput="renderBio()"></div></div>
-          <div class="field"><label class="fl">แนะนำตัว</label><textarea id="bioAbout" rows="2" oninput="renderBio()">รับแต่งการ์ด Discord &amp; จัดห้องเซิร์ฟ เริ่ม 39฿ ชำระผ่าน TrueMoney Wallet</textarea></div>
-          <div class="field"><label class="fl">ลิงก์ (ชื่อ | คำอธิบาย)</label><textarea id="bioLinks" rows="2" oninput="renderBio()">สั่งทำ / ดูราคา | เริ่มต้น 39฿
-เข้าดิสคอร์ดร้าน | ตัวอย่างห้องจริง</textarea></div>
-          <div class="bio-card" style="margin-top:10px;"><div id="bioPvBan" style="height:76px;"></div><div style="padding:0 14px 14px;"><div id="bioPvAva" style="width:58px;height:58px;border-radius:50%;border:4px solid #141518;background:var(--pink);color:#fff;font-size:20px;font-weight:700;display:grid;place-items:center;margin-top:-29px;position:relative;">M<span id="bioPvDot" style="width:14px;height:14px;border-radius:50%;border:3px solid #141518;background:var(--mint);position:absolute;right:0;bottom:0;"></span></div><div style="font-size:15px;font-weight:700;margin-top:6px;" id="bioPvName">meovv</div><div style="font-size:11.5px;color:var(--muted);font-family:var(--mono);" id="bioPvHandle">@meovv.studio</div><div style="font-size:12px;color:var(--ink-2);margin-top:6px;" id="bioPvAbout"></div><div id="bioPvLinks"></div></div></div>
-          <div id="bioStatus" class="status-box"></div>
+        <div class="sticky-col panel">
+          <div class="panel-head"><h3 class="panel-title">ตัวอย่างแบนเนอร์ &amp; ไอคอน</h3><div style="display:flex;gap:6px;flex-wrap:wrap;"><a id="bmDl" class="btn btn-primary btn-sm" download="meovv-banner.png">ดาวน์โหลดแบนเนอร์</a><a id="kitIconDl" class="btn btn-secondary btn-sm" download="meovv-icon-256.png">ไอคอน 256px</a></div></div>
+          <canvas id="bannerCanvas" width="1200" height="400" style="width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block;margin-bottom:10px;"></canvas>
+          <canvas id="kitIconCanvas" width="256" height="256" class="hidden"></canvas>
+          <div style="font-size:12px;color:var(--muted);">ขนาดมาตรฐานแบนเนอร์ Discord (1200×400 px) และ Server Icon (256×256 px) พร้อมคัดลอกสียศ HEX ด้านซ้าย</div>
         </div>
       </div>
 
-      <!-- Studio Tab 4: 5s Soundboard WAV -->
+      <!-- Studio Tab 4: Dedicated Discord Bio Studio -->
+      <div id="spBio" class="split-2 hidden">
+        <div class="panel">
+          <div class="panel-head"><h3 class="panel-title">ออกแบบหน้าโปรไฟล์ Bio สไตล์ Discord</h3></div>
+          <div class="grid-2"><div class="field"><label class="fl">ชื่อที่แสดง</label><input type="text" id="bioName" value="meovv" oninput="renderBio()"></div><div class="field"><label class="fl">Handle</label><input type="text" id="bioHandle" value="@meovv.studio" oninput="renderBio()"></div></div>
+          <div class="grid-2"><div class="field"><label class="fl">สถานะ</label><select id="bioStat" onchange="renderBio()"><option value="#23a55a">ออนไลน์</option><option value="#f0b232">ไม่อยู่</option><option value="#da373c">ห้ามรบกวน</option></select></div><div class="field"><label class="fl">สีธีมการ์ด</label><input type="color" id="bioCol" value="#e12d84" oninput="renderBio()"></div></div>
+          <div class="field"><label class="fl">แนะนำตัว</label><textarea id="bioAbout" rows="2" oninput="renderBio()">รับแต่งการ์ด Discord &amp; จัดห้องเซิร์ฟ เริ่ม 39฿ ชำระผ่าน TrueMoney Wallet</textarea></div>
+          <div class="field"><label class="fl">ลิงก์ (ชื่อ | คำอธิบาย)</label><textarea id="bioLinks" rows="3" oninput="renderBio()">สั่งทำ / ดูราคา | เริ่มต้น 39฿
+เข้าดิสคอร์ดร้าน | ตัวอย่างห้องจริง</textarea></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-sm" onclick="copyBioShare()">คัดลอกลิงก์แชร์ #bio=</button><button type="button" class="btn btn-primary btn-sm" onclick="exportBioPng()">ส่งออกรูป PNG</button></div>
+          <div id="bioStatus" class="status-box"></div>
+        </div>
+        <div class="sticky-col panel">
+          <div class="panel-head"><h3 class="panel-title">ตัวอย่างโปรไฟล์ Bio สด</h3></div>
+          <div class="bio-card" style="margin-top:4px;"><div id="bioPvBan" style="height:88px;"></div><div style="padding:0 16px 16px;"><div id="bioPvAva" style="width:62px;height:62px;border-radius:50%;border:4px solid #141518;background:var(--pink);color:#fff;font-size:21px;font-weight:700;display:grid;place-items:center;margin-top:-31px;position:relative;">M<span id="bioPvDot" style="width:15px;height:15px;border-radius:50%;border:3px solid #141518;background:var(--mint);position:absolute;right:0;bottom:0;"></span></div><div style="font-size:16px;font-weight:700;margin-top:7px;" id="bioPvName">meovv</div><div style="font-size:11.5px;color:var(--muted);font-family:var(--mono);" id="bioPvHandle">@meovv.studio</div><div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;" id="bioPvAbout"></div><div id="bioPvLinks" style="margin-top:10px;"></div></div></div>
+        </div>
+      </div>
+
+      <!-- Studio Tab 5: 5s Soundboard WAV + Live Waveform -->
       <div id="spSnd" class="panel hidden">
-        <div class="panel-head"><h3 class="panel-title">ทำเสียง &amp; ตัดไฟล์ 5 วิ (.WAV)</h3></div>
+        <div class="panel-head"><h3 class="panel-title">ซาวด์บอร์ด &amp; ตัดไฟล์เสียง 5 วิ (.WAV)</h3><span style="font-size:11.5px;color:var(--muted);">รองรับ Discord Soundboard (≤ 5 วินาที)</span></div>
+        <div class="wave-box"><canvas id="sndWaveCanvas" class="wave-canvas" width="900" height="76"></canvas></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <label class="btn btn-secondary btn-sm" style="cursor:pointer;">อัปโหลด MP3/WAV มาตัด 5 วิ<input type="file" accept="audio/*" class="hidden" onchange="handleAudioUp(this.files[0])"></label>
           <button type="button" class="btn btn-ghost btn-sm" onclick="selSnd('cyber')">ต้อนรับ</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="selSnd('vip')">รับยศ VIP</button>
           <button type="button" class="btn btn-ghost btn-sm" onclick="selSnd('meow')">เสียงแมว</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="playSnd()">ฟังตัวอย่าง</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="playSnd()">▶ ฟังตัวอย่าง</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="exportWav()">สร้างไฟล์ .WAV</button>
           <a id="wavDl" class="btn btn-primary btn-sm hidden" download="meovv-sound.wav">ดาวน์โหลด .WAV</a>
         </div>
-        <div id="trimBox" class="grid-2 hidden"><div class="field"><label class="fl"><span>จุดเริ่ม</span><span id="tsV">0.0s</span></label><input type="range" id="trimS" min="0" max="10" step="0.1" value="0" oninput="document.getElementById('tsV').textContent=this.value+'s'"></div><div class="field"><label class="fl"><span>ความยาว (สูงสุด 5s)</span><span id="tlV">3.0s</span></label><input type="range" id="trimL" min="0.5" max="5" step="0.1" value="3" oninput="document.getElementById('tlV').textContent=this.value+'s'"></div></div>
+        <div id="trimBox" class="grid-2 hidden"><div class="field"><label class="fl"><span>จุดเริ่ม</span><span id="tsV">0.0s</span></label><input type="range" id="trimS" min="0" max="10" step="0.1" value="0" oninput="document.getElementById('tsV').textContent=this.value+'s';drawStaticWave()"></div><div class="field"><label class="fl"><span>ความยาว (สูงสุด 5s)</span><span id="tlV">3.0s</span></label><input type="range" id="trimL" min="0.5" max="5" step="0.1" value="3" oninput="document.getElementById('tlV').textContent=this.value+'s';drawStaticWave()"></div></div>
         <div id="sndStatus" class="status-box"></div>
       </div>
     </section>
 
-    <!-- 4. BOT & STORE CONSOLE (TABBED WORKSPACE) -->
+    <!-- 4. BOT & SHIELD CONSOLE (DEDICATED BOT RUNTIME + 5-LAYER SHIELD + CODE/SQL) -->
     <section id="view-security" class="view">
       <div class="page-head">
-        <div><h2>Bot &amp; จัดการร้าน — ศูนย์ควบคุมบอท /meovv &amp; XM Gift</h2><p>จัดการบอทจริง คลังสต็อก ออเดอร์เว็บ กระเป๋าลูกค้า และระบบป้องกัน 5 ชั้นจากจุดเดียว</p></div>
+        <div><h2>Bot &amp; Shield — ศูนย์ควบคุมบอท /meovv &amp; ระบบป้องกัน 5 ชั้น</h2><p>ควบคุมการทำงานบอทจริง ตั้งค่า config.json จำลองระบบป้องกัน และส่งออกโค้ดบอท + SQL</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <span class="badge b-amber" id="liveBotStateBadge">กำลังตรวจสอบ...</span>
-          <a href="/invite" class="btn btn-secondary btn-sm" style="text-decoration:none;">🤖 เปิดหน้าเชิญบอท (/invite)</a>
+          <a href="/invite" class="btn btn-secondary btn-sm" style="text-decoration:none;">🤖 หน้าเชิญบอท (/invite)</a>
         </div>
       </div>
 
       <div class="seg-bar">
-        <button type="button" class="seg-btn active" id="secTabRuntime" onclick="swSecTab('runtime')">⚡ ควบคุมบอท &amp; ตั้งค่า</button>
-        <button type="button" class="seg-btn" id="secTabStore" onclick="swSecTab('store')">📦 สต็อก &amp; ออเดอร์เว็บ</button>
-        <button type="button" class="seg-btn" id="secTabWallets" onclick="swSecTab('wallets')">👛 กระเป๋าลูกค้า &amp; คิว /gifts</button>
-        <button type="button" class="seg-btn" id="secTabShield" onclick="swSecTab('shield')">🛡️ โค้ดบอท &amp; ระบบป้องกัน</button>
+        <button type="button" class="seg-btn active" id="secTabRuntime" onclick="swSecTab('runtime')">⚡ ควบคุมบอทสด &amp; ตั้งค่า</button>
+        <button type="button" class="seg-btn" id="secTabShield" onclick="swSecTab('shield')">🛡️ ระบบป้องกัน 5 ชั้น &amp; Terminal</button>
+        <button type="button" class="seg-btn" id="secTabCode" onclick="swSecTab('code')">💻 โค้ดบอท &amp; SQL</button>
       </div>
 
       <div id="secServerWrap">
         <!-- Server Admin Unlock / First-run Claim -->
         <div id="botAdminGate" class="panel" style="margin-bottom:18px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-            <strong style="font-size:13.5px;" id="botGateTitle">ปลดล็อกสิทธิ์ผู้ดูแลระบบเพื่อควบคุมบอทและคลังสินค้าจริง</strong>
+            <strong style="font-size:13.5px;" id="botGateTitle">ปลดล็อกสิทธิ์ผู้ดูแลระบบเพื่อควบคุมบอทจริง</strong>
             <span class="badge b-cyan" id="botGateModeBadge">Server Session</span>
           </div>
-          <form onsubmit="submitBotAdminGate(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <form onsubmit="submitBotAdminGate(event,'bot')" style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="password" id="botAdminPassInp" minlength="6" placeholder="รหัสผ่านผู้ดูแลระบบ (6+ ตัว)" style="flex:1;min-width:200px;" required>
             <button type="submit" class="btn btn-primary btn-sm" id="botAdminGateBtn">ปลดล็อก</button>
           </form>
           <div id="botGateStatus" class="status-box"></div>
         </div>
 
-        <!-- Unlocked Controls -->
+        <!-- Unlocked Bot Runtime Controls -->
         <div id="botLiveControls" class="hidden">
-          <!-- Sub-tab 1: Runtime & Config -->
           <div id="secPaneRuntime" class="panel" style="margin-bottom:20px;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
               <button type="button" class="btn btn-primary btn-sm" onclick="controlBot('start')">▶ เริ่มบอท</button>
@@ -615,90 +662,12 @@
             </div>
             <div id="xmCtrlStatus" class="status-box"></div>
           </div>
-
-          <!-- Sub-tab 2: Digital Stock & Web Orders -->
-          <div id="secPaneStore" class="panel hidden" style="margin-bottom:20px;">
-            <div class="split-2">
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;">📦 จัดการสต็อกดิจิทัล &amp; ยศ VIP (/store &amp; /stock)</strong>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="resetStockForm()">+ สินค้าใหม่</button>
-                </div>
-                <form id="stockAdminForm" onsubmit="saveAdminStock(event)" class="sub-box">
-                  <input type="hidden" id="stkId">
-                  <div class="grid-2">
-                    <div class="field"><label class="fl">ชื่อสินค้า</label><input type="text" id="stkTitle" placeholder="เช่น ยศ VIP 30 วัน" required></div>
-                    <div class="field"><label class="fl">หมวดหมู่</label><select id="stkCat"><option value="vip">ยศ VIP / Role</option><option value="digital">คีย์ / โค้ดดิจิทัล</option><option value="service">บริการจัดเซิร์ฟ</option></select></div>
-                  </div>
-                  <div class="grid-3">
-                    <div class="field"><label class="fl">ราคา (฿)</label><input type="number" id="stkPrice" min="1" value="59" required></div>
-                    <div class="field"><label class="fl">ป้ายกำกับ (Badge)</label><input type="text" id="stkBadge" placeholder="VIP / Hot"></div>
-                    <div class="field"><label class="fl">Discord Role ID</label><input type="text" id="stkRoleId" placeholder="ไม่บังคับ"></div>
-                  </div>
-                  <div class="field">
-                    <label class="fl">รูปสินค้า (.GIF ร้าน หรือ URL)</label>
-                    <input type="text" id="stkImg" placeholder="/file_...gif">
-                    <div id="stkGifPicker" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
-                  </div>
-                  <div class="field"><label class="fl">รายละเอียด</label><input type="text" id="stkDesc" placeholder="รายละเอียดสั้นๆ แสดงบนหน้าร้าน"></div>
-                  <div class="field">
-                    <label class="fl" style="display:flex;justify-content:space-between;align-items:center;">
-                      <span>รายการโค้ด/คีย์ลับ (1 บรรทัด = 1 ชิ้น)</span>
-                      <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;cursor:pointer;"><input type="checkbox" id="stkUnlimited" style="width:auto;"> ไม่จำกัดจำนวน</label>
-                    </label>
-                    <textarea id="stkItems" rows="3" placeholder="CODE-001&#10;CODE-002"></textarea>
-                  </div>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button type="submit" class="btn btn-primary btn-sm">บันทึกสินค้าขึ้นร้าน</button>
-                    <button type="button" class="btn btn-ghost btn-sm" onclick="resetStockForm()">ล้างฟอร์ม</button>
-                  </div>
-                </form>
-                <div id="stkAdminStatus" class="status-box"></div>
-                <div id="adminStockList" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:280px;overflow:auto;"></div>
-              </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;">🧾 ออเดอร์จากหน้าร้าน (/store)</strong>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="loadAdminStockAndOrders()">รีเฟรชออเดอร์</button>
-                </div>
-                <div id="ordAdminStatus" class="status-box"></div>
-                <div id="adminOrdersList" style="display:flex;flex-direction:column;gap:8px;max-height:540px;overflow:auto;"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Sub-tab 3: Bot Customer Wallets & XM Queue -->
-          <div id="secPaneWallets" class="panel hidden" style="margin-bottom:20px;">
-            <div class="split-2">
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;">👛 กระเป๋าเงินลูกค้าบอท (XM_DATA/balance.json)</strong>
-                  <button type="button" class="btn btn-ghost btn-sm" onclick="loadBotDataInspector()">รีเฟรชยอด</button>
-                </div>
-                <form onsubmit="adjustBotUserBalance(event)" class="sub-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-                  <div style="flex:1;min-width:150px;"><label class="fl">Discord User ID</label><input type="text" id="botBalUid" placeholder="123456789012345678" required></div>
-                  <div style="width:120px;"><label class="fl">เพิ่ม / หัก (฿)</label><input type="number" id="botBalDelta" step="1" placeholder="+50 หรือ -20" required></div>
-                  <button type="submit" class="btn btn-primary btn-sm">ปรับยอดเงิน</button>
-                </form>
-                <div id="botBalStatus" class="status-box"></div>
-                <div id="botBalanceList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:320px;overflow:auto;"></div>
-              </div>
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:14px;">📜 คิวออเดอร์กรอบโปรไฟล์ DeCoS (/gifts)</strong>
-                  <span class="badge b-cyan" id="botXmQueueBadge">0 คิว</span>
-                </div>
-                <div id="botXmQueueList" style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;"></div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
-      <!-- Sub-tab 4: Static Bot Code & 5-Layer Shield (Always Accessible) -->
+      <!-- Sub-tab 2: 5-Layer Shield & Live Terminal -->
       <div id="secPaneShield" class="hidden">
-        <div class="split-2" style="margin-bottom:20px;">
+        <div class="split-2">
           <div class="panel">
             <div class="panel-head"><h3 class="panel-title">ตั้งค่าบอท &amp; สวิตช์ป้องกัน 5 ชั้น</h3><span class="badge b-mint" id="shieldCountBadge">เปิด 5/5</span></div>
             <div class="grid-2">
@@ -727,31 +696,44 @@
             </div>
           </div>
         </div>
+      </div>
 
+      <!-- Sub-tab 3: Bot Source Code & Supabase SQL -->
+      <div id="secPaneCode" class="hidden">
         <div class="panel">
           <div class="panel-head">
             <div class="seg-bar" style="margin:0;">
               <button type="button" class="seg-btn active" id="btMain" onclick="selBotTab('main')">index.js (Auto-Build + Shield)</button>
               <button type="button" class="seg-btn" id="btPull" onclick="selBotTab('pull')">oauth-pull.js (Supabase)</button>
-              <button type="button" class="seg-btn" id="btReg" onclick="selBotTab('reg')">register-commands.js (1 คำสั่ง)</button>
+              <button type="button" class="seg-btn" id="btReg" onclick="selBotTab('reg')">register-commands.js</button>
               <button type="button" class="seg-btn" id="btSetup" onclick="selBotTab('setup')">blueprint.json</button>
+              <button type="button" class="seg-btn" id="btPkg" onclick="selBotTab('pkg')">package.json</button>
+              <button type="button" class="seg-btn" id="btEnv" onclick="selBotTab('env')">.env.example</button>
+              <button type="button" class="seg-btn" id="btSql" onclick="selBotTab('sql')">Supabase SQL</button>
             </div>
             <button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('botCodeOut','asStatus')">คัดลอกโค้ดชุดนี้</button>
           </div>
-          <pre id="botCodeOut" class="code-box" style="max-height:360px;"></pre>
+          <pre id="botCodeOut" class="code-box" style="max-height:420px;"></pre>
           <div id="asStatus" class="status-box"></div>
         </div>
       </div>
     </section>
 
-    <!-- 5. SHOP, ORDER TRACKER, 9-CLAUSE CONTRACT & WALLET -->
+    <!-- 5. COMMERCE: PACKAGES, WALLET, DECOS & LIVE STORE ADMIN -->
     <section id="view-shop" class="view">
-      <div class="page-head"><div><h2>ร้านค้า · เช็กคิวงาน · กระเป๋า TrueMoney</h2><p>แพ็กเกจ 0 / 39 / 69 / 99 / 149฿ · ข้อตกลงครบ 9 ข้อ · ตรวจสลิป EMVCo TLV + CRC16</p></div><span class="badge b-mint" id="walletTierBadge">แพ็กเกจ: ฟรี</span></div>
+      <div class="page-head">
+        <div><h2>ร้านค้า &amp; การเงิน — แพ็กเกจ · วอเล็ต · DeCoS · สต็อก &amp; ออเดอร์</h2><p>รวมทุกอย่างเกี่ยวกับการขายไว้ที่เดียว พร้อมระบบจัดการสต็อกและออเดอร์ /store</p></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="badge b-mint" id="walletTierBadge">แพ็กเกจ: ฟรี</span>
+          <a href="/store" class="btn btn-secondary btn-sm" style="text-decoration:none;">🛍️ เปิดหน้าร้าน /store</a>
+        </div>
+      </div>
       <div class="seg-bar">
         <button type="button" class="seg-btn active" id="shPkg" onclick="swShopTab('pkg')">แพ็กเกจ · เช็กคิว · กติกา 9 ข้อ</button>
-        <button type="button" class="seg-btn" id="shWal" onclick="swShopTab('wallet')">เติมเงิน TrueMoney &amp; ยืนยันสลิป</button>
+        <button type="button" class="seg-btn" id="shWal" onclick="swShopTab('wallet')">กระเป๋า TrueMoney &amp; สลิป</button>
         <button type="button" class="seg-btn" id="shMkt" onclick="swShopTab('market')">คลังแบบการ์ด</button>
-        <button type="button" class="seg-btn" id="shDecos" onclick="swShopTab('decos')">🍏 กรอบโปรไฟล์ DeCoS</button>
+        <button type="button" class="seg-btn" id="shDecos" onclick="swShopTab('decos')">🍏 กรอบ DeCoS</button>
+        <button type="button" class="seg-btn" id="shOps" onclick="swShopTab('ops')">📦 จัดการสต็อก &amp; ออเดอร์</button>
       </div>
 
       <div id="spPkg">
@@ -855,33 +837,117 @@
           <div id="xmProdGrid" class="xm-prod-grid"></div>
         </div>
       </div>
+
+      <!-- Live Store Operations (Moved from Security to Commerce!) -->
+      <div id="spOps" class="hidden">
+        <div id="shopOpsGate" class="panel" style="margin-bottom:18px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="font-size:13.5px;" id="shopGateTitle">ปลดล็อกสิทธิ์ผู้ดูแลระบบเพื่อจัดการสต็อกและออเดอร์ /store จริง</strong>
+            <span class="badge b-cyan" id="shopGateModeBadge">Server Session</span>
+          </div>
+          <form onsubmit="submitBotAdminGate(event,'shop')" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="password" id="shopAdminPassInp" minlength="6" placeholder="รหัสผ่านผู้ดูแลระบบ (6+ ตัว)" style="flex:1;min-width:200px;" required>
+            <button type="submit" class="btn btn-primary btn-sm" id="shopAdminGateBtn">ปลดล็อก</button>
+          </form>
+          <div id="shopGateStatus" class="status-box"></div>
+        </div>
+
+        <div id="shopOpsLive" class="hidden">
+          <div class="panel" style="margin-bottom:18px;">
+            <div class="split-2">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14px;">📦 จัดการสต็อกดิจิทัล &amp; ยศ VIP (/store &amp; /stock)</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="resetStockForm()">+ สินค้าใหม่</button>
+                </div>
+                <form id="stockAdminForm" onsubmit="saveAdminStock(event)" class="sub-box">
+                  <input type="hidden" id="stkId">
+                  <div class="grid-2">
+                    <div class="field"><label class="fl">ชื่อสินค้า</label><input type="text" id="stkTitle" placeholder="เช่น ยศ VIP 30 วัน" required></div>
+                    <div class="field"><label class="fl">หมวดหมู่</label><select id="stkCat"><option value="vip">ยศ VIP / Role</option><option value="digital">คีย์ / โค้ดดิจิทัล</option><option value="service">บริการจัดเซิร์ฟ</option></select></div>
+                  </div>
+                  <div class="grid-3">
+                    <div class="field"><label class="fl">ราคา (฿)</label><input type="number" id="stkPrice" min="1" value="59" required></div>
+                    <div class="field"><label class="fl">ป้ายกำกับ (Badge)</label><input type="text" id="stkBadge" placeholder="VIP / Hot"></div>
+                    <div class="field"><label class="fl">Discord Role ID</label><input type="text" id="stkRoleId" placeholder="ไม่บังคับ"></div>
+                  </div>
+                  <div class="field">
+                    <label class="fl">รูปสินค้า (.GIF ร้าน หรือ URL)</label>
+                    <input type="text" id="stkImg" placeholder="/file_...gif">
+                    <div id="stkGifPicker" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
+                  </div>
+                  <div class="field"><label class="fl">รายละเอียด</label><input type="text" id="stkDesc" placeholder="รายละเอียดสั้นๆ แสดงบนหน้าร้าน"></div>
+                  <div class="field">
+                    <label class="fl" style="display:flex;justify-content:space-between;align-items:center;">
+                      <span>รายการโค้ด/คีย์ลับ (1 บรรทัด = 1 ชิ้น)</span>
+                      <label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;cursor:pointer;"><input type="checkbox" id="stkUnlimited" style="width:auto;"> ไม่จำกัดจำนวน</label>
+                    </label>
+                    <textarea id="stkItems" rows="3" placeholder="CODE-001&#10;CODE-002"></textarea>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary btn-sm">บันทึกสินค้าขึ้นร้าน</button>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="resetStockForm()">ล้างฟอร์ม</button>
+                  </div>
+                </form>
+                <div id="stkAdminStatus" class="status-box"></div>
+                <div id="adminStockList" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:280px;overflow:auto;"></div>
+              </div>
+
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14px;">🧾 ออเดอร์จากหน้าร้าน (/store)</strong>
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="loadAdminStockAndOrders()">รีเฟรชออเดอร์</button>
+                </div>
+                <div id="ordAdminStatus" class="status-box"></div>
+                <div id="adminOrdersList" style="display:flex;flex-direction:column;gap:8px;max-height:540px;overflow:auto;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="split-2">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14px;">👛 กระเป๋าเงินลูกค้าบอท (XM_DATA/balance.json)</strong>
+                  <button type="button" class="btn btn-ghost btn-sm" onclick="loadBotDataInspector()">รีเฟรชยอด</button>
+                </div>
+                <form onsubmit="adjustBotUserBalance(event)" class="sub-box" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+                  <div style="flex:1;min-width:150px;"><label class="fl">Discord User ID</label><input type="text" id="botBalUid" placeholder="123456789012345678" required></div>
+                  <div style="width:120px;"><label class="fl">เพิ่ม / หัก (฿)</label><input type="number" id="botBalDelta" step="1" placeholder="+50 หรือ -20" required></div>
+                  <button type="submit" class="btn btn-primary btn-sm">ปรับยอดเงิน</button>
+                </form>
+                <div id="botBalStatus" class="status-box"></div>
+                <div id="botBalanceList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:320px;overflow:auto;"></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:14px;">📜 คิวออเดอร์กรอบโปรไฟล์ DeCoS (/gifts)</strong>
+                  <span class="badge b-cyan" id="botXmQueueBadge">0 คิว</span>
+                </div>
+                <div id="botXmQueueList" style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 6. ADMIN BACK-OFFICE (HIDDEN, ADMIN ONLY) -->
     <section id="view-admin" class="view">
-      <div class="page-head"><div><span class="badge b-amber">เฉพาะแอดมิน</span><h2>หลังบ้านร้าน</h2><p id="admOwnerLbl">ผู้ดูแลหลัก: aulak11238@gmail.com</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="swSecTab('store');goView('security')">🤖 คุมบอท &amp; สต็อกจริง</button><a href="/store" class="btn btn-ghost btn-sm">หน้าร้าน /store</a><button type="button" class="btn btn-secondary btn-sm" onclick="exportBackup()">Backup JSON</button><label class="btn btn-ghost btn-sm" style="cursor:pointer;">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])"></label></div></div>
+      <div class="page-head"><div><span class="badge b-amber">เฉพาะแอดมิน</span><h2>หลังบ้านร้าน</h2><p id="admOwnerLbl">ผู้ดูแลหลัก: aulak11238@gmail.com</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="goView('shop');swShopTab('ops')">📦 สต็อก &amp; ออเดอร์จริง</button><button type="button" class="btn btn-secondary btn-sm" onclick="goView('security');swSecTab('code')">💻 โค้ดบอท &amp; SQL</button><button type="button" class="btn btn-secondary btn-sm" onclick="exportBackup()">Backup JSON</button><label class="btn btn-ghost btn-sm" style="cursor:pointer;">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])"></label></div></div>
       <div class="kpi-grid"><div class="kpi"><div class="l">ยอดงานทั้งหมด</div><div class="v" id="kTot">฿0</div></div><div class="kpi"><div class="l">รับเงินแล้ว</div><div class="v" style="color:var(--mint);" id="kCol">฿0</div></div><div class="kpi"><div class="l">โค้ดที่ยังไม่ใช้</div><div class="v" id="kCode">0 โค้ด</div></div><div class="kpi"><div class="l">ความพร้อมเปิดร้าน</div><div class="v" id="kLaunch" style="color:var(--cyan);">0 / 7</div></div></div>
-      <div class="seg-bar"><button type="button" class="seg-btn active" id="atOps" onclick="swAdminTab('ops')">1. คิวงาน &amp; โค้ด</button><button type="button" class="seg-btn" id="atShop" onclick="swAdminTab('shop')">2. ตั้งค่าร้าน &amp; โลโก้</button><button type="button" class="seg-btn" id="atSales" onclick="swAdminTab('sales')">3. สคริปต์ขาย</button><button type="button" class="seg-btn" id="atTech" onclick="swAdminTab('tech')">4. บอท &amp; SQL</button><button type="button" class="seg-btn" id="atLaunch" onclick="swAdminTab('launch')">5. เปิดร้าน &amp; โปรโมต</button></div>
+      <div class="seg-bar"><button type="button" class="seg-btn active" id="atOps" onclick="swAdminTab('ops')">1. คิวงาน &amp; โค้ด</button><button type="button" class="seg-btn" id="atShop" onclick="swAdminTab('shop')">2. ตั้งค่าร้าน &amp; โลโก้</button><button type="button" class="seg-btn" id="atSales" onclick="swAdminTab('sales')">3. สคริปต์ขาย</button><button type="button" class="seg-btn" id="atLaunch" onclick="swAdminTab('launch')">4. เปิดร้าน &amp; โปรโมต</button></div>
       <div id="admStatus" class="status-box" style="margin-top:0;margin-bottom:12px;"></div>
       <div id="apOps" class="split-2"><div class="panel"><div class="panel-head"><h3 class="panel-title">คิวงานลูกค้า (คลิกสถานะ / ลบคิวได้)</h3></div><div id="ordersWrap"></div></div><div class="panel"><div class="panel-head"><h3 class="panel-title">สร้างโค้ดเติมเงิน</h3></div><div style="display:flex;gap:6px;margin-bottom:10px;"><select id="genAmt" style="max-width:130px;"><option value="39">39฿</option><option value="69">69฿</option><option value="99">99฿</option><option value="149">149฿</option></select><button type="button" class="btn btn-primary btn-sm" onclick="genCode()">+ สร้างโค้ด</button></div><div id="codesList" style="max-height:220px;overflow:auto;"></div></div></div>
       <div id="apShop" class="panel hidden"><div class="grid-3"><div class="field"><label class="fl">เบอร์ TrueMoney Wallet</label><input type="text" id="admTmn" value="0800000000"></div><div class="field"><label class="fl">ชื่อบัญชีรับเงิน</label><input type="text" id="admTmnName" value="ร้าน meovv"></div><div class="field"><label class="fl">ชื่อแบรนด์เว็บ</label><input type="text" id="wlName" value="meovv"></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="saveAdm()">บันทึกการตั้งค่า</button><label class="btn btn-secondary btn-sm" style="cursor:pointer;">อัปโหลดโลโก้เว็บ<input type="file" accept="image/*" class="hidden" onchange="uploadLogo(this.files[0])"></label><button type="button" class="btn btn-ghost btn-sm" onclick="clearLogo()">ล้างโลโก้</button></div></div>
       <div id="apSales" class="panel hidden"><div class="panel-head"><h3 class="panel-title">สคริปต์ปิดการขาย (39/69/99/149฿)</h3><button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('salesScriptOut','admStatus')">คัดลอก</button></div><div class="seg-bar" style="margin-bottom:10px;"><button type="button" class="seg-btn active" id="ssOp" onclick="showSalesScript('op')">ทักตอบครั้งแรก</button><button type="button" class="seg-btn" id="ssTr" onclick="showSalesScript('tr')">ตอบกลัวโดนยึดเซิร์ฟ</button><button type="button" class="seg-btn" id="ssUp" onclick="showSalesScript('up')">อัปเซล 39→149฿</button></div><div class="promo-out" id="salesScriptOut"></div></div>
-      <div id="apTech" class="split-2 hidden"><div class="panel"><div class="panel-head"><h3 class="panel-title">โปรเจกต์บอท Discord.js v14</h3><button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('botProjOut','admStatus')">คัดลอก</button></div><div class="seg-bar" style="margin-bottom:8px;"><button type="button" class="seg-btn active" id="bpPkg" onclick="showBotProj('pkg')">package.json</button><button type="button" class="seg-btn" id="bpReg" onclick="showBotProj('reg')">register.js</button><button type="button" class="seg-btn" id="bpEnv" onclick="showBotProj('env')">.env.example</button></div><pre id="botProjOut" class="code-box"></pre></div><div class="panel"><div class="panel-head"><h3 class="panel-title">Supabase SQL (7 ตาราง + RLS)</h3><button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('sqlOut','admStatus')">คัดลอก SQL</button></div><pre id="sqlOut" class="code-box">create table profiles (id uuid primary key references auth.users, discord_id text unique, role text default 'user');
-create table wallets (user_id uuid primary key references profiles(id), balance numeric(10,2) default 0 check (balance >= 0));
-create table wallet_ledger (id bigserial primary key, user_id uuid references profiles(id), delta numeric(10,2) not null, reason text, created_at timestamptz default now());
-create table slips (trans_ref text primary key, user_id uuid references profiles(id), amount numeric(10,2), bank text, created_at timestamptz default now());
-create table redeem_codes (code text primary key, amount numeric(10,2) not null, used_by uuid references profiles(id), used_at timestamptz);
-create table orders (id bigserial primary key, client text, item text, price numeric(10,2), status text default 'deposit', created_at timestamptz default now());
-create table oauth_tokens (discord_id text primary key, access_token text not null, refresh_token text not null, expires_at timestamptz not null, updated_at timestamptz default now());
-alter table wallets enable row level security;
-alter table oauth_tokens enable row level security;
-create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</pre></div></div>
       <div id="apLaunch" class="split-2 hidden"><div class="panel"><div class="panel-head"><h3 class="panel-title">เช็กลิสต์เปิดร้าน 7 จุด</h3><span class="badge b-cyan" id="launchBadge">0 / 7</span></div><div id="launchList"></div></div><div class="panel"><div class="panel-head"><h3 class="panel-title">โพสต์โปรโมตปิด 5 ออเดอร์แรก</h3><button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('promoPostOut','admStatus')">คัดลอก</button></div><div class="seg-bar" style="margin-bottom:10px;"><button type="button" class="seg-btn active" id="ppFb" onclick="showPromoPost('fb')">Facebook</button><button type="button" class="seg-btn" id="ppDc" onclick="showPromoPost('dc')">Discord</button><button type="button" class="seg-btn" id="ppTt" onclick="showPromoPost('tt')">TikTok</button></div><div class="promo-out" id="promoPostOut"></div></div></div>
     </section>
 
     <footer class="site-foot">
       <span>meovv Discord Studio · เชื่อมต่อ Server OS, Store และ Discord Bot ในที่เดียว</span>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+        <button type="button" class="btn btn-ghost btn-sm" style="min-height:26px;padding:2px 9px;font-size:11.5px;" onclick="replayIntro()">เล่น Intro อีกครั้ง</button>
         <a href="/">Discord Studio</a>
         <a href="/store">หน้าร้าน /store</a>
         <a href="/invite">เชิญบอท /invite</a>
@@ -951,10 +1017,25 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     let walletBal = 0, ledger = [], tier = 'ฟรี', topBonus = 0, codes = [];
     let adminEmail = 'aulak11238@gmail.com', shopTmn = '0800000000', shopTmnName = 'ร้าน meovv', curUser = null;
     let curSlip = null, emjMode = 'emoji', bmBg = null, sndPreset = 'cyber', audioCtx = null, upAudio = null;
-    let sim = { v:false, ch:'verify', roles:[], tOpen:false, tMsgs:[], tLog:'', gJoin:false, gWin:'' };
+    let sim = { v:false, ch:'verify', roles:[], tOpen:false, tMsgs:[], tLog:'', gJoin:false, gWin:'', voiceJoined:false, voiceSpeaking:false };
     let botOpen = false, concierge = { step:0, pack:'', price:0, dc:'' }, chatLog = [], curBotTab = 'main', ldT = null, launchChk = [];
 
     let curSecTab = 'runtime';
+    let bgAccentRgb = '225,45,132';
+    const ACCENT_RGB_MAP = { rose:'225,45,132', cyan:'14,165,233', gold:'217,119,6', violet:'147,51,234' };
+
+    function setStudioAccent(theme) {
+      const t = ACCENT_RGB_MAP[theme] ? theme : 'rose';
+      if (t === 'rose') document.documentElement.removeAttribute('data-accent');
+      else document.documentElement.setAttribute('data-accent', t);
+      bgAccentRgb = ACCENT_RGB_MAP[t];
+      document.querySelectorAll('.acc-dot').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.accent === t);
+      });
+      try { localStorage.setItem('meovv_accent_v1', t); } catch {}
+      drawStaticWave();
+    }
+
     function playPaneAnim(el) {
       if (!el) return;
       el.classList.remove('pane-anim');
@@ -964,16 +1045,14 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
 
     function swSecTab(t) {
       curSecTab = t;
-      const tabs = { runtime: 'secTabRuntime', store: 'secTabStore', wallets: 'secTabWallets', shield: 'secTabShield' };
+      const tabs = { runtime: 'secTabRuntime', shield: 'secTabShield', code: 'secTabCode' };
       Object.entries(tabs).forEach(([k, id]) => document.getElementById(id)?.classList.toggle('active', k === t));
-      const isServer = t !== 'shield';
-      document.getElementById('secServerWrap')?.classList.toggle('hidden', !isServer);
-      document.getElementById('secPaneShield')?.classList.toggle('hidden', isServer);
-      document.getElementById('secPaneRuntime')?.classList.toggle('hidden', t !== 'runtime');
-      document.getElementById('secPaneStore')?.classList.toggle('hidden', t !== 'store');
-      document.getElementById('secPaneWallets')?.classList.toggle('hidden', t !== 'wallets');
-      const paneMap = { runtime: 'secPaneRuntime', store: 'secPaneStore', wallets: 'secPaneWallets', shield: 'secPaneShield' };
+      document.getElementById('secServerWrap')?.classList.toggle('hidden', t !== 'runtime');
+      document.getElementById('secPaneShield')?.classList.toggle('hidden', t !== 'shield');
+      document.getElementById('secPaneCode')?.classList.toggle('hidden', t !== 'code');
+      const paneMap = { runtime: 'secServerWrap', shield: 'secPaneShield', code: 'secPaneCode' };
       playPaneAnim(document.getElementById(paneMap[t]));
+      if (t === 'code') renderBotCode();
     }
 
     function showToast(msg, type = 'ok') {
@@ -995,17 +1074,90 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       const c = document.getElementById('introCurtain');
       if (!c) return;
       c.classList.add('leave');
-      setTimeout(() => c.classList.add('hidden'), 460);
+      setTimeout(() => c.classList.add('hidden'), 520);
+    }
+
+    function replayIntro() {
+      const c = document.getElementById('introCurtain');
+      if (!c) return;
+      c.classList.remove('hidden', 'leave');
+      const bar = c.querySelector('.intro-bar');
+      if (bar) {
+        const clone = bar.cloneNode(true);
+        bar.replaceWith(clone);
+      }
+      setTimeout(dismissIntro, 1050);
+    }
+
+    function initStudioBgCanvas() {
+      const canvas = document.getElementById('studioBgCanvas');
+      if (!canvas) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      let w = 0, h = 0, pts = [];
+      const resize = () => {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const count = Math.min(34, Math.max(16, Math.floor((w * h) / 48000)));
+        pts = Array.from({ length: count }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vx: (Math.random() - 0.5) * 0.34,
+          vy: (Math.random() - 0.5) * 0.34,
+          r: 1.1 + Math.random() * 1.4
+        }));
+      };
+      resize();
+      window.addEventListener('resize', resize);
+      const tick = () => {
+        if (!document.hidden) {
+          ctx.clearRect(0, 0, w, h);
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            if (p.x < 0 || p.x > w) p.vx *= -1;
+            if (p.y < 0 || p.y > h) p.vy *= -1;
+            ctx.fillStyle = `rgba(${bgAccentRgb}, 0.42)`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+            for (let j = i + 1; j < pts.length; j++) {
+              const q = pts[j];
+              const dx = p.x - q.x, dy = p.y - q.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < 19600) {
+                const alpha = (1 - Math.sqrt(d2) / 140) * 0.14;
+                ctx.strokeStyle = `rgba(${bgAccentRgb}, ${alpha.toFixed(3)})`;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(q.x, q.y);
+                ctx.stroke();
+              }
+            }
+          }
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     }
 
     function initIntroAndMotion() {
       try {
+        setStudioAccent(localStorage.getItem('meovv_accent_v1') || 'rose');
+        initStudioBgCanvas();
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const c = document.getElementById('introCurtain');
         if (c && !reduced && !sessionStorage.getItem('meovv_intro_seen_v1')) {
           sessionStorage.setItem('meovv_intro_seen_v1', '1');
           c.classList.remove('hidden');
-          setTimeout(dismissIntro, 720);
+          setTimeout(dismissIntro, 950);
         }
         if (!reduced) {
           document.querySelectorAll('.hero-gen, .m-card').forEach(el => {
@@ -1022,10 +1174,10 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     /* NAVIGATION + INSTANT 3-SEC GENERATOR */
     function pulseLoad(){ const b=document.getElementById('loadBar'); if(!b)return; clearTimeout(ldT); b.className='load-bar go'; ldT=setTimeout(()=>{b.className='load-bar done'; setTimeout(()=>b.className='load-bar',200);},180); }
     function toggleMob(o){ document.getElementById('mobBg').classList.toggle('open',o); document.getElementById('mobSheet').classList.toggle('open',o); }
-    function goView(v){ if(v==='admin'&&!curUser?.isAdmin)return; pulseLoad(); document.querySelectorAll('.view').forEach(x=>x.classList.remove('active')); document.getElementById('view-'+v)?.classList.add('active'); document.querySelectorAll('.np,.mob-card').forEach(b=>b.classList.toggle('active',b.dataset.view===v)); toggleMob(false); if(v==='studio')drawBanner(); if(v==='shop')renderTmn(); if(v==='security'){swSecTab(curSecTab);renderShields();renderBotCode();checkBotAdminStatus();} if(v==='serveros'){renderBlueprint();renderSim();} window.scrollTo({top:0,behavior:'smooth'}); }
+    function goView(v){ if(v==='admin'&&!curUser?.isAdmin)return; pulseLoad(); document.querySelectorAll('.view').forEach(x=>x.classList.remove('active')); document.getElementById('view-'+v)?.classList.add('active'); document.querySelectorAll('.np,.mob-card').forEach(b=>b.classList.toggle('active',b.dataset.view===v)); toggleMob(false); if(v==='studio'){drawBanner();renderBio();drawStaticWave();} if(v==='shop'){renderTmn();checkBotAdminStatus();} if(v==='security'){swSecTab(curSecTab);renderShields();renderBotCode();checkBotAdminStatus();} if(v==='serveros'){renderBlueprint();renderSim();} window.scrollTo({top:0,behavior:'smooth'}); }
     function swOsTab(t){ document.getElementById('osChTab').classList.toggle('active',t==='ch'); document.getElementById('osRoleTab').classList.toggle('active',t==='role'); document.getElementById('osChPane').classList.toggle('hidden',t!=='ch'); document.getElementById('osRolePane').classList.toggle('hidden',t!=='role'); playPaneAnim(document.getElementById(t==='ch'?'osChPane':'osRolePane')); }
-    function swStudioTab(t){ const m={card:['stCard','spCard'],emj:['stEmj','spEmj'],ban:['stBan','spBan'],snd:['stSnd','spSnd']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='ban'){drawBanner();renderBio();} }
-    function swShopTab(t){ const m={pkg:['shPkg','spPkg'],wallet:['shWal','spWal'],market:['shMkt','spMkt'],decos:['shDecos','spDecos']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='wallet')renderTmn(); }
+    function swStudioTab(t){ const m={card:['stCard','spCard'],ban:['stBan','spBan'],bio:['stBio','spBio'],emj:['stEmj','spEmj'],snd:['stSnd','spSnd']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='ban')drawBanner(); if(t==='bio')renderBio(); if(t==='snd')drawStaticWave(); }
+    function swShopTab(t){ const m={pkg:['shPkg','spPkg'],wallet:['shWal','spWal'],market:['shMkt','spMkt'],decos:['shDecos','spDecos'],ops:['shOps','spOps']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='wallet')renderTmn(); if(t==='ops')checkBotAdminStatus(); }
     function quickGen(k){ loadBpPreset(k); goView('serveros'); }
     function instantGenerateServer(e){
       e.preventDefault();
@@ -1064,7 +1216,17 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     }
     function closeModal(id){ document.getElementById(id).classList.remove('open'); }
     function openCmdPalette(){ document.getElementById('cmdInp').value=''; renderCmd(); document.getElementById('cmdModal').classList.add('open'); setTimeout(()=>document.getElementById('cmdInp').focus(),30); }
-    function renderCmd(){ const q=document.getElementById('cmdInp').value.toLowerCase(), list=[['ภาพรวม & สร้างเซิร์ฟ 3 วิ','home'],['Server OS (ออกแบบ + จำลองสด)','serveros'],['Creative Studio (การ์ด/.GIF/แบนเนอร์/Bio/เสียง)','studio'],['Security & Bot (/meovv + บอท XM Gift)','security'],['ร้านค้า · สินค้า DeCoS · กระเป๋า TrueMoney','shop'],['หน้าร้านค้าออนไลน์ & สต็อก VIP (/store)','__store__'],['เปิดหน้าเชิญบอท (/invite)','__invite__']]; if(curUser?.isAdmin)list.push(['หลังบ้านร้าน (Admin)','admin']); document.getElementById('cmdList').innerHTML=list.filter(i=>!q||i[0].toLowerCase().includes(q)).map(i=>`<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;" onclick="closeModal('cmdModal');${i[1]==='__invite__'?"location.href='/invite'":i[1]==='__store__'?"location.href='/store'":`goView('${i[1]}')`}"><span>${i[0]}</span><span class="kbd">↵</span></button>`).join(''); }
+    function navCmdTarget(target){
+      closeModal('cmdModal');
+      if(target==='__invite__'){ location.href='/invite'; return; }
+      if(target==='__store__'){ location.href='/store'; return; }
+      const [view, sub] = target.split(':');
+      goView(view);
+      if(view==='studio'&&sub) swStudioTab(sub);
+      if(view==='security'&&sub) swSecTab(sub);
+      if(view==='shop'&&sub) swShopTab(sub);
+    }
+    function renderCmd(){ const q=document.getElementById('cmdInp').value.toLowerCase(), list=[['ภาพรวม & สร้างเซิร์ฟ 3 วิ','home'],['Server OS (ออกแบบ + จำลองสด)','serveros'],['Creative Studio — การ์ด Embed','studio:card'],['Creative Studio — แบนเนอร์ 1200×400','studio:ban'],['Creative Studio — หน้า Bio Discord','studio:bio'],['Creative Studio — อิโมจิ .GIF & ซาวด์บอร์ด','studio:emj'],['Bot & Shield (/meovv + ป้องกัน 5 ชั้น)','security:runtime'],['Bot & Shield — โค้ดบอท & Supabase SQL','security:code'],['ร้านค้า · แพ็กเกจ · กระเป๋า · DeCoS','shop:pkg'],['จัดการสต็อก & ออเดอร์ /store','shop:ops'],['หน้าร้านค้าออนไลน์ & สต็อก VIP (/store)','__store__'],['เปิดหน้าเชิญบอท (/invite)','__invite__']]; if(curUser?.isAdmin)list.push(['หลังบ้านร้าน (Admin)','admin']); document.getElementById('cmdList').innerHTML=list.filter(i=>!q||i[0].toLowerCase().includes(q)).map(i=>`<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;" onclick="navCmdTarget('${i[1]}')"><span>${i[0]}</span><span class="kbd">↵</span></button>`).join(''); }
     window.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openCmdPalette();} if(e.key==='Escape')['cmdModal','authModal','shareModal','exportModal'].forEach(closeModal); });
 
     /* LIVE SECURITY TERMINAL */
@@ -1182,10 +1344,70 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     function renderBio(){ const n=document.getElementById('bioName').value||'meovv',h=document.getElementById('bioHandle').value||'@meovv',col=safeHex(document.getElementById('bioCol').value); document.getElementById('bioPvBan').style.background=`linear-gradient(135deg,#1b1122 0%,${col} 140%)`; document.getElementById('bioPvAva').style.background=col; document.getElementById('bioPvAva').childNodes[0].textContent=(n[0]||'M').toUpperCase(); document.getElementById('bioPvDot').style.background=document.getElementById('bioStat').value; document.getElementById('bioPvName').textContent=n; document.getElementById('bioPvHandle').textContent=h; document.getElementById('bioPvAbout').textContent=document.getElementById('bioAbout').value; document.getElementById('bioPvLinks').innerHTML=(document.getElementById('bioLinks').value||'').split('\n').filter(Boolean).map(l=>{const[t,s]=l.split('|');return `<a href="#" class="bio-link-btn" onclick="event.preventDefault()"><span>${esc(t)}</span><span style="font-size:11px;color:var(--muted);">${esc(s||'')} ↗</span></a>`;}).join(''); }
     async function copyBioShare(){ const l='#bio='+encSt({n:document.getElementById('bioName').value,h:document.getElementById('bioHandle').value,a:document.getElementById('bioCol').value,ab:document.getElementById('bioAbout').value,lk:document.getElementById('bioLinks').value}); try{await navigator.clipboard.writeText(l);showSt(document.getElementById('bioStatus'),'ok','คัดลอกลิงก์ #bio= แล้ว');showToast('คัดลอกลิงก์ #bio= แล้ว','ok');}catch{showToast('คัดลอกลิงก์ Bio ไม่สำเร็จ','err');} }
     function exportBioPng(){ const c=document.createElement('canvas'); c.width=700; c.height=480; const x=c.getContext('2d'),col=safeHex(document.getElementById('bioCol').value); x.fillStyle='#18191c'; x.fillRect(0,0,700,480); x.fillStyle=col; x.fillRect(0,0,700,120); x.fillStyle='#fff'; x.font='700 32px "Prompt",sans-serif'; x.fillText(document.getElementById('bioName').value||'meovv',48,190); x.fillStyle='#b5bac1'; x.font='400 20px "Prompt",sans-serif'; x.fillText((document.getElementById('bioAbout').value||'').slice(0,60),48,240); openExp('รูปโปรไฟล์ Bio',c.toDataURL('image/png'),'meovv-bio.png'); }
-    async function handleAudioUp(f){ if(!f)return; try{if(!audioCtx)audioCtx=new(AudioContext||webkitAudioContext)(); upAudio=await audioCtx.decodeAudioData(await f.arrayBuffer()); document.getElementById('trimBox').classList.remove('hidden'); document.getElementById('trimS').max=Math.max(0,upAudio.duration-.5).toFixed(1); showSt(document.getElementById('sndStatus'),'ok',`โหลด ${f.name} แล้ว (${upAudio.duration.toFixed(1)}s)`);}catch{showSt(document.getElementById('sndStatus'),'err','อ่านไฟล์เสียงไม่ได้');} }
-    function selSnd(k){ upAudio=null; sndPreset=k; document.getElementById('trimBox').classList.add('hidden'); playSnd(); }
+    let waveRaf = null;
+    function drawStaticWave(samples) {
+      const c = document.getElementById('sndWaveCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const W = c.width, H = c.height;
+      ctx.clearRect(0, 0, W, H);
+      const bars = 64, gap = 3, bw = (W - gap * (bars - 1)) / bars;
+      const startRatio = upAudio ? Math.min(1, (+document.getElementById('trimS')?.value || 0) / Math.max(0.1, upAudio.duration)) : 0;
+      const endRatio = upAudio ? Math.min(1, startRatio + ((+document.getElementById('trimL')?.value || 3) / Math.max(0.1, upAudio.duration))) : 1;
+      for (let i = 0; i < bars; i++) {
+        let amp = 0.25;
+        if (samples && samples.length) {
+          amp = samples[Math.min(samples.length - 1, Math.floor((i / bars) * samples.length))] || 0.08;
+        } else if (upAudio) {
+          const ch = upAudio.getChannelData(0);
+          const idx = Math.floor((i / bars) * ch.length);
+          let peak = 0;
+          const step = Math.max(1, Math.floor(ch.length / bars / 8));
+          for (let k = idx; k < Math.min(ch.length, idx + step * 8); k += step) peak = Math.max(peak, Math.abs(ch[k]));
+          amp = Math.max(0.12, Math.min(1, peak * 1.35));
+        } else {
+          const t = i / bars;
+          const base = sndPreset === 'meow' ? Math.sin(t * Math.PI) * 0.85 : sndPreset === 'vip' ? (1 - t * 0.65) * 0.9 : 0.35 + 0.55 * Math.sin(t * Math.PI * 2.5);
+          amp = Math.max(0.14, Math.min(0.95, Math.abs(base)));
+        }
+        const bh = Math.max(6, amp * (H - 12));
+        const x = i * (bw + gap);
+        const y = (H - bh) / 2;
+        const pos = i / bars;
+        const inWin = pos >= startRatio && pos <= endRatio;
+        ctx.fillStyle = inWin ? `rgba(${bgAccentRgb}, 0.88)` : 'rgba(255,255,255,0.16)';
+        ctx.beginPath();
+        ctx.roundRect(x, y, bw, bh, 3);
+        ctx.fill();
+      }
+    }
+    async function handleAudioUp(f){ if(!f)return; try{if(!audioCtx)audioCtx=new(AudioContext||webkitAudioContext)(); upAudio=await audioCtx.decodeAudioData(await f.arrayBuffer()); document.getElementById('trimBox').classList.remove('hidden'); document.getElementById('trimS').max=Math.max(0,upAudio.duration-.5).toFixed(1); drawStaticWave(); showSt(document.getElementById('sndStatus'),'ok',`โหลด ${f.name} แล้ว (${upAudio.duration.toFixed(1)}s)`);}catch{showSt(document.getElementById('sndStatus'),'err','อ่านไฟล์เสียงไม่ได้');} }
+    function selSnd(k){ upAudio=null; sndPreset=k; document.getElementById('trimBox').classList.add('hidden'); drawStaticWave(); playSnd(); }
     async function getBuf(){ if(upAudio){const sr=upAudio.sampleRate,s0=Math.floor((+document.getElementById('trimS').value||0)*sr),cnt=Math.max(1,Math.min(upAudio.length-s0,Math.floor(Math.min(5,+document.getElementById('trimL').value||3)*sr))),off=new OfflineAudioContext(1,cnt,sr),b=off.createBuffer(1,cnt,sr); b.getChannelData(0).set(upAudio.getChannelData(0).subarray(s0,s0+cnt)); return b;} const off=new OfflineAudioContext(1,44100,44100),o=off.createOscillator(),g=off.createGain(); o.type='triangle'; o.frequency.setValueAtTime(sndPreset==='vip'?660:sndPreset==='meow'?460:523,0); o.frequency.exponentialRampToValueAtTime(sndPreset==='meow'?790:880,.35); g.gain.setValueAtTime(.4,0); g.gain.exponentialRampToValueAtTime(.001,.8); o.connect(g); g.connect(off.destination); o.start(); o.stop(.85); return await off.startRendering(); }
-    async function playSnd(){ try{if(!audioCtx)audioCtx=new(AudioContext||webkitAudioContext)(); const b=await getBuf(),s=audioCtx.createBufferSource(); s.buffer=b; s.connect(audioCtx.destination); s.start();}catch{} }
+    async function playSnd(){
+      try{
+        if(!audioCtx)audioCtx=new(AudioContext||webkitAudioContext)();
+        if(audioCtx.state==='suspended') await audioCtx.resume();
+        const b=await getBuf(), s=audioCtx.createBufferSource(), an=audioCtx.createAnalyser();
+        an.fftSize=128;
+        s.buffer=b;
+        s.connect(an);
+        an.connect(audioCtx.destination);
+        const data=new Uint8Array(an.frequencyBinCount);
+        let active=true;
+        if(waveRaf) cancelAnimationFrame(waveRaf);
+        s.onended=()=>{ active=false; if(waveRaf)cancelAnimationFrame(waveRaf); drawStaticWave(); };
+        s.start();
+        const loop=()=>{
+          if(!active) return;
+          an.getByteFrequencyData(data);
+          const samples=Array.from(data, v => Math.max(0.1, v / 220));
+          drawStaticWave(samples);
+          waveRaf=requestAnimationFrame(loop);
+        };
+        waveRaf=requestAnimationFrame(loop);
+      }catch{}
+    }
     async function exportWav(){ try{const b=await getBuf(),s=b.getChannelData(0),sr=b.sampleRate,ab=new ArrayBuffer(44+s.length*2),v=new DataView(ab),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));}; w(0,'RIFF');v.setUint32(4,36+s.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,s.length*2,true); for(let i=0,o=44;i<s.length;i++,o+=2){const x=Math.max(-1,Math.min(1,s[i]));v.setInt16(o,x<0?x*0x8000:x*0x7FFF,true);} let bin=''; new Uint8Array(ab).forEach(x=>bin+=String.fromCharCode(x)); const a=document.getElementById('wavDl'); a.href='data:audio/wav;base64,'+btoa(bin); a.classList.remove('hidden'); showSt(document.getElementById('sndStatus'),'ok',`สร้างไฟล์ .WAV แล้ว (${b.duration.toFixed(1)}s)`);showToast(`สร้างไฟล์ .WAV (${b.duration.toFixed(1)}s) แล้ว`,'ok');}catch{showToast('สร้างไฟล์ .WAV ไม่สำเร็จ','err');} }
 
     /* SERVER BLUEPRINT + AUDIT + SIMULATOR + BOT CODE */
@@ -1245,7 +1467,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     function loadBotCfg(){ try{const c=JSON.parse(localStorage.getItem('meovv_bot_cfg_v1')||'null'); if(!c)return; if(c.cmd)document.getElementById('botCmdName').value=c.cmd; if(c.btn)document.getElementById('botBtnLabel').value=c.btn; if(typeof c.url==='string')document.getElementById('botWebUrl').value=c.url; if(c.bg)document.getElementById('botBackupGuild').value=c.bg; if(Array.isArray(c.sh))c.sh.forEach(([id,v])=>{const s=SHIELDS.find(x=>x.id===id);if(s)s.on=!!v;});}catch{} }
     function toggleShield(id){ const s=SHIELDS.find(x=>x.id===id); if(!s)return; s.on=!s.on; saveBotCfg(); renderShields(); renderBotCode(); logTerm(s.on?'t-ok':'t-warn',`สวิตช์ "${s.name}" → ${s.on?'ON':'OFF'}`); showToast(`${s.on?'เปิด':'ปิด'} ${s.name.split(' (')[0]} แล้ว`,s.on?'ok':'err'); }
     function renderShields(){ const g=document.getElementById('shieldGrid'); if(!g)return; document.getElementById('shieldCountBadge').textContent=`เปิด ${SHIELDS.filter(x=>x.on).length}/${SHIELDS.length}`; g.innerHTML=SHIELDS.map(s=>`<div class="shield-card ${s.on?'on':''}" onclick="toggleShield('${s.id}')"><div><div style="font-size:12.5px;font-weight:600;color:#fff;">${s.name}</div><div style="font-size:11px;color:var(--muted);">${s.desc}</div></div><div class="sw-pill"></div></div>`).join(''); }
-    function selBotTab(t){ curBotTab=t; ['main','pull','reg','setup'].forEach(k=>document.getElementById('bt'+k[0].toUpperCase()+k.slice(1))?.classList.toggle('active',k===t)); renderBotCode(); }
+    function selBotTab(t){ curBotTab=t; ['main','pull','reg','setup','pkg','env','sql'].forEach(k=>document.getElementById('bt'+k[0].toUpperCase()+k.slice(1))?.classList.toggle('active',k===t)); renderBotCode(); }
     function renderBotCode(){
       const cmd=(document.getElementById('botCmdName')?.value||'meovv').toLowerCase().replace(/[^a-z0-9_-]/g,'')||'meovv';
       const btnLbl=(document.getElementById('botBtnLabel')?.value||'เปิดเว็บ meovv').replace(/'/g,"\\'");
@@ -1255,6 +1477,9 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       if(curBotTab==='reg'){ out.textContent=`// register-commands.js — ลงทะเบียนแค่ 1 คำสั่งเดียว (/${cmd})\nimport 'dotenv/config';\nimport { REST, Routes, SlashCommandBuilder } from 'discord.js';\nconst commands = [ new SlashCommandBuilder().setName('${cmd}').setDescription('เปิดเว็บ meovv และปุ่มสร้างเซิร์ฟเวอร์อัตโนมัติ (Admin)') ].map(c => c.toJSON());\nawait new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN).put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });\nconsole.log('ลงทะเบียน /${cmd} เรียบร้อย!');`; return; }
       if(curBotTab==='pull'){ out.textContent=`// oauth-pull.js — OAuth2 guilds.join + Supabase (เก็บ access + refresh token)\nimport 'dotenv/config';\nimport express from 'express';\nimport { createClient } from '@supabase/supabase-js';\nconst app = express(), sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);\nconst API = process.env.DISCORD_API_BASE || ('https://' + 'discord.com/api');\napp.get('/verify', (_, res) => res.redirect(\`\${API.replace('/api','')}/oauth2/authorize?client_id=\${process.env.CLIENT_ID}&response_type=code&redirect_uri=\${encodeURIComponent(process.env.REDIRECT_URI)}&scope=identify%20guilds.join\`));\napp.get('/callback', async (req, res) => {\n  const tok = await (await fetch(\`\${API}/oauth2/token\`, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: new URLSearchParams({ client_id:process.env.CLIENT_ID, client_secret:process.env.CLIENT_SECRET, grant_type:'authorization_code', code:req.query.code, redirect_uri:process.env.REDIRECT_URI }) })).json();\n  const me = await (await fetch(\`\${API}/users/@me\`, { headers:{ Authorization:\`Bearer \${tok.access_token}\` } })).json();\n  await sb.from('oauth_tokens').upsert({ discord_id: me.id, access_token: tok.access_token, refresh_token: tok.refresh_token, expires_at: new Date(Date.now()+(tok.expires_in||604800)*1000).toISOString() });\n  res.send('ยืนยันตัวตนสำเร็จ!');\n});\nasync function getFreshToken(row) {\n  if (new Date(row.expires_at).getTime() > Date.now() + 60000) return row.access_token;\n  const r = await (await fetch(\`\${API}/oauth2/token\`, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body: new URLSearchParams({ client_id:process.env.CLIENT_ID, client_secret:process.env.CLIENT_SECRET, grant_type:'refresh_token', refresh_token:row.refresh_token }) })).json();\n  if (!r.access_token) return null;\n  await sb.from('oauth_tokens').upsert({ discord_id: row.discord_id, access_token: r.access_token, refresh_token: r.refresh_token || row.refresh_token, expires_at: new Date(Date.now()+(r.expires_in||604800)*1000).toISOString() });\n  return r.access_token;\n}\napp.post('/admin/pull-all', async (req, res) => {\n  if (req.headers['x-admin-key'] !== process.env.ADMIN_KEY) return res.sendStatus(403);\n  const { data = [] } = await sb.from('oauth_tokens').select('*');\n  let ok = 0;\n  for (const row of data) { const token = await getFreshToken(row); if (!token) continue; const p = await fetch(\`\${API}/v10/guilds/\${${bgExpr}}/members/\${row.discord_id}\`, { method:'PUT', headers:{ Authorization:\`Bot \${process.env.DISCORD_TOKEN}\`, 'Content-Type':'application/json' }, body: JSON.stringify({ access_token: token }) }); if (p.ok || p.status === 204) ok++; }\n  res.json({ pulled: ok, total: data.length });\n});\napp.listen(3000, () => console.log('OAuth2 Pull ready :3000'));`; return; }
       if(curBotTab==='setup'){ out.textContent=JSON.stringify(blueprint,null,2); return; }
+      if(curBotTab==='pkg'){ out.textContent=BOT_PROJ.pkg; return; }
+      if(curBotTab==='env'){ out.textContent=BOT_PROJ.env; return; }
+      if(curBotTab==='sql'){ out.textContent=`-- Supabase SQL Schema สำหรับ OAuth2 Member Backup & Verification\nCREATE TABLE IF NOT EXISTS public.oauth_tokens (\n  discord_id TEXT PRIMARY KEY,\n  access_token TEXT NOT NULL,\n  refresh_token TEXT NOT NULL,\n  expires_at TIMESTAMPTZ NOT NULL,\n  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()\n);\n\nALTER TABLE public.oauth_tokens ENABLE ROW LEVEL SECURITY;\n-- ใช้ Service Role Key จากฝั่งเซิร์ฟเวอร์ (oauth-pull.js) เท่านั้นในการอ่าน/เขียน Token\nCREATE POLICY "service_role_only" ON public.oauth_tokens\n  FOR ALL USING (auth.role() = 'service_role')\n  WITH CHECK (auth.role() = 'service_role');`; return; }
       const guards=[];
       if(on('gift'))guards.push(`  const clean = m.content.normalize('NFKC').replace(/[\\u200B-\\u200D\\uFEFF\\s]+/g, '').toLowerCase();\n  if (/gift\\.truemoney|discord-?nitro|free-?nitro|steamm?com/i.test(clean) && !m.member?.permissions.has(PermissionFlagsBits.Administrator)) { await m.delete().catch(()=>{}); await m.member.timeout(600000,'Anti-Gift Snipe').catch(()=>{}); return; }`);
       if(on('inv'))guards.push(`  if (/(discord\\.gg|discord\\.com\\/invite)\\//i.test(m.content) && !m.member?.permissions.has(PermissionFlagsBits.Administrator)) { await m.delete().catch(()=>{}); return; }`);
@@ -1263,7 +1488,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       out.textContent=`// index.js — meovv v5 (1 คำสั่งเดียว /${cmd} + Auto-Build Server + ป้องกัน 5 ชั้น)\nimport 'dotenv/config';\nimport { Client, GatewayIntentBits, PermissionFlagsBits, ChannelType, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';\nconst BLUEPRINT = ${JSON.stringify(blueprint)};\nconst client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildModeration] }), spamMap = new Map();\nclient.once('ready', () => console.log('meovv v5 online:', client.user.tag));\n\nasync function autoBuildServer(guild) {\n  const roleMap = new Map();\n  for (const r of BLUEPRINT.roles) {\n    const perms = r.perm === 'admin' ? [PermissionFlagsBits.Administrator] : r.perm === 'staff' ? [PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ModerateMembers] : [];\n    const created = guild.roles.cache.find(x => x.name === r.name) || await guild.roles.create({ name: r.name, color: parseInt(r.color.slice(1), 16), permissions: perms, hoist: r.perm !== 'member' });\n    roleMap.set(r.name, created);\n  }\n  const memberRole = guild.roles.cache.find(x => x.name.includes('Member')) || roleMap.values().next().value;\n  const staffRole = [...roleMap.values()].find(x => x.permissions.has(PermissionFlagsBits.ManageMessages));\n  for (const cat of BLUEPRINT.cats) {\n    const parent = await guild.channels.create({ name: cat.name, type: ChannelType.GuildCategory });\n    for (const ch of cat.chs) {\n      const ov = [];\n      if (ch.access === 'member' && memberRole) ov.push({ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, { id: memberRole.id, allow: [PermissionFlagsBits.ViewChannel] });\n      if (ch.access === 'staff') { ov.push({ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }); if (staffRole) ov.push({ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }); }\n      const createdCh = await guild.channels.create({ name: ch.name, type: ch.type === 'voice' ? ChannelType.GuildVoice : ChannelType.GuildText, parent: parent.id, permissionOverwrites: ov });\n      if (ch.type === 'text' && ch.tag === 'verify') await createdCh.send({ embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle('🛡️ ยืนยันตัวตนเข้าเซิร์ฟเวอร์')], components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('meovv_verify').setLabel('✅ ยืนยันตัวตน').setStyle(ButtonStyle.Success))] });\n      if (ch.type === 'text' && ch.tag === 'ticket') await createdCh.send({ embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle('🎫 เปิดตั๋วติดต่อแอดมิน / สั่งซื้อ')], components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('meovv_ticket').setLabel('📩 เปิดตั๋ว').setStyle(ButtonStyle.Primary))] });\n    }\n  }\n}\n\nclient.on('interactionCreate', async (i) => {\n  if (i.isChatInputCommand() && i.commandName === '${cmd}') {\n    const embed = new EmbedBuilder().setColor(0xe12d84).setTitle('✨ ศูนย์รวมบริการ & ระบบอัตโนมัติ meovv').setDescription('กดปุ่มด้านล่างเพื่อเปิดเว็บหลัก หรือแอดมินกดสร้างห้อง/ยศทั้งเซิร์ฟอัตโนมัติได้ทันที');\n    const btns = [new ButtonBuilder().setLabel('${btnLbl}').setEmoji('🌐').setStyle(ButtonStyle.Link).setURL(${webExpr})];\n    if (i.memberPermissions?.has(PermissionFlagsBits.Administrator)) btns.push(new ButtonBuilder().setCustomId('meovv_autobuild').setLabel('⚡ สร้างทั้งเซิร์ฟอัตโนมัติ').setStyle(ButtonStyle.Success));\n    return i.reply({ embeds: [embed], components: [new ActionRowBuilder().addComponents(btns)] });\n  }\n  if (i.isButton() && i.customId === 'meovv_autobuild') {\n    if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) return i.reply({ content: 'เฉพาะแอดมินเท่านั้น', ephemeral: true });\n    await i.reply({ content: '⚡ กำลังสร้างยศ หมวดหมู่ และห้องทั้งหมดตาม Blueprint...', ephemeral: true });\n    await autoBuildServer(i.guild);\n    return i.followUp({ content: '✅ สร้างทั้งเซิร์ฟเวอร์เรียบร้อย!', ephemeral: true });\n  }\n  if (i.isButton() && i.customId === 'meovv_verify') {\n    const r = i.guild.roles.cache.find(x => x.name.includes('Member'));\n    if (r) await i.member.roles.add(r).catch(()=>{});\n    return i.reply({ content: '✅ ยืนยันตัวตนแล้ว!', ephemeral: true });\n  }\n});\nclient.on('messageCreate', async (m) => {\n  if (m.author.bot || !m.guild) return;\n${guards.join('\n')||'  // (ปิดฟิลเตอร์ข้อความ)'}\n});${antiNuke}\nclient.login(process.env.DISCORD_TOKEN);`;
     }
 
-    function resetSim(){ sim={v:false,ch:'verify',roles:[],tOpen:false,tMsgs:[],tLog:'',gJoin:false,gWin:''}; renderSim(); }
+    function resetSim(){ sim={v:false,ch:'verify',roles:[],tOpen:false,tMsgs:[],tLog:'',gJoin:false,gWin:'',voiceJoined:false,voiceSpeaking:false}; renderSim(); }
     function renderSim(){
       const allChs=[]; blueprint.cats.forEach((cat,ci)=>cat.chs.forEach((ch,chi)=>allChs.push({...ch,id:`c${ci}_${chi}`,cat:cat.name})));
       const pick=allChs.find(c=>c.tag===sim.ch||c.id===sim.ch)||allChs[0]||{id:'v',name:'ยืนยันตัวตน',type:'text',access:'public',tag:'verify'};
@@ -1272,12 +1497,13 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       document.getElementById('simChList').innerHTML=blueprint.cats.map((cat,ci)=>`<div class="sim-cat">${esc(cat.name)}</div>`+cat.chs.map((ch,chi)=>{const id=`c${ci}_${chi}`,lk=ch.access!=='public'&&!sim.v; return `<button type="button" class="sim-ch ${pick.id===id?'active':''} ${lk?'locked':''}" onclick="if(!${lk}){sim.ch='${ch.tag||id}';renderSim()}"><span>${ch.type==='voice'?'🔊':'#'} ${esc(ch.name)}</span><span>${lk?'🔒':(ch.access==='staff'?'🛡️':'')}</span></button>`;}).join('')).join('');
       document.getElementById('simChTitle').textContent=`${pick.type==='voice'?'🔊':'#'} ${pick.name}`;
       const b=document.getElementById('simBody');
-      if(pick.tag==='verify')b.innerHTML=`<div class="sim-msg"><strong>🛡️ ยืนยันตัวตน</strong><p style="margin:6px 0 10px;color:var(--dc-muted);">กดยืนยันเพื่อปลดล็อก ${allChs.length} ห้อง (${blueprint.cats.length} หมวดหมู่)</p>${sim.v?'<span class="badge b-mint">ยืนยันแล้ว</span>':'<button type="button" class="btn btn-primary btn-sm" onclick="sim.v=true;sim.roles.push(\'Member\');sim.ch=\'welcome\';renderSim()">✅ กดยืนยันตัวตน</button>'}</div>`;
-      else if(pick.tag==='roles')b.innerHTML=`<div class="sim-msg"><strong>🎨 รับยศสีจาก Blueprint (${blueprint.roles.length} ยศ)</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${blueprint.roles.filter(r=>r.perm!=='admin').map(r=>`<button type="button" class="btn ${sim.roles.includes(r.name)?'btn-primary':'btn-secondary'} btn-sm" onclick="const i=sim.roles.indexOf('${escA(r.name)}');i<0?sim.roles.push('${escA(r.name)}'):sim.roles.splice(i,1);renderSim()"><span class="role-dot" style="background:${safeHex(r.color)};"></span>${esc(r.name)}</button>`).join('')}</div></div>`;
-      else if(pick.tag==='ticket')b.innerHTML=sim.tOpen?`<div class="sim-msg"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>🎫 #ticket-001</strong><button type="button" class="btn btn-danger btn-sm" onclick="sim.tLog=sim.tMsgs.map(m=>m.by+': '+m.t).join('\\n');sim.tOpen=false;renderSim()">ปิด &amp; Transcript</button></div>${sim.tMsgs.map(m=>`<div style="font-size:12.5px;margin-bottom:4px;"><strong>${esc(m.by)}:</strong> ${esc(m.t)}</div>`).join('')}<form onsubmit="event.preventDefault();const i=document.getElementById('stInp');if(i.value.trim()){sim.tMsgs.push({by:'คุณ',t:i.value.trim()});renderSim()}" style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="stInp" placeholder="พิมพ์ข้อความ..." required><button class="btn btn-primary btn-sm">ส่ง</button></form></div>`:`<div class="sim-msg"><strong>🎫 เปิดตั๋วสั่งงาน</strong><div style="margin-top:8px;"><button type="button" class="btn btn-primary btn-sm" onclick="sim.tOpen=true;sim.tMsgs=[{by:'meovv Bot',t:'แจ้งรายละเอียดได้เลยครับ'}];renderSim()">📩 เปิดตั๋ว</button></div>${sim.tLog?`<pre class="code-box" style="margin-top:10px;">${esc(sim.tLog)}</pre>`:''}</div>`;
-      else if(pick.tag==='giveaway')b.innerHTML=`<div class="sim-msg"><strong>🎉 สุ่มแจกเซ็ตการ์ด 69฿</strong><div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="btn ${sim.gJoin?'btn-secondary':'btn-primary'} btn-sm" onclick="sim.gJoin=true;renderSim()">${sim.gJoin?'✅ เข้าร่วมแล้ว':'🎉 เข้าร่วม'}</button><button type="button" class="btn btn-secondary btn-sm" onclick="sim.gWin=sim.gJoin?'🏆 ผู้โชคดีคือ คุณ!':'กดเข้าร่วมก่อนครับ';renderSim()">สุ่มผู้โชคดี</button></div>${sim.gWin?`<div class="status-box show ok">${esc(sim.gWin)}</div>`:''}</div>`;
-      else if(pick.type==='voice')b.innerHTML=`<div class="sim-msg"><strong>🔊 ห้องเสียง: ${esc(pick.name)}</strong><p style="margin:6px 0 0;color:var(--dc-muted);">หมวด ${esc(pick.cat)}</p></div>`;
-      else b.innerHTML=`<div class="sim-msg"><strong># ${esc(pick.name)}</strong><p style="margin:6px 0 0;color:var(--dc-muted);">หมวดหมู่: ${esc(pick.cat)} · สิทธิ์: ${pick.access==='staff'?'เฉพาะทีมงาน':pick.access==='public'?'เห็นทุกคน':'หลังยืนยันตัวตน'}</p></div>`;
+      const roleBar = sim.roles.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">${sim.roles.map(r=>`<span class="badge b-pink" style="font-size:10.5px;">${esc(r)}</span>`).join('')}</div>` : '';
+      if(pick.tag==='verify')b.innerHTML=roleBar+`<div class="sim-msg"><strong>🛡️ ยืนยันตัวตน</strong><p style="margin:6px 0 10px;color:var(--dc-muted);">กดยืนยันเพื่อปลดล็อก ${allChs.length} ห้อง (${blueprint.cats.length} หมวดหมู่)</p>${sim.v?'<span class="badge b-mint">ยืนยันแล้ว</span>':'<button type="button" class="btn btn-primary btn-sm" onclick="sim.v=true;sim.roles.push(\'Member\');sim.ch=\'welcome\';renderSim()">✅ กดยืนยันตัวตน</button>'}</div>`;
+      else if(pick.tag==='roles')b.innerHTML=roleBar+`<div class="sim-msg"><strong>🎨 รับยศสีจาก Blueprint (${blueprint.roles.length} ยศ)</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${blueprint.roles.filter(r=>r.perm!=='admin').map(r=>`<button type="button" class="btn ${sim.roles.includes(r.name)?'btn-primary':'btn-secondary'} btn-sm" onclick="const i=sim.roles.indexOf('${escA(r.name)}');i<0?sim.roles.push('${escA(r.name)}'):sim.roles.splice(i,1);renderSim()"><span class="role-dot" style="background:${safeHex(r.color)};"></span>${esc(r.name)}</button>`).join('')}</div></div>`;
+      else if(pick.tag==='ticket')b.innerHTML=roleBar+(sim.tOpen?`<div class="sim-msg"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>🎫 #ticket-001</strong><button type="button" class="btn btn-danger btn-sm" onclick="sim.tLog=sim.tMsgs.map(m=>m.by+': '+m.t).join('\\n');sim.tOpen=false;renderSim()">ปิด &amp; Transcript</button></div>${sim.tMsgs.map(m=>`<div style="font-size:12.5px;margin-bottom:4px;"><strong>${esc(m.by)}:</strong> ${esc(m.t)}</div>`).join('')}<form onsubmit="event.preventDefault();const i=document.getElementById('stInp');if(i.value.trim()){sim.tMsgs.push({by:'คุณ',t:i.value.trim()});renderSim()}" style="display:flex;gap:6px;margin-top:8px;"><input type="text" id="stInp" placeholder="พิมพ์ข้อความ..." required><button class="btn btn-primary btn-sm">ส่ง</button></form></div>`:`<div class="sim-msg"><strong>🎫 เปิดตั๋วสั่งงาน</strong><div style="margin-top:8px;"><button type="button" class="btn btn-primary btn-sm" onclick="sim.tOpen=true;sim.tMsgs=[{by:'meovv Bot',t:'แจ้งรายละเอียดได้เลยครับ'}];renderSim()">📩 เปิดตั๋ว</button></div>${sim.tLog?`<pre class="code-box" style="margin-top:10px;">${esc(sim.tLog)}</pre>`:''}</div>`);
+      else if(pick.tag==='giveaway')b.innerHTML=roleBar+`<div class="sim-msg"><strong>🎉 สุ่มแจกเซ็ตการ์ด 69฿</strong><div style="display:flex;gap:8px;margin-top:8px;"><button type="button" class="btn ${sim.gJoin?'btn-secondary':'btn-primary'} btn-sm" onclick="sim.gJoin=true;renderSim()">${sim.gJoin?'✅ เข้าร่วมแล้ว':'🎉 เข้าร่วม'}</button><button type="button" class="btn btn-secondary btn-sm" onclick="sim.gWin=sim.gJoin?'🏆 ผู้โชคดีคือ คุณ!':'กดเข้าร่วมก่อนครับ';renderSim()">สุ่มผู้โชคดี</button></div>${sim.gWin?`<div class="status-box show ok">${esc(sim.gWin)}</div>`:''}</div>`;
+      else if(pick.type==='voice')b.innerHTML=roleBar+`<div class="sim-msg"><strong>🔊 ห้องเสียง: ${esc(pick.name)}</strong><p style="margin:6px 0 10px;color:var(--dc-muted);">หมวด ${esc(pick.cat)}</p><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><button type="button" class="btn ${sim.voiceJoined?'btn-danger':'btn-primary'} btn-sm" onclick="sim.voiceJoined=!sim.voiceJoined;if(!sim.voiceJoined)sim.voiceSpeaking=false;renderSim()">${sim.voiceJoined?'ออกจากห้องเสียง':'🎙️ เข้าร่วมห้องเสียง'}</button>${sim.voiceJoined?`<button type="button" class="btn ${sim.voiceSpeaking?'btn-primary':'btn-secondary'} btn-sm" onclick="sim.voiceSpeaking=!sim.voiceSpeaking;renderSim()">${sim.voiceSpeaking?'🔊 กำลังพูด...':'🎤 ทดสอบไมค์'}</button>`:''}</div>${sim.voiceJoined?`<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid ${sim.voiceSpeaking?'rgba(34,197,94,.6)':'rgba(255,255,255,.1)'};display:flex;align-items:center;gap:8px;font-size:12px;"><span style="width:8px;height:8px;border-radius:50%;background:${sim.voiceSpeaking?'#22c55e':'#71717a'};"></span><span>${esc(curUser?.name||'คุณ')} · ${sim.voiceSpeaking?'กำลังส่งเสียง (24 ms)':'เชื่อมต่อห้องเสียงแล้ว'}</span></div>`:''}</div>`;
+      else b.innerHTML=roleBar+`<div class="sim-msg"><strong># ${esc(pick.name)}</strong><p style="margin:6px 0 0;color:var(--dc-muted);">หมวดหมู่: ${esc(pick.cat)} · สิทธิ์: ${pick.access==='staff'?'เฉพาะทีมงาน':pick.access==='public'?'เห็นทุกคน':'หลังยืนยันตัวตน'}</p></div>`;
     }
 
     /* ORDER LOOKUP, WALLET, SLIP, MARKET, BRIEF, AUTH, ADMIN, BOT */
@@ -1311,7 +1537,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     function doLogout(){ curUser=null; localStorage.removeItem('meovv_session_v1'); updAuth(); closeModal('authModal'); goView('home'); showToast('ออกจากระบบแล้ว','ok'); }
     function updAuth(){ const a1=document.getElementById('navAdminBtn'),a2=document.getElementById('mobAdminBtn'),a3=document.getElementById('profAdminShortcut'),bt=document.getElementById('authBtn'); if(!curUser){a1.classList.add('hidden');a2.classList.add('hidden');a3?.classList.add('hidden');bt.textContent='เข้าสู่ระบบ';return;} bt.textContent=curUser.name; a1.classList.toggle('hidden',!curUser.isAdmin); a2.classList.toggle('hidden',!curUser.isAdmin); a3?.classList.toggle('hidden',!curUser.isAdmin); }
 
-    function swAdminTab(t){ const map={ops:['atOps','apOps'],shop:['atShop','apShop'],sales:['atSales','apSales'],tech:['atTech','apTech'],launch:['atLaunch','apLaunch']}; Object.entries(map).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(map[t]?.[1])); }
+    function swAdminTab(t){ const map={ops:['atOps','apOps'],shop:['atShop','apShop'],sales:['atSales','apSales'],launch:['atLaunch','apLaunch']}; Object.entries(map).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(map[t]?.[1])); }
     const LAUNCH_ITEMS = ['อัปโหลด index.html ขึ้น GitHub Pages ฟรีแล้ว','ตั้งเบอร์ TrueMoney Wallet และโลโก้ร้านจริงแล้ว','ทดสอบส่ง Webhook การ์ดเข้าเซิร์ฟตัวอย่างสำเร็จ','ทดสอบสร้างไฟล์อิโมจิ .GIF (GIF89a 128px) สำเร็จ','ทดสอบตรวจสลิป EMVCo TLV + CRC16 และกันซ้ำแล้ว','ทดสอบ Live Terminal & ตั้งไฟล์ .env รันบอท /meovv','โพสต์โปรโมตหา 5 ออเดอร์แรกใน Facebook/Discord/TikTok'];
     function toggleLaunch(i){ const idx=launchChk.indexOf(i); idx<0?launchChk.push(i):launchChk.splice(idx,1); try{localStorage.setItem('meovv_launch_chk_v1',JSON.stringify(launchChk));}catch{} renderLaunch(); }
     function renderLaunch(){ const n=launchChk.length; document.getElementById('launchBadge').textContent=`${n} / ${LAUNCH_ITEMS.length}`; document.getElementById('kLaunch').textContent=`${n} / ${LAUNCH_ITEMS.length}`; document.getElementById('launchList').innerHTML=LAUNCH_ITEMS.map((t,i)=>{const d=launchChk.includes(i);return `<div class="chk-row ${d?'done':''}" onclick="toggleLaunch(${i})"><span>${d?'✅':'⬜'}</span><span>${i+1}. ${t}</span></div>`;}).join(''); }
@@ -1320,7 +1546,6 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     const SALES_SCRIPTS = {op:`หวัดดีครับ! สนใจแต่งการ์ดเดี่ยว (39฿), เซ็ต 4–5 ห้อง (69฿), จัดเซิร์ฟอัตโนมัติ (99฿) หรือ Pro Shield (149฿) ดีครับ?`,tr:`สำหรับงานการ์ด 39฿–69฿ ไม่ต้องให้ยศแอดมินครับ แค่ส่งลิงก์ Webhook เฉพาะห้อง พอเสร็จลบออกได้ทันที`,up:`แนะนำอัปเป็นชุด 69฿ (ครบ 4–5 ห้อง + อิโมจิ .GIF) หรือชุด 149฿ Pro Shield ได้ทั้งจัดเซิร์ฟ + กันดักซอง/กันยิงห้อง + ดึงคนเข้าเซิร์ฟสำรอง OAuth2 ครับ`};
     function showSalesScript(k){ ['op','tr','up'].forEach(x=>document.getElementById('ss'+x[0].toUpperCase()+x[1]).classList.toggle('active',x===k)); document.getElementById('salesScriptOut').textContent=SALES_SCRIPTS[k]; }
     const BOT_PROJ = {pkg:`{\n  "name": "meovv-discord-bot",\n  "version": "5.0.0",\n  "type": "module",\n  "scripts": {\n    "register": "node register-commands.js",\n    "start": "node index.js"\n  },\n  "dependencies": {\n    "discord.js": "^14.16.3",\n    "dotenv": "^16.4.5",\n    "express": "^4.19.2",\n    "@supabase/supabase-js": "^2.45.0"\n  }\n}`,reg:`// ลงทะเบียน 1 คำสั่งเดียว (/meovv)\nimport 'dotenv/config';\nimport { REST, Routes, SlashCommandBuilder } from 'discord.js';\nconst cmds = [ new SlashCommandBuilder().setName('meovv').setDescription('เปิดเว็บ meovv และปุ่มสร้างเซิร์ฟเวอร์อัตโนมัติ (Admin)') ].map(c => c.toJSON());\nawait new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN).put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: cmds });\nconsole.log('ลงทะเบียน /meovv เรียบร้อย!');`,env:`DISCORD_TOKEN=\nCLIENT_ID=\nCLIENT_SECRET=\nGUILD_ID=\nBACKUP_GUILD_ID=\nWEB_URL=\nREDIRECT_URI=\nSUPABASE_URL=\nSUPABASE_SERVICE_KEY=\nADMIN_KEY=`};
-    function showBotProj(k){ ['pkg','reg','env'].forEach(x=>document.getElementById('bp'+x[0].toUpperCase()+x.slice(1)).classList.toggle('active',x===k)); document.getElementById('botProjOut').textContent=BOT_PROJ[k]; }
     function genCode(){ const a=+document.getElementById('genAmt').value||39,ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++)s+=ch[Math.floor(Math.random()*ch.length)]; const code='MEOVV-'+s; codes.unshift({code,amount:a,used:false}); try{localStorage.setItem('meovv_codes_v1',JSON.stringify(codes));}catch{} renderCodes(); showToast(`สร้างโค้ด ${code} (฿${a}) แล้ว`,'ok'); }
     function renderCodes(){ document.getElementById('kCode').textContent=`${codes.filter(x=>!x.used).length} โค้ด`; document.getElementById('codesList').innerHTML=codes.map(c=>`<div style="display:flex;justify-content:space-between;font-size:12px;font-family:var(--mono);padding:3px 0;border-bottom:1px solid var(--line);"><span>${esc(c.code)} (฿${c.amount})</span><span class="badge ${c.used?'b-rose':'b-mint'}">${c.used?'ใช้แล้ว':'พร้อมใช้'}</span></div>`).join('')||'<div style="font-size:12px;color:var(--muted);">ยังไม่มีโค้ด</div>'; }
     function cycleOrd(id){ const o=orders.find(x=>x.id===id); if(!o)return; const s=['deposit','working','done']; o.status=s[(s.indexOf(o.status)+1)%3]; try{localStorage.setItem('meovv_orders_v1',JSON.stringify(orders));}catch{} renderOrders(); showToast(`เปลี่ยนสถานะคิวเป็น ${o.status}`,'ok'); }
@@ -1339,9 +1564,16 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     function toggleBot(f){ botOpen=typeof f==='boolean'?f:!botOpen; document.getElementById('botPanel').classList.toggle('open',botOpen); if(botOpen)setTimeout(()=>document.getElementById('botInp')?.focus(),40); }
     function saveChat(){ try{localStorage.setItem('meovv_chat_v1',JSON.stringify(chatLog.slice(-30)));}catch{} }
     function addMsg(role,text,acts=[],persist=true){ if(persist){chatLog.push({r:role,t:text});saveChat();} const box=document.getElementById('botMsgs'), d=document.createElement('div'); d.className='bot-m '+(role==='usr'?'usr':'bot'); d.textContent=text; if(acts.length){const rw=document.createElement('div');rw.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;';acts.forEach(a=>{const b=document.createElement('button');b.type='button';b.className='btn '+(a.p?'btn-primary':'btn-secondary')+' btn-sm';b.style.cssText='padding:3px 8px;font-size:11px;min-height:28px;';b.textContent=a.l;b.onclick=a.fn;rw.appendChild(b);});d.appendChild(rw);} box.appendChild(d); box.scrollTop=box.scrollHeight; }
+    function showTypingBubble(){
+      const box=document.getElementById('botMsgs'); if(!box)return null;
+      const d=document.createElement('div'); d.className='bot-m bot bot-typing';
+      d.innerHTML='<div class="typing-dots"><span></span><span></span><span></span></div>';
+      box.appendChild(d); box.scrollTop=box.scrollHeight; return d;
+    }
     function botReply(text, acts=[]){
       const st=document.getElementById('botSubStatus'); if(st)st.textContent='● กำลังพิมพ์...';
-      setTimeout(()=>{ if(st)st.textContent='● ออนไลน์ · สั่งทำ/แก้เซิร์ฟ/ถามได้หมด'; addMsg('bot',text,acts); }, 240);
+      const tp=showTypingBubble();
+      setTimeout(()=>{ if(tp)tp.remove(); if(st)st.textContent='● ออนไลน์ · สั่งทำ/แก้เซิร์ฟ/ถามได้หมด'; addMsg('bot',text,acts); }, 280);
     }
     function clearBot(){ concierge={step:0,pack:'',price:0,dc:''}; botCtx={lastTopic:''}; chatLog=[]; saveChat(); document.getElementById('botMsgs').innerHTML=''; addMsg('bot','หวัดดีครับ มีอะไรให้ช่วยเรื่องดิสคอร์ดหรือร้าน meovv คุยมาได้เลยครับ\n\nลองสั่งผมตรงๆ ได้เลยนะ เช่น "สร้างเซิร์ฟร้านขายของ", "เพิ่มห้อง โปรโมชัน", "ราคาเท่าไหร่" หรือให้ช่วยกรอกบรีฟสั่งทำก็ได้ครับ',[{l:'สั่งทำด่วน',p:true,fn:startOrderConcierge},{l:'เปิด Server OS',fn:()=>goView('serveros')}],false); }
     function loadChat(){ try{chatLog=JSON.parse(localStorage.getItem('meovv_chat_v1')||'[]');}catch{chatLog=[];} if(!chatLog.length){clearBot();return;} document.getElementById('botMsgs').innerHTML=''; chatLog.forEach(m=>addMsg(m.r,m.t,[],false)); }
@@ -1457,9 +1689,12 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       // 12. Service Terms & Navigation shortcuts
       if(/กติกา|ข้อตกลง|คืนเงิน|แก้งาน/.test(t)){ botReply('กติการ้านมีครบ 9 ข้อครับ หลักๆ คือมัดจำ 50%, แก้ฟรี 2 ครั้งใน 48 ชม., ส่งงานไม่ได้คืนเงิน 100% และระบุขอบเขตระบบป้องกัน/OAuth2 ชัดเจน',[{l:'อ่านครบ 9 ข้อ',p:true,fn:()=>{goView('shop');swShopTab('pkg');}}]); return; }
       if(t==='/os'||/เปิด.*server|จำลองเซิร์ฟ/.test(t)){ goView('serveros'); botReply('เปิดหน้า Server OS ให้แล้วครับ'); return; }
-      if(t==='/studio'||t==='/card'||/แต่งการ์ด|อิโมจิ|แบนเนอร์|ตัดเสียง|หน้า bio/.test(t)){ goView('studio'); botReply('เปิดหน้า Creative Studio ให้แล้วครับ เลือกแท็บด้านบนได้เลย'); return; }
-      if(t==='/sec'||t==='/bot'||/โค้ดบอท|บอท/.test(t)){ goView('security'); botReply('เปิดหน้า Security & Bot พร้อม Live Terminal ให้แล้วครับ'); return; }
-      if(t==='/shop'||t==='/price'||t==='/wallet'){ goView('shop'); botReply('เปิดหน้าร้านค้า & กระเป๋าให้แล้วครับ'); return; }
+      if(t==='/studio'||t==='/card'||/แต่งการ์ด|อิโมจิ|แบนเนอร์|ตัดเสียง/.test(t)){ goView('studio'); botReply('เปิดหน้า Creative Studio ให้แล้วครับ เลือกแท็บด้านบนได้เลย'); return; }
+      if(/หน้า bio|ทำ bio|โปรไฟล์/.test(t)){ goView('studio'); swStudioTab('bio'); botReply('เปิดแท็บ หน้า Bio Discord ให้แล้วครับ'); return; }
+      if(/โค้ดบอท|sql|supabase/.test(t)){ goView('security'); swSecTab('code'); botReply('เปิดหน้า Bot & Shield (แท็บโค้ดบอท & SQL) ให้แล้วครับ'); return; }
+      if(/สต็อก|จัดการออเดอร์/.test(t)){ goView('shop'); swShopTab('ops'); botReply('เปิดแท็บจัดการสต็อก & ออเดอร์ /store ให้แล้วครับ'); return; }
+      if(t==='/sec'||t==='/bot'||/บอท/.test(t)){ goView('security'); swSecTab('runtime'); botReply('เปิดหน้า Bot & Shield พร้อมตัวควบคุมบอทจริงให้แล้วครับ'); return; }
+      if(t==='/shop'||t==='/price'||t==='/wallet'){ goView('shop'); botReply('เปิดหน้าร้านค้า & การเงินให้แล้วครับ'); return; }
 
       // 13. DeepSeek V4.1 Flash AI fallback (with deterministic offline backup)
       askDeepSeekAssistant(raw);
@@ -1468,6 +1703,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     async function askDeepSeekAssistant(message) {
       const st = document.getElementById('botSubStatus');
       if (st) st.textContent = '● DeepSeek V4.1 Flash กำลังคิด...';
+      const tp = showTypingBubble();
       try {
         const r = await fetch('/api/ai/chat', {
           method: 'POST',
@@ -1475,6 +1711,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
           body: JSON.stringify({ message, mode: 'studio' })
         });
         const d = await r.json();
+        if (tp) tp.remove();
         const tag = d?.source === 'deepseek' ? `\n\n— DeepSeek V4.1 Flash` : '';
         addMsg('bot', (d?.reply || 'ขออภัยครับ ลองถามใหม่อีกครั้งนะครับ') + tag, [
           { l: '🛍️ หน้าร้าน /store', p: true, fn: () => { location.href = '/store'; } },
@@ -1482,6 +1719,7 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
           { l: 'สั่งทำด่วน', fn: startOrderConcierge }
         ]);
       } catch {
+        if (tp) tp.remove();
         addMsg('bot', 'ระบบผู้ช่วยพร้อมช่วยสร้างเซิร์ฟเวอร์ เพิ่มห้อง/ยศ หรือดูสินค้าในหน้าร้าน /store ครับ', [
           { l: '🛍️ หน้าร้าน /store', p: true, fn: () => { location.href = '/store'; } },
           { l: 'Server OS', fn: () => goView('serveros') }
@@ -1691,24 +1929,36 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
         const d = await r.json();
         const gate = document.getElementById('botAdminGate');
         const ctrl = document.getElementById('botLiveControls');
+        const shopGate = document.getElementById('shopOpsGate');
+        const shopLive = document.getElementById('shopOpsLive');
         const badge = document.getElementById('liveBotStateBadge');
         if (d.authenticated) {
           gate?.classList.add('hidden');
           ctrl?.classList.remove('hidden');
+          shopGate?.classList.add('hidden');
+          shopLive?.classList.remove('hidden');
           await refreshBotRuntime();
         } else {
           gate?.classList.remove('hidden');
           ctrl?.classList.add('hidden');
+          shopGate?.classList.remove('hidden');
+          shopLive?.classList.add('hidden');
           if (d.needsFirstRunClaim) {
             botGateMode = 'claim';
             document.getElementById('botGateTitle').textContent = 'ตั้งรหัสผ่านผู้ดูแลระบบครั้งแรก (First-Run Setup)';
             document.getElementById('botGateModeBadge').textContent = 'ตั้งรหัสครั้งแรก';
             document.getElementById('botAdminGateBtn').textContent = 'บันทึกรหัสแอดมิน';
+            if (document.getElementById('shopGateTitle')) document.getElementById('shopGateTitle').textContent = 'ตั้งรหัสผ่านผู้ดูแลระบบครั้งแรก (First-Run Setup)';
+            if (document.getElementById('shopGateModeBadge')) document.getElementById('shopGateModeBadge').textContent = 'ตั้งรหัสครั้งแรก';
+            if (document.getElementById('shopAdminGateBtn')) document.getElementById('shopAdminGateBtn').textContent = 'บันทึกรหัสแอดมิน';
           } else {
             botGateMode = 'login';
             document.getElementById('botGateTitle').textContent = 'ปลดล็อกสิทธิ์ผู้ดูแลระบบเพื่อควบคุมบอทจริง';
             document.getElementById('botGateModeBadge').textContent = d.envPasscodeConfigured ? 'ADMIN_PASSCODE' : 'รหัสผ่านแอดมิน';
             document.getElementById('botAdminGateBtn').textContent = 'ปลดล็อก';
+            if (document.getElementById('shopGateTitle')) document.getElementById('shopGateTitle').textContent = 'ปลดล็อกสิทธิ์ผู้ดูแลระบบเพื่อจัดการสต็อกและออเดอร์ /store จริง';
+            if (document.getElementById('shopGateModeBadge')) document.getElementById('shopGateModeBadge').textContent = d.envPasscodeConfigured ? 'ADMIN_PASSCODE' : 'รหัสผ่านแอดมิน';
+            if (document.getElementById('shopAdminGateBtn')) document.getElementById('shopAdminGateBtn').textContent = 'ปลดล็อก';
           }
           const inv = await (await fetch('/api/invite-config')).json().catch(() => null);
           if (inv?.ok && badge) {
@@ -1719,11 +1969,12 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
       } catch {}
     }
 
-    async function submitBotAdminGate(e) {
+    async function submitBotAdminGate(e, gateSource = 'bot') {
       e.preventDefault();
-      const inp = document.getElementById('botAdminPassInp');
-      const btn = document.getElementById('botAdminGateBtn');
-      const st = document.getElementById('botGateStatus');
+      const isShop = gateSource === 'shop';
+      const inp = document.getElementById(isShop ? 'shopAdminPassInp' : 'botAdminPassInp');
+      const btn = document.getElementById(isShop ? 'shopAdminGateBtn' : 'botAdminGateBtn');
+      const st = document.getElementById(isShop ? 'shopGateStatus' : 'botGateStatus');
       const passcode = (inp?.value || '').trim();
       if (!passcode) return;
       const endpoint = botGateMode === 'claim' ? '/api/admin/claim' : '/api/admin/login';
@@ -1742,8 +1993,8 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
           return;
         }
         adminBearerToken = d.token;
-        inp.value = '';
-        st.className = 'status-box';
+        if (inp) inp.value = '';
+        if (st) st.className = 'status-box';
         showToast(botGateMode === 'claim' ? 'ตั้งรหัสแอดมินและปลดล็อกแล้ว' : 'ปลดล็อกสิทธิ์ผู้ดูแลระบบแล้ว', 'ok');
         await checkBotAdminStatus();
       } catch (err) {
@@ -2267,10 +2518,10 @@ create policy "own_wallet" on wallets for select using (auth.uid() = user_id);</
     try{const w=JSON.parse(localStorage.getItem('meovv_wallet_v1')||'null');if(w){walletBal=+w.balance||0;ledger=w.ledger||[];tier=w.tier||'ฟรี';} codes=JSON.parse(localStorage.getItem('meovv_codes_v1')||'[]'); orders=JSON.parse(localStorage.getItem('meovv_orders_v1')||'[]'); drafts=JSON.parse(localStorage.getItem('meovv_drafts_v3')||'[]'); slips=JSON.parse(localStorage.getItem('meovv_slips_v1')||'[]'); cEmojis=JSON.parse(localStorage.getItem('meovv_custom_emojis_v1')||'[]'); launchChk=JSON.parse(localStorage.getItem('meovv_launch_chk_v1')||'[]'); const s=JSON.parse(localStorage.getItem('meovv_session_v1')||'null'); if(s?.email){curUser={...s,email:String(s.email).toLowerCase(),isAdmin:String(s.email).toLowerCase()===adminEmail};} const tc=JSON.parse(localStorage.getItem('meovv_tmn_cfg_v1')||'null'); if(tc?.num){shopTmn=tc.num;shopTmnName=tc.name||'ร้าน meovv';document.getElementById('admTmn').value=shopTmn;document.getElementById('admTmnName').value=shopTmnName; if(tc.brand){document.getElementById('wlName').value=tc.brand;document.getElementById('sbBrandName').textContent=tc.brand;document.getElementById('mobBrand').textContent=tc.brand;}} const lg=localStorage.getItem('meovv_site_logo_v1'); if(lg)applyLogo(lg);}catch{}
     loadBotCfg(); loadBp();
     if(location.hash.startsWith('#card=')){try{const p=decSt(location.hash);if(p?.embeds){msgState=p;goView('studio');}}catch{}}
-    if(location.hash.startsWith('#bio=')){try{const b=decSt(location.hash);if(b?.n){document.getElementById('bioName').value=b.n;document.getElementById('bioHandle').value=b.h||'';document.getElementById('bioCol').value=b.a||'#e12d84';document.getElementById('bioAbout').value=b.ab||'';document.getElementById('bioLinks').value=b.lk||'';goView('studio');swStudioTab('ban');}}catch{}}
+    if(location.hash.startsWith('#bio=')){try{const b=decSt(location.hash);if(b?.n){document.getElementById('bioName').value=b.n;document.getElementById('bioHandle').value=b.h||'';document.getElementById('bioCol').value=b.a||'#e12d84';document.getElementById('bioAbout').value=b.ab||'';document.getElementById('bioLinks').value=b.lk||'';goView('studio');swStudioTab('bio');}}catch{}}
     const dz=document.getElementById('slipDrop'); dz.ondragover=e=>{e.preventDefault();dz.classList.add('drag');}; dz.ondragleave=()=>dz.classList.remove('drag'); dz.ondrop=e=>{e.preventDefault();dz.classList.remove('drag');if(e.dataTransfer.files[0])handleSlip(e.dataTransfer.files[0]);};
     ['cmdModal','authModal','shareModal','exportModal'].forEach(id=>document.getElementById(id).onclick=e=>{if(e.target.id===id)closeModal(id);});
-    pushH(); popEd(); renPv(); renderDrafts(); updHomeCounts(); renderCE(); renderDecorators(); drawBanner(); renderBio(); renderBlueprint(); renderSim(); renderShields(); renderBotCode(); renderTmn(); renderWallet(); renderMk(); renderCodes(); renderOrders(); renderLaunch(); showPromoPost('fb'); showSalesScript('op'); showBotProj('pkg'); updAuth(); loadChat(); clearTerm(); startEmjLoop(); loadBundledAssets(); checkBotAdminStatus(); initIntroAndMotion();
+    pushH(); popEd(); renPv(); renderDrafts(); updHomeCounts(); renderCE(); renderDecorators(); drawBanner(); renderBio(); drawStaticWave(); renderBlueprint(); renderSim(); renderShields(); renderBotCode(); renderTmn(); renderWallet(); renderMk(); renderCodes(); renderOrders(); renderLaunch(); showPromoPost('fb'); showSalesScript('op'); updAuth(); loadChat(); clearTerm(); startEmjLoop(); loadBundledAssets(); checkBotAdminStatus(); initIntroAndMotion();
   </script>
 </body>
 </html>
