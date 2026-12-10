@@ -1,0 +1,55 @@
+const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, UserSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } = require('discord.js');
+const config = require('../config.json');
+const store = require('./XM_Store');
+const { send } = require('./Shop');
+
+const ephemeral = MessageFlags.Ephemeral;
+const isAdmin = id => [].concat(config.AdminID).map(String).includes(id);
+const LABEL = { add: 'เติมเงิน', del: 'ลดเงิน', check: 'เช็คเงิน' };
+
+const picker = mode => new ActionRowBuilder().addComponents(
+    new UserSelectMenuBuilder().setCustomId(`adm_user:${mode}`).setPlaceholder(`︲เลือกลูกค้าเพื่อ${LABEL[mode]}︲`));
+
+async function Handle(interaction) {
+    const isCommand = interaction.isChatInputCommand() && interaction.commandName === 'add_point';
+    const id = interaction.customId || '';
+    if (!isCommand && !id.startsWith('adm_')) return;
+    if (!isAdmin(interaction.user.id)) return interaction.reply({ content: '❌ คำสั่งสำหรับแอดมินเท่านั้น', flags: ephemeral });
+
+    if (isCommand) {
+        return interaction.reply({
+            content: '``🍀`` ตั้งค่าการเงินลูกค้า',
+            components: [picker('add'), new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId('adm_mode:check').setLabel('เช็คยอดเงินลูกค้า').setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId('adm_mode:del').setLabel('ลดยอดเงินลูกค้า').setStyle(ButtonStyle.Danger))],
+            flags: ephemeral
+        });
+    }
+    const [kind, mode, target] = id.split(':');
+    if (kind === 'adm_mode') return interaction.reply({ components: [picker(mode)], flags: ephemeral });
+    if (kind === 'adm_user') {
+        const userId = interaction.values[0];
+        if (mode === 'check') return interaction.reply({ content: ```👛`` <@${userId}> คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท`, flags: ephemeral });
+        return interaction.showModal(new ModalBuilder().setCustomId(`adm_submit:${mode}:${userId}`).setTitle(`${LABEL[mode]}ลูกค้า`).addComponents(
+            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('amount').setLabel('จำนวนเงิน (เช่น 10.00)').setStyle(TextInputStyle.Short).setRequired(true))));
+    }
+    if (kind === 'adm_submit') {
+        await interaction.deferReply({ flags: ephemeral });
+        const text = interaction.fields.getTextInputValue('amount').trim();
+        const amount = Number(text);
+        if (!/^\d+(\.\d{1,2})?$/.test(text) || !(amount > 0)) return interaction.editReply('```❌ กรุณาระบุตัวเลขที่มากกว่า 0```');
+        if (mode === 'add') store.AddBalance(target, amount);
+        else if (!store.DeductBalance(target, amount)) return interaction.editReply('```❌ ยอดเงินลูกค้าไม่พอให้ลด```');
+
+        const embed = new EmbedBuilder().setColor(0x33CC66)
+            .setTitle(mode === 'add' ? 'เติมเงินสำเร็จ [ ผ่านแอดมิน ]' : 'หักยอดเงินสำเร็จ [ โดยแอดมิน ]')
+            .setDescription(`**ผู้ใช้ :** <@${target}>\n**จำนวนเงิน :** \`\`${amount.toFixed(2)} บาท\`\`\n**ยอดเงินคงเหลือ :** \`\`${store.GetBalance(target).toFixed(2)} บาท\`\``)
+            .setTimestamp();
+        await interaction.editReply({ embeds: [embed] });
+        const user = await interaction.client.users.fetch(target).catch(() => null);
+        await user?.send({ embeds: [embed] }).catch(() => null);
+        await send(interaction.client, config.Channel_Topup, { embeds: [embed] });
+    }
+}
+
+module.exports = { Handle, isAdmin };

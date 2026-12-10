@@ -1,0 +1,108 @@
+const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, MessageFlags } = require('discord.js');
+const config = require('../config.json');
+const store = require('./XM_Store');
+const { CreateOrder, SubmitOrder, CheckOrder } = require('./XM_Order');
+const { SearchProducts, GetProduct, salePrice } = require('../XM_API/XM_GetProduct');
+const { GetApiBalance } = require('../XM_API/XM_Balance');
+const EM = require('../XM_EM/Emded');
+
+const ephemeral = MessageFlags.Ephemeral;
+const buying = new Set();
+
+const send = async (client, channelId, payload) => {
+    if (!channelId) return null;
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    return channel?.send({ ...payload, allowedMentions: { parse: [] } }).catch(e => (console.error('ส่งห้องไม่ได้', e.message), null));
+};
+
+async function Deliver(client, order) {
+    const user = await client.users.fetch(order.userId).catch(() => null);
+    const text = order.status === 'success'
+        ? ```🎁`` **${order.name}**\n${order.gifts.join('\n')}\n︲${order.ref}`
+        : ```❌`` สั่งซื้อ **${order.name}** ไม่สำเร็จ คืนเงิน ${order.price} บาทแล้ว\n︲${order.ref}`;
+    const dm = await user?.send(text).catch(() => null);
+    if (!dm) {
+        order.dmFailed = true;
+        store.set(order.status === 'success' ? 'orders_success' : 'orders_failed', order.ref, order);
+    }
+    if (order.channelId && order.messageId) {
+        const channel = await client.channels.fetch(order.channelId).catch(() => null);
+        await channel?.messages.edit(order.messageId, { embeds: [EM.StatusEmbed(order)] }).catch(() => null);
+    }
+    await send(client, config.Channel_Order_Admin, {
+        embeds: [EM.AdminOrderEmbed(order, store.GetBalance(order.userId), await GetApiBalance())]
+    });
+}
+
+async function Buy(interaction) {
+    const [, shownPrice, ...rest] = interaction.customId.split(':');
+    const userId = interaction.user.id;
+    await interaction.deferReply({ flags: ephemeral });
+    if (buying.has(userId)) return interaction.editReply('```⏳ มีรายการกำลังทำอยู่ กรุณารอสักครู่```');
+    buying.add(userId);
+    try {
+        const product = await GetProduct(rest.join(':'));
+        if (!product.available || !(Number(product.price) > 0)) return await interaction.editReply('```❌ สินค้านี้ยังไม่เปิดขาย```');
+        const price = salePrice(product.price);
+        if (price !== Number(shownPrice)) return await interaction.editReply({ content: '```⚠️ ราคาเปลี่ยน กรุณาตรวจสอบแล้วกดซื้ออีกครั้ง```', ...EM.ProductView(product) });
+
+        const order = CreateOrder({ userId, username: interaction.user.username, product, price });
+        if (!order) return await interaction.editReply(`\`\`\`❌ ยอดเงินไม่พอ (ราคา ${price} บาท / มี ${store.GetBalance(userId).toFixed(2)} บาท)\`\`\``);
+
+        await interaction.editReply('```⏳ กำลังดำเนินการ รอรับลิงก์ทาง DM ได้เลย (กรุณาเปิดรับข้อความส่วนตัว)```');
+        const message = await send(interaction.client, config.Channel_Order_Customer, { embeds: [EM.StatusEmbed(order)] });
+        if (message) {
+            Object.assign(order, { channelId: message.channelId, messageId: message.id });
+            store.set('orders_pending', order.ref, order);
+        }
+        const done = await SubmitOrder(order);
+        if (done) await Deliver(interaction.client, done);
+    } finally {
+        buying.delete(userId);
+    }
+}
+
+async function Handle(interaction) {
+    const id = interaction.customId;
+    if (interaction.isStringSelectMenu() && id === 'xm_home') {
+        await interaction.showModal(new ModalBuilder().setCustomId('xm_search').setTitle('ค้นหาสินค้า').addComponents(
+            new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('q').setLabel('ชื่อไทย / อังกฤษ / ลิ้งค์ Discord')
+                .setStyle(TextInputStyle.Short).setMaxLength(200).setRequired(true))
+        ));
+        return interaction.message.edit({ components: EM.HomeRows() }).catch(() => null);
+    }
+    if (interaction.isModalSubmit() && id === 'xm_search') {
+        await interaction.deferReply({ flags: ephemeral });
+        const q = interaction.fields.getTextInputValue('q').trim();
+        const products = await SearchProducts(q);
+        return interaction.editReply(products.length ? EM.SearchResult(q, products) : '❌ ไม่พบสินค้า');
+    }
+    if (interaction.isStringSelectMenu() && id === 'xm_pick') {
+        await interaction.deferUpdate();
+        if (interaction.values[0] === 'reset') return interaction.editReply({ components: interaction.message.components });
+        return interaction.followUp({ ...EM.ProductView(await GetProduct(interaction.values[0])), flags: ephemeral });
+    }
+    if (interaction.isButton() && id.startsWith('xm_buy:')) return Buy(interaction);
+    if (interaction.isButton() && id === 'xm_balance') {
+        return interaction.reply({ embeds: [EM.BalanceEmbed(interaction.user, store.GetBalance(interaction.user.id))], flags: ephemeral });
+    }
+}
+
+let running = false;
+async function Reconcile(bot) {
+    if (running) return;
+    running = true;
+    try {
+        for (const order of Object.values(store.read('orders_pending'))) {
+            if (Date.now() - order.createdAt < 90000) continue;
+            const done = await CheckOrder(order);
+            if (done) await Deliver(bot, done);
+        }
+    } catch (error) {
+        console.error('Reconcile', error);
+    } finally {
+        running = false;
+    }
+}
+
+module.exports = { Handle, Reconcile, send };

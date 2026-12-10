@@ -132,11 +132,27 @@
       perspective: 1100px;
     }
 
+    @keyframes hudDrop {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    @keyframes holoEnter {
+      from { opacity: 0; transform: translateY(16px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes viewSwapIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+
     /* Top HUD Controls Bar (Theme + Language) */
     .hud-toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: var(--space-2);
       padding: 8px 12px;
       border-radius: 999px;
@@ -145,6 +161,18 @@
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      animation: hudDrop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @media (max-width: 460px) {
+      .hud-toolbar {
+        border-radius: 16px;
+        padding: 9px 11px;
+      }
+      .studio-back-link {
+        font-size: 0.72rem;
+        padding: 4px 9px;
+      }
     }
 
     .theme-group {
@@ -201,6 +229,60 @@
       color: #050711;
     }
 
+    .studio-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      color: var(--ink);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      transition: all 0.16s ease;
+    }
+
+    .studio-back-link:hover {
+      border-color: var(--accent-1);
+      background: var(--accent-soft);
+    }
+
+    .dc-embed-gif {
+      width: 100%;
+      max-height: 156px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-top: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: block;
+    }
+
+    .gif-pick-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .gif-pick-btn {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: #1e1f22;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .gif-pick-btn.active {
+      border-color: var(--accent-1);
+      color: var(--ink);
+      background: var(--accent-soft);
+    }
+
     /* 3D Holographic Card Frame */
     .holo-frame {
       position: relative;
@@ -219,6 +301,7 @@
       transform-style: preserve-3d;
       transition: transform 0.14s ease-out, box-shadow 0.25s ease;
       will-change: transform;
+      animation: holoEnter 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
     }
 
     .holo-frame::before,
@@ -495,6 +578,32 @@
       text-align: right;
     }
 
+    .cmd-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 5px;
+    }
+
+    .cmd-chip {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--accent-border);
+      border-radius: 6px;
+      padding: 2px 8px;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .cmd-chip:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-1);
+      transform: translateY(-1px);
+    }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -617,6 +726,11 @@
 
     .invite-confirm.show {
       display: flex;
+      animation: viewSwapIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    #defaultView.view-in {
+      animation: viewSwapIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
     }
 
     .confirm-badge {
@@ -694,14 +808,19 @@
       display: flex;
     }
 
+    .modal-backdrop.open .modal {
+      animation: viewSwapIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
     .modal {
       width: 100%;
       max-width: 440px;
+      max-height: 90vh;
+      overflow-y: auto;
       background: var(--surface-solid);
       border: 1px solid var(--accent-border);
       border-radius: var(--radius-lg);
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
-      overflow: hidden;
     }
 
     .modal-header {
@@ -745,6 +864,8 @@
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     /* Mini Discord Embed inside Preview Modal */
@@ -789,7 +910,12 @@
 
     @media (prefers-reduced-motion: reduce) {
       .card-banner::after,
-      .status-dot {
+      .status-dot,
+      .hud-toolbar,
+      .holo-frame,
+      .invite-confirm.show,
+      #defaultView.view-in,
+      .modal-backdrop.open .modal {
         animation: none;
       }
       .btn-invite::after {
@@ -807,10 +933,14 @@
   <main class="invite-shell">
     <!-- Theme & Language HUD Toolbar -->
     <div class="hud-toolbar">
-      <div class="theme-group" role="group" aria-label="Theme">
-        <button type="button" class="theme-dot active" data-set-theme="cyber" title="Cyber Cyan" aria-label="Cyber Cyan"></button>
-        <button type="button" class="theme-dot" data-set-theme="sakura" title="Neon Sakura" aria-label="Neon Sakura"></button>
-        <button type="button" class="theme-dot" data-set-theme="matrix" title="Emerald Matrix" aria-label="Emerald Matrix"></button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <a href="/" class="studio-back-link" data-i18n="backStudio">← Studio</a>
+        <a href="/store" class="studio-back-link" data-i18n="goStoreLink">🛍️ หน้าร้าน</a>
+        <div class="theme-group" role="group" aria-label="Theme">
+          <button type="button" class="theme-dot active" data-set-theme="cyber" title="Cyber Cyan" aria-label="Cyber Cyan"></button>
+          <button type="button" class="theme-dot" data-set-theme="sakura" title="Neon Sakura" aria-label="Neon Sakura"></button>
+          <button type="button" class="theme-dot" data-set-theme="matrix" title="Emerald Matrix" aria-label="Emerald Matrix"></button>
+        </div>
       </div>
       <div class="lang-toggle" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" data-set-lang="th">TH</button>
@@ -864,16 +994,21 @@
 
           <div id="defaultView">
             <div class="info-panel" aria-label="Bot info">
-              <p class="info-panel-title" data-i18n="infoTitle">ข้อมูลบอท (ปรับแก้ได้)</p>
+              <p class="info-panel-title" data-i18n="infoTitle">ข้อมูลบอท (เชื่อมต่อ Studio + XM Gift)</p>
               <div class="info-list">
                 <div class="info-row">
                   <span class="info-key" data-i18n="statusKey">สถานะบอท</span>
-                  <span class="status-pill" data-i18n="statusVal">ออนไลน์</span>
+                  <span class="status-pill" id="liveBotStatus" data-i18n="statusVal">พร้อมใช้งาน</span>
                 </div>
                 <div class="divider"></div>
                 <div class="info-row">
-                  <span class="info-key" data-i18n="cmdKey">รูปแบบการใช้งาน</span>
-                  <span class="info-val">Slash Commands (/)</span>
+                  <span class="info-key" data-i18n="cmdKey">คำสั่งหลัก</span>
+                  <div class="cmd-chip-row" id="liveCmdVal">
+                    <button type="button" class="cmd-chip" data-open-cmd="help">/meovv</button>
+                    <button type="button" class="cmd-chip" data-open-cmd="gifts">/gifts</button>
+                    <button type="button" class="cmd-chip" data-open-cmd="stock">/stock</button>
+                    <button type="button" class="cmd-chip" data-open-cmd="ai">/ai</button>
+                  </div>
                 </div>
                 <div class="divider"></div>
                 <div class="info-row">
@@ -891,7 +1026,7 @@
                 <span data-i18n="inviteBtn">เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์</span>
               </button>
 
-              <button type="button" class="btn btn-secondary" id="previewModalBtn" data-i18n="previewBtn">ดูตัวอย่างแชท</button>
+              <button type="button" class="btn btn-secondary" id="previewModalBtn" data-i18n="previewBtn">ดูตัวอย่างแชท &amp; .GIF ร้าน</button>
             </div>
           </div>
 
@@ -902,7 +1037,10 @@
               </svg>
             </div>
             <h2 data-i18n="confirmTitle">พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว</h2>
-            <p data-i18n="confirmDesc">โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อมลิงก์เชิญบอทจริงเข้ากับปุ่มนี้ได้ภายหลัง</p>
+            <p id="confirmDescText" data-i18n="confirmDesc">โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อม DISCORD_CLIENT_ID ใน Secrets เพื่อเปิดลิงก์ OAuth2 จริง</p>
+            <a id="realInviteAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-invite" style="display:none;text-decoration:none;" data-i18n="openOAuthBtn">เปิดหน้าต่างยืนยัน Discord OAuth2 ↗</a>
+            <a href="/store" class="btn btn-secondary" style="text-decoration:none;" data-i18n="goStoreBtn">เปิดหน้าร้านค้า &amp; สต็อก VIP (/store)</a>
+            <a href="/" class="btn btn-secondary" style="text-decoration:none;" data-i18n="goStudioBtn">ตั้งค่าบอท &amp; โครงสร้างเซิร์ฟใน Studio</a>
             <button type="button" class="btn btn-secondary" id="backBtn" data-i18n="backBtn">กลับหน้าข้อมูลบอท</button>
           </div>
 
@@ -930,13 +1068,18 @@
       <div class="modal-body">
         <div class="dc-preview">
           <div class="dc-cmd-tabs">
-            <button type="button" class="dc-tab active" data-dc-cmd="help">/help</button>
+            <button type="button" class="dc-tab active" data-dc-cmd="help">/meovv</button>
+            <button type="button" class="dc-tab" data-dc-cmd="gifts">/gifts</button>
+            <button type="button" class="dc-tab" data-dc-cmd="stock">/stock</button>
+            <button type="button" class="dc-tab" data-dc-cmd="ai">/ai</button>
             <button type="button" class="dc-tab" data-dc-cmd="ping">/ping</button>
           </div>
           <div class="dc-embed" id="dcEmbedBody"></div>
+          <div class="gif-pick-row" id="inviteGifPicker"></div>
         </div>
       </div>
       <div class="modal-footer">
+        <a href="/store" class="btn btn-secondary" style="width:auto; padding:8px 14px; text-decoration:none;" data-i18n="goStoreModalBtn">🛍️ เปิดหน้าร้าน</a>
         <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 16px;" data-close-modal data-i18n="closeBtn">ปิด</button>
       </div>
     </div>
@@ -959,65 +1102,85 @@
   <script>
     const I18N = {
       th: {
-        samplePill: 'ตัวอย่างหน้าเชิญบอท',
-        botBio: 'บอท Discord พร้อมใช้งาน เพิ่มเข้าเซิร์ฟเวอร์ของคุณได้ทันทีในคลิกเดียว',
-        infoTitle: 'ข้อมูลบอท (ปรับแก้ได้)',
+        backStudio: '← Studio',
+        goStoreLink: '🛍️ หน้าร้าน',
+        samplePill: 'meovv · บอทหลัก & ร้านค้า',
+        botBio: 'บอท Discord พร้อมใช้งาน ทั้งคำสั่ง /meovv สร้างเซิร์ฟ, ร้านค้า /gifts, สต็อก /stock และผู้ช่วย /ai DeepSeek',
+        infoTitle: 'ข้อมูลบอท (เชื่อมต่อ Studio + Store + XM Gift)',
         statusKey: 'สถานะบอท',
-        statusVal: 'ออนไลน์',
-        cmdKey: 'รูปแบบการใช้งาน',
+        statusVal: 'พร้อมใช้งาน',
+        cmdKey: 'คำสั่งหลัก',
         safetyKey: 'สิทธิ์ที่ใช้งาน',
         safetyVal: 'ใช้สิทธิ์ Administrator',
         inviteBtn: 'เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์',
-        previewBtn: 'ดูตัวอย่างแชท',
+        previewBtn: 'ดูตัวอย่างแชท & .GIF ร้าน',
         confirmTitle: 'พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว',
-        confirmDesc: 'โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อมลิงก์เชิญบอทจริงเข้ากับปุ่มนี้ได้ภายหลัง',
+        confirmDesc: 'โหมดตัวอย่างพร้อมใช้งาน — ตั้งค่า DISCORD_CLIENT_ID ใน Secrets เพื่อเปิดลิงก์ OAuth2 จริงได้ทันที',
+        openOAuthBtn: 'เปิดหน้าต่างยืนยัน Discord OAuth2 ↗',
+        goStoreBtn: 'เปิดหน้าร้านค้า & สต็อก VIP (/store)',
+        goStudioBtn: 'ตั้งค่าบอท & โครงสร้างเซิร์ฟใน Studio',
         backBtn: 'กลับหน้าข้อมูลบอท',
         supportLink: 'Support Server',
         tosLink: 'Terms of Service',
         privacyLink: 'Privacy Policy',
-        footer: 'lnwzameovv₊˚⊹ • หน้าเว็บเชิญบอทตัวอย่าง (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)',
+        footer: 'lnwzameovv₊˚⊹ • เชื่อมต่อกับ meovv Discord Studio (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)',
         previewModalTitle: 'ตัวอย่างการทำงานใน Discord',
+        goStoreModalBtn: '🛍️ เปิดหน้าร้าน',
         closeBtn: 'ปิด',
-        dcHelp: '<strong>lnwzameovv₊˚⊹ • ศูนย์ช่วยเหลือ (ตัวอย่าง)</strong><br><span style="color:#94a3b8">พิมพ์ / เพื่อเรียกดูคำสั่งทั้งหมดที่พร้อมใช้งานในเซิร์ฟเวอร์ของคุณ</span>',
-        dcPing: '<strong>lnwzameovv₊˚⊹ • สถานะการเชื่อมต่อ (ตัวอย่าง)</strong><br><span style="color:#6ee7b7">● ออนไลน์ปกติ • พร้อมรับคำสั่งผ่าน Slash Commands</span>',
+        dcHelp: '<strong>✨ meovv — Discord Studio &amp; Bot</strong><br><span style="color:#94a3b8">ใช้คำสั่ง /meovv เพื่อเปิด Studio หรือหน้าร้านค้า /store ได้จากในเซิร์ฟเวอร์</span>',
+        dcGifts: '<strong>🍏 XM Gift Bot — ร้านค้ากรอบโปรไฟล์ 24 ชม.</strong><br><span style="color:#94a3b8">─ ซื้อกรอบโปรไฟล์อัตโนมัติ 24 ชม.<br>─ เติมเงินซองอั่งเปา TrueMoney + ส่ง Gift Link ทาง DM</span>',
+        dcStock: '<strong>📦 Digital Stock &amp; VIP (/stock)</strong><br><span style="color:#94a3b8">ซื้อยศ VIP รับยศอัตโนมัติ หรือรับคีย์ดิจิทัลส่งตรงเข้า DM (ซิงค์สต็อกกับหน้า /store)</span>',
+        dcAi: '<strong>🤖 AI DeepSeek V4.1 Flash (/ai)</strong><br><span style="color:#94a3b8">ถามคำถาม แนะนำสินค้า และออกแบบเซิร์ฟเวอร์ผ่าน TokenRouter API</span>',
+        dcPing: '<strong>lnwzameovv₊˚⊹ • สถานะการเชื่อมต่อ</strong><br><span style="color:#6ee7b7">● พร้อมทำงาน • รองรับ /meovv, /gifts, /stock, /ai, /add_point</span>',
         info: {
-          support: { title: 'Support Server (ตัวอย่าง)', body: 'พื้นที่นี้สำหรับเชื่อมต่อกับลิงก์เชิญเซิร์ฟเวอร์ซัพพอร์ตจริงของ lnwzameovv₊˚⊹ เพื่อช่วยเหลือผู้ใช้งานและแจ้งอัปเดตบอท' },
-          tos: { title: 'Terms of Service (ตัวอย่าง)', body: 'ข้อกำหนดการใช้งานบอท lnwzameovv₊˚⊹ สำหรับการยื่น Verify กับ Discord โดยระบุขอบเขตการใช้งานที่เหมาะสมและสิทธิ์ในการปรับปรุงบริการ' },
-          privacy: { title: 'Privacy Policy (ตัวอย่าง)', body: 'นโยบายความเป็นส่วนตัวของ lnwzameovv₊˚⊹ อธิบายข้อมูลที่จำเป็นต่อการทำงาน (เช่น Server ID สำหรับบันทึกการตั้งค่า) และช่องทางการขอลบข้อมูล' }
+          support: { title: 'Support Server (meovv Studio)', body: 'จัดการตั้งค่าบอท ห้องแจ้งเตือน สต็อกร้านค้า และคำสั่ง /meovv ทั้งหมดได้จากหน้า Discord Studio หลัก' },
+          tos: { title: 'Terms of Service', body: 'ข้อกำหนดการใช้งานบอท lnwzameovv₊˚⊹ และระบบร้านค้าอัตโนมัติ ปฏิบัติตามเงื่อนไขของ Discord อย่างเคร่งครัด' },
+          privacy: { title: 'Privacy Policy', body: 'ระบบจัดเก็บเฉพาะ Discord User ID สำหรับยอดเงิน/คิวงานใน XM_DATA และไม่เปิดเผย API Key หรือ Token ให้ฝั่งเบราว์เซอร์' }
         }
       },
       en: {
-        samplePill: 'Sample Invite Page',
-        botBio: 'Ready-to-use Discord bot. Add lnwzameovv₊˚⊹ to your server in a single click.',
-        infoTitle: 'Bot Information (Customizable)',
+        backStudio: '← Studio',
+        goStoreLink: '🛍️ Store',
+        samplePill: 'meovv · Bot & Gift Shop',
+        botBio: 'All-in-one Discord bot with /meovv builder, /gifts frame store, /stock digital delivery, and /ai DeepSeek assistant.',
+        infoTitle: 'Bot Information (Studio + Store + XM Gift)',
         statusKey: 'Status',
-        statusVal: 'Online',
-        cmdKey: 'Command Mode',
+        statusVal: 'Ready',
+        cmdKey: 'Core Commands',
         safetyKey: 'Permissions',
         safetyVal: 'Uses Administrator',
         inviteBtn: 'Add lnwzameovv₊˚⊹ to Server',
-        previewBtn: 'Chat Preview',
+        previewBtn: 'Chat Preview & Store .GIFs',
         confirmTitle: 'Ready to Invite lnwzameovv₊˚⊹',
-        confirmDesc: 'Preview mode active — you can connect your real Discord bot invite link to this button later.',
+        confirmDesc: 'Preview mode active — configure DISCORD_CLIENT_ID in Secrets to enable the live Discord OAuth2 link.',
+        openOAuthBtn: 'Open Discord OAuth2 Authorize ↗',
+        goStoreBtn: 'Open Web Storefront & VIP Stock (/store)',
+        goStudioBtn: 'Configure Bot & Blueprint in Studio',
         backBtn: 'Back to Bot Info',
         supportLink: 'Support Server',
         tosLink: 'Terms of Service',
         privacyLink: 'Privacy Policy',
-        footer: 'lnwzameovv₊˚⊹ • Sample Bot Invite Page (Not affiliated with Discord Inc.)',
+        footer: 'lnwzameovv₊˚⊹ • Connected to meovv Discord Studio (Not affiliated with Discord Inc.)',
         previewModalTitle: 'Discord Chat Preview',
+        goStoreModalBtn: '🛍️ Open Store',
         closeBtn: 'Close',
-        dcHelp: '<strong>lnwzameovv₊˚⊹ • Help Center (Sample)</strong><br><span style="color:#94a3b8">Type / in any channel to browse all available Slash Commands.</span>',
-        dcPing: '<strong>lnwzameovv₊˚⊹ • Connection Status (Sample)</strong><br><span style="color:#6ee7b7">● Online • Ready to respond to Slash Commands</span>',
+        dcHelp: '<strong>✨ meovv — Discord Studio &amp; Bot</strong><br><span style="color:#94a3b8">Run /meovv for quick access to the Studio and /store digital storefront.</span>',
+        dcGifts: '<strong>🍏 XM Gift Bot — 24/7 Profile Frame Shop</strong><br><span style="color:#94a3b8">─ Automatic 24/7 profile frame store<br>─ TrueMoney voucher top-up + instant Gift Link DM delivery</span>',
+        dcStock: '<strong>📦 Digital Stock &amp; VIP (/stock)</strong><br><span style="color:#94a3b8">Auto-assign VIP roles or deliver digital keys via DM, synced with /store.</span>',
+        dcAi: '<strong>🤖 AI DeepSeek V4.1 Flash (/ai)</strong><br><span style="color:#94a3b8">In-server AI assistant powered by TokenRouter with resilient fallback.</span>',
+        dcPing: '<strong>lnwzameovv₊˚⊹ • Connection Status</strong><br><span style="color:#6ee7b7">● Ready • Slash Commands (/meovv, /gifts, /stock, /ai, /add_point)</span>',
         info: {
-          support: { title: 'Support Server (Template)', body: 'Connect your real Discord Support Server invite URL here so server admins can ask questions or report issues.' },
-          tos: { title: 'Terms of Service (Template)', body: 'Standard Terms of Service placeholder required for Discord bot verification, outlining fair usage and service availability.' },
-          privacy: { title: 'Privacy Policy (Template)', body: 'Privacy Policy placeholder explaining what minimal IDs are stored for server settings and how admins can request data removal.' }
+          support: { title: 'Support Server (meovv Studio)', body: 'Manage bot configuration, channels, and /meovv blueprints directly from the main Discord Studio workspace.' },
+          tos: { title: 'Terms of Service', body: 'Standard Terms of Service covering automated Discord server setup and shop delivery in compliance with Discord ToS.' },
+          privacy: { title: 'Privacy Policy', body: 'Only minimal Discord IDs and order balances are stored server-side; Bot Tokens and API keys are never sent to the browser.' }
         }
       }
     };
 
     let currentLang = 'th';
     let currentDcCmd = 'help';
+    let liveInviteConfig = { inviteUrl: null, gifs: [], homeImage: '', status: 'preview', botTag: null };
+    let selectedPreviewGif = '';
 
     const defaultView = document.getElementById('defaultView');
     const confirmView = document.getElementById('confirmView');
@@ -1036,12 +1199,104 @@
         const key = el.dataset.i18n;
         if (dict[key]) el.textContent = dict[key];
       });
+      syncInviteStatusPill();
       renderDcPreview();
+    }
+
+    function syncInviteStatusPill() {
+      const pill = document.getElementById('liveBotStatus');
+      if (!pill) return;
+      if (liveInviteConfig.status === 'online' && liveInviteConfig.botTag) {
+        pill.textContent = (currentLang === 'th' ? 'ออนไลน์ · ' : 'Online · ') + liveInviteConfig.botTag;
+      } else if (liveInviteConfig.status === 'ready') {
+        pill.textContent = currentLang === 'th' ? 'ตั้งค่า Token แล้ว (พร้อมเปิดบอท)' : 'Token Ready';
+      } else {
+        pill.textContent = I18N[currentLang].statusVal;
+      }
+    }
+
+    function renderGifPicker() {
+      const wrap = document.getElementById('inviteGifPicker');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      (liveInviteConfig.gifs || []).forEach((g, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'gif-pick-btn' + (selectedPreviewGif === g.url ? ' active' : '');
+        b.textContent = `GIF #${idx + 1}`;
+        b.onclick = () => {
+          selectedPreviewGif = g.url;
+          renderGifPicker();
+          renderDcPreview();
+        };
+        wrap.appendChild(b);
+      });
     }
 
     function renderDcPreview() {
       const dict = I18N[currentLang];
-      dcEmbedBody.innerHTML = currentDcCmd === 'help' ? dict.dcHelp : dict.dcPing;
+      const map = { help: dict.dcHelp, gifts: dict.dcGifts, stock: dict.dcStock, ai: dict.dcAi, ping: dict.dcPing };
+      dcEmbedBody.innerHTML = map[currentDcCmd] || dict.dcHelp;
+      if (selectedPreviewGif && /^(\/|https?:\/\/)/.test(selectedPreviewGif)) {
+        const img = document.createElement('img');
+        img.src = selectedPreviewGif;
+        img.alt = 'Bot Banner GIF';
+        img.className = 'dc-embed-gif';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => img.remove();
+        dcEmbedBody.appendChild(img);
+      }
+    }
+
+    function openCmdPreview(cmdKey) {
+      currentDcCmd = cmdKey || 'help';
+      document.querySelectorAll('[data-dc-cmd]').forEach(t => t.classList.toggle('active', t.dataset.dcCmd === currentDcCmd));
+      renderDcPreview();
+      previewModal.classList.add('open');
+    }
+
+    function bindQuickCmdChips() {
+      document.querySelectorAll('[data-open-cmd]').forEach(btn => {
+        btn.addEventListener('click', () => openCmdPreview(btn.dataset.openCmd));
+      });
+    }
+
+    async function loadInviteConfig() {
+      try {
+        const r = await fetch('/api/invite-config');
+        const d = await r.json();
+        if (!d || !d.ok) return;
+        liveInviteConfig = d;
+        if (Array.isArray(d.commands) && d.commands.length) {
+          const wrap = document.getElementById('liveCmdVal');
+          if (wrap) {
+            wrap.innerHTML = '';
+            const keyMap = { '/meovv': 'help', '/gifts': 'gifts', '/stock': 'stock', '/ai': 'ai', '/ping': 'ping', '/add_point': 'gifts' };
+            d.commands.slice(0, 5).forEach(cmd => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'cmd-chip';
+              btn.textContent = cmd;
+              btn.dataset.openCmd = keyMap[cmd] || 'help';
+              wrap.appendChild(btn);
+            });
+            bindQuickCmdChips();
+          }
+        }
+        selectedPreviewGif = d.homeImage || (d.gifs && d.gifs[0]?.url) || '';
+        const anchor = document.getElementById('realInviteAnchor');
+        const desc = document.getElementById('confirmDescText');
+        if (d.inviteUrl && anchor) {
+          anchor.href = d.inviteUrl;
+          anchor.style.display = 'inline-flex';
+          if (desc) desc.textContent = currentLang === 'th'
+            ? 'เชื่อมต่อ DISCORD_CLIENT_ID แล้ว — กดปุ่มด้านล่างเพื่อเพิ่มบอทเข้าเซิร์ฟเวอร์ของคุณ'
+            : 'DISCORD_CLIENT_ID configured — click below to authorize the bot on your server.';
+        }
+        syncInviteStatusPill();
+        renderGifPicker();
+        renderDcPreview();
+      } catch {}
     }
 
     // Theme Switcher
@@ -1072,13 +1327,17 @@
     backBtn.addEventListener('click', () => {
       confirmView.classList.remove('show');
       defaultView.style.display = 'block';
+      defaultView.classList.remove('view-in');
+      void defaultView.offsetWidth;
+      defaultView.classList.add('view-in');
     });
 
     // Preview Modal
     document.getElementById('previewModalBtn').addEventListener('click', () => {
-      renderDcPreview();
-      previewModal.classList.add('open');
+      openCmdPreview(currentDcCmd);
     });
+
+    bindQuickCmdChips();
 
     document.querySelectorAll('[data-dc-cmd]').forEach(tab => {
       tab.addEventListener('click', () => {
@@ -1207,6 +1466,7 @@
     }
 
     renderDcPreview();
+    loadInviteConfig();
   </script>
 </body>
 </html>
