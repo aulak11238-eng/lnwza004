@@ -1,0 +1,1212 @@
+<!doctype html>
+<html lang="th" data-theme="cyber">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์ Discord</title>
+  <meta name="description" content="หน้าเว็บเชิญบอท Discord lnwzameovv₊˚⊹ สไตล์ Futuristic Holographic HUD พร้อมสลับธีมสีและภาษาได้">
+  <meta name="theme-color" content="#06b6d4">
+  <meta property="og:title" content="เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์ Discord">
+  <meta property="og:description" content="เพิ่มบอท lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์ Discord ของคุณได้ทันที">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%230b101e'/%3E%3Cpath d='M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z' fill='%2322d3ee'/%3E%3Ccircle cx='19' cy='26.5' r='2.4' fill='%230b101e'/%3E%3Ccircle cx='29' cy='26.5' r='2.4' fill='%230b101e'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Orbitron:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050711;
+      --surface: rgba(11, 16, 30, 0.8);
+      --surface-solid: #0b101e;
+      --surface-soft: rgba(255, 255, 255, 0.04);
+      --border: rgba(148, 163, 184, 0.16);
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --subtle: #64748b;
+      --accent-1: #22d3ee;
+      --accent-2: #6366f1;
+      --accent-3: #a855f7;
+      --accent-soft: rgba(34, 211, 238, 0.14);
+      --accent-border: rgba(34, 211, 238, 0.35);
+      --green: #10b981;
+      --green-glow: #34d399;
+      --green-soft: rgba(16, 185, 129, 0.15);
+      --radius-sm: 12px;
+      --radius: 16px;
+      --radius-lg: 24px;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-6: 24px;
+      --font: "Noto Sans Thai", "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --mx: 50%;
+      --my: 0%;
+    }
+
+    html[data-theme="sakura"] {
+      --bg: #100612;
+      --surface: rgba(26, 12, 30, 0.82);
+      --surface-solid: #1a0c1e;
+      --accent-1: #f472b6;
+      --accent-2: #c084fc;
+      --accent-3: #fb7185;
+      --accent-soft: rgba(244, 114, 182, 0.16);
+      --accent-border: rgba(244, 114, 182, 0.38);
+    }
+
+    html[data-theme="matrix"] {
+      --bg: #040d0a;
+      --surface: rgba(8, 22, 18, 0.82);
+      --surface-solid: #081612;
+      --accent-1: #34d399;
+      --accent-2: #14b8a6;
+      --accent-3: #22d3ee;
+      --accent-soft: rgba(52, 211, 153, 0.15);
+      --accent-border: rgba(52, 211, 153, 0.38);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(640px 420px at 14% 10%, color-mix(in srgb, var(--accent-1) 18%, transparent), transparent 65%),
+        radial-gradient(640px 460px at 88% 85%, color-mix(in srgb, var(--accent-3) 20%, transparent), transparent 68%),
+        radial-gradient(480px 320px at 50% 50%, color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 70%);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-6) var(--space-4);
+      position: relative;
+      overflow-x: hidden;
+      transition: background-color 0.3s ease;
+    }
+
+    /* Particle Canvas & Cyber Grid */
+    #particleCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(color-mix(in srgb, var(--accent-1) 6%, transparent) 1px, transparent 1px),
+        linear-gradient(90deg, color-mix(in srgb, var(--accent-1) 6%, transparent) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 35%, transparent 100%);
+      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 35%, transparent 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    button {
+      font-family: inherit;
+    }
+
+    .invite-shell {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 472px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      perspective: 1100px;
+    }
+
+    /* Top HUD Controls Bar (Theme + Language) */
+    .hud-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--accent-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .theme-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .theme-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .theme-dot:hover {
+      transform: scale(1.12);
+    }
+
+    .theme-dot.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 12px currentColor;
+    }
+
+    .theme-dot[data-set-theme="cyber"] { background: linear-gradient(135deg, #22d3ee, #6366f1); color: #22d3ee; }
+    .theme-dot[data-set-theme="sakura"] { background: linear-gradient(135deg, #f472b6, #c084fc); color: #f472b6; }
+    .theme-dot[data-set-theme="matrix"] { background: linear-gradient(135deg, #34d399, #14b8a6); color: #34d399; }
+
+    .lang-toggle {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 999px;
+      padding: 2px;
+      border: 1px solid var(--border);
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .lang-btn.active {
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+      color: #050711;
+    }
+
+    /* 3D Holographic Card Frame */
+    .holo-frame {
+      position: relative;
+      border-radius: calc(var(--radius-lg) + 1.5px);
+      padding: 1.5px;
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--accent-1) 75%, transparent),
+        color-mix(in srgb, var(--accent-2) 45%, transparent) 42%,
+        color-mix(in srgb, var(--accent-3) 75%, transparent) 78%,
+        color-mix(in srgb, var(--accent-1) 60%, transparent)
+      );
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.72),
+        0 0 48px color-mix(in srgb, var(--accent-2) 24%, transparent);
+      transform-style: preserve-3d;
+      transition: transform 0.14s ease-out, box-shadow 0.25s ease;
+      will-change: transform;
+    }
+
+    .holo-frame::before,
+    .holo-frame::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .holo-frame::before {
+      top: -6px;
+      left: -6px;
+      border-top: 2px solid var(--accent-1);
+      border-left: 2px solid var(--accent-1);
+      border-top-left-radius: 6px;
+      filter: drop-shadow(0 0 6px var(--accent-1));
+    }
+
+    .holo-frame::after {
+      bottom: -6px;
+      right: -6px;
+      border-bottom: 2px solid var(--accent-3);
+      border-right: 2px solid var(--accent-3);
+      border-bottom-right-radius: 6px;
+      filter: drop-shadow(0 0 6px var(--accent-3));
+    }
+
+    .invite-card {
+      position: relative;
+      background: var(--surface);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .invite-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(400px circle at var(--mx) var(--my), color-mix(in srgb, var(--accent-1) 12%, transparent), transparent 65%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Banner */
+    .card-banner {
+      position: relative;
+      height: 118px;
+      background:
+        radial-gradient(240px 140px at 18% 20%, color-mix(in srgb, var(--accent-1) 45%, transparent), transparent 70%),
+        radial-gradient(280px 160px at 85% 80%, color-mix(in srgb, var(--accent-3) 48%, transparent), transparent 70%),
+        linear-gradient(125deg, #0b1128 0%, color-mix(in srgb, var(--accent-2) 40%, #0b101e) 55%, color-mix(in srgb, var(--accent-3) 34%, #0b101e) 100%);
+      overflow: hidden;
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      padding: var(--space-3) var(--space-4);
+      border-bottom: 1px solid var(--accent-border);
+    }
+
+    .card-banner::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.03) 0px,
+        rgba(255, 255, 255, 0.03) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+      pointer-events: none;
+    }
+
+    .card-banner::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -60%;
+      width: 45%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent-1) 28%, transparent), transparent);
+      transform: skewX(-24deg);
+      animation: bannerSweep 5.5s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes bannerSweep {
+      0%, 100% { left: -60%; opacity: 0; }
+      20% { opacity: 1; }
+      55% { left: 120%; opacity: 0; }
+    }
+
+    .banner-sparkles {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0.72;
+      pointer-events: none;
+    }
+
+    .sample-pill {
+      position: relative;
+      z-index: 2;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: rgba(5, 10, 24, 0.58);
+      border: 1px solid var(--accent-border);
+      padding: 4px 12px;
+      border-radius: 999px;
+      backdrop-filter: blur(10px);
+    }
+
+    /* Card Body */
+    .card-body {
+      position: relative;
+      z-index: 2;
+      padding: 0 var(--space-6) var(--space-6);
+    }
+
+    .bot-profile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin-top: -48px;
+      margin-bottom: 20px;
+      position: relative;
+      z-index: 3;
+    }
+
+    .avatar-orbit {
+      position: relative;
+      padding: 3px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, var(--accent-1), var(--accent-2), var(--accent-3));
+      box-shadow:
+        0 0 28px color-mix(in srgb, var(--accent-1) 36%, transparent),
+        0 14px 32px rgba(0, 0, 0, 0.55);
+      margin-bottom: var(--space-3);
+    }
+
+    .bot-avatar {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      border-radius: 25px;
+      background: radial-gradient(circle at 30% 25%, #242b62 0%, #10152b 70%, #090d1c 100%);
+      border: 3px solid var(--surface-solid);
+      display: grid;
+      place-items: center;
+    }
+
+    .status-dot {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--green-glow);
+      border: 4px solid var(--surface-solid);
+      box-shadow: 0 0 14px rgba(52, 211, 153, 0.85);
+      animation: statusPulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes statusPulse {
+      0%, 100% { box-shadow: 0 0 10px rgba(52, 211, 153, 0.75); }
+      50% { box-shadow: 0 0 20px rgba(52, 211, 153, 1); }
+    }
+
+    .bot-title-row {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+
+    .bot-title-row h1 {
+      margin: 0;
+      font-size: 1.58rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      background: linear-gradient(90deg, #ffffff 0%, var(--accent-1) 55%, var(--accent-3) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .app-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: "Orbitron", var(--font);
+      background: var(--accent-soft);
+      color: var(--ink);
+      border: 1px solid var(--accent-border);
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.08em;
+    }
+
+    .bot-bio {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+      max-width: 360px;
+    }
+
+    /* HUD Info Panel */
+    .info-panel {
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.68), rgba(9, 13, 28, 0.84));
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .info-panel-title {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--accent-1);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .info-panel-title::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--accent-1);
+      box-shadow: 0 0 8px var(--accent-1);
+      transform: rotate(45deg);
+    }
+
+    .info-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .info-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      font-size: 0.88rem;
+    }
+
+    .info-key {
+      color: var(--muted);
+    }
+
+    .info-val {
+      color: var(--ink);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #6ee7b7;
+      background: var(--green-soft);
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green-glow);
+      box-shadow: 0 0 8px var(--green-glow);
+    }
+
+    .divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent-border), transparent);
+    }
+
+    /* Action Buttons */
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn {
+      position: relative;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      overflow: hidden;
+      transition: transform 0.16s ease, box-shadow 0.22s ease, border-color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent-1);
+      outline-offset: 2px;
+    }
+
+    .btn-invite {
+      background: linear-gradient(135deg, var(--accent-1) 0%, var(--accent-2) 52%, var(--accent-3) 100%);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.24);
+      box-shadow:
+        0 10px 30px color-mix(in srgb, var(--accent-2) 45%, transparent),
+        0 0 24px color-mix(in srgb, var(--accent-1) 24%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    }
+
+    .btn-invite::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+      transform: skewX(-22deg);
+      transition: left 0.55s ease;
+    }
+
+    .btn-invite:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 14px 36px color-mix(in srgb, var(--accent-3) 48%, transparent),
+        0 0 32px color-mix(in srgb, var(--accent-1) 36%, transparent);
+    }
+
+    .btn-invite:hover::after {
+      left: 140%;
+    }
+
+    .btn-secondary {
+      background: rgba(15, 23, 42, 0.68);
+      color: var(--ink);
+      border-color: var(--accent-border);
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 11px 14px;
+    }
+
+    .btn-secondary:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-1);
+    }
+
+    /* Invite Confirmation View */
+    .invite-confirm {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: var(--space-3);
+      padding: 20px var(--space-4);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.08), rgba(15, 23, 42, 0.85));
+      border: 1px solid rgba(52, 211, 153, 0.38);
+    }
+
+    .invite-confirm.show {
+      display: flex;
+    }
+
+    .confirm-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--green-soft);
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      color: var(--green-glow);
+      display: grid;
+      place-items: center;
+    }
+
+    .invite-confirm h2 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+
+    .invite-confirm p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    /* Trust / Quick Links Bar */
+    .trust-bar {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    .trust-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .trust-btn:hover {
+      color: var(--ink);
+      background: var(--surface-soft);
+      border-color: var(--border);
+    }
+
+    .page-footer {
+      text-align: center;
+      font-size: 0.76rem;
+      color: var(--subtle);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(3, 6, 15, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-4);
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface-solid);
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ink);
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    /* Mini Discord Embed inside Preview Modal */
+    .dc-preview {
+      background: #2b2d31;
+      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .dc-cmd-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .dc-tab {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #1e1f22;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .dc-tab.active {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+      color: #ffffff;
+    }
+
+    .dc-embed {
+      background: #1e1f22;
+      border-left: 4px solid var(--accent-1);
+      border-radius: 6px;
+      padding: 12px;
+      color: var(--ink);
+      font-size: 0.85rem;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card-banner::after,
+      .status-dot {
+        animation: none;
+      }
+      .btn-invite::after {
+        display: none;
+      }
+      .holo-frame {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="particleCanvas" aria-hidden="true"></canvas>
+
+  <main class="invite-shell">
+    <!-- Theme & Language HUD Toolbar -->
+    <div class="hud-toolbar">
+      <div class="theme-group" role="group" aria-label="Theme">
+        <button type="button" class="theme-dot active" data-set-theme="cyber" title="Cyber Cyan" aria-label="Cyber Cyan"></button>
+        <button type="button" class="theme-dot" data-set-theme="sakura" title="Neon Sakura" aria-label="Neon Sakura"></button>
+        <button type="button" class="theme-dot" data-set-theme="matrix" title="Emerald Matrix" aria-label="Emerald Matrix"></button>
+      </div>
+      <div class="lang-toggle" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-set-lang="th">TH</button>
+        <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+      </div>
+    </div>
+
+    <div class="holo-frame" id="holoFrame">
+      <section class="invite-card" aria-labelledby="botName">
+        <div class="card-banner">
+          <svg class="banner-sparkles" viewBox="0 0 440 118" fill="none" aria-hidden="true">
+            <path d="M0 88H118L142 64H298L322 88H440" stroke="currentColor" stroke-opacity="0.28" stroke-width="1"/>
+            <path d="M52 24L54.5 30.5L61 33L54.5 35.5L52 42L49.5 35.5L43 33L49.5 30.5L52 24Z" fill="#FFFFFF" fill-opacity="0.9"/>
+            <path d="M368 54L370 59L375 61L370 63L368 68L366 63L361 61L366 59L368 54Z" fill="#FFFFFF" fill-opacity="0.8"/>
+            <circle cx="118" cy="70" r="2.2" fill="#FFFFFF" fill-opacity="0.75"/>
+            <circle cx="310" cy="26" r="2.6" fill="#FFFFFF" fill-opacity="0.75"/>
+          </svg>
+          <span class="sample-pill" data-i18n="samplePill">ตัวอย่างหน้าเชิญบอท</span>
+        </div>
+
+        <div class="card-body">
+          <header class="bot-profile">
+            <div class="avatar-orbit" aria-hidden="true">
+              <div class="bot-avatar">
+                <svg width="46" height="46" viewBox="0 0 48 48" fill="none">
+                  <defs>
+                    <linearGradient id="catHolo" x1="8" y1="9" x2="40" y2="39" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#E0F2FE"/>
+                      <stop offset="0.55" stop-color="#A5F3FC"/>
+                      <stop offset="1" stop-color="#DDD6FE"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z" fill="url(#catHolo)"/>
+                  <circle cx="19" cy="26.5" r="2.4" fill="#0F172A"/>
+                  <circle cx="29" cy="26.5" r="2.4" fill="#0F172A"/>
+                  <circle cx="19.8" cy="25.7" r="0.8" fill="#22D3EE"/>
+                  <circle cx="29.8" cy="25.7" r="0.8" fill="#22D3EE"/>
+                  <path d="M22.2 30.2C23.1 31.3 24.9 31.3 25.8 30.2" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M39 7L40.3 10.2L43.5 11.5L40.3 12.8L39 16L37.7 12.8L34.5 11.5L37.7 10.2L39 7Z" fill="#FDE68A"/>
+                </svg>
+                <span class="status-dot" title="Online"></span>
+              </div>
+            </div>
+
+            <div class="bot-title-row">
+              <h1 id="botName">lnwzameovv₊˚⊹</h1>
+              <span class="app-badge">APP</span>
+            </div>
+            <p class="bot-bio" data-i18n="botBio">บอท Discord พร้อมใช้งาน เพิ่มเข้าเซิร์ฟเวอร์ของคุณได้ทันทีในคลิกเดียว</p>
+          </header>
+
+          <div id="defaultView">
+            <div class="info-panel" aria-label="Bot info">
+              <p class="info-panel-title" data-i18n="infoTitle">ข้อมูลบอท (ปรับแก้ได้)</p>
+              <div class="info-list">
+                <div class="info-row">
+                  <span class="info-key" data-i18n="statusKey">สถานะบอท</span>
+                  <span class="status-pill" data-i18n="statusVal">ออนไลน์</span>
+                </div>
+                <div class="divider"></div>
+                <div class="info-row">
+                  <span class="info-key" data-i18n="cmdKey">รูปแบบการใช้งาน</span>
+                  <span class="info-val">Slash Commands (/)</span>
+                </div>
+                <div class="divider"></div>
+                <div class="info-row">
+                  <span class="info-key" data-i18n="safetyKey">สิทธิ์ที่ใช้งาน</span>
+                  <span class="info-val" data-i18n="safetyVal">ใช้สิทธิ์ Administrator</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="action-stack">
+              <button type="button" class="btn btn-invite" id="inviteBtn">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/>
+                </svg>
+                <span data-i18n="inviteBtn">เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์</span>
+              </button>
+
+              <button type="button" class="btn btn-secondary" id="previewModalBtn" data-i18n="previewBtn">ดูตัวอย่างแชท</button>
+            </div>
+          </div>
+
+          <div class="invite-confirm" id="confirmView" aria-live="polite">
+            <div class="confirm-badge" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </div>
+            <h2 data-i18n="confirmTitle">พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว</h2>
+            <p data-i18n="confirmDesc">โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อมลิงก์เชิญบอทจริงเข้ากับปุ่มนี้ได้ภายหลัง</p>
+            <button type="button" class="btn btn-secondary" id="backBtn" data-i18n="backBtn">กลับหน้าข้อมูลบอท</button>
+          </div>
+
+          <div class="trust-bar">
+            <button type="button" class="trust-btn" data-info="support" data-i18n="supportLink">Support Server</button>
+            <button type="button" class="trust-btn" data-info="tos" data-i18n="tosLink">Terms of Service</button>
+            <button type="button" class="trust-btn" data-info="privacy" data-i18n="privacyLink">Privacy Policy</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="page-footer" data-i18n="footer">
+      lnwzameovv₊˚⊹ • หน้าเว็บเชิญบอทตัวอย่าง (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)
+    </footer>
+  </main>
+
+  <!-- Discord Embed Preview Modal -->
+  <div class="modal-backdrop" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="previewModalTitle" data-i18n="previewModalTitle">ตัวอย่างการทำงานใน Discord</h3>
+        <button type="button" class="modal-close" data-close-modal aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="dc-preview">
+          <div class="dc-cmd-tabs">
+            <button type="button" class="dc-tab active" data-dc-cmd="help">/help</button>
+            <button type="button" class="dc-tab" data-dc-cmd="ping">/ping</button>
+          </div>
+          <div class="dc-embed" id="dcEmbedBody"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 16px;" data-close-modal data-i18n="closeBtn">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Modal (Support / ToS / Privacy) -->
+  <div class="modal-backdrop" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="infoModalTitle">Info</h3>
+        <button type="button" class="modal-close" data-close-modal aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" id="infoModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 16px;" data-close-modal data-i18n="closeBtn">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const I18N = {
+      th: {
+        samplePill: 'ตัวอย่างหน้าเชิญบอท',
+        botBio: 'บอท Discord พร้อมใช้งาน เพิ่มเข้าเซิร์ฟเวอร์ของคุณได้ทันทีในคลิกเดียว',
+        infoTitle: 'ข้อมูลบอท (ปรับแก้ได้)',
+        statusKey: 'สถานะบอท',
+        statusVal: 'ออนไลน์',
+        cmdKey: 'รูปแบบการใช้งาน',
+        safetyKey: 'สิทธิ์ที่ใช้งาน',
+        safetyVal: 'ใช้สิทธิ์ Administrator',
+        inviteBtn: 'เชิญ lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์',
+        previewBtn: 'ดูตัวอย่างแชท',
+        confirmTitle: 'พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว',
+        confirmDesc: 'โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อมลิงก์เชิญบอทจริงเข้ากับปุ่มนี้ได้ภายหลัง',
+        backBtn: 'กลับหน้าข้อมูลบอท',
+        supportLink: 'Support Server',
+        tosLink: 'Terms of Service',
+        privacyLink: 'Privacy Policy',
+        footer: 'lnwzameovv₊˚⊹ • หน้าเว็บเชิญบอทตัวอย่าง (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)',
+        previewModalTitle: 'ตัวอย่างการทำงานใน Discord',
+        closeBtn: 'ปิด',
+        dcHelp: '<strong>lnwzameovv₊˚⊹ • ศูนย์ช่วยเหลือ (ตัวอย่าง)</strong><br><span style="color:#94a3b8">พิมพ์ / เพื่อเรียกดูคำสั่งทั้งหมดที่พร้อมใช้งานในเซิร์ฟเวอร์ของคุณ</span>',
+        dcPing: '<strong>lnwzameovv₊˚⊹ • สถานะการเชื่อมต่อ (ตัวอย่าง)</strong><br><span style="color:#6ee7b7">● ออนไลน์ปกติ • พร้อมรับคำสั่งผ่าน Slash Commands</span>',
+        info: {
+          support: { title: 'Support Server (ตัวอย่าง)', body: 'พื้นที่นี้สำหรับเชื่อมต่อกับลิงก์เชิญเซิร์ฟเวอร์ซัพพอร์ตจริงของ lnwzameovv₊˚⊹ เพื่อช่วยเหลือผู้ใช้งานและแจ้งอัปเดตบอท' },
+          tos: { title: 'Terms of Service (ตัวอย่าง)', body: 'ข้อกำหนดการใช้งานบอท lnwzameovv₊˚⊹ สำหรับการยื่น Verify กับ Discord โดยระบุขอบเขตการใช้งานที่เหมาะสมและสิทธิ์ในการปรับปรุงบริการ' },
+          privacy: { title: 'Privacy Policy (ตัวอย่าง)', body: 'นโยบายความเป็นส่วนตัวของ lnwzameovv₊˚⊹ อธิบายข้อมูลที่จำเป็นต่อการทำงาน (เช่น Server ID สำหรับบันทึกการตั้งค่า) และช่องทางการขอลบข้อมูล' }
+        }
+      },
+      en: {
+        samplePill: 'Sample Invite Page',
+        botBio: 'Ready-to-use Discord bot. Add lnwzameovv₊˚⊹ to your server in a single click.',
+        infoTitle: 'Bot Information (Customizable)',
+        statusKey: 'Status',
+        statusVal: 'Online',
+        cmdKey: 'Command Mode',
+        safetyKey: 'Permissions',
+        safetyVal: 'Uses Administrator',
+        inviteBtn: 'Add lnwzameovv₊˚⊹ to Server',
+        previewBtn: 'Chat Preview',
+        confirmTitle: 'Ready to Invite lnwzameovv₊˚⊹',
+        confirmDesc: 'Preview mode active — you can connect your real Discord bot invite link to this button later.',
+        backBtn: 'Back to Bot Info',
+        supportLink: 'Support Server',
+        tosLink: 'Terms of Service',
+        privacyLink: 'Privacy Policy',
+        footer: 'lnwzameovv₊˚⊹ • Sample Bot Invite Page (Not affiliated with Discord Inc.)',
+        previewModalTitle: 'Discord Chat Preview',
+        closeBtn: 'Close',
+        dcHelp: '<strong>lnwzameovv₊˚⊹ • Help Center (Sample)</strong><br><span style="color:#94a3b8">Type / in any channel to browse all available Slash Commands.</span>',
+        dcPing: '<strong>lnwzameovv₊˚⊹ • Connection Status (Sample)</strong><br><span style="color:#6ee7b7">● Online • Ready to respond to Slash Commands</span>',
+        info: {
+          support: { title: 'Support Server (Template)', body: 'Connect your real Discord Support Server invite URL here so server admins can ask questions or report issues.' },
+          tos: { title: 'Terms of Service (Template)', body: 'Standard Terms of Service placeholder required for Discord bot verification, outlining fair usage and service availability.' },
+          privacy: { title: 'Privacy Policy (Template)', body: 'Privacy Policy placeholder explaining what minimal IDs are stored for server settings and how admins can request data removal.' }
+        }
+      }
+    };
+
+    let currentLang = 'th';
+    let currentDcCmd = 'help';
+
+    const defaultView = document.getElementById('defaultView');
+    const confirmView = document.getElementById('confirmView');
+    const inviteBtn = document.getElementById('inviteBtn');
+    const backBtn = document.getElementById('backBtn');
+    const holoFrame = document.getElementById('holoFrame');
+    const previewModal = document.getElementById('previewModal');
+    const infoModal = document.getElementById('infoModal');
+    const dcEmbedBody = document.getElementById('dcEmbedBody');
+
+    function applyLang(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      const dict = I18N[lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.dataset.i18n;
+        if (dict[key]) el.textContent = dict[key];
+      });
+      renderDcPreview();
+    }
+
+    function renderDcPreview() {
+      const dict = I18N[currentLang];
+      dcEmbedBody.innerHTML = currentDcCmd === 'help' ? dict.dcHelp : dict.dcPing;
+    }
+
+    // Theme Switcher
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.documentElement.setAttribute('data-theme', btn.dataset.setTheme);
+        updateParticleColor();
+      });
+    });
+
+    // Language Switcher
+    document.querySelectorAll('[data-set-lang]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-set-lang]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        applyLang(btn.dataset.setLang);
+      });
+    });
+
+    // Invite Flow
+    inviteBtn.addEventListener('click', () => {
+      defaultView.style.display = 'none';
+      confirmView.classList.add('show');
+    });
+
+    backBtn.addEventListener('click', () => {
+      confirmView.classList.remove('show');
+      defaultView.style.display = 'block';
+    });
+
+    // Preview Modal
+    document.getElementById('previewModalBtn').addEventListener('click', () => {
+      renderDcPreview();
+      previewModal.classList.add('open');
+    });
+
+    document.querySelectorAll('[data-dc-cmd]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('[data-dc-cmd]').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentDcCmd = tab.dataset.dcCmd;
+        renderDcPreview();
+      });
+    });
+
+    // Info Modals (Support / ToS / Privacy)
+    document.querySelectorAll('[data-info]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = I18N[currentLang].info[btn.dataset.info];
+        if (!item) return;
+        document.getElementById('infoModalTitle').textContent = item.title;
+        document.getElementById('infoModalBody').textContent = item.body;
+        infoModal.classList.add('open');
+      });
+    });
+
+    // Close Modals
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        previewModal.classList.remove('open');
+        infoModal.classList.remove('open');
+      });
+    });
+
+    [previewModal, infoModal].forEach(backdrop => {
+      backdrop.addEventListener('click', e => {
+        if (e.target === backdrop) backdrop.classList.remove('open');
+      });
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        previewModal.classList.remove('open');
+        infoModal.classList.remove('open');
+      }
+    });
+
+    // 3D Tilt + Cursor Spotlight (respects prefers-reduced-motion)
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduceMotion) {
+      holoFrame.addEventListener('pointermove', (e) => {
+        const rect = holoFrame.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width;
+        const py = (e.clientY - rect.top) / rect.height;
+        const rotY = (px - 0.5) * 9;
+        const rotX = (0.5 - py) * 8;
+        holoFrame.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        holoFrame.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+        holoFrame.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
+      });
+      holoFrame.addEventListener('pointerleave', () => {
+        holoFrame.style.transform = 'rotateX(0deg) rotateY(0deg)';
+      });
+    }
+
+    // Lightweight Cyber Particle Canvas
+    const canvas = document.getElementById('particleCanvas');
+    const ctx = canvas.getContext('2d');
+    let particleRgb = '34, 211, 238';
+    const particles = [];
+
+    function updateParticleColor() {
+      const theme = document.documentElement.getAttribute('data-theme');
+      if (theme === 'sakura') particleRgb = '244, 114, 182';
+      else if (theme === 'matrix') particleRgb = '52, 211, 153';
+      else particleRgb = '34, 211, 238';
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    if (!reduceMotion && ctx) {
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+      for (let i = 0; i < 36; i++) {
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          vx: (Math.random() - 0.5) * 0.35,
+          vy: (Math.random() - 0.5) * 0.35,
+          r: Math.random() * 1.8 + 0.8
+        });
+      }
+
+      function animateParticles() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x < 0) p.x = canvas.width;
+          if (p.x > canvas.width) p.x = 0;
+          if (p.y < 0) p.y = canvas.height;
+          if (p.y > canvas.height) p.y = 0;
+
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${particleRgb}, 0.55)`;
+          ctx.fill();
+
+          for (let j = i + 1; j < particles.length; j++) {
+            const q = particles[j];
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 115) {
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(q.x, q.y);
+              ctx.strokeStyle = `rgba(${particleRgb}, ${(1 - dist / 115) * 0.14})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(animateParticles);
+      }
+      animateParticles();
+    }
+
+    renderDcPreview();
+  </script>
+</body>
+</html>
