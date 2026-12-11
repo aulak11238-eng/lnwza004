@@ -1,0 +1,16 @@
+{
+  "999888777666555444": {
+    "guildId": "999888777666555444",
+    "welcomeEnabled": true,
+    "welcomeChannelId": "",
+    "welcomeTitle": "Hi!",
+    "welcomeMessage": "สวัสดี {user} ยินดีต้อนรับสู่ {server} (สมาชิกคนที่ #{memberCount})",
+    "welcomeColor": "#e12d84",
+    "welcomeImage": "",
+    "autoRoleId": "111222333444555666",
+    "ticketCategoryId": "",
+    "ticketLogChannelId": "",
+    "staffRoleId": "",
+    "updatedAt": "2026-12-11T10:07:37.566Z"
+  }
+}

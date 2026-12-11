@@ -6,7 +6,7 @@
     "price": 59,
     "badge": "VIP Role",
     "description": "ปลดล็อกห้อง VIP + สีชื่อพิเศษ + สิทธิ์ส่ง GIF/สติ๊กเกอร์ (รับสิทธิ์ผ่านบอทอัตโนมัติ)",
-    "image": "/file_000000002e048211a5d7d52644cd252e.gif",
+    "image": "https://images.unsplash.com/photo-1563089145-599997674d42?auto=format&fit=crop&w=800&q=80",
     "roleId": "",
     "unlimited": true,
     "items": []
@@ -18,7 +18,7 @@
     "price": 39,
     "badge": "Digital Stock",
     "description": "ส่งมอบรหัส/ลิงก์สินค้าในสต็อกทันทีหลังยืนยันยอดเงิน",
-    "image": "/file_000000008a2c8207b512b73f538aeb85.gif",
+    "image": "https://images.unsplash.com/photo-1580484144342-caee18aff064?auto=format&fit=crop&w=800&q=80",
     "roleId": "",
     "unlimited": false,
     "items": [
@@ -34,7 +34,7 @@
     "price": 99,
     "badge": "Service",
     "description": "จัดหมวดหมู่ ห้องแชท/เสียง ยศสี และติดตั้งระบบป้องกัน 5 ชั้นครบชุด",
-    "image": "/file_00000000b1048211ba932ea0ac9361f6.gif",
+    "image": "https://images.unsplash.com/photo-1757689153309-2b58698403d8?auto=format&fit=crop&w=800&q=80",
     "roleId": "",
     "unlimited": true,
     "items": []

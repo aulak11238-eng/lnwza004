@@ -3,190 +3,683 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>meovv — ร้านค้าสต็อกดิจิทัล &amp; กรอบโปรไฟล์ DeCoS</title>
-  <meta name="description" content="หน้าร้านค้าออนไลน์ meovv & XM Gift Shop ซื้อยศ VIP คีย์ดิจิทัล และกรอบโปรไฟล์ Discord อัตโนมัติ">
+  <title>meovv — ร้านค้าสต็อกดิจิทัล &amp; กรอบโปรไฟล์ Discord</title>
+  <meta name="description" content="หน้าร้านค้าออนไลน์ meovv กรอบโปรไฟล์ Discord DeCoS ยศ VIP และสต็อกดิจิทัลอัตโนมัติ">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root{
-      --bg:#09090b;--bg-2:#111114;--panel:#16161a;--panel-2:#1e1f24;
-      --line:rgba(255,255,255,.08);--line-s:rgba(255,255,255,.15);
-      --ink:#fafafa;--ink-2:#a1a1aa;--muted:#71717a;
-      --pink:#e12d84;--pink-2:#f472b6;--cyan:#38bdf8;--mint:#22c55e;--amber:#f59e0b;--rose:#ef4444;
+      --bg:#050507;
+      --bg-2:#0a0a0d;
+      --panel:#0d0d11;
+      --panel-2:#141419;
+      --panel-3:#1c1c23;
+      --line:rgba(255,255,255,.085);
+      --line-s:rgba(255,255,255,.18);
+      --ink:#fafafa;
+      --ink-2:#a1a1aa;
+      --muted:#71717a;
+      --accent:#ffffff;
+      --accent-ink:#09090b;
+      --mint:#22c55e;
+      --cyan:#38bdf8;
+      --amber:#f59e0b;
+      --rose:#ef4444;
       --ease:cubic-bezier(.16,1,.3,1);
       --font:"Plus Jakarta Sans","Prompt",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
     }
     *{box-sizing:border-box}
-    html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-    body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 42% at 50% -12%,rgba(225,45,132,.17),transparent 62%),radial-gradient(ellipse 55% 38% at 92% 95%,rgba(56,189,248,.09),transparent 65%);z-index:0}
-    #storeBgCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.65}
-    .nav-wrap{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.82);backdrop-filter:blur(20px);border-bottom:1px solid var(--line)}
-    .nav-in{max-width:1200px;margin:0 auto;height:64px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff}
-    .brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#ec3890 0%,#b81d69 100%);display:grid;place-items:center;font-weight:700;font-size:15px;box-shadow:0 4px 16px rgba(225,45,132,.38)}
-    .nav-links{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
-    .nav-a{position:relative;text-decoration:none;font-size:13.5px;font-weight:500;color:var(--ink-2);padding:6px 2px;transition:color .18s var(--ease)}
-    .nav-a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--pink),var(--cyan));transform:scaleX(0);transform-origin:left;transition:transform .22s var(--ease)}
-    .nav-a:hover,.nav-a.active{color:#fff}
-    .nav-a:hover::after,.nav-a.active::after{transform:scaleX(1)}
-    .wrap{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:28px 18px 80px}
-    .hero{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(ellipse 85% 80% at 50% -25%,rgba(225,45,132,.15),transparent 65%),linear-gradient(180deg,rgba(24,25,31,.96),rgba(16,17,21,.98));border-radius:20px;padding:28px 24px;margin-bottom:22px;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;animation:heroEnter .42s var(--ease) both}
-    .hero::before{content:"";position:absolute;inset:0;background:radial-gradient(460px circle at var(--mx,50%) var(--my,20%),rgba(225,45,132,.12),transparent 60%);pointer-events:none;opacity:0;transition:opacity .25s ease}
-    .hero:hover::before{opacity:1}
-    @keyframes heroEnter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-    .hero-kicker{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--pink-2);margin-bottom:6px}
-    .hero h1{margin:0 0 6px;font-size:clamp(22px,3vw,30px);line-height:1.25;letter-spacing:-.02em}
-    .hero p{margin:0;color:var(--ink-2);max-width:620px}
-    .hero-meta-col{display:flex;flex-direction:column;gap:6px;align-items:flex-end;font-size:12.5px}
-    .hero-stat-line{display:inline-flex;align-items:center;gap:7px;color:var(--ink-2);font-variant-numeric:tabular-nums}
-    .hero-stat-line strong{color:var(--ink);font-weight:600}
-    .badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;font-variant-numeric:tabular-nums}
-    .b-pink{background:rgba(225,45,132,.16);color:#f472b6;border:1px solid rgba(225,45,132,.28)}
+    html,body{
+      margin:0;padding:0;
+      background:var(--bg);color:var(--ink);
+      font-family:var(--font);font-size:14px;line-height:1.6;
+      -webkit-font-smoothing:antialiased;overflow-x:hidden;
+    }
+    body::before{
+      content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+      background:
+        radial-gradient(ellipse 72% 40% at 50% -10%,rgba(255,255,255,.06),transparent 65%),
+        radial-gradient(ellipse 45% 32% at 88% 92%,rgba(255,255,255,.03),transparent 65%);
+    }
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+      outline:2px solid #fff;outline-offset:2px;
+    }
+    .hidden{display:none!important}
+
+    /* FLOATING PILL TOPBAR */
+    .pill-nav-wrap{
+      position:sticky;top:10px;z-index:70;
+      max-width:1200px;margin:10px auto 0;padding:0 12px;
+    }
+    .pill-nav{
+      height:58px;padding:0 10px 0 12px;
+      border-radius:999px;
+      background:rgba(13,13,17,.86);
+      backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+      border:1px solid var(--line-s);
+      box-shadow:0 14px 36px rgba(0,0,0,.55);
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+    }
+    .brand{
+      display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);
+      min-width:0;flex-shrink:0;
+    }
+    .brand-mark{
+      width:36px;height:36px;border-radius:50%;
+      background:#ffffff;color:#09090b;
+      display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0;
+    }
+    .brand-title{font-size:14.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+    .brand-sub{font-size:10.5px;color:var(--muted);white-space:nowrap;display:none}
+    @media(min-width:640px){.brand-sub{display:block}}
+    .nav-links-desktop{
+      display:none;align-items:center;gap:20px;
+    }
+    @media(min-width:960px){.nav-links-desktop{display:flex}}
+    .nav-link{
+      color:var(--ink-2);text-decoration:none;font-size:13px;font-weight:500;
+      white-space:nowrap;transition:color .16s var(--ease);
+    }
+    .nav-link:hover,.nav-link.active{color:#fff}
+    .nav-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
+    .circle-btn{
+      position:relative;width:36px;height:36px;border-radius:50%;
+      background:rgba(255,255,255,.06);border:1px solid var(--line);
+      color:var(--ink);cursor:pointer;display:grid;place-items:center;
+      transition:background .15s,border-color .15s,transform .12s;flex-shrink:0;
+    }
+    .circle-btn:hover{background:rgba(255,255,255,.12);border-color:var(--line-s)}
+    .circle-btn:active{transform:scale(.96)}
+    .circle-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .cart-badge{
+      position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;
+      border-radius:99px;background:#fff;color:#09090b;
+      font-size:10px;font-weight:800;font-family:var(--mono);
+      display:grid;place-items:center;
+    }
+    .user-pill{
+      height:36px;padding:0 12px 0 6px;border-radius:999px;
+      background:rgba(255,255,255,.06);border:1px solid var(--line);
+      color:var(--ink);font:inherit;font-size:12px;font-weight:600;
+      cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+      max-width:170px;white-space:nowrap;transition:background .15s,border-color .15s;
+    }
+    .user-pill:hover{background:rgba(255,255,255,.11);border-color:var(--line-s)}
+    .user-pill img{width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0}
+    .user-pill-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    @media(max-width:480px){
+      .pill-nav{height:52px;padding:0 7px 0 8px;gap:5px}
+      .brand{gap:7px}
+      .brand-mark{width:32px;height:32px;font-size:13px}
+      .brand-title{font-size:13px}
+      .nav-right{gap:4px}
+      .circle-btn{width:32px;height:32px}
+      .circle-btn svg{width:14px;height:14px}
+      .user-pill{height:32px;padding:0 9px 0 5px;max-width:112px;font-size:11px;gap:5px}
+    }
+
+    /* FROSTED SLIDE-DOWN MENU DRAWER */
+    .drawer-backdrop{
+      position:fixed;inset:0;z-index:68;background:rgba(0,0,0,.55);
+      backdrop-filter:blur(6px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease),visibility .2s;
+    }
+    .drawer-backdrop.open{opacity:1;visibility:visible;pointer-events:auto}
+    .menu-drawer{
+      position:fixed;top:76px;left:50%;transform:translate(-50%,-8px) scale(.98);
+      z-index:69;width:min(540px,calc(100vw - 24px));max-height:calc(100vh - 100px);
+      overflow-y:auto;
+      background:rgba(16,16,20,.93);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);
+      border:1px solid var(--line-s);border-radius:26px;padding:14px;
+      box-shadow:0 28px 70px rgba(0,0,0,.78);
+      opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s;
+    }
+    .menu-drawer.open{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0) scale(1)}
+    .drawer-list{display:flex;flex-direction:column;gap:4px}
+    .drawer-item{
+      width:100%;text-align:left;background:transparent;border:none;border-radius:14px;
+      padding:11px 14px;color:var(--ink);font:inherit;font-size:14px;font-weight:500;
+      cursor:pointer;display:flex;align-items:center;gap:12px;text-decoration:none;
+      transition:background .15s;
+    }
+    .drawer-item:hover{background:rgba(255,255,255,.07)}
+    .drawer-item svg{width:18px;height:18px;stroke:var(--ink-2);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+    .drawer-divider{height:1px;background:var(--line);margin:10px 6px}
+    .drawer-user-card{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid var(--line);
+      margin-bottom:10px;cursor:pointer;
+    }
+    .drawer-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+
+    /* MAIN WRAPPER */
+    .wrap{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:16px 14px 108px}
+    @media(min-width:768px){.wrap{padding:24px 20px 116px}}
+
+    /* BUTTONS */
+    .btn{
+      font:inherit;font-size:13px;font-weight:600;min-height:40px;padding:8px 18px;
+      border-radius:999px;border:1px solid transparent;cursor:pointer;
+      display:inline-flex;align-items:center;justify-content:center;gap:7px;
+      text-decoration:none;white-space:nowrap;flex-shrink:0;
+      transition:transform .14s var(--ease),background-color .15s,border-color .15s,opacity .15s;
+    }
+    .btn:active:not(:disabled){transform:scale(.97)}
+    .btn:disabled{opacity:.42;cursor:not-allowed}
+    .btn-white{background:#ffffff;color:#09090b}
+    .btn-white:hover:not(:disabled){background:#e4e4e7}
+    .btn-glass{background:rgba(255,255,255,.06);color:var(--ink);border-color:var(--line-s)}
+    .btn-glass:hover:not(:disabled){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28)}
+    .btn-ghost{background:transparent;color:var(--ink-2);border-color:var(--line)}
+    .btn-ghost:hover:not(:disabled){color:#fff;background:rgba(255,255,255,.06)}
+    .btn-sm{min-height:32px;padding:5px 13px;font-size:12px}
+
+    /* HERO CARD */
+    .hero-card{
+      position:relative;overflow:hidden;
+      background:linear-gradient(180deg,#0f0f13 0%,#08080b 100%);
+      border:1px solid var(--line);border-radius:26px;
+      padding:26px 20px 22px;margin-bottom:14px;
+    }
+    @media(min-width:768px){.hero-card{padding:36px 34px 28px}}
+    .hero-title{
+      margin:0 0 8px;
+      font-size:clamp(28px,4.6vw,44px);font-weight:800;
+      letter-spacing:-.03em;line-height:1.12;text-wrap:balance;color:#fff;
+    }
+    .hero-sub{margin:0 0 18px;font-size:14px;color:var(--ink-2);max-width:620px}
+    .search-pill{
+      display:flex;align-items:center;gap:8px;
+      background:#050507;border:1px solid var(--line-s);border-radius:999px;
+      padding:5px 5px 5px 16px;margin-bottom:14px;
+      transition:border-color .16s;
+    }
+    .search-pill:focus-within{border-color:#fff}
+    .search-pill svg{width:17px;height:17px;stroke:var(--muted);fill:none;stroke-width:2;flex-shrink:0}
+    .search-pill input{
+      flex:1;min-width:0;background:transparent;border:none;color:#fff;
+      font:inherit;font-size:14px;padding:7px 4px;
+    }
+    .search-pill input:focus{outline:none}
+    .hero-cta-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+    .metrics-strip{
+      display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+      padding-top:18px;border-top:1px solid var(--line);
+    }
+    .metric-val{
+      font-size:clamp(20px,3vw,28px);font-weight:800;letter-spacing:-.02em;
+      font-variant-numeric:tabular-nums;line-height:1.15;color:#fff;
+    }
+    .metric-lbl{font-size:12px;color:var(--muted);margin-top:2px}
+
+    /* VERIFIED STATUS STRIP CARD */
+    .verified-card{
+      background:var(--bg-2);border:1px solid var(--line);border-radius:22px;
+      padding:14px 16px;margin-bottom:20px;
+      display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    }
+    .verified-left{display:flex;align-items:center;gap:12px;min-width:0}
+    .verified-ava{
+      width:42px;height:42px;border-radius:50%;background:var(--panel-2);
+      border:1px solid var(--line-s);display:grid;place-items:center;font-weight:800;flex-shrink:0;overflow:hidden;
+    }
+    .verified-ava img{width:100%;height:100%;object-fit:cover}
+    .verified-title{font-size:14px;font-weight:700;color:#fff}
+    .verified-sub{font-size:12px;color:var(--ink-2)}
+
+    /* SEGMENTED TABS */
+    .seg-bar{
+      display:inline-flex;gap:4px;background:var(--panel);border:1px solid var(--line);
+      padding:4px;border-radius:999px;margin-bottom:16px;flex-wrap:wrap;max-width:100%;
+    }
+    .seg-btn{
+      font:inherit;font-size:13px;font-weight:600;color:var(--ink-2);
+      background:transparent;border:none;padding:7px 16px;border-radius:999px;
+      cursor:pointer;white-space:nowrap;transition:background .16s,color .16s;
+    }
+    .seg-btn:hover{color:#fff}
+    .seg-btn.active{background:#ffffff;color:#09090b}
+
+    /* MAIN SPLIT WORKSPACE */
+    .split-layout{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+    @media(min-width:1024px){.split-layout{grid-template-columns:minmax(0,1fr) 330px}}
+
+    /* COLLECTION SHOWCASE & PRODUCT CARDS */
+    .col-section{margin-bottom:26px}
+    .col-banner{
+      position:relative;overflow:hidden;border-radius:20px;
+      background:linear-gradient(180deg,#15151a 0%,#0b0b0f 100%);
+      border:1px solid var(--line);min-height:92px;padding:16px 18px;
+      display:flex;align-items:flex-end;justify-content:space-between;gap:12px;
+      margin-bottom:12px;
+    }
+    .col-banner-bg{
+      position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.38;
+      pointer-events:none;
+    }
+    .col-banner-scrim{
+      position:absolute;inset:0;
+      background:linear-gradient(180deg,rgba(5,5,7,.15) 0%,rgba(5,5,7,.88) 100%);
+      pointer-events:none;
+    }
+    .col-banner-title{position:relative;z-index:1;margin:0;font-size:19px;font-weight:700;color:#fff}
+    .col-count-btn{
+      position:relative;z-index:1;font:inherit;font-size:12px;font-weight:600;
+      color:#fff;background:rgba(12,12,16,.8);border:1px solid var(--line-s);
+      border-radius:999px;padding:6px 12px;cursor:pointer;white-space:nowrap;
+      backdrop-filter:blur(8px);transition:background .15s,border-color .15s;
+    }
+    .col-count-btn:hover{background:#fff;color:#09090b}
+
+    .prod-grid{
+      display:grid;grid-template-columns:repeat(2,1fr);gap:10px;
+    }
+    @media(min-width:640px){.prod-grid{grid-template-columns:repeat(3,1fr);gap:12px}}
+    @media(min-width:900px){.prod-grid{grid-template-columns:repeat(4,1fr)}}
+
+    .p-card{
+      background:var(--bg-2);border:1px solid var(--line);border-radius:18px;
+      padding:10px;display:flex;flex-direction:column;gap:8px;
+      transition:transform .18s var(--ease),border-color .18s;
+    }
+    .p-card:hover{transform:translateY(-2px);border-color:var(--line-s)}
+    .p-media{
+      position:relative;width:100%;aspect-ratio:1/1;border-radius:12px;
+      background:radial-gradient(circle at 50% 45%,#1a1a22 0%,#0b0b0f 100%);
+      border:1px solid rgba(255,255,255,.05);overflow:hidden;
+      display:grid;place-items:center;cursor:pointer;
+    }
+    .p-media img{width:100%;height:100%;object-fit:contain;padding:8px;display:block;transition:transform .24s var(--ease)}
+    .p-card:hover .p-media img{transform:scale(1.04)}
+    .p-media-cover img{object-fit:cover;padding:0}
+    .p-new-tag{
+      position:absolute;top:7px;right:7px;z-index:2;
+      background:#ffffff;color:#09090b;font-size:10px;font-weight:700;
+      padding:2px 8px;border-radius:999px;
+    }
+    .p-try-hint{
+      position:absolute;left:7px;bottom:7px;z-index:2;
+      background:rgba(9,9,12,.78);color:#e4e4e7;border:1px solid rgba(255,255,255,.16);
+      font-size:10px;font-weight:600;padding:3px 8px;border-radius:999px;
+      opacity:0;transition:opacity .16s;
+    }
+    .p-media:hover .p-try-hint{opacity:1}
+    .p-fallback{font-size:11.5px;color:var(--muted);text-align:center;padding:10px}
+    .p-title{
+      margin:0;font-size:13.5px;font-weight:700;color:#fff;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .p-meta{
+      font-size:11.5px;color:var(--muted);
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .p-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:2px}
+    .p-price{
+      font-size:16px;font-weight:800;font-family:var(--mono);
+      font-variant-numeric:tabular-nums;color:#fff;
+    }
+    .bag-btn{
+      width:34px;height:34px;border-radius:50%;
+      background:rgba(255,255,255,.06);border:1px solid var(--line-s);
+      color:#fff;cursor:pointer;display:grid;place-items:center;flex-shrink:0;
+      transition:background .15s,color .15s,transform .12s;
+    }
+    .bag-btn:hover:not(:disabled){background:#fff;color:#09090b}
+    .bag-btn:disabled{opacity:.35;cursor:not-allowed}
+    .bag-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+    /* SKELETON LOADING CARDS (SCREENSHOT 4 STYLE) */
+    .skel-card{
+      border-radius:18px;border:1px solid var(--line);background:var(--bg-2);
+      padding:10px;display:flex;flex-direction:column;gap:9px;
+    }
+    .skel-box{
+      width:100%;aspect-ratio:1/1;border-radius:12px;
+      background:linear-gradient(110deg,#121216 25%,#1b1b22 40%,#121216 55%);
+      background-size:220% 100%;animation:skelShimmer 1.3s linear infinite;
+    }
+    .skel-line{
+      height:12px;border-radius:99px;
+      background:linear-gradient(110deg,#121216 25%,#1b1b22 40%,#121216 55%);
+      background-size:220% 100%;animation:skelShimmer 1.3s linear infinite;
+    }
+    .skel-line.w70{width:70%}.skel-line.w45{width:45%}
+    @keyframes skelShimmer{to{background-position:-220% 0}}
+
+    /* PANELS & FORMS */
+    .panel{background:var(--bg-2);border:1px solid var(--line);border-radius:22px;padding:18px}
+    input,select,textarea{
+      width:100%;font:inherit;font-size:13px;color:var(--ink);
+      background:#060608;border:1px solid var(--line-s);border-radius:12px;
+      padding:9px 12px;transition:border-color .15s;
+    }
+    input:focus,select:focus,textarea:focus{outline:none;border-color:#fff}
+    .status{padding:10px 13px;border-radius:12px;font-size:12.5px;margin-top:10px;display:none;white-space:pre-line}
+    .status.show{display:block}
+    .status.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#86efac}
+    .status.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fca5a5}
+    .q-chip{
+      font:inherit;font-size:11.5px;font-weight:500;color:var(--ink-2);
+      background:var(--panel-2);border:1px solid var(--line);border-radius:999px;
+      padding:5px 12px;cursor:pointer;transition:all .15s;
+    }
+    .q-chip:hover{color:#fff;border-color:#fff}
+
+    /* AI SIDEBAR */
+    .ai-log{
+      height:250px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+      margin-bottom:10px;padding:10px;background:#060608;border:1px solid var(--line);border-radius:14px;
+    }
+    .ai-m{max-width:92%;padding:9px 12px;border-radius:14px;font-size:12.5px;white-space:pre-line;word-break:break-word}
+    .ai-m.usr{align-self:flex-end;background:#ffffff;color:#09090b;font-weight:500}
+    .ai-m.bot{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line);color:var(--ink)}
+    .typing-dots{display:inline-flex;align-items:center;gap:4px;padding:3px 2px}
+    .typing-dots span{width:6px;height:6px;border-radius:50%;background:#fff;animation:dotWave 1.1s infinite ease-in-out}
+    .typing-dots span:nth-child(2){animation-delay:.16s}.typing-dots span:nth-child(3){animation-delay:.32s}
+    @keyframes dotWave{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-4px);opacity:1}}
+
+    /* FLOATING BOTTOM DOCK (MOBILE/TABLET) */
+    .bottom-dock-wrap{
+      position:fixed;left:50%;bottom:14px;transform:translateX(-50%);
+      z-index:65;width:min(440px,calc(100vw - 24px));pointer-events:none;
+    }
+    @media(min-width:960px){.bottom-dock-wrap{display:none}main.wrap{padding-bottom:44px!important}}
+    .bottom-dock{
+      pointer-events:auto;
+      display:grid;grid-template-columns:repeat(5,1fr);align-items:center;gap:4px;
+      padding:5px;border-radius:999px;
+      background:rgba(16,16,20,.88);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+      border:1px solid var(--line-s);box-shadow:0 16px 40px rgba(0,0,0,.65);
+    }
+    .dock-item{
+      position:relative;font:inherit;font-size:10.5px;font-weight:600;
+      color:var(--ink-2);background:transparent;border:none;border-radius:999px;
+      padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:2px;text-decoration:none;
+      transition:background .16s,color .16s;white-space:nowrap;
+    }
+    .dock-item:hover{color:#fff}
+    .dock-item.active{background:#ffffff;color:#09090b}
+    .dock-item svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+    .dock-badge{
+      position:absolute;top:4px;right:14%;min-width:15px;height:15px;padding:0 4px;
+      border-radius:99px;background:#fff;color:#09090b;font-size:9.5px;font-weight:800;
+      display:grid;place-items:center;
+    }
+    .dock-item.active .dock-badge{background:#09090b;color:#fff}
+
+    /* MODALS & SLIDE CART DRAWER */
+    .modal-bg{
+      position:fixed;inset:0;z-index:130;background:rgba(0,0,0,.76);
+      backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:16px;
+    }
+    .modal-bg.open{display:flex}
+    .modal{
+      width:100%;max-width:480px;max-height:90vh;overflow-y:auto;
+      background:var(--panel);border:1px solid var(--line-s);border-radius:24px;padding:22px;
+      animation:modalIn .2s var(--ease) both;
+    }
+    @keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+    .cart-drawer-bg{
+      position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);
+      display:none;justify-content:flex-end;
+    }
+    .cart-drawer-bg.open{display:flex}
+    .cart-drawer{
+      width:min(400px,100vw);height:100%;background:var(--panel);
+      border-left:1px solid var(--line-s);padding:20px;display:flex;flex-direction:column;gap:12px;
+    }
+    .chk-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
+    .chk-step{
+      display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:12px;
+      background:var(--bg-2);border:1px solid var(--line);font-size:11.5px;color:var(--muted);
+    }
+    .chk-step .num{
+      width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.08);
+      display:grid;place-items:center;font-size:10.5px;font-weight:700;flex-shrink:0;
+    }
+    .chk-step.active{border-color:#fff;background:rgba(255,255,255,.08);color:#fff}
+    .chk-step.active .num{background:#fff;color:#09090b}
+    .chk-step.done{border-color:rgba(34,197,94,.42);background:rgba(34,197,94,.1);color:#86efac}
+    .chk-step.done .num{background:var(--mint);color:#052e16}
+
+    /* TRY-ON PREVIEW */
+    .tryon-stage{
+      display:grid;place-items:center;padding:22px;border-radius:20px;
+      background:radial-gradient(circle at 50% 45%,#1b1b24 0%,#08080b 100%);
+      border:1px solid var(--line);margin-bottom:14px;
+    }
+    .tryon-avatar-box{position:relative;width:190px;height:190px;display:grid;place-items:center}
+    .tryon-avatar-img{
+      width:136px;height:136px;border-radius:50%;object-fit:cover;
+      background:#1f2029;border:2px solid rgba(255,255,255,.12);
+    }
+    .tryon-frame-img{
+      position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;
+    }
+
+    /* TOASTS & FOOTER */
+    .toast-wrap{
+      position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:110;
+      display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;
+      max-width:min(340px,calc(100vw - 36px));
+    }
+    .toast-item{
+      pointer-events:auto;background:rgba(20,20,25,.95);backdrop-filter:blur(12px);
+      border:1px solid var(--line-s);border-radius:999px;padding:9px 16px;
+      font-size:12.5px;color:#fff;box-shadow:0 12px 28px rgba(0,0,0,.5);
+    }
+    .toast-item.ok{border-color:rgba(34,197,94,.45)}
+    .toast-item.err{border-color:rgba(239,68,68,.5)}
+    .badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
     .b-mint{background:rgba(34,197,94,.14);color:#86efac;border:1px solid rgba(34,197,94,.26)}
     .b-cyan{background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.24)}
     .b-amber{background:rgba(245,158,11,.15);color:#fcd34d;border:1px solid rgba(245,158,11,.28)}
-    .seg-bar{display:inline-flex;gap:4px;background:rgba(17,17,20,.9);border:1px solid var(--line);padding:4px;border-radius:12px;margin-bottom:18px;flex-wrap:wrap}
-    .seg-btn{font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:1px solid transparent;padding:7px 14px;border-radius:8px;cursor:pointer;transition:all .16s var(--ease)}
-    .seg-btn:hover{color:#fff}
-    .seg-btn.active{background:#23242c;border-color:rgba(255,255,255,.1);color:#fff}
-    .btn{font:inherit;font-size:13px;font-weight:500;min-height:36px;padding:7px 15px;border-radius:10px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;transition:transform .14s var(--ease),background-color .16s ease,border-color .16s ease,box-shadow .18s ease}
-    .btn:active:not(:disabled){transform:scale(.98)}
-    .btn-primary{background:linear-gradient(135deg,#ec3890 0%,#c81e6f 100%);color:#fff;box-shadow:0 4px 14px rgba(225,45,132,.25)}
-    .btn-primary:hover:not(:disabled){box-shadow:0 6px 20px rgba(225,45,132,.38);transform:translateY(-1px)}
-    .btn-secondary{background:#22232b;color:var(--ink);border-color:rgba(255,255,255,.1)}
-    .btn-secondary:hover:not(:disabled){background:#2a2c36;border-color:rgba(255,255,255,.18)}
-    .btn-ghost{background:transparent;color:var(--ink-2);border-color:var(--line)}
-    .btn-ghost:hover:not(:disabled){color:#fff;background:rgba(255,255,255,.05)}
-    .btn:disabled{opacity:.45;cursor:not-allowed}
-    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:15px}
-    .split{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
-    @media(min-width:980px){.split{grid-template-columns:1.45fr .75fr}}
-    .card,.panel{background:linear-gradient(180deg,rgba(24,25,30,.96),rgba(18,19,24,.98));border:1px solid rgba(255,255,255,.085);border-radius:16px;padding:18px}
-    .card{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:8px;transition:transform .2s var(--ease),border-color .2s ease,box-shadow .2s ease;animation:cardReveal .32s var(--ease) both}
-    .card::before{content:"";position:absolute;inset:0;background:radial-gradient(280px circle at var(--mx,50%) var(--my,15%),rgba(225,45,132,.11),transparent 65%);opacity:0;pointer-events:none;transition:opacity .2s ease}
-    .card:hover{transform:translateY(-2px);border-color:rgba(225,45,132,.36);box-shadow:0 12px 28px rgba(0,0,0,.35)}
-    .card:hover::before{opacity:1}
-    @keyframes cardReveal{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-    .cover-wrap{position:relative;width:100%;height:145px;border-radius:10px;border:1px solid var(--line);overflow:hidden;background:radial-gradient(circle at 25% 20%,rgba(225,45,132,.22),transparent 60%),linear-gradient(135deg,#171820,#0e0f14);display:grid;place-items:center}
-    .card img.cover{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s var(--ease)}
-    .card:hover img.cover{transform:scale(1.03)}
-    .cover-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ink-2);font-size:12px;text-align:center;padding:10px}
-    .card-meta{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
-    .card-meta .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
-    .card-meta .dot.ok{background:var(--mint);box-shadow:0 0 8px rgba(34,197,94,.6)}
-    .card-meta .dot.warn{background:var(--amber)}
-    .card-meta .cat-tag{color:var(--pink-2)}
-    .card h3{margin:0;font-size:15.5px;line-height:1.35}
-    .card p{margin:0;font-size:12.5px;color:var(--ink-2);flex:1}
-    .price{font-size:22px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--mint)}
-    .skel-card{height:275px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(110deg,#15161b 25%,#1e2028 38%,#15161b 52%);background-size:220% 100%;animation:skelShimmer 1.3s linear infinite}
-    @keyframes skelShimmer{to{background-position:-220% 0}}
-    .chip-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
-    .q-chip{font:inherit;font-size:11.5px;font-weight:500;color:var(--ink-2);background:#1b1c23;border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .15s var(--ease)}
-    .q-chip:hover{color:#fff;border-color:rgba(225,45,132,.45);background:rgba(225,45,132,.14)}
-    input,textarea{width:100%;font:inherit;font-size:13px;color:var(--ink);background:#0d0e11;border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:9px 12px;transition:border-color .16s ease,box-shadow .16s ease}
-    input:focus,textarea:focus{outline:none;border-color:rgba(225,45,132,.55);box-shadow:0 0 0 3px rgba(225,45,132,.14)}
-    .hidden{display:none!important}
-    .status{padding:10px 13px;border-radius:9px;font-size:12.5px;margin-top:10px;display:none;white-space:pre-line}
-    .status.show{display:block}.status.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#86efac}.status.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fca5a5}
-    .ai-log{height:250px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px;padding:10px;background:#0d0e11;border:1px solid var(--line);border-radius:10px}
-    .ai-m{max-width:92%;padding:8px 11px;border-radius:10px;font-size:12.5px;white-space:pre-line;word-break:break-word}
-    .ai-m.usr{align-self:flex-end;background:var(--pink);color:#fff}
-    .ai-m.bot{align-self:flex-start;background:#1e1f26;border:1px solid var(--line)}
-    .modal-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.74);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px}
-    .modal-bg.open{display:flex}
-    .modal{width:100%;max-width:460px;max-height:90vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line-s);border-radius:15px;padding:20px;animation:modalIn .2s var(--ease) both}
-    @keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
-    .pane-anim{animation:paneIn .22s var(--ease) both}
-    @keyframes paneIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-    .site-foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
-    .site-foot a{color:var(--ink-2);text-decoration:none;transition:color .16s ease}
+    .b-rose{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.28)}
+    .site-foot{
+      margin-top:36px;padding-top:18px;border-top:1px solid var(--line);
+      display:flex;justify-content:space-between;align-items:center;gap:12px;
+      flex-wrap:wrap;font-size:12px;color:var(--muted);
+    }
+    .site-foot a{color:var(--ink-2);text-decoration:none}
     .site-foot a:hover{color:#fff}
-    .toast-wrap{position:fixed;right:18px;bottom:18px;z-index:120;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(340px,calc(100vw - 36px))}
-    .toast-item{pointer-events:auto;background:rgba(22,23,29,.96);backdrop-filter:blur(12px);border:1px solid var(--line-s);border-radius:11px;padding:10px 14px;font-size:12.5px;color:var(--ink);box-shadow:0 12px 28px rgba(0,0,0,.45);display:flex;align-items:center;gap:8px;animation:toastIn .22s var(--ease) both}
-    .toast-item.ok{border-color:rgba(34,197,94,.4)}.toast-item.err{border-color:rgba(239,68,68,.45)}
-    @keyframes toastIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
-    .chk-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
-    .chk-step{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:9px;background:#111217;border:1px solid var(--line);font-size:11.5px;color:var(--muted);transition:border-color .2s,background-color .2s,color .2s}
-    .chk-step .num{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:10.5px;font-weight:700;flex-shrink:0}
-    .chk-step.active{border-color:rgba(225,45,132,.55);background:rgba(225,45,132,.12);color:#fff}
-    .chk-step.active .num{background:var(--pink);color:#fff}
-    .chk-step.done{border-color:rgba(34,197,94,.42);background:rgba(34,197,94,.1);color:#86efac}
-    .chk-step.done .num{background:var(--mint);color:#052e16}
-    .typing-dots{display:inline-flex;align-items:center;gap:4px;padding:3px 2px}
-    .typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--pink-2);animation:dotWave 1.1s infinite ease-in-out}
-    .typing-dots span:nth-child(2){animation-delay:.16s}.typing-dots span:nth-child(3){animation-delay:.32s}
-    @keyframes dotWave{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
-      #storeBgCanvas{display:none!important}
     }
   </style>
 </head>
 <body>
-  <canvas id="storeBgCanvas" aria-hidden="true"></canvas>
   <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
-  <header class="nav-wrap">
-    <div class="nav-in">
+
+  <!-- FLOATING PILL TOPBAR -->
+  <header class="pill-nav-wrap">
+    <div class="pill-nav">
       <a href="/store" class="brand">
         <div class="brand-mark">M</div>
-        <div><div style="font-size:15px;font-weight:700;line-height:1.1;">meovv Store</div><div style="font-size:10px;color:var(--muted);">Digital Stock · DeCoS</div></div>
+        <div>
+          <div class="brand-title">meovv Store</div>
+          <div class="brand-sub">Digital Stock · DeCoS</div>
+        </div>
       </a>
-      <nav class="nav-links">
-        <a href="/" class="nav-a">Discord Studio</a>
-        <a href="/store" class="nav-a active">หน้าร้านค้า</a>
-        <a href="/invite" class="nav-a">เชิญบอท</a>
+
+      <nav class="nav-links-desktop" aria-label="Primary">
+        <a href="/store" class="nav-link active">หน้าร้านค้า</a>
+        <a href="/" class="nav-link">Discord Studio</a>
+        <a href="/invite" class="nav-link">เชิญบอท</a>
       </nav>
+
+      <div class="nav-right">
+        <button type="button" class="circle-btn" onclick="focusHeroSearch()" aria-label="ค้นหาสินค้า" title="ค้นหา">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button type="button" class="circle-btn" onclick="openCartDrawer()" aria-label="เปิดตะกร้าสินค้า" title="ตะกร้าสินค้า">
+          <svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+          <span class="cart-badge hidden" id="navCartBadge">0</span>
+        </button>
+        <button type="button" class="user-pill" id="storeAuthBtn" onclick="handleStoreAuthClick()">
+          <span class="user-pill-txt">เข้าสู่ระบบ Discord</span>
+        </button>
+        <button type="button" class="circle-btn" id="menuToggleBtn" onclick="toggleDrawer()" aria-label="เปิดเมนู" aria-expanded="false">
+          <svg id="menuIcoOpen" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <svg id="menuIcoClose" class="hidden" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero" id="storeHero">
-      <div>
-        <div class="hero-kicker">meovv · Web Storefront &amp; Gift Hub</div>
-        <h1>ร้านค้าสต็อกดิจิทัล ยศ VIP &amp; กรอบโปรไฟล์ Discord</h1>
-        <p>เชื่อมสต็อกและกระเป๋าเงินเดียวกับบอท Discord (`/stock` และ `/gifts`) ชำระผ่าน TrueMoney Wallet พร้อม AI DeepSeek ช่วยแนะนำสินค้า</p>
+  <!-- FROSTED SLIDE-DOWN DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="toggleDrawer(false)"></div>
+  <aside class="menu-drawer" id="menuDrawer" aria-label="เมนูหลัก">
+    <nav class="drawer-list">
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);swTab('discover');window.scrollTo({top:0,behavior:'smooth'})">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span>หน้าแรก</span>
+      </button>
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);swTab('decos')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>กรอบโปรไฟล์ DeCoS ทั้งหมด</span>
+      </button>
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);swTab('stock')">
+        <svg viewBox="0 0 24 24"><path d="M12 2l8 4.5v11L12 22l-8-4.5v-11L12 2z"/><path d="M12 22V12M20 6.5L12 12 4 6.5"/></svg>
+        <span>สต็อกดิจิทัล &amp; ยศ VIP</span>
+      </button>
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);openTryOnModal()">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M7 18.5a6 6 0 0 1 10 0"/></svg>
+        <span>ลองกรอบกับรูปของคุณ</span>
+      </button>
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);openCartDrawer()">
+        <svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+        <span>ตะกร้าสินค้า (<span id="drawerCartCount">0</span>)</span>
+      </button>
+      <button type="button" class="drawer-item" onclick="toggleDrawer(false);swTab('track')">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>เช็กสถานะออเดอร์</span>
+      </button>
+      <a href="/" class="drawer-item">
+        <svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+        <span>Discord Studio &amp; Server OS</span>
+      </a>
+      <a href="/invite" class="drawer-item">
+        <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/></svg>
+        <span>เชิญบอทเข้าเซิร์ฟเวอร์</span>
+      </a>
+    </nav>
+
+    <div class="drawer-divider"></div>
+
+    <div class="drawer-user-card" onclick="toggleDrawer(false);swTab('myorders')">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <div class="verified-ava" id="drawerUserAva" style="width:38px;height:38px;">M</div>
+        <div style="min-width:0;">
+          <div style="font-size:13.5px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="drawerUserName">ผู้เยี่ยมชมร้าน</div>
+          <div style="font-size:11.5px;color:var(--muted);" id="drawerUserSub">กดเพื่อดูประวัติคำสั่งซื้อ &amp; คีย์</div>
+        </div>
       </div>
-      <div class="hero-meta-col">
-        <span class="hero-stat-line">TrueMoney: <strong id="storeWalletBadge">080-000-0000</strong></span>
-        <span class="hero-stat-line">AI: <strong id="storeAiBadge" style="color:var(--cyan);">DeepSeek V4.1 Flash</strong></span>
-        <span class="badge b-amber" id="storeBotBadge">บอท: กำลังตรวจสอบ...</span>
+      <span style="color:var(--muted);font-size:16px;">›</span>
+    </div>
+
+    <div class="drawer-actions">
+      <button type="button" class="btn btn-white btn-sm" onclick="toggleDrawer(false);swTab('myorders')">โปรไฟล์ของฉัน</button>
+      <a href="/" class="btn btn-glass btn-sm">แดชบอร์ด Studio</a>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm hidden" id="storeLogoutBtn" style="width:100%;" onclick="toggleDrawer(false);logoutStoreDiscord()">ออกจากระบบ Discord</button>
+  </aside>
+
+  <main class="wrap">
+    <!-- HERO DISCOVERY -->
+    <section class="hero-card" id="storeHero">
+      <h1 class="hero-title">meovv Storefront<br>กรอบกิ๊ฟท์ Discord &amp; สต็อก</h1>
+      <p class="hero-sub">ค้นหาด้วยชื่อไทย ชื่ออังกฤษ หรือเลือกดูคอลเลกชัน พร้อมส่งมอบคีย์และยศ VIP อัตโนมัติผ่าน TrueMoney Wallet</p>
+
+      <form class="search-pill" onsubmit="handleUnifiedSearch(event)">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" id="heroSearchInp" placeholder="ค้นหาชื่อกรอบ เอฟเฟกต์ หรือสินค้าสต็อก...">
+        <button type="submit" class="btn btn-white btn-sm">ค้นหา</button>
+      </form>
+
+      <div class="hero-cta-row">
+        <button type="button" class="btn btn-white" onclick="swTab('decos')">เลือกซื้อกรอบ</button>
+        <a href="/" class="btn btn-glass">เปิด Discord Studio</a>
+        <button type="button" class="btn btn-glass" onclick="openTryOnModal()">✨ ลองกรอบกับรูปของคุณ</button>
+      </div>
+
+      <div class="metrics-strip">
+        <div>
+          <div class="metric-val" id="statTotalProducts">1,709</div>
+          <div class="metric-lbl">รายการพร้อมส่ง</div>
+        </div>
+        <div>
+          <div class="metric-val" id="statTotalCollections">96</div>
+          <div class="metric-lbl">คอลเลกชัน</div>
+        </div>
+        <div>
+          <div class="metric-val" id="statStockCount">-</div>
+          <div class="metric-lbl">สต็อก VIP &amp; คีย์</div>
+        </div>
       </div>
     </section>
 
-    <div class="split">
+    <!-- VERIFIED BOT & WALLET STRIP -->
+    <section class="verified-card">
+      <div class="verified-left">
+        <div class="verified-ava">M</div>
+        <div style="min-width:0;">
+          <div class="verified-title" id="storeBotBadge">กำลังตรวจสอบสถานะบอท...</div>
+          <div class="verified-sub">TrueMoney Wallet: <strong id="storeWalletBadge" style="color:#fff;font-family:var(--mono);">080-000-0000</strong> · AI: <strong id="storeAiBadge" style="color:#fff;">DeepSeek</strong></div>
+        </div>
+      </div>
+      <a href="/invite" class="btn btn-white btn-sm">เชิญบอทเข้าเซิร์ฟ</a>
+    </section>
+
+    <div class="split-layout">
       <div>
-        <div class="seg-bar">
-          <button type="button" class="seg-btn active" id="tabStockBtn" onclick="swTab('stock')">📦 สต็อกสินค้า &amp; ยศ VIP</button>
-          <button type="button" class="seg-btn" id="tabDecosBtn" onclick="swTab('decos')">🍏 กรอบโปรไฟล์ DeCoS</button>
-          <button type="button" class="seg-btn" id="tabTrackBtn" onclick="swTab('track')">🔎 เช็กออเดอร์</button>
+        <!-- NAVIGATION SEGMENTS -->
+        <div class="seg-bar" role="tablist">
+          <button type="button" class="seg-btn active" id="tabDiscoverBtn" onclick="swTab('discover')">คอลเลกชัน DeCoS</button>
+          <button type="button" class="seg-btn" id="tabStockBtn" onclick="swTab('stock')">สต็อก &amp; ยศ VIP</button>
+          <button type="button" class="seg-btn" id="tabDecosBtn" onclick="swTab('decos')">ค้นหากรอบทั้งหมด</button>
+          <button type="button" class="seg-btn" id="tabTrackBtn" onclick="swTab('track')">เช็กออเดอร์</button>
+          <button type="button" class="seg-btn" id="tabMyOrdersBtn" onclick="swTab('myorders')">ประวัติของฉัน</button>
         </div>
 
-        <!-- Tab 1: Digital Stock -->
-        <div id="paneStock">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-            <div style="display:flex;gap:5px;flex-wrap:wrap;" id="catFilterBar">
-              <button type="button" class="btn btn-primary" style="min-height:30px;padding:4px 11px;font-size:12px;" data-cat="all" onclick="setStockCat('all')">ทั้งหมด</button>
-              <button type="button" class="btn btn-secondary" style="min-height:30px;padding:4px 11px;font-size:12px;" data-cat="vip" onclick="setStockCat('vip')">ยศ VIP</button>
-              <button type="button" class="btn btn-secondary" style="min-height:30px;padding:4px 11px;font-size:12px;" data-cat="digital" onclick="setStockCat('digital')">คีย์ดิจิทัล</button>
-              <button type="button" class="btn btn-secondary" style="min-height:30px;padding:4px 11px;font-size:12px;" data-cat="service" onclick="setStockCat('service')">บริการ</button>
+        <!-- TAB 0: DISCOVER COLLECTIONS (มาใหม่ / ยอดนิยม + FEATURED COLLECTIONS) -->
+        <div id="paneDiscover">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <div class="seg-bar" style="margin:0;">
+              <button type="button" class="seg-btn active" id="feedNewBtn" onclick="setFeedMode('new')">มาใหม่</button>
+              <button type="button" class="seg-btn" id="feedPopBtn" onclick="setFeedMode('popular')">ยอดนิยม</button>
             </div>
-            <input type="text" id="stockSearchInp" placeholder="ค้นหาสินค้าในสต็อก..." oninput="renderFilteredStock()" style="flex:1;min-width:170px;padding:6px 11px;">
+            <span style="font-size:12px;color:var(--muted);" id="catalogStatusTxt">กำลังโหลดแคตตาล็อก...</span>
           </div>
-          <div id="stockGrid" class="grid"></div>
+
+          <div class="prod-grid" id="featuredFeedGrid" style="margin-bottom:26px;"></div>
+          <div id="collectionsShowcaseWrap"></div>
+        </div>
+
+        <!-- TAB 1: DIGITAL STOCK -->
+        <div id="paneStock" class="hidden">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+            <div class="seg-bar" style="margin:0;" id="catFilterBar">
+              <button type="button" class="seg-btn active" data-cat="all" onclick="setStockCat('all')">ทั้งหมด</button>
+              <button type="button" class="seg-btn" data-cat="vip" onclick="setStockCat('vip')">ยศ VIP</button>
+              <button type="button" class="seg-btn" data-cat="digital" onclick="setStockCat('digital')">คีย์ดิจิทัล</button>
+              <button type="button" class="seg-btn" data-cat="service" onclick="setStockCat('service')">บริการ</button>
+            </div>
+            <input type="text" id="stockSearchInp" placeholder="กรองสินค้าในสต็อก..." oninput="renderFilteredStock()" style="flex:1;min-width:170px;">
+          </div>
+          <div id="stockGrid" class="prod-grid"></div>
           <div id="stockStatus" class="status"></div>
         </div>
 
-        <!-- Tab 2: XM DeCoS Catalog -->
+        <!-- TAB 2: XM DECOS FULL SEARCH & COLLECTION FILTER -->
         <div id="paneDecos" class="hidden">
           <div class="panel" style="margin-bottom:14px;">
             <form onsubmit="searchDecos(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
-              <input type="text" id="decosQ" placeholder="ค้นหากรอบโปรไฟล์ Discord เช่น cat, sakura, cyberpunk..." style="flex:1;min-width:200px;" required>
-              <button type="submit" class="btn btn-primary">🔍 ค้นหา DeCoS</button>
+              <input type="text" id="decosQ" placeholder="พิมพ์ชื่อกรอบ เช่น cat, sakura, cyberpunk, billy..." style="flex:1;min-width:200px;">
+              <button type="submit" class="btn btn-white btn-sm">ค้นหา DeCoS</button>
             </form>
-            <div class="chip-row">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;">
               <span style="font-size:11.5px;color:var(--muted);">ค้นหาด่วน:</span>
               <button type="button" class="q-chip" onclick="quickDecos('cat')">cat</button>
               <button type="button" class="q-chip" onclick="quickDecos('sakura')">sakura</button>
@@ -196,62 +689,155 @@
             </div>
             <div id="decosStatus" class="status"></div>
           </div>
-          <div id="decosGrid" class="grid"></div>
+          <div id="decosGrid" class="prod-grid"></div>
         </div>
 
-        <!-- Tab 3: Order Tracker -->
+        <!-- TAB 3: ORDER TRACKER -->
         <div id="paneTrack" class="hidden">
           <div class="panel">
-            <h3 style="margin:0 0 10px;">ตรวจสอบสถานะออเดอร์เว็บ</h3>
+            <h3 style="margin:0 0 10px;font-size:16px;">ตรวจสอบสถานะออเดอร์เว็บ</h3>
             <form onsubmit="trackOrder(event)" style="display:flex;gap:8px;flex-wrap:wrap;">
               <input type="text" id="trackRefInp" placeholder="กรอกเลขออเดอร์ เช่น MV-A1B2C3" style="flex:1;font-family:var(--mono);text-transform:uppercase;" required>
-              <button type="submit" class="btn btn-primary">ตรวจสอบ</button>
+              <button type="submit" class="btn btn-white btn-sm">ตรวจสอบ</button>
             </form>
             <div id="myRecentOrdersWrap" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"></div>
             <div id="trackStatus" class="status"></div>
           </div>
         </div>
+
+        <!-- TAB 4: MY DISCORD ORDERS -->
+        <div id="paneMyOrders" class="hidden">
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;font-size:16px;">ประวัติคำสั่งซื้อของฉัน (Discord + Cloud)</h3>
+                <div style="font-size:12px;color:var(--ink-2);">แสดงคำสั่งซื้อทั้งหมดที่เชื่อมกับบัญชี Discord ของคุณ พร้อมคีย์ลับที่ได้รับ</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-glass btn-sm" id="cloudOrdersBtn" onclick="window.meovvStoreCloud?.signIn?.()">☁️ ซิงค์ Cloud</button>
+                <button type="button" class="btn btn-white btn-sm" onclick="loadMyOrders()">↻ โหลดประวัติ</button>
+              </div>
+            </div>
+            <div id="myOrdersStatus" class="status"></div>
+            <div id="myOrdersList" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;"></div>
+          </div>
+        </div>
       </div>
 
-      <!-- Right Column: DeepSeek V4.1 Flash Shop Assistant -->
-      <aside class="panel">
+      <!-- RIGHT COLUMN: AI SHOP ASSISTANT -->
+      <aside class="panel" id="aiSidebarPanel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <div>
-            <strong style="font-size:14.5px;">🤖 AI ผู้ช่วยแนะนำสินค้า</strong>
-            <div style="font-size:11px;color:var(--muted);" id="aiSubLbl">deepseek/deepseek-v4.1-flash-1017-free</div>
+            <strong style="font-size:14.5px;color:#fff;">AI ผู้ช่วยแนะนำสินค้า</strong>
+            <div style="font-size:11px;color:var(--muted);" id="aiSubLbl">DeepSeek V4.1 Flash</div>
           </div>
-          <span class="badge b-pink">TokenRouter</span>
+          <span style="font-size:11px;color:var(--ink-2);">TokenRouter</span>
         </div>
         <div id="aiLog" class="ai-log">
-          <div class="ai-m bot">สวัสดีครับ! อยากได้ยศ VIP, ชุดตกแต่งเซิร์ฟ หรือหากรอบโปรไฟล์ Discord แนวไหน ถามผมได้เลยครับ</div>
+          <div class="ai-m bot">สวัสดีครับ อยากได้ยศ VIP, ชุดตกแต่งเซิร์ฟ หรือหากรอบโปรไฟล์ Discord แนวไหน ถามผมได้เลยครับ</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <button type="button" class="btn btn-secondary" style="font-size:11.5px;min-height:28px;padding:4px 9px;" onclick="quickAsk('มีสินค้าอะไรบ้าง ราคาเท่าไหร่')">มีสินค้าอะไรบ้าง?</button>
-          <button type="button" class="btn btn-secondary" style="font-size:11.5px;min-height:28px;padding:4px 9px;" onclick="quickAsk('งบ 60 บาท แนะนำตัวไหนดี')">งบ 60฿ แนะนำอะไร?</button>
+          <button type="button" class="q-chip" onclick="quickAsk('มีสินค้าอะไรบ้าง ราคาเท่าไหร่')">มีสินค้าอะไรบ้าง?</button>
+          <button type="button" class="q-chip" onclick="quickAsk('งบ 60 บาท แนะนำตัวไหนดี')">งบ 60฿ แนะนำอะไร?</button>
         </div>
         <form onsubmit="sendAi(event)" style="display:flex;gap:6px;">
           <input type="text" id="aiInp" placeholder="ถาม AI เกี่ยวกับสินค้า..." required>
-          <button type="submit" class="btn btn-primary" id="aiSendBtn">ส่ง</button>
+          <button type="submit" class="btn btn-white btn-sm" id="aiSendBtn">ส่ง</button>
         </form>
       </aside>
     </div>
 
     <footer class="site-foot">
-      <span>meovv Store · เชื่อมสต็อกและกระเป๋าเงินเดียวกับ Discord Studio และบอท</span>
+      <span>meovv Store · เชื่อมสต็อกและกระเป๋าเงินเดียวกับ Discord Studio</span>
       <div style="display:flex;gap:16px;flex-wrap:wrap;">
         <a href="/">Discord Studio</a>
-        <a href="/store">หน้าร้านค้า /store</a>
-        <a href="/invite">เชิญบอท /invite</a>
+        <a href="/store">หน้าร้านค้า</a>
+        <a href="/invite">เชิญบอท</a>
       </div>
     </footer>
   </main>
 
-  <!-- Checkout Modal -->
+  <!-- FLOATING BOTTOM DOCK -->
+  <div class="bottom-dock-wrap">
+    <nav class="bottom-dock" aria-label="เมนูลัด">
+      <button type="button" class="dock-item" id="dockSearchBtn" onclick="focusHeroSearch()">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>ค้นหา</span>
+      </button>
+      <button type="button" class="dock-item" id="dockCatBtn" onclick="swTab('stock')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>หมวดหมู่</span>
+      </button>
+      <button type="button" class="dock-item active" id="dockHomeBtn" onclick="swTab('discover');window.scrollTo({top:0,behavior:'smooth'})">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span>หน้าแรก</span>
+      </button>
+      <button type="button" class="dock-item" id="dockCartBtn" onclick="openCartDrawer()">
+        <svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+        <span>ตะกร้า</span>
+        <span class="dock-badge hidden" id="dockCartBadge">0</span>
+      </button>
+      <a href="/" class="dock-item">
+        <svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+        <span>Studio</span>
+      </a>
+    </nav>
+  </div>
+
+  <!-- SLIDE-OVER CART DRAWER -->
+  <div class="cart-drawer-bg" id="cartDrawerBg" onclick="if(event.target.id==='cartDrawerBg')closeCartDrawer()">
+    <aside class="cart-drawer" aria-label="ตะกร้าสินค้า">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:16px;">ตะกร้าสินค้า (<span id="cartCountLbl">0</span>)</strong>
+        <button type="button" class="circle-btn" onclick="closeCartDrawer()" aria-label="ปิดตะกร้า">✕</button>
+      </div>
+      <div id="cartItemsWrap" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+      <div style="border-top:1px solid var(--line);padding-top:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span style="color:var(--ink-2);font-size:13px;">ยอดรวมทั้งหมด</span>
+          <strong id="cartTotalLbl" style="font-size:18px;font-family:var(--mono);">฿0</strong>
+        </div>
+        <button type="button" class="btn btn-white" style="width:100%;" id="cartCheckoutBtn" onclick="checkoutFromCart()">สั่งซื้อรายการแรกในตะกร้า →</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- LIVE AVATAR FRAME TRY-ON MODAL -->
+  <div class="modal-bg" id="tryOnModal" onclick="if(event.target.id==='tryOnModal')closeTryOnModal()">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="margin:0;font-size:16px;">ลองกรอบกับรูปของคุณ</h3>
+        <button type="button" class="circle-btn" onclick="closeTryOnModal()" aria-label="ปิดหน้าต่างลองกรอบ">✕</button>
+      </div>
+      <div class="tryon-stage">
+        <div class="tryon-avatar-box">
+          <img id="tryOnAvatarImg" class="tryon-avatar-img" alt="Avatar Preview">
+          <img id="tryOnFrameImg" class="tryon-frame-img hidden" alt="Frame Overlay" referrerpolicy="no-referrer">
+        </div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <div style="font-size:13px;font-weight:700;color:#fff;" id="tryOnFrameTitle">เลือกกรอบจากรายการด้านล่างหรือในหน้าร้าน</div>
+        <div style="font-size:12px;color:var(--muted);" id="tryOnFrameMeta">อัปโหลดรูปโปรไฟล์ของคุณ หรือใช้รูปจากบัญชี Discord</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <label class="btn btn-glass btn-sm" style="cursor:pointer;">
+          อัปโหลดรูปโปรไฟล์ของคุณ
+          <input type="file" accept="image/*" class="hidden" onchange="handleTryOnUpload(this.files[0])">
+        </label>
+        <button type="button" class="btn btn-glass btn-sm" onclick="useDiscordAvatarForTryOn()">ใช้รูป Discord</button>
+        <button type="button" class="btn btn-white btn-sm hidden" id="tryOnBuyBtn">สั่งซื้อกรอบนี้</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">เปลี่ยนกรอบตัวอย่างด่วน:</div>
+      <div id="tryOnQuickList" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;"></div>
+    </div>
+  </div>
+
+  <!-- CHECKOUT MODAL -->
   <div class="modal-bg" id="checkoutModal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 style="margin:0;" id="chkTitle">สั่งซื้อสินค้า</h3>
-        <button type="button" class="btn btn-ghost" style="min-height:30px;padding:2px 10px;" onclick="closeChk()">✕</button>
+        <h3 style="margin:0;font-size:16px;" id="chkTitle">สั่งซื้อสินค้า</h3>
+        <button type="button" class="circle-btn" onclick="closeChk()" aria-label="ปิด">✕</button>
       </div>
       <div class="chk-steps" aria-label="ขั้นตอนการสั่งซื้อ">
         <div class="chk-step active" id="chkStep1"><span class="num">1</span><span>กรอกข้อมูล</span></div>
@@ -268,27 +854,35 @@
           <label style="font-size:12px;color:var(--ink-2);display:block;margin-bottom:4px;">Discord User ID (ตัวเลข 17–19 หลัก · ใส่เพื่อรับยศ VIP อัตโนมัติ)</label>
           <input type="text" id="chkDiscordId" inputmode="numeric" pattern="[0-9]{15,22}" placeholder="ไม่บังคับ เช่น 123456789012345678">
         </div>
+        <div style="margin-bottom:10px;">
+          <label style="font-size:12px;color:var(--ink-2);display:block;margin-bottom:4px;">โค้ดส่วนลด (ถ้ามี)</label>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="chkCouponInp" placeholder="เช่น MEOVV20" style="flex:1;font-family:var(--mono);text-transform:uppercase;">
+            <button type="button" class="btn btn-glass btn-sm" id="chkApplyCouponBtn" onclick="applyStoreCoupon()">ใช้โค้ด</button>
+          </div>
+          <div id="chkCouponStatus" style="font-size:11.5px;margin-top:4px;color:var(--ink-2);"></div>
+        </div>
         <div style="margin-bottom:12px;">
           <label style="font-size:12px;color:var(--ink-2);display:block;margin-bottom:4px;">หมายเหตุ / ลิงก์เซิร์ฟเวอร์ (ถ้ามี)</label>
           <textarea id="chkNote" rows="2" placeholder="รายละเอียดเพิ่มเติม..."></textarea>
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">1. สร้างเลขออเดอร์</button>
+        <button type="submit" class="btn btn-white" style="width:100%;">1. สร้างเลขออเดอร์</button>
       </form>
       <div id="chkStatus" class="status"></div>
       <div id="chkPayVoucherBox" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line);">
         <div style="font-size:12.5px;color:var(--ink-2);margin-bottom:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span>2. วางลิงก์ซองอั่งเปา TrueMoney เพื่อรับสินค้า/ยศอัตโนมัติ (หรือโอนแล้วแจ้งแอดมินด้วยเลข <strong id="chkRefLbl" style="font-family:var(--mono);color:#fff;"></strong>)</span>
-          <button type="button" class="btn btn-secondary" id="chkCopyRefBtn" style="min-height:24px;padding:2px 8px;font-size:11px;" onclick="copyOrderRef()">📋 คัดลอกเลขออเดอร์</button>
+          <span>2. วางลิงก์ซองอั่งเปา TrueMoney เพื่อรับสินค้าอัตโนมัติ (เลข <strong id="chkRefLbl" style="font-family:var(--mono);color:#fff;"></strong>)</span>
+          <button type="button" class="btn btn-glass btn-sm" id="chkCopyRefBtn" onclick="copyOrderRef()">คัดลอกเลขออเดอร์</button>
         </div>
         <form onsubmit="payOrderVoucher(event)" style="display:flex;gap:6px;flex-wrap:wrap;">
           <input type="url" id="chkVoucherUrl" placeholder="https://gift.truemoney.com/campaign/?v=..." required style="flex:1;min-width:190px;">
-          <button type="submit" class="btn btn-primary" id="chkPayBtn">🧧 ชำระ &amp; รับทันที</button>
+          <button type="submit" class="btn btn-white btn-sm" id="chkPayBtn">ชำระ &amp; รับทันที</button>
         </form>
       </div>
-      <div id="chkDeliveredBox" class="hidden" style="margin-top:12px;padding:12px;border-radius:10px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);">
+      <div id="chkDeliveredBox" class="hidden" style="margin-top:12px;padding:12px;border-radius:14px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-          <span style="font-size:12px;color:#86efac;">✅ ส่งมอบสินค้าสำเร็จ (กรุณาบันทึกเก็บไว้):</span>
-          <button type="button" class="btn btn-secondary" id="chkCopyKeyBtn" style="min-height:26px;padding:2px 9px;font-size:11.5px;" onclick="copyDeliveredCode()">📋 คัดลอกรหัส</button>
+          <span style="font-size:12px;color:#86efac;">ส่งมอบสินค้าสำเร็จ (กรุณาบันทึกเก็บไว้):</span>
+          <button type="button" class="btn btn-glass btn-sm" id="chkCopyKeyBtn" onclick="copyDeliveredCode()">คัดลอกรหัส</button>
         </div>
         <code id="chkDeliveredCode" style="display:block;font-family:var(--mono);font-size:13px;color:#fff;word-break:break-all;"></code>
       </div>
@@ -298,6 +892,21 @@
   <script>
     let walletPhone = '0800000000';
     let activeOrderTarget = null;
+    let appliedCoupon = null;
+    let storeDiscordUser = null;
+    let storeOAuthPopup = null;
+    let storeOAuthPoll = null;
+    let catalogState = { newProducts: [], popularProducts: [], collections: [], stats: {} };
+    let currentFeedMode = 'new';
+    let cartItems = [];
+    let currentTryOnItem = null;
+
+    const DEFAULT_AVATAR_SVG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#18181f"/><circle cx="60" cy="46" r="22" fill="#e4e4e7"/><path d="M24 106c6-20 22-30 36-30s30 10 36 30" fill="#e4e4e7"/></svg>');
+
+    try {
+      cartItems = JSON.parse(localStorage.getItem('meovv_cart_v1') || '[]');
+      if (!Array.isArray(cartItems)) cartItems = [];
+    } catch { cartItems = []; }
 
     function fmtPhone(p) {
       const d = String(p || '').replace(/\D/g, '');
@@ -319,68 +928,380 @@
       }, 2800);
     }
 
-    function buildCoverMedia(src, altText, fallbackLabel) {
-      const wrap = document.createElement('div');
-      wrap.className = 'cover-wrap';
-      const showFallback = () => {
-        wrap.innerHTML = '';
-        const fb = document.createElement('div');
-        fb.className = 'cover-fallback';
-        fb.textContent = fallbackLabel || altText || 'meovv Digital Item';
-        wrap.appendChild(fb);
-      };
-      if (src && /^(\/|https?:\/\/)/.test(src)) {
-        const img = document.createElement('img');
-        img.src = src;
-        img.alt = altText || '';
-        img.className = 'cover';
-        img.loading = 'lazy';
-        img.referrerPolicy = 'no-referrer';
-        img.onerror = showFallback;
-        wrap.appendChild(img);
-      } else {
-        showFallback();
-      }
-      return wrap;
-    }
-
-    function attachCardSpotlight(card) {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      card.addEventListener('pointermove', e => {
-        const r = card.getBoundingClientRect();
-        card.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
-        card.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
-      });
-    }
-
-    function renderSkeletons(grid, count = 3) {
-      if (!grid) return;
-      grid.innerHTML = '';
-      for (let i = 0; i < count; i++) {
-        const sk = document.createElement('div');
-        sk.className = 'skel-card';
-        grid.appendChild(sk);
-      }
-    }
-
     function showSt(el, cls, msg) {
       if (!el) return;
       el.className = 'status show ' + cls;
       el.textContent = msg;
     }
 
+    function toggleDrawer(force) {
+      const drawer = document.getElementById('menuDrawer');
+      const backdrop = document.getElementById('drawerBackdrop');
+      const btn = document.getElementById('menuToggleBtn');
+      const isOpen = typeof force === 'boolean' ? force : !drawer.classList.contains('open');
+      drawer.classList.toggle('open', isOpen);
+      backdrop.classList.toggle('open', isOpen);
+      btn?.setAttribute('aria-expanded', String(isOpen));
+      document.getElementById('menuIcoOpen')?.classList.toggle('hidden', isOpen);
+      document.getElementById('menuIcoClose')?.classList.toggle('hidden', !isOpen);
+    }
+
+    function focusHeroSearch() {
+      const inp = document.getElementById('heroSearchInp');
+      if (!inp) return;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => inp.focus(), 180);
+    }
+
+    function handleUnifiedSearch(e) {
+      e.preventDefault();
+      const q = (document.getElementById('heroSearchInp')?.value || '').trim();
+      if (!q) return focusHeroSearch();
+      swTab('decos');
+      quickDecos(q);
+    }
+
     function swTab(t) {
-      const map = [['stock','tabStockBtn','paneStock'],['decos','tabDecosBtn','paneDecos'],['track','tabTrackBtn','paneTrack']];
-      map.forEach(([k,b,p]) => {
-        document.getElementById(b).classList.toggle('active', k === t);
-        const pane = document.getElementById(p);
-        pane.classList.toggle('hidden', k !== t);
-        if (k === t) {
-          pane.classList.remove('pane-anim');
-          void pane.offsetWidth;
-          pane.classList.add('pane-anim');
-        }
+      const map = [
+        ['discover', 'tabDiscoverBtn', 'paneDiscover'],
+        ['stock', 'tabStockBtn', 'paneStock'],
+        ['decos', 'tabDecosBtn', 'paneDecos'],
+        ['track', 'tabTrackBtn', 'paneTrack'],
+        ['myorders', 'tabMyOrdersBtn', 'paneMyOrders']
+      ];
+      map.forEach(([k, b, p]) => {
+        document.getElementById(b)?.classList.toggle('active', k === t);
+        document.getElementById(p)?.classList.toggle('hidden', k !== t);
       });
+      document.getElementById('dockHomeBtn')?.classList.toggle('active', t === 'discover');
+      document.getElementById('dockCatBtn')?.classList.toggle('active', t === 'stock' || t === 'decos');
+      if (t === 'myorders') loadMyOrders();
+    }
+
+    function renderSkeletonGrid(grid, count = 4) {
+      if (!grid) return;
+      grid.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const sk = document.createElement('div');
+        sk.className = 'skel-card';
+        sk.innerHTML = '<div class="skel-box"></div><div class="skel-line w70"></div><div class="skel-line w45"></div>';
+        grid.appendChild(sk);
+      }
+    }
+
+    function syncCartUi() {
+      try { localStorage.setItem('meovv_cart_v1', JSON.stringify(cartItems)); } catch {}
+      const n = cartItems.length;
+      ['navCartBadge', 'dockCartBadge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = String(n);
+        el.classList.toggle('hidden', n === 0);
+      });
+      const lbl = document.getElementById('cartCountLbl');
+      if (lbl) lbl.textContent = String(n);
+      const dLbl = document.getElementById('drawerCartCount');
+      if (dLbl) dLbl.textContent = String(n);
+
+      const wrap = document.getElementById('cartItemsWrap');
+      const totalEl = document.getElementById('cartTotalLbl');
+      const chkBtn = document.getElementById('cartCheckoutBtn');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      let sum = 0;
+      if (!n) {
+        wrap.innerHTML = '<div style="padding:26px 12px;text-align:center;color:var(--muted);font-size:13px;">ยังไม่มีสินค้าในตะกร้า กดไอคอนตะกร้าบนการ์ดสินค้าเพื่อเพิ่มได้เลย</div>';
+      } else {
+        cartItems.forEach((item, idx) => {
+          sum += Number(item.price || 0);
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:var(--bg-2);border:1px solid var(--line);';
+          const thumb = document.createElement('img');
+          thumb.src = item.image || DEFAULT_AVATAR_SVG;
+          thumb.alt = '';
+          thumb.referrerPolicy = 'no-referrer';
+          thumb.style.cssText = 'width:46px;height:46px;border-radius:10px;object-fit:contain;background:#141419;flex-shrink:0;';
+          const info = document.createElement('div');
+          info.style.cssText = 'flex:1;min-width:0;';
+          const t = document.createElement('div');
+          t.style.cssText = 'font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+          t.textContent = item.title;
+          const p = document.createElement('div');
+          p.style.cssText = 'font-size:12px;font-family:var(--mono);color:var(--ink-2);';
+          p.textContent = `฿${item.price}`;
+          info.appendChild(t);
+          info.appendChild(p);
+          const buyNow = document.createElement('button');
+          buyNow.type = 'button';
+          buyNow.className = 'btn btn-white btn-sm';
+          buyNow.textContent = 'ซื้อ';
+          buyNow.onclick = () => { closeCartDrawer(); openCheckout(item); };
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'circle-btn';
+          rm.style.cssText = 'width:28px;height:28px;';
+          rm.textContent = '✕';
+          rm.setAttribute('aria-label', 'ลบ ' + item.title);
+          rm.onclick = () => { cartItems.splice(idx, 1); syncCartUi(); };
+          row.appendChild(thumb);
+          row.appendChild(info);
+          row.appendChild(buyNow);
+          row.appendChild(rm);
+          wrap.appendChild(row);
+        });
+      }
+      if (totalEl) totalEl.textContent = `฿${sum}`;
+      if (chkBtn) chkBtn.disabled = n === 0;
+    }
+
+    function addToCart(item) {
+      cartItems.push(item);
+      syncCartUi();
+      showToast(`เพิ่ม "${item.title}" ลงตะกร้าแล้ว`, 'ok');
+    }
+
+    function openCartDrawer() {
+      syncCartUi();
+      document.getElementById('cartDrawerBg')?.classList.add('open');
+    }
+    function closeCartDrawer() {
+      document.getElementById('cartDrawerBg')?.classList.remove('open');
+    }
+    function checkoutFromCart() {
+      if (!cartItems.length) return;
+      const item = cartItems[0];
+      closeCartDrawer();
+      openCheckout(item);
+    }
+
+    function buildProductCard({ title, subtitle, price, image, isNew, isCover, inStock = true, tryOnPayload, checkoutPayload }) {
+      const card = document.createElement('article');
+      card.className = 'p-card';
+
+      const media = document.createElement('div');
+      media.className = 'p-media' + (isCover ? ' p-media-cover' : '');
+      if (isNew) {
+        const tag = document.createElement('span');
+        tag.className = 'p-new-tag';
+        tag.textContent = 'ใหม่';
+        media.appendChild(tag);
+      }
+      if (tryOnPayload) {
+        const hint = document.createElement('span');
+        hint.className = 'p-try-hint';
+        hint.textContent = 'ลองใส่กรอบ';
+        media.appendChild(hint);
+        media.onclick = () => openTryOnModal(tryOnPayload);
+      } else {
+        media.onclick = () => inStock && openCheckout(checkoutPayload);
+      }
+
+      if (image && /^(\/|https?:\/\/)/.test(image)) {
+        const img = document.createElement('img');
+        img.src = image;
+        img.alt = title;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => {
+          img.remove();
+          const fb = document.createElement('div');
+          fb.className = 'p-fallback';
+          fb.textContent = title;
+          media.appendChild(fb);
+        };
+        media.appendChild(img);
+      } else {
+        const fb = document.createElement('div');
+        fb.className = 'p-fallback';
+        fb.textContent = title;
+        media.appendChild(fb);
+      }
+
+      const h3 = document.createElement('h3');
+      h3.className = 'p-title';
+      h3.textContent = title;
+
+      const meta = document.createElement('div');
+      meta.className = 'p-meta';
+      meta.textContent = subtitle || 'Discord Item';
+
+      const foot = document.createElement('div');
+      foot.className = 'p-foot';
+      const pr = document.createElement('div');
+      pr.className = 'p-price';
+      pr.textContent = `฿${price}`;
+
+      const btnWrap = document.createElement('div');
+      btnWrap.style.cssText = 'display:flex;gap:5px;align-items:center;';
+      const bag = document.createElement('button');
+      bag.type = 'button';
+      bag.className = 'bag-btn';
+      bag.disabled = !inStock;
+      bag.setAttribute('aria-label', inStock ? `ซื้อ ${title}` : `${title} หมดสต็อก`);
+      bag.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>';
+      bag.onclick = e => {
+        e.stopPropagation();
+        if (!inStock) return;
+        addToCart({ ...checkoutPayload, image });
+        openCheckout(checkoutPayload);
+      };
+      btnWrap.appendChild(bag);
+
+      foot.appendChild(pr);
+      foot.appendChild(btnWrap);
+      card.appendChild(media);
+      card.appendChild(h3);
+      card.appendChild(meta);
+      card.appendChild(foot);
+      return card;
+    }
+
+    function setFeedMode(mode) {
+      currentFeedMode = mode === 'popular' ? 'popular' : 'new';
+      document.getElementById('feedNewBtn')?.classList.toggle('active', currentFeedMode === 'new');
+      document.getElementById('feedPopBtn')?.classList.toggle('active', currentFeedMode === 'popular');
+      renderFeaturedFeed();
+    }
+
+    function renderFeaturedFeed() {
+      const grid = document.getElementById('featuredFeedGrid');
+      if (!grid) return;
+      const items = currentFeedMode === 'popular' ? (catalogState.popularProducts || []) : (catalogState.newProducts || []);
+      grid.innerHTML = '';
+      if (!items.length) {
+        grid.innerHTML = '<div class="panel" style="grid-column:1/-1;color:var(--ink-2);">ไม่พบรายการสินค้า DeCoS ชั่วคราว หรือกำลังเชื่อมต่อ XM API</div>';
+        return;
+      }
+      items.slice(0, 8).forEach(p => {
+        grid.appendChild(buildProductCard({
+          title: p.nameTh || p.name,
+          subtitle: `${p.collection || 'DeCoS'} · ${p.typeLabel || 'กรอบโปรไฟล์'}`,
+          price: p.salePrice,
+          image: p.image,
+          isNew: p.isNew,
+          tryOnPayload: p,
+          checkoutPayload: { source: 'decos', productId: p.id, title: p.nameTh || p.name, price: p.salePrice }
+        }));
+      });
+    }
+
+    function renderCollectionsShowcase() {
+      const wrap = document.getElementById('collectionsShowcaseWrap');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      (catalogState.collections || []).forEach(col => {
+        if (!col.items?.length) return;
+        const sec = document.createElement('section');
+        sec.className = 'col-section';
+
+        const ban = document.createElement('div');
+        ban.className = 'col-banner';
+        if (col.banner) {
+          const bg = document.createElement('img');
+          bg.src = col.banner;
+          bg.alt = col.name;
+          bg.className = 'col-banner-bg';
+          bg.loading = 'lazy';
+          bg.referrerPolicy = 'no-referrer';
+          bg.onerror = () => bg.remove();
+          ban.appendChild(bg);
+        }
+        const scrim = document.createElement('div');
+        scrim.className = 'col-banner-scrim';
+        ban.appendChild(scrim);
+
+        const h = document.createElement('h2');
+        h.className = 'col-banner-title';
+        h.textContent = col.name;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'col-count-btn';
+        btn.textContent = `${col.count} ไอเทม ›`;
+        btn.onclick = () => loadCollectionIntoSearch(col.slug, col.name);
+
+        ban.appendChild(h);
+        ban.appendChild(btn);
+        sec.appendChild(ban);
+
+        const grid = document.createElement('div');
+        grid.className = 'prod-grid';
+        col.items.slice(0, 4).forEach(p => {
+          grid.appendChild(buildProductCard({
+            title: p.nameTh || p.name,
+            subtitle: `${col.name} · ${p.typeLabel || 'DeCoS'}`,
+            price: p.salePrice,
+            image: p.image,
+            isNew: p.isNew,
+            tryOnPayload: p,
+            checkoutPayload: { source: 'decos', productId: p.id, title: p.nameTh || p.name, price: p.salePrice }
+          }));
+        });
+        sec.appendChild(grid);
+        wrap.appendChild(sec);
+      });
+    }
+
+    async function loadXmCatalog() {
+      const feedGrid = document.getElementById('featuredFeedGrid');
+      const colWrap = document.getElementById('collectionsShowcaseWrap');
+      const statusTxt = document.getElementById('catalogStatusTxt');
+      renderSkeletonGrid(feedGrid, 4);
+      if (colWrap) {
+        colWrap.innerHTML = '<div class="prod-grid"><div class="skel-card"><div class="skel-box"></div><div class="skel-line w70"></div></div><div class="skel-card"><div class="skel-box"></div><div class="skel-line w70"></div></div></div>';
+      }
+      try {
+        const r = await fetch('/api/xm/catalog');
+        const d = await r.json().catch(() => null);
+        if (!d?.ok) {
+          if (statusTxt) statusTxt.textContent = d?.message || 'เชื่อมต่อ XM API ไม่สำเร็จ';
+          feedGrid.innerHTML = '<div class="panel" style="grid-column:1/-1;color:var(--ink-2);">ไม่สามารถโหลดแคตตาล็อก XM DeCoS ได้ในขณะนี้ ลองใช้แท็บ สต็อก & ยศ VIP หรือค้นหาด้วยชื่อกรอบ</div>';
+          if (colWrap) colWrap.innerHTML = '';
+          return;
+        }
+        catalogState = d;
+        document.getElementById('statTotalProducts').textContent = Number(d.stats?.totalProducts || 0).toLocaleString();
+        document.getElementById('statTotalCollections').textContent = Number(d.stats?.totalCollections || 0).toLocaleString();
+        if (typeof d.stockCount === 'number') {
+          document.getElementById('statStockCount').textContent = String(d.stockCount);
+        }
+        if (statusTxt) statusTxt.textContent = `กำไร +${d.profitPercent || 0}% · พร้อมส่งทันที`;
+        renderFeaturedFeed();
+        renderCollectionsShowcase();
+      } catch (err) {
+        if (statusTxt) statusTxt.textContent = err.message;
+        feedGrid.innerHTML = '';
+        if (colWrap) colWrap.innerHTML = '';
+      }
+    }
+
+    async function loadCollectionIntoSearch(slug, name) {
+      swTab('decos');
+      const st = document.getElementById('decosStatus');
+      const grid = document.getElementById('decosGrid');
+      document.getElementById('decosQ').value = name;
+      showSt(st, 'ok', `กำลังโหลดคอลเลกชัน ${name}...`);
+      renderSkeletonGrid(grid, 4);
+      try {
+        const r = await fetch('/api/xm/products?collection=' + encodeURIComponent(slug) + '&limit=24');
+        const d = await r.json();
+        grid.innerHTML = '';
+        if (!d.ok || !d.products?.length) return showSt(st, 'err', d.message || 'ไม่พบรายการในคอลเลกชันนี้');
+        showSt(st, 'ok', `คอลเลกชัน ${name} · ${d.products.length} รายการ (กำไร +${d.profitPercent}%)`);
+        d.products.forEach(p => {
+          grid.appendChild(buildProductCard({
+            title: p.nameTh || p.name,
+            subtitle: `${p.collection || name} · ${p.typeLabel || 'DeCoS'}`,
+            price: p.salePrice,
+            image: p.image,
+            isNew: p.isNew,
+            tryOnPayload: p,
+            checkoutPayload: { source: 'decos', productId: p.id, title: p.nameTh || p.name, price: p.salePrice }
+          }));
+        });
+      } catch (err) {
+        grid.innerHTML = '';
+        showSt(st, 'err', err.message);
+      }
     }
 
     let allStockProducts = [];
@@ -389,7 +1310,7 @@
     function setStockCat(cat) {
       currentStockCat = cat;
       document.querySelectorAll('#catFilterBar [data-cat]').forEach(b => {
-        b.className = 'btn ' + (b.dataset.cat === cat ? 'btn-primary' : 'btn-secondary');
+        b.classList.toggle('active', b.dataset.cat === cat);
       });
       renderFilteredStock();
     }
@@ -397,7 +1318,7 @@
     async function loadStock() {
       const st = document.getElementById('stockStatus');
       const grid = document.getElementById('stockGrid');
-      if (!allStockProducts.length) renderSkeletons(grid, 3);
+      if (!allStockProducts.length) renderSkeletonGrid(grid, 4);
       try {
         const r = await fetch('/api/stock');
         const d = await r.json();
@@ -405,9 +1326,10 @@
         walletPhone = d.walletPhone || walletPhone;
         document.getElementById('storeWalletBadge').textContent = fmtPhone(walletPhone);
         allStockProducts = d.products || [];
+        document.getElementById('statStockCount').textContent = String(allStockProducts.length);
         renderFilteredStock();
       } catch (err) {
-        grid.innerHTML = '<div class="panel">โหลดรายการสินค้าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</div>';
+        grid.innerHTML = '<div class="panel" style="grid-column:1/-1;">โหลดรายการสินค้าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง</div>';
         showSt(st, 'err', err.message);
       }
     }
@@ -430,8 +1352,8 @@
         txt.textContent = q ? `ไม่พบสินค้าที่ตรงกับ "${q}"` : 'ยังไม่มีสินค้าในหมวดนี้';
         const resetBtn = document.createElement('button');
         resetBtn.type = 'button';
-        resetBtn.className = 'btn btn-secondary';
-        resetBtn.textContent = 'ล้างตัวกรอง · ดูสินค้าทั้งหมด';
+        resetBtn.className = 'btn btn-glass btn-sm';
+        resetBtn.textContent = 'ล้างตัวกรอง';
         resetBtn.onclick = () => {
           const inp = document.getElementById('stockSearchInp');
           if (inp) inp.value = '';
@@ -442,54 +1364,19 @@
         grid.appendChild(empty);
         return;
       }
-      filtered.forEach((p, idx) => {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.style.animationDelay = Math.min(idx * 40, 220) + 'ms';
-        card.appendChild(buildCoverMedia(p.image, p.title, p.badge || p.category || 'meovv Stock'));
-
-        const meta = document.createElement('div');
-        meta.className = 'card-meta';
-        const dot = document.createElement('span');
+      filtered.forEach(p => {
         const inStock = p.unlimited || p.availableCount > 0;
-        dot.className = 'dot ' + (inStock ? 'ok' : 'warn');
-        const catLbl = document.createElement('span');
-        catLbl.className = 'cat-tag';
-        catLbl.textContent = p.badge || (p.category === 'vip' ? 'VIP Role' : p.category === 'service' ? 'Service' : 'Digital');
-        const sep = document.createElement('span');
-        sep.textContent = '·';
-        const qtyLbl = document.createElement('span');
-        qtyLbl.textContent = p.unlimited ? 'พร้อมบริการ' : (p.availableCount > 0 ? `เหลือ ${p.availableCount}` : 'หมดสต็อก');
-        meta.appendChild(dot);
-        meta.appendChild(catLbl);
-        meta.appendChild(sep);
-        meta.appendChild(qtyLbl);
-
-        const h3 = document.createElement('h3');
-        h3.textContent = p.title;
-        const desc = document.createElement('p');
-        desc.textContent = p.description || '-';
-
-        const foot = document.createElement('div');
-        foot.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-top:6px;';
-        const pr = document.createElement('div');
-        pr.className = 'price';
-        pr.textContent = `฿${p.price}`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-primary';
-        btn.disabled = !inStock;
-        btn.textContent = btn.disabled ? 'สินค้าหมด' : 'สั่งซื้อเลย';
-        btn.onclick = () => openCheckout({ source: 'stock', productId: p.id, title: p.title, price: p.price });
-
-        foot.appendChild(pr);
-        foot.appendChild(btn);
-        card.appendChild(meta);
-        card.appendChild(h3);
-        card.appendChild(desc);
-        card.appendChild(foot);
-        attachCardSpotlight(card);
-        grid.appendChild(card);
+        const stockTxt = p.unlimited ? 'พร้อมบริการ' : (p.availableCount > 0 ? `เหลือ ${p.availableCount}` : 'หมดสต็อก');
+        grid.appendChild(buildProductCard({
+          title: p.title,
+          subtitle: `${p.badge || p.category || 'Stock'} · ${stockTxt}`,
+          price: p.price,
+          image: p.image,
+          isNew: false,
+          isCover: true,
+          inStock,
+          checkoutPayload: { source: 'stock', productId: p.id, title: p.title, price: p.price }
+        }));
       });
     }
 
@@ -507,7 +1394,7 @@
       const grid = document.getElementById('decosGrid');
       if (!q) return;
       showSt(st, 'ok', 'กำลังค้นหาจาก XM DeCoS API...');
-      renderSkeletons(grid, 3);
+      renderSkeletonGrid(grid, 4);
       try {
         const r = await fetch('/api/xm/products?q=' + encodeURIComponent(q));
         const d = await r.json();
@@ -520,48 +1407,28 @@
           empty.style.cssText = 'grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;';
           const txt = document.createElement('div');
           txt.style.cssText = 'font-size:13px;color:var(--ink-2);';
-          txt.textContent = `ไม่พบกรอบโปรไฟล์สำหรับคำค้น "${q}"`;
+          txt.textContent = `ไม่พบกรอบโปรไฟล์สำหรับ "${q}"`;
           const tryBtn = document.createElement('button');
           tryBtn.type = 'button';
-          tryBtn.className = 'btn btn-secondary';
-          tryBtn.textContent = 'ลองค้นหา "cute"';
-          tryBtn.onclick = () => quickDecos('cute');
+          tryBtn.className = 'btn btn-glass btn-sm';
+          tryBtn.textContent = 'ลองค้นหา "cat"';
+          tryBtn.onclick = () => quickDecos('cat');
           empty.appendChild(txt);
           empty.appendChild(tryBtn);
           grid.appendChild(empty);
           return;
         }
-        showSt(st, 'ok', `พบ ${d.products.length} รายการ (รวมกำไร +${d.profitPercent}%)`);
-        d.products.forEach((p, idx) => {
-          const card = document.createElement('div');
-          card.className = 'card';
-          card.style.animationDelay = Math.min(idx * 35, 210) + 'ms';
-          card.appendChild(buildCoverMedia(p.image, p.name, p.collection || 'Discord Profile Decoration'));
-          const meta = document.createElement('div');
-          meta.className = 'card-meta';
-          meta.innerHTML = '<span class="dot ok"></span><span class="cat-tag">DeCoS Frame</span>';
-          const h3 = document.createElement('h3');
-          h3.textContent = p.name;
-          const desc = document.createElement('p');
-          desc.textContent = p.collection ? `คอลเลกชัน: ${p.collection}` : 'Discord Profile Decoration';
-          const foot = document.createElement('div');
-          foot.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
-          const pr = document.createElement('div');
-          pr.className = 'price';
-          pr.textContent = `฿${p.salePrice}`;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'btn btn-primary';
-          btn.textContent = 'สั่งซื้อกรอบนี้';
-          btn.onclick = () => openCheckout({ source: 'decos', productId: p.id, title: p.name, price: p.salePrice });
-          foot.appendChild(pr);
-          foot.appendChild(btn);
-          card.appendChild(meta);
-          card.appendChild(h3);
-          card.appendChild(desc);
-          card.appendChild(foot);
-          attachCardSpotlight(card);
-          grid.appendChild(card);
+        showSt(st, 'ok', `พบ ${d.products.length} รายการ (กำไร +${d.profitPercent}%)`);
+        d.products.forEach(p => {
+          grid.appendChild(buildProductCard({
+            title: p.nameTh || p.name,
+            subtitle: `${p.collection || 'Discord Decoration'} · ${p.typeLabel || 'DeCoS'}`,
+            price: p.salePrice,
+            image: p.image,
+            isNew: p.isNew,
+            tryOnPayload: p,
+            checkoutPayload: { source: 'decos', productId: p.id, title: p.nameTh || p.name, price: p.salePrice }
+          }));
         });
       } catch (err) {
         grid.innerHTML = '';
@@ -569,6 +1436,77 @@
       }
     }
 
+    /* LIVE AVATAR FRAME TRY-ON MODAL */
+    function openTryOnModal(item) {
+      const pool = [...(catalogState.newProducts || []), ...(catalogState.popularProducts || [])];
+      if (!item && pool.length) item = pool[0];
+      useDiscordAvatarForTryOn(false);
+      if (item) selectTryOnFrame(item);
+
+      const qList = document.getElementById('tryOnQuickList');
+      if (qList) {
+        qList.innerHTML = '';
+        pool.slice(0, 10).forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'q-chip';
+          btn.style.whiteSpace = 'nowrap';
+          btn.textContent = p.nameTh || p.name;
+          btn.onclick = () => selectTryOnFrame(p);
+          qList.appendChild(btn);
+        });
+      }
+      document.getElementById('tryOnModal')?.classList.add('open');
+    }
+
+    function closeTryOnModal() {
+      document.getElementById('tryOnModal')?.classList.remove('open');
+    }
+
+    function selectTryOnFrame(p) {
+      currentTryOnItem = p;
+      const frameImg = document.getElementById('tryOnFrameImg');
+      const titleEl = document.getElementById('tryOnFrameTitle');
+      const metaEl = document.getElementById('tryOnFrameMeta');
+      const buyBtn = document.getElementById('tryOnBuyBtn');
+      const src = p.motionUrl || p.image;
+      if (frameImg && src) {
+        frameImg.src = src;
+        frameImg.classList.remove('hidden');
+      } else if (frameImg) {
+        frameImg.classList.add('hidden');
+      }
+      if (titleEl) titleEl.textContent = `${p.nameTh || p.name} (฿${p.salePrice})`;
+      if (metaEl) metaEl.textContent = `${p.collection || 'Discord Profile Frame'} · ${p.typeLabel || 'กรอบอวาตาร์'}`;
+      if (buyBtn) {
+        buyBtn.classList.remove('hidden');
+        buyBtn.onclick = () => {
+          closeTryOnModal();
+          openCheckout({ source: 'decos', productId: p.id, title: p.nameTh || p.name, price: p.salePrice });
+        };
+      }
+    }
+
+    function useDiscordAvatarForTryOn(notify = true) {
+      const avImg = document.getElementById('tryOnAvatarImg');
+      if (!avImg) return;
+      avImg.src = storeDiscordUser?.avatarUrl || DEFAULT_AVATAR_SVG;
+      if (notify && !storeDiscordUser) {
+        showToast('ล็อกอิน Discord เพื่อดึงรูปโปรไฟล์จริง หรืออัปโหลดรูปด้านซ้าย', 'ok');
+      }
+    }
+
+    function handleTryOnUpload(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const avImg = document.getElementById('tryOnAvatarImg');
+        if (avImg && typeof reader.result === 'string') avImg.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    /* CHECKOUT & COUPONS */
     let currentOrderRef = '';
     function saveBuyerSecret(ref, secret) {
       try {
@@ -581,9 +1519,7 @@
       try {
         const map = JSON.parse(localStorage.getItem('meovv_my_orders_v1') || '{}');
         return map[String(ref).toUpperCase()] || '';
-      } catch {
-        return '';
-      }
+      } catch { return ''; }
     }
 
     function setChkStep(step) {
@@ -597,17 +1533,58 @@
 
     function openCheckout(target) {
       activeOrderTarget = target;
+      appliedCoupon = null;
       currentOrderRef = '';
       setChkStep(1);
       document.getElementById('chkTitle').textContent = 'สั่งซื้อ: ' + target.title;
       document.getElementById('chkSummary').textContent = `ยอดชำระ: ฿${target.price} (TrueMoney Wallet: ${fmtPhone(walletPhone)})`;
       document.getElementById('chkStatus').className = 'status';
+      if (document.getElementById('chkCouponInp')) document.getElementById('chkCouponInp').value = '';
+      if (document.getElementById('chkCouponStatus')) document.getElementById('chkCouponStatus').textContent = '';
       document.getElementById('chkCreateForm').classList.remove('hidden');
       document.getElementById('chkPayVoucherBox').classList.add('hidden');
       document.getElementById('chkDeliveredBox').classList.add('hidden');
       document.getElementById('chkVoucherUrl').value = '';
-      if (document.getElementById('chkDiscordId')) document.getElementById('chkDiscordId').value = '';
+      if (document.getElementById('chkContact')) {
+        document.getElementById('chkContact').value = storeDiscordUser?.username ? `@${storeDiscordUser.username}` : '';
+      }
+      if (document.getElementById('chkDiscordId')) {
+        document.getElementById('chkDiscordId').value = storeDiscordUser?.id || '';
+      }
       document.getElementById('checkoutModal').classList.add('open');
+    }
+
+    async function applyStoreCoupon() {
+      if (!activeOrderTarget) return;
+      const inp = document.getElementById('chkCouponInp');
+      const st = document.getElementById('chkCouponStatus');
+      const code = (inp?.value || '').trim().toUpperCase();
+      if (!code) {
+        appliedCoupon = null;
+        document.getElementById('chkSummary').textContent = `ยอดชำระ: ฿${activeOrderTarget.price} (TrueMoney Wallet: ${fmtPhone(walletPhone)})`;
+        if (st) st.textContent = '';
+        return;
+      }
+      try {
+        const r = await fetch('/api/store/coupons/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, price: activeOrderTarget.price })
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) {
+          appliedCoupon = null;
+          document.getElementById('chkSummary').textContent = `ยอดชำระ: ฿${activeOrderTarget.price} (TrueMoney Wallet: ${fmtPhone(walletPhone)})`;
+          if (st) { st.style.color = '#fca5a5'; st.textContent = d?.error || 'ใช้โค้ดส่วนลดไม่ได้'; }
+          return;
+        }
+        appliedCoupon = { code: d.code, discount: d.discountAmount, finalPrice: d.finalPrice };
+        document.getElementById('chkSummary').textContent = `ยอดชำระ: ฿${d.finalPrice} (ลดแล้ว ฿${d.discountAmount} จาก ฿${activeOrderTarget.price}) · TrueMoney: ${fmtPhone(walletPhone)}`;
+        if (st) { st.style.color = '#86efac'; st.textContent = `✓ ใช้โค้ด ${d.code} สำเร็จ (ลด ฿${d.discountAmount})`; }
+        showToast(`ใช้โค้ด ${d.code} ลด ฿${d.discountAmount} แล้ว`, 'ok');
+      } catch (err) {
+        if (st) { st.style.color = '#fca5a5'; st.textContent = err.message; }
+      }
     }
 
     function closeChk() {
@@ -621,15 +1598,19 @@
       const contact = document.getElementById('chkContact').value.trim();
       const discordUserId = (document.getElementById('chkDiscordId')?.value || '').trim();
       const note = document.getElementById('chkNote').value.trim();
+      const typedCoupon = (document.getElementById('chkCouponInp')?.value || '').trim().toUpperCase();
+      const couponCode = appliedCoupon?.code || typedCoupon || '';
       try {
         const r = await fetch('/api/store/orders', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             source: activeOrderTarget.source,
             productId: activeOrderTarget.productId,
             decosName: activeOrderTarget.title,
             decosPrice: activeOrderTarget.price,
+            couponCode,
             contact,
             discordUserId,
             note
@@ -639,12 +1620,14 @@
         if (!d.ok) { showToast(d.error || 'สร้างออเดอร์ไม่สำเร็จ', 'err'); return showSt(st, 'err', d.error || 'สร้างออเดอร์ไม่สำเร็จ'); }
         currentOrderRef = d.order.ref;
         if (d.order.receiptSecret) saveBuyerSecret(d.order.ref, d.order.receiptSecret);
+        window.meovvStoreCloud?.saveReceipt?.(d.order);
         renderRecentOrderChips();
         setChkStep(2);
         document.getElementById('chkCreateForm').classList.add('hidden');
         document.getElementById('chkRefLbl').textContent = d.order.ref;
         document.getElementById('chkPayVoucherBox').classList.remove('hidden');
-        showSt(st, 'ok', `สร้างออเดอร์ ${d.order.ref} สำเร็จ! (ยอด ฿${d.order.price})\nวางลิงก์ซองอั่งเปา TrueMoney ด้านล่างเพื่อรับสินค้าอัตโนมัติทันที`);
+        const discTxt = d.order.discountAmount > 0 ? ` (ใช้โค้ด ${d.order.couponCode} ลด ฿${d.order.discountAmount})` : '';
+        showSt(st, 'ok', `สร้างออเดอร์ ${d.order.ref} สำเร็จ! (ยอดสุทธิ ฿${d.order.price}${discTxt})\nวางลิงก์ซองอั่งเปา TrueMoney ด้านล่างเพื่อรับสินค้าอัตโนมัติ`);
         showToast(`สร้างออเดอร์ ${d.order.ref} สำเร็จ`, 'ok');
         loadStock();
       } catch (err) {
@@ -659,13 +1642,8 @@
       try {
         await navigator.clipboard.writeText(ref);
         showToast(`คัดลอกเลขออเดอร์ ${ref} แล้ว`, 'ok');
-        if (btn) {
-          btn.textContent = '✓ คัดลอกแล้ว';
-          setTimeout(() => { btn.textContent = '📋 คัดลอกเลขออเดอร์'; }, 1800);
-        }
-      } catch {
-        showToast('คัดลอกเลขออเดอร์ไม่สำเร็จ', 'err');
-      }
+        if (btn) { btn.textContent = '✓ คัดลอกแล้ว'; setTimeout(() => { btn.textContent = 'คัดลอกเลขออเดอร์'; }, 1800); }
+      } catch { showToast('คัดลอกไม่สำเร็จ', 'err'); }
     }
 
     async function copyDeliveredCode() {
@@ -674,11 +1652,8 @@
       if (!code) return;
       try {
         await navigator.clipboard.writeText(code);
-        showToast('คัดลอกรหัส/คีย์แล้ว', 'ok');
-        if (btn) {
-          btn.textContent = '✓ คัดลอกแล้ว';
-          setTimeout(() => { btn.textContent = '📋 คัดลอกรหัส'; }, 1800);
-        }
+        showToast('คัดลอกรหัสแล้ว', 'ok');
+        if (btn) { btn.textContent = '✓ คัดลอกแล้ว'; setTimeout(() => { btn.textContent = 'คัดลอกรหัส'; }, 1800); }
       } catch {}
     }
 
@@ -696,8 +1671,8 @@
         refs.forEach(ref => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'btn btn-secondary';
-          b.style.cssText = 'min-height:26px;padding:2px 9px;font-size:11.5px;font-family:var(--mono);';
+          b.className = 'q-chip';
+          b.style.fontFamily = 'var(--mono)';
           b.textContent = ref;
           b.onclick = () => {
             document.getElementById('trackRefInp').value = ref;
@@ -718,6 +1693,7 @@
       try {
         const r = await fetch(`/api/store/orders/${encodeURIComponent(currentOrderRef)}/pay-voucher`, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ voucherUrl })
         });
@@ -727,9 +1703,10 @@
         if (o.status === 'delivered') {
           setChkStep(4);
           document.getElementById('chkPayVoucherBox').classList.add('hidden');
-          const roleNote = d.roleGrantTriggered ? '\n✨ ระบบส่งคำสั่งมอบยศ VIP เข้า Discord ของคุณให้อัตโนมัติแล้ว!' : '';
-          showSt(st, 'ok', `รับซองอั่งเปา +฿${d.amountReceived} (จาก ${d.payer}) สำเร็จ!${roleNote}`);
-          showToast(`ชำระ & ส่งมอบออเดอร์ ${o.ref} สำเร็จ!`, 'ok');
+          const roleNote = d.roleGrantTriggered ? '\n✨ ระบบมอบยศ VIP เข้า Discord อัตโนมัติแล้ว!' : '';
+          const decosMsg = d.decosAutoDelivered ? '\n🎁 ระบบส่งมอบกรอบโปรไฟล์ DeCoS เรียบร้อย!' : '';
+          showSt(st, 'ok', `รับซองอั่งเปา +฿${d.amountReceived} (จาก ${d.payer}) สำเร็จ!${roleNote}${decosMsg}`);
+          showToast(`ส่งมอบออเดอร์ ${o.ref} สำเร็จ!`, 'ok');
           if (o.deliveredItem) {
             document.getElementById('chkDeliveredCode').textContent = o.deliveredItem;
             document.getElementById('chkDeliveredBox').classList.remove('hidden');
@@ -738,18 +1715,85 @@
           const remain = Math.max(0, o.price - o.paidAmount);
           document.getElementById('chkVoucherUrl').value = '';
           showSt(st, 'ok', `รับซอง +฿${d.amountReceived} แล้ว (ยอดสะสม ฿${o.paidAmount}/฿${o.price} · ขาดอีก ฿${remain})`);
-          showToast(`รับซอง +฿${d.amountReceived} แล้ว`, 'ok');
         } else {
           setChkStep(3);
           document.getElementById('chkPayVoucherBox').classList.add('hidden');
-          showSt(st, 'ok', `ชำระเงิน +฿${d.amountReceived} สำเร็จ! ทีมงานได้รับแจ้งเตือนใน Discord แล้ว (ออเดอร์ ${o.ref})`);
-          showToast(`ชำระเงินออเดอร์ ${o.ref} สำเร็จ`, 'ok');
+          const noteSuffix = d.decosNote ? `\nหมายเหตุ DeCoS: ${d.decosNote}` : '';
+          showSt(st, 'ok', `ชำระเงิน +฿${d.amountReceived} สำเร็จ! (ออเดอร์ ${o.ref})${noteSuffix}`);
         }
         loadStock();
+        window.meovvStoreCloud?.updateReceiptStatus?.(o.ref, o.status);
       } catch (err) {
         showSt(st, 'err', err.message);
       } finally {
-        if (btn) { btn.disabled = false; btn.textContent = '🧧 ชำระ & รับทันที'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'ชำระ & รับทันที'; }
+      }
+    }
+
+    async function loadMyOrders() {
+      const st = document.getElementById('myOrdersStatus');
+      const box = document.getElementById('myOrdersList');
+      if (!box) return;
+      box.innerHTML = '';
+      if (st) st.className = 'status';
+      if (!storeDiscordUser) {
+        showSt(st, 'err', 'กรุณากด "เข้าสู่ระบบ Discord" เพื่อดึงประวัติคำสั่งซื้อทั้งหมดของคุณ');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-white btn-sm';
+        btn.textContent = 'เข้าสู่ระบบ Discord ตอนนี้';
+        btn.onclick = handleStoreAuthClick;
+        box.appendChild(btn);
+        return;
+      }
+      try {
+        const r = await fetch('/api/store/my-orders', { credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) return showSt(st, 'err', d?.error || 'โหลดประวัติคำสั่งซื้อไม่สำเร็จ');
+        const list = d.orders || [];
+        if (!list.length) {
+          box.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">ยังไม่มีประวัติคำสั่งซื้อภายใต้บัญชี Discord นี้</div>';
+          return;
+        }
+        const statusMap = { pending_payment: ['b-amber', 'รอชำระเงิน'], paid: ['b-cyan', 'ชำระแล้ว'], delivered: ['b-mint', 'ส่งมอบสำเร็จ'], cancelled: ['b-rose', 'ยกเลิก'] };
+        list.forEach(o => {
+          const card = document.createElement('div');
+          card.style.cssText = 'padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:6px;';
+          const top = document.createElement('div');
+          top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;';
+          const titleEl = document.createElement('strong');
+          titleEl.style.fontSize = '13.5px';
+          titleEl.textContent = `${o.ref} · ${o.title}`;
+          const [bCls, bTxt] = statusMap[o.status] || ['b-amber', o.status];
+          const bdg = document.createElement('span');
+          bdg.className = 'badge ' + bCls;
+          bdg.textContent = bTxt;
+          top.appendChild(titleEl);
+          top.appendChild(bdg);
+          const meta = document.createElement('div');
+          meta.style.cssText = 'font-size:12px;color:var(--ink-2);';
+          meta.textContent = `ยอด ฿${o.paidAmount || 0}/${o.price}${o.couponCode ? ` (โค้ด ${o.couponCode})` : ''} · ${String(o.createdAt || '').slice(0, 16).replace('T', ' ')}`;
+          card.appendChild(top);
+          card.appendChild(meta);
+          if (o.deliveredItem) {
+            const keyRow = document.createElement('div');
+            keyRow.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.28);';
+            const code = document.createElement('code');
+            code.style.cssText = 'font-family:var(--mono);font-size:12px;color:#86efac;word-break:break-all;';
+            code.textContent = o.deliveredItem;
+            const cpBtn = document.createElement('button');
+            cpBtn.type = 'button';
+            cpBtn.className = 'btn btn-glass btn-sm';
+            cpBtn.textContent = 'คัดลอก';
+            cpBtn.onclick = () => navigator.clipboard?.writeText(o.deliveredItem).then(() => showToast('คัดลอกรหัสแล้ว', 'ok'));
+            keyRow.appendChild(code);
+            keyRow.appendChild(cpBtn);
+            card.appendChild(keyRow);
+          }
+          box.appendChild(card);
+        });
+      } catch (err) {
+        showSt(st, 'err', err.message);
       }
     }
 
@@ -759,19 +1803,20 @@
       const st = document.getElementById('trackStatus');
       try {
         const secret = getBuyerSecret(ref);
-        const r = await fetch('/api/store/orders/' + encodeURIComponent(ref) + (secret ? '?secret=' + encodeURIComponent(secret) : ''));
+        const r = await fetch('/api/store/orders/' + encodeURIComponent(ref) + (secret ? '?secret=' + encodeURIComponent(secret) : ''), { credentials: 'include' });
         const d = await r.json();
         if (!d.ok) return showSt(st, 'err', d.error || 'ไม่พบออเดอร์นี้');
         const map = { pending_payment: 'รอชำระเงิน/ตรวจสอบ', paid: 'ชำระแล้ว กำลังจัดส่ง', delivered: 'ส่งมอบแล้ว', cancelled: 'ยกเลิกแล้ว' };
         let msg = `ออเดอร์: ${d.order.ref}\nสินค้า: ${d.order.title}\nยอดชำระ: ฿${d.order.paidAmount || 0} / ฿${d.order.price}\nสถานะ: ${map[d.order.status] || d.order.status}`;
         if (d.order.deliveredItem) msg += `\n\n🎁 รหัส/คีย์ที่ได้รับ: ${d.order.deliveredItem}`;
-        else if (d.order.needsSecretForKey) msg += `\n\n🔒 คีย์ลับแสดงเฉพาะในเบราว์เซอร์ที่ใช้สั่งซื้อ หรือรับผ่านแอดมิน Discord`;
+        else if (d.order.needsSecretForKey) msg += `\n\n🔒 คีย์ลับแสดงเฉพาะในเบราว์เซอร์ที่ใช้สั่งซื้อ หรือล็อกอิน Discord ที่ใช้สั่งซื้อ`;
         showSt(st, 'ok', msg);
       } catch (err) {
         showSt(st, 'err', err.message);
       }
     }
 
+    /* AI ASSISTANT */
     function appendAiMsg(role, text) {
       const box = document.getElementById('aiLog');
       const div = document.createElement('div');
@@ -809,11 +1854,7 @@
         });
         const d = await r.json();
         tp.remove();
-        if (d.source === 'fallback') {
-          document.getElementById('aiSubLbl').textContent = 'Fallback Mode (ตั้ง TOKENROUTER_API_KEY เพื่อเปิด DeepSeek)';
-        } else {
-          document.getElementById('aiSubLbl').textContent = d.model || 'deepseek/deepseek-v4.1-flash-1017-free';
-        }
+        document.getElementById('aiSubLbl').textContent = d.source === 'fallback' ? 'AI Fallback Ready' : (d.model || 'DeepSeek V4.1 Flash');
         appendAiMsg('bot', d.reply || 'ไม่พบคำตอบ');
       } catch {
         tp.remove();
@@ -828,87 +1869,216 @@
         const [aiRes, invRes] = await Promise.all([fetch('/api/ai/status'), fetch('/api/invite-config')]);
         const d = await aiRes.json().catch(() => null);
         const inv = await invRes.json().catch(() => null);
-        if (d?.ok) {
-          document.getElementById('storeAiBadge').textContent = d.configured ? 'DeepSeek พร้อมใช้งาน' : 'AI Fallback Ready';
-        }
+        if (d?.ok) document.getElementById('storeAiBadge').textContent = d.configured ? 'DeepSeek พร้อมใช้งาน' : 'AI Fallback Ready';
         const botBadge = document.getElementById('storeBotBadge');
         if (inv?.ok && botBadge) {
-          botBadge.className = 'badge ' + (inv.status === 'online' ? 'b-mint' : inv.status === 'ready' ? 'b-cyan' : 'b-amber');
-          botBadge.textContent = inv.status === 'online' ? `บอทออนไลน์: ${inv.botTag}` : inv.status === 'ready' ? 'บอทพร้อมเปิดใช้งาน' : 'บอทออฟไลน์';
+          botBadge.textContent = inv.status === 'online' ? `บอทออนไลน์ · ${inv.botTag}` : inv.status === 'ready' ? 'บอทพร้อมเปิดใช้งาน' : 'โหมดพรีวิวร้านค้า';
         }
       } catch {}
     }
 
-    function initStoreBgCanvas() {
-      const canvas = document.getElementById('storeBgCanvas');
-      if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      let w = 0, h = 0, pts = [];
-      const resize = () => {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        w = window.innerWidth;
-        h = window.innerHeight;
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const count = Math.min(28, Math.max(14, Math.floor((w * h) / 56000)));
-        pts = Array.from({ length: count }, () => ({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          vx: (Math.random() - 0.5) * 0.3,
-          vy: (Math.random() - 0.5) * 0.3,
-          r: 1 + Math.random() * 1.4
-        }));
-      };
-      resize();
-      window.addEventListener('resize', resize);
-      const tick = () => {
-        if (!document.hidden) {
-          ctx.clearRect(0, 0, w, h);
-          for (let i = 0; i < pts.length; i++) {
-            const p = pts[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            if (p.x < 0 || p.x > w) p.vx *= -1;
-            if (p.y < 0 || p.y > h) p.vy *= -1;
-            ctx.fillStyle = 'rgba(225, 45, 132, 0.38)';
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fill();
-            for (let j = i + 1; j < pts.length; j++) {
-              const q = pts[j];
-              const dx = p.x - q.x, dy = p.y - q.y;
-              const d2 = dx * dx + dy * dy;
-              if (d2 < 17000) {
-                ctx.strokeStyle = `rgba(225, 45, 132, ${((1 - Math.sqrt(d2) / 130) * 0.12).toFixed(3)})`;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(q.x, q.y);
-                ctx.stroke();
-              }
+    /* DISCORD OAUTH */
+    async function fetchStoreAuthStatus() {
+      try {
+        const r = await fetch('/api/auth/status', { credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        const btn = document.getElementById('storeAuthBtn');
+        const outBtn = document.getElementById('storeLogoutBtn');
+        const dName = document.getElementById('drawerUserName');
+        const dSub = document.getElementById('drawerUserSub');
+        const dAva = document.getElementById('drawerUserAva');
+
+        if (d?.authenticated && d.user) {
+          storeDiscordUser = d.user;
+          if (btn) {
+            btn.innerHTML = '';
+            if (d.user.avatarUrl) {
+              const img = document.createElement('img');
+              img.src = d.user.avatarUrl;
+              img.alt = '';
+              btn.appendChild(img);
             }
+            const sp = document.createElement('span');
+            sp.className = 'user-pill-txt';
+            sp.textContent = d.user.username;
+            btn.appendChild(sp);
           }
+          if (dName) dName.textContent = '@' + d.user.username;
+          if (dSub) dSub.textContent = 'Discord ID: ' + d.user.id;
+          if (dAva && d.user.avatarUrl) {
+            dAva.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = d.user.avatarUrl;
+            img.alt = '';
+            dAva.appendChild(img);
+          }
+          outBtn?.classList.remove('hidden');
+        } else {
+          storeDiscordUser = null;
+          if (btn) btn.innerHTML = '<span class="user-pill-txt">เข้าสู่ระบบ Discord</span>';
+          if (dName) dName.textContent = 'ผู้เยี่ยมชมร้าน';
+          if (dSub) dSub.textContent = 'กดเพื่อดูประวัติคำสั่งซื้อ & คีย์';
+          if (dAva) dAva.textContent = 'M';
+          outBtn?.classList.add('hidden');
         }
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
+      } catch {}
     }
 
-    const storeHero = document.getElementById('storeHero');
-    if (storeHero && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      storeHero.addEventListener('pointermove', e => {
-        const r = storeHero.getBoundingClientRect();
-        storeHero.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
-        storeHero.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
-      });
+    async function handleStoreAuthClick() {
+      if (storeDiscordUser) {
+        toggleDrawer(true);
+        return;
+      }
+      const btn = document.getElementById('storeAuthBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const r = await fetch('/api/auth/url?mode=login', { credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.url) {
+          showToast(d?.error || 'ยังไม่ได้ตั้งค่า Discord OAuth2 ใน Secrets', 'err');
+          return;
+        }
+        const popup = window.open(d.url, 'meovv_store_oauth', 'width=540,height=740');
+        if (!popup) {
+          showToast('กรุณาอนุญาตหน้าต่าง Popup เพื่อเข้าสู่ระบบ Discord', 'err');
+          return;
+        }
+        storeOAuthPopup = popup;
+        if (storeOAuthPoll) clearInterval(storeOAuthPoll);
+        storeOAuthPoll = setInterval(async () => {
+          if (!popup.closed) return;
+          clearInterval(storeOAuthPoll);
+          storeOAuthPoll = null;
+          storeOAuthPopup = null;
+          await fetchStoreAuthStatus();
+          if (storeDiscordUser) showToast(`เข้าสู่ระบบเป็น @${storeDiscordUser.username} แล้ว`, 'ok');
+        }, 500);
+      } catch (err) {
+        showToast(err.message, 'err');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
+
+    async function logoutStoreDiscord() {
+      try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); } catch {}
+      storeDiscordUser = null;
+      await fetchStoreAuthStatus();
+      showToast('ออกจากระบบ Discord แล้ว', 'ok');
+    }
+
+    window.addEventListener('message', async event => {
+      if (event.origin !== window.location.origin) return;
+      if (!storeOAuthPopup || event.source !== storeOAuthPopup) return;
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        if (storeOAuthPoll) clearInterval(storeOAuthPoll);
+        storeOAuthPoll = null;
+        storeOAuthPopup = null;
+        await fetchStoreAuthStatus();
+        if (storeDiscordUser) showToast(`เข้าสู่ระบบ Discord สำเร็จ (@${storeDiscordUser.username})`, 'ok');
+      } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+        if (storeOAuthPoll) clearInterval(storeOAuthPoll);
+        storeOAuthPoll = null;
+        storeOAuthPopup = null;
+        showToast(event.data.error || 'เข้าสู่ระบบ Discord ไม่สำเร็จ', 'err');
+      }
+    });
+
     document.getElementById('checkoutModal').onclick = e => { if (e.target.id === 'checkoutModal') closeChk(); };
-    initStoreBgCanvas();
+    syncCartUi();
+    loadXmCatalog();
     loadStock();
     checkAiStatus();
+    fetchStoreAuthStatus();
     renderRecentOrderChips();
+  </script>
+
+  <script type="module">
+    const OperationType = { CREATE:'create', UPDATE:'update', DELETE:'delete', LIST:'list', GET:'get', WRITE:'write' };
+    async function initStoreFirebaseCloud() {
+      try {
+        const cfgRes = await fetch('/firebase-applet-config.json');
+        if (!cfgRes.ok) return;
+        const firebaseConfig = await cfgRes.json();
+        if (!firebaseConfig?.apiKey || !firebaseConfig?.projectId) return;
+
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js')
+        ]);
+
+        const app = appMod.initializeApp(firebaseConfig);
+        const auth = authMod.getAuth(app);
+        const db = fsMod.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        const provider = new authMod.GoogleAuthProvider();
+        let cloudUser = null;
+
+        function handleFirestoreError(error, operationType, path) {
+          console.error('Firestore Error:', JSON.stringify({ error: error?.message || String(error), operationType, path, userId: auth.currentUser?.uid }));
+        }
+
+        authMod.onAuthStateChanged(auth, async user => {
+          cloudUser = user || null;
+          const btn = document.getElementById('cloudOrdersBtn');
+          if (btn) btn.textContent = user ? `☁️ ${user.displayName || 'Cloud พร้อม'}` : '☁️ ซิงค์ Cloud';
+          if (user) {
+            try {
+              await fsMod.getDocFromServer(fsMod.doc(db, 'test', 'connection'));
+              const snap = await fsMod.getDocs(fsMod.query(fsMod.collection(db, `users/${user.uid}/savedOrders`), fsMod.where('ownerId', '==', user.uid)));
+              snap.forEach(docSnap => {
+                const d = docSnap.data();
+                if (d?.orderRef && d?.receiptSecret) saveBuyerSecret(d.orderRef, d.receiptSecret);
+              });
+              renderRecentOrderChips();
+            } catch {}
+          }
+        });
+
+        window.meovvStoreCloud = {
+          async signIn() {
+            try {
+              await authMod.signInWithPopup(auth, provider);
+              showToast('เชื่อมต่อ Firebase Cloud สำเร็จ', 'ok');
+            } catch (err) {
+              showToast(err.message || 'เชื่อมต่อ Cloud ไม่สำเร็จ', 'err');
+            }
+          },
+          async saveReceipt(order) {
+            if (!cloudUser || !order?.ref || !order?.receiptSecret) return;
+            const refId = String(order.ref).toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+            const validCat = ['vip', 'digital', 'service', 'decos', 'stock'].includes(order.category) ? order.category : 'stock';
+            const validStatus = ['pending_payment', 'paid', 'delivered', 'cancelled'].includes(order.status) ? order.status : 'pending_payment';
+            try {
+              await fsMod.setDoc(fsMod.doc(db, `users/${cloudUser.uid}/savedOrders`, refId), {
+                ownerId: cloudUser.uid,
+                orderRef: refId,
+                title: String(order.title || 'Order').slice(0, 120),
+                category: validCat,
+                price: Number(order.price || 0),
+                status: validStatus,
+                receiptSecret: String(order.receiptSecret).slice(0, 64),
+                createdAt: fsMod.serverTimestamp(),
+                updatedAt: fsMod.serverTimestamp()
+              });
+            } catch (error) {
+              handleFirestoreError(error, OperationType.CREATE, `users/${cloudUser.uid}/savedOrders/${refId}`);
+            }
+          },
+          async updateReceiptStatus(ref, status) {
+            if (!cloudUser || !ref) return;
+            const refId = String(ref).toUpperCase().replace(/[^A-Z0-9\-]/g, '');
+            if (!['pending_payment', 'paid', 'delivered', 'cancelled'].includes(status)) return;
+            try {
+              await fsMod.updateDoc(fsMod.doc(db, `users/${cloudUser.uid}/savedOrders`, refId), {
+                status, updatedAt: fsMod.serverTimestamp()
+              });
+            } catch {}
+          }
+        };
+      } catch {}
+    }
+    initStoreFirebaseCloud();
   </script>
 </body>
 </html>

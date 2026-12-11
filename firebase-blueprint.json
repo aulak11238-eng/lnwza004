@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user cloud-sync profile",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "discordId": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "StudioBlueprint": {
+      "title": "StudioBlueprint",
+      "description": "Discord Server OS blueprint saved to cloud",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "themeColor": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "catsCount": { "type": "number" },
+        "rolesCount": { "type": "number" },
+        "cats": { "type": "array", "description": "Server categories list (max 12)" },
+        "roles": { "type": "array", "description": "Server roles list (max 20)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "themeColor", "catsCount", "rolesCount", "cats", "roles", "createdAt", "updatedAt"]
+    },
+    "EmbedDraft": {
+      "title": "EmbedDraft",
+      "description": "Embed Studio draft saved to cloud",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accent": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "embeds": { "type": "array", "description": "Embeds list (max 3)" },
+        "buttons": { "type": "array", "description": "Buttons list (max 5)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "accent", "embeds", "buttons", "createdAt", "updatedAt"]
+    },
+    "SavedOrderReceipt": {
+      "title": "SavedOrderReceipt",
+      "description": "Store order receipt reference synced across devices",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderRef": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["vip", "digital", "service", "decos", "stock"] },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_payment", "paid", "delivered", "cancelled"] },
+        "receiptSecret": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "discordUserId": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderRef", "title", "category", "price", "status", "receiptSecret", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile for cloud sync"
+    },
+    "/users/{userId}/blueprints/{blueprintId}": {
+      "schema": { "$ref": "#/entities/StudioBlueprint" },
+      "description": "Cloud-synced Discord Server OS blueprints"
+    },
+    "/users/{userId}/embedDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/EmbedDraft" },
+      "description": "Cloud-synced Embed Studio drafts"
+    },
+    "/users/{userId}/savedOrders/{orderRef}": {
+      "schema": { "$ref": "#/entities/SavedOrderReceipt" },
+      "description": "Cloud-synced Store order receipts owned by user"
+    }
+  }
+}

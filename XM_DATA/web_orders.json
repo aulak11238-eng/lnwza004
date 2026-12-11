@@ -1,0 +1,25 @@
+[
+  {
+    "ref": "MV-5A94B1",
+    "receiptSecret": "d1733900935b6023",
+    "source": "decos",
+    "productId": "dec1",
+    "title": "Cat Frame",
+    "category": "decos",
+    "roleId": "",
+    "price": 80,
+    "originalPrice": 100,
+    "couponCode": "TEST20",
+    "discountAmount": 20,
+    "paidAmount": 0,
+    "voucherCodes": [],
+    "contact": "@tester",
+    "discordUserId": "123456789012345678",
+    "note": "",
+    "status": "pending_payment",
+    "autoDeliverError": "",
+    "deliveredItem": null,
+    "createdAt": "2026-12-11T10:07:37.564Z",
+    "updatedAt": "2026-12-11T10:07:37.564Z"
+  }
+]

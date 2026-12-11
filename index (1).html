@@ -10,91 +10,98 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <style>
     :root{
-      --bg:#09090b;--bg-2:#111114;--panel:#16161a;--panel-2:#1e1f24;--panel-3:#27282f;
-      --line:rgba(255,255,255,.08);--line-s:rgba(255,255,255,.15);
+      --bg:#050507;--bg-2:#0a0a0d;--panel:#0d0d11;--panel-2:#141419;--panel-3:#1c1c23;
+      --line:rgba(255,255,255,.085);--line-s:rgba(255,255,255,.17);
       --ink:#fafafa;--ink-2:#a1a1aa;--muted:#71717a;
-      --pink:#e12d84;--pink-2:#f472b6;--pink-rgb:225,45,132;--cyan:#38bdf8;--mint:#22c55e;--amber:#f59e0b;--rose:#ef4444;
+      --pink:#ffffff;--pink-2:#e4e4e7;--pink-rgb:255,255,255;--cyan:#38bdf8;--mint:#22c55e;--amber:#f59e0b;--rose:#ef4444;
       --dc-bg:#313338;--dc-side:#2b2d31;--dc-text:#dbdee1;--dc-muted:#949ba4;--dc-blurple:#5865f2;
-      --font:"Prompt","Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      --font:"Plus Jakarta Sans","Prompt",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
       --ease:cubic-bezier(.16,1,.3,1);
     }
-    html[data-accent="cyan"]{--pink:#0ea5e9;--pink-2:#38bdf8;--pink-rgb:14,165,233}
-    html[data-accent="gold"]{--pink:#d97706;--pink-2:#fbbf24;--pink-rgb:217,119,6}
-    html[data-accent="violet"]{--pink:#9333ea;--pink-2:#c084fc;--pink-rgb:147,51,234}
+    html[data-accent="cyan"]{--pink:#38bdf8;--pink-2:#7dd3fc;--pink-rgb:56,189,248}
+    html[data-accent="gold"]{--pink:#fbbf24;--pink-2:#fde68a;--pink-rgb:251,191,36}
+    html[data-accent="violet"]{--pink:#c084fc;--pink-2:#e9d5ff;--pink-rgb:192,132,252}
     *{box-sizing:border-box}
     html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
-    body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 42% at 50% -12%,rgba(var(--pink-rgb),.18),transparent 62%),radial-gradient(ellipse 55% 38% at 92% 95%,rgba(56,189,248,.09),transparent 65%),radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px);background-size:100% 100%,100% 100%,24px 24px;z-index:0}
-    #studioBgCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.65}
-    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+    body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 72% 40% at 50% -10%,rgba(var(--pink-rgb),.07),transparent 64%),radial-gradient(ellipse 50% 35% at 92% 95%,rgba(255,255,255,.03),transparent 65%);z-index:0}
+    #studioBgCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.25}
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}
     @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.intro-curtain,#studioBgCanvas{display:none!important}}
-    .load-bar{position:fixed;top:0;left:0;height:2px;width:0;z-index:130;background:linear-gradient(90deg,var(--pink),var(--cyan));opacity:0;pointer-events:none;transition:width .25s var(--ease),opacity .2s}
+    .load-bar{position:fixed;top:0;left:0;height:2px;width:0;z-index:130;background:#fff;opacity:0;pointer-events:none;transition:width .25s var(--ease),opacity .2s}
     .load-bar.go{opacity:1;width:72%}.load-bar.done{opacity:0;width:100%}
-    .intro-curtain{position:fixed;inset:0;z-index:160;background:radial-gradient(ellipse 68% 58% at 50% 45%,rgba(var(--pink-rgb),.22),rgba(9,9,11,.98) 72%);backdrop-filter:blur(12px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .55s var(--ease),transform .55s var(--ease);cursor:pointer}
+    .intro-curtain{position:fixed;inset:0;z-index:160;background:radial-gradient(ellipse 68% 58% at 50% 45%,rgba(255,255,255,.08),rgba(5,5,7,.98) 72%);backdrop-filter:blur(14px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .55s var(--ease),transform .55s var(--ease);cursor:pointer}
     .intro-curtain.leave{opacity:0;transform:translateY(-18px) scale(1.03);pointer-events:none}
-    .intro-emblem{width:68px;height:68px;border-radius:18px;background:linear-gradient(135deg,var(--pink) 0%,#7c1d5f 100%);display:grid;place-items:center;color:#fff;box-shadow:0 16px 46px rgba(var(--pink-rgb),.48),inset 0 1px 0 rgba(255,255,255,.35);animation:introPop .5s var(--ease) both}
+    .intro-emblem{width:68px;height:68px;border-radius:20px;background:#ffffff;display:grid;place-items:center;color:#09090b;box-shadow:0 16px 46px rgba(0,0,0,.6);animation:introPop .5s var(--ease) both}
     .intro-emblem svg{width:38px;height:38px}
-    .intro-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:introDraw .8s var(--ease) .1s forwards}
+    .intro-stroke{stroke:#09090b!important;stroke-dasharray:140;stroke-dashoffset:140;animation:introDraw .8s var(--ease) .1s forwards}
     @keyframes introDraw{to{stroke-dashoffset:0}}
-    .intro-title{font-size:22px;font-weight:700;letter-spacing:-.02em;color:#fff;animation:introPop .5s var(--ease) .08s both}
+    .intro-title{font-size:22px;font-weight:800;letter-spacing:-.02em;color:#fff;animation:introPop .5s var(--ease) .08s both}
     .intro-sub{font-size:12.5px;color:var(--ink-2);animation:introPop .5s var(--ease) .14s both}
     .intro-bar{width:172px;height:3px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
-    .intro-bar::after{content:"";display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--pink),var(--cyan));transform-origin:left;animation:introSweep .95s var(--ease) both}
+    .intro-bar::after{content:"";display:block;height:100%;width:100%;background:#fff;transform-origin:left;animation:introSweep .95s var(--ease) both}
     @keyframes introPop{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}
     @keyframes introSweep{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-    .toast-wrap{position:fixed;left:20px;bottom:20px;z-index:140;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 40px));pointer-events:none}
-    .toast-item{pointer-events:auto;background:rgba(20,21,26,.94);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);border-radius:11px;padding:10px 14px;font-size:12.5px;color:var(--ink);box-shadow:0 14px 34px rgba(0,0,0,.55);animation:toastIn .22s var(--ease) both}
-    .toast-item.ok{border-color:rgba(34,197,94,.4);color:#bbf7d0}.toast-item.err{border-color:rgba(239,68,68,.45);color:#fecaca}
+    .toast-wrap{position:fixed;left:20px;bottom:82px;z-index:140;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 40px));pointer-events:none}
+    .toast-item{pointer-events:auto;background:rgba(16,16,20,.95);backdrop-filter:blur(14px);border:1px solid var(--line-s);border-radius:999px;padding:9px 16px;font-size:12.5px;color:var(--ink);box-shadow:0 14px 34px rgba(0,0,0,.55);animation:toastIn .22s var(--ease) both}
+    .toast-item.ok{border-color:rgba(34,197,94,.45);color:#bbf7d0}.toast-item.err{border-color:rgba(239,68,68,.5);color:#fecaca}
     @keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
-    /* TOP GLASS NAVBAR (CLEAN 3-ZONE) */
-    .nav-wrap{position:sticky;top:0;z-index:50;background:rgba(9,9,11,.8);backdrop-filter:blur(20px);border-bottom:1px solid rgba(255,255,255,.075);box-shadow:0 4px 24px rgba(0,0,0,.28)}
-    .nav-in{max-width:1280px;margin:0 auto;height:62px;padding:0 18px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+    /* FLOATING PILL TOP NAVBAR */
+    .nav-wrap{position:sticky;top:10px;z-index:70;max-width:1280px;margin:10px auto 0;padding:0 12px}
+    .nav-in{height:58px;padding:0 10px 0 12px;border-radius:999px;background:rgba(13,13,17,.86);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid var(--line-s);box-shadow:0 14px 36px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:space-between;gap:12px}
     .brand{display:flex;align-items:center;gap:10px;cursor:pointer;flex-shrink:0}
-    .brand-mark,.dc-ava{overflow:hidden;background:linear-gradient(135deg,var(--pink) 0%,#7c1d5f 100%);color:#fff;font-weight:700;display:grid;place-items:center;flex-shrink:0}
-    .brand-mark{width:34px;height:34px;border-radius:10px;font-size:15px;box-shadow:0 4px 16px rgba(var(--pink-rgb),.38),inset 0 1px 0 rgba(255,255,255,.28)}
+    .brand-mark,.dc-ava{overflow:hidden;background:#ffffff;color:#09090b;font-weight:800;display:grid;place-items:center;flex-shrink:0}
+    .brand-mark{width:36px;height:36px;border-radius:50%;font-size:15px}
     .dc-ava{width:36px;height:36px;border-radius:50%;font-size:14px}
     .brand-mark img,.dc-ava img{width:100%;height:100%;object-fit:cover;display:block}
-    .nav-pills{display:none;align-items:center;gap:6px}
-    @media (min-width:960px){.nav-pills{display:inline-flex}}
-    .np{position:relative;font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:none;padding:8px 11px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;transition:color .16s,background .16s}
-    .np::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--pink),var(--cyan));transform:scaleX(0);transform-origin:center;transition:transform .2s var(--ease)}
-    .np svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.72}
-    .np:hover{color:#fff;background:rgba(255,255,255,.04)}
-    .np.active{color:#fff}
-    .np.active::after{transform:scaleX(1)}
-    .np.active svg{color:var(--pink-2);opacity:1}
+    .nav-pills{display:none;align-items:center;gap:4px}
+    @media (min-width:1020px){.nav-pills{display:inline-flex}}
+    .np{position:relative;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-2);background:transparent;border:none;padding:7px 12px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;transition:color .16s,background .16s}
+    .np svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+    .np:hover{color:#fff;background:rgba(255,255,255,.07)}
+    .np.active{background:#ffffff;color:#09090b}
+    .np.active svg{color:#09090b;opacity:1}
     .np.admin-p{color:#fbbf24}
-    .nav-r{display:flex;align-items:center;gap:8px;flex-shrink:0}
+    .np.admin-p.active{background:#fbbf24;color:#09090b}
+    .nav-r{display:flex;align-items:center;gap:6px;flex-shrink:0}
     .accent-dots{display:none;align-items:center;gap:5px;padding:0 4px}
-    @media (min-width:1120px){.accent-dots{display:inline-flex}}
-    .acc-dot{width:14px;height:14px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .15s,border-color .15s}
-    .acc-dot:hover{transform:scale(1.18)}
-    .acc-dot.active{border-color:#fff}
-    .icon-btn{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s}
-    .icon-btn:hover{background:rgba(255,255,255,.08);border-color:var(--line-s)}
-    @media (min-width:960px){.mob-only{display:none!important}}
-    .wallet-pill{font:inherit;font-size:12.5px;font-weight:600;font-family:var(--mono);font-variant-numeric:tabular-nums;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.24);color:#86efac;padding:6px 11px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,border-color .15s}
-    .wallet-pill:hover{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.4)}
+    @media (min-width:1200px){.accent-dots{display:inline-flex}}
+    .acc-dot{width:13px;height:13px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;transition:transform .15s,border-color .15s}
+    .acc-dot:hover{transform:scale(1.18)}.acc-dot.active{border-color:#fff}
+    .icon-btn{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s,border-color .15s;flex-shrink:0}
+    .icon-btn:hover{background:rgba(255,255,255,.12);border-color:var(--line-s)}
+    .wallet-pill{font:inherit;font-size:12px;font-weight:700;font-family:var(--mono);font-variant-numeric:tabular-nums;background:rgba(255,255,255,.06);border:1px solid var(--line);color:#fff;padding:6px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;transition:background .15s,border-color .15s}
+    .wallet-pill:hover{background:rgba(255,255,255,.12);border-color:var(--line-s)}
     .kbd{font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+    @media (max-width:480px){
+      .nav-in{height:52px;padding:0 7px 0 8px;gap:6px}
+      .brand{gap:7px}
+      .brand-mark{width:32px;height:32px;font-size:13px}
+      #sbBrandName{font-size:13.5px!important}
+      .nav-r{gap:4px}
+      .icon-btn{width:32px;height:32px}
+      .wallet-pill{font-size:11px;padding:5px 8px;gap:4px}
+      #authBtn{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px!important;padding:6px 9px!important}
+    }
 
-    /* SLEEK MOBILE SHEET */
-    .mob-bg{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);backdrop-filter:blur(8px)}.mob-bg.open{display:block}
-    .mob-sheet{position:fixed;top:0;bottom:0;left:0;z-index:75;width:min(308px,85vw);background:linear-gradient(180deg,#15161b 0%,#0b0b0e 100%);border-right:1px solid rgba(255,255,255,.1);box-shadow:20px 0 60px rgba(0,0,0,.65);padding:18px 14px;display:flex;flex-direction:column;gap:8px;overflow-y:auto;transform:translateX(-100%);transition:transform .26s var(--ease)}
-    .mob-sheet.open{transform:translateX(0)}
-    .mob-card{font:inherit;width:100%;text-align:left;background:rgba(255,255,255,.028);border:1px solid rgba(255,255,255,.075);border-radius:12px;padding:11px 12px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:12px;transition:border-color .15s,background .15s}
-    .mob-card:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.14)}
-    .mob-card.active{background:linear-gradient(90deg,rgba(var(--pink-rgb),.16) 0%,rgba(var(--pink-rgb),.04) 100%);border-color:rgba(var(--pink-rgb),.4)}
-    .mob-ico{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.05);color:var(--ink-2);display:grid;place-items:center;flex-shrink:0}
-    .mob-card.active .mob-ico{background:rgba(var(--pink-rgb),.24);color:var(--pink-2)}
+    /* FROSTED SLIDE-DOWN DRAWER */
+    .mob-bg{position:fixed;inset:0;z-index:68;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s var(--ease),visibility .2s}.mob-bg.open{opacity:1;visibility:visible;pointer-events:auto}
+    .mob-sheet{position:fixed;top:76px;left:50%;transform:translate(-50%,-8px) scale(.98);z-index:69;width:min(540px,calc(100vw - 24px));max-height:calc(100vh - 102px);background:rgba(16,16,20,.93);backdrop-filter:blur(28px);-webkit-backdrop-filter:blur(28px);border:1px solid var(--line-s);border-radius:26px;box-shadow:0 28px 70px rgba(0,0,0,.78);padding:14px;display:flex;flex-direction:column;gap:4px;overflow-y:auto;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s}
+    .mob-sheet.open{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0) scale(1)}
+    .mob-card{font:inherit;width:100%;text-align:left;background:transparent;border:none;border-radius:14px;padding:10px 12px;color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:12px;transition:background .15s}
+    .mob-card:hover{background:rgba(255,255,255,.07)}
+    .mob-card.active{background:rgba(255,255,255,.1)}
+    .mob-ico{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.06);color:var(--ink-2);display:grid;place-items:center;flex-shrink:0}
+    .mob-card.active .mob-ico{background:#fff;color:#09090b}
     .mob-ico svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 
     /* MAIN WORKSPACE */
-    .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:28px 18px 92px}
-    @media (min-width:768px){.wrap{padding:34px 28px 104px}}
-    .nav-ext{font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);text-decoration:none;padding:6px 4px;border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;transition:color .15s,border-color .15s}
-    .nav-ext:hover{color:#fff;border-bottom-color:var(--pink-2)}
-    @media (max-width:639px){.nav-ext{display:none}}
+    .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:18px 14px 112px}
+    @media (min-width:768px){.wrap{padding:24px 24px 116px}}
+    .nav-ext{font:inherit;font-size:12.5px;font-weight:500;color:var(--ink-2);text-decoration:none;padding:6px 8px;white-space:nowrap;flex-shrink:0;transition:color .15s}
+    .nav-ext:hover{color:#fff}
+    @media (max-width:760px){.nav-ext{display:none}}
     .view{display:none}.view.active{display:block;animation:vIn .26s var(--ease)}
     @keyframes vIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
     .view.active .kpi{animation:staggerUp .35s var(--ease) both}
@@ -103,158 +110,164 @@
     .view.active .m-card:nth-child(2){animation-delay:55ms}.view.active .m-card:nth-child(3){animation-delay:110ms}.view.active .m-card:nth-child(4){animation-delay:165ms}
     @keyframes staggerUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
     .hidden{display:none!important}
-    .wave-box{background:#0b0c10;border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:12px}
+    .wave-box{background:#08080b;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px}
     .wave-canvas{width:100%;height:76px;display:block}
     .typing-dots{display:inline-flex;align-items:center;gap:4px;padding:4px 2px}
-    .typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--pink-2);animation:dotWave 1.1s infinite ease-in-out}
+    .typing-dots span{width:6px;height:6px;border-radius:50%;background:#fff;animation:dotWave 1.1s infinite ease-in-out}
     .typing-dots span:nth-child(2){animation-delay:.16s}.typing-dots span:nth-child(3){animation-delay:.32s}
     @keyframes dotWave{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
 
-    /* SIGNATURE HERO GENERATOR */
-    .hero-gen{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.12);background:radial-gradient(520px circle at var(--mx,50%) var(--my,0%),rgba(225,45,132,.14),transparent 65%),radial-gradient(ellipse 90% 80% at 50% -30%,rgba(225,45,132,.16),transparent 65%),linear-gradient(180deg,rgba(26,27,33,.94) 0%,rgba(16,17,21,.98) 100%);border-radius:20px;padding:30px 22px;margin-bottom:24px;box-shadow:0 24px 64px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,255,255,.1)}
-    .hero-gen::before{content:"";position:absolute;top:0;left:15%;right:15%;height:1px;background:linear-gradient(90deg,transparent,rgba(244,114,182,.75),transparent);pointer-events:none}
-    @media (min-width:768px){.hero-gen{padding:42px 40px}}
-    .hero-kicker{font-size:12px;font-weight:600;color:var(--pink-2);letter-spacing:.02em;margin-bottom:8px}
-    .hero-h1{margin:0 0 10px;font-size:clamp(23px,3.3vw,34px);font-weight:700;letter-spacing:-.025em;line-height:1.22;text-wrap:balance;background:linear-gradient(180deg,#ffffff 0%,#d4d4d8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-    .hero-sub{margin:0 0 22px;color:var(--ink-2);font-size:14.5px;max-width:680px}
-    .gen-bar{display:flex;gap:8px;flex-wrap:wrap;background:rgba(9,9,12,.88);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:6px;transition:border-color .18s,box-shadow .18s}
-    .gen-bar:focus-within{border-color:rgba(225,45,132,.55);box-shadow:0 0 0 3px rgba(225,45,132,.14),0 12px 32px rgba(225,45,132,.12)}
-    .gen-bar input{flex:1;min-width:210px;background:transparent!important;border:none!important;padding:10px 13px!important;font-size:14px!important}
+    /* HERO GENERATOR */
+    .hero-gen{position:relative;overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#0f0f13 0%,#08080b 100%);border-radius:26px;padding:26px 20px;margin-bottom:20px}
+    @media (min-width:768px){.hero-gen{padding:38px 36px}}
+    .hero-kicker{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:8px}
+    .hero-h1{margin:0 0 10px;font-size:clamp(26px,3.8vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.15;text-wrap:balance;color:#fff}
+    .hero-sub{margin:0 0 20px;color:var(--ink-2);font-size:14px;max-width:660px}
+    .gen-bar{display:flex;gap:8px;flex-wrap:wrap;background:#050507;border:1px solid var(--line-s);border-radius:999px;padding:5px 5px 5px 16px;transition:border-color .18s}
+    .gen-bar:focus-within{border-color:#fff}
+    .gen-bar input{flex:1;min-width:200px;background:transparent!important;border:none!important;padding:8px 4px!important;font-size:14px!important}
     .gen-bar input:focus{outline:none}
     .gen-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 
     /* COMPONENTS */
-    .btn{font:inherit;font-size:13px;font-weight:500;min-height:38px;padding:8px 16px;border-radius:10px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:nowrap;flex-shrink:0;transition:background .15s,border-color .15s,transform .12s,box-shadow .15s}
+    .btn{font:inherit;font-size:13px;font-weight:600;min-height:38px;padding:8px 17px;border-radius:999px;border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:nowrap;flex-shrink:0;transition:background .15s,border-color .15s,transform .12s,color .15s}
     .btn:active:not(:disabled){transform:scale(.97)}.btn:disabled{opacity:.4;cursor:not-allowed}
-    .btn-primary{background:linear-gradient(135deg,#ec3890 0%,#c81e6f 100%);color:#fff;border-color:rgba(255,255,255,.14);box-shadow:0 6px 18px rgba(225,45,132,.32),inset 0 1px 0 rgba(255,255,255,.22)}
-    .btn-primary:hover:not(:disabled){background:linear-gradient(135deg,#f4479b 0%,#d62479 100%);box-shadow:0 8px 24px rgba(225,45,132,.42);transform:translateY(-1px)}
-    .btn-secondary{background:linear-gradient(180deg,#23242b 0%,#1c1d23 100%);color:var(--ink);border-color:rgba(255,255,255,.09);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
-    .btn-secondary:hover:not(:disabled){background:#2a2b34;border-color:rgba(255,255,255,.18)}
-    .btn-ghost{background:transparent;color:var(--ink-2);border-color:var(--line)}.btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.05);color:#fff;border-color:var(--line-s)}
+    .btn-primary{background:#ffffff;color:#09090b;border-color:#ffffff}
+    .btn-primary:hover:not(:disabled){background:#e4e4e7;transform:translateY(-1px)}
+    .btn-secondary{background:rgba(255,255,255,.06);color:var(--ink);border-color:var(--line-s)}
+    .btn-secondary:hover:not(:disabled){background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.28)}
+    .btn-ghost{background:transparent;color:var(--ink-2);border-color:var(--line)}.btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.06);color:#fff;border-color:var(--line-s)}
     .btn-danger{background:rgba(239,68,68,.13);color:#fca5a5;border-color:rgba(239,68,68,.3)}
-    .btn-sm{min-height:32px;padding:5px 11px;font-size:12px;border-radius:8px}
-    .seg-bar{display:inline-flex;gap:4px;background:rgba(17,17,20,.9);border:1px solid rgba(255,255,255,.08);padding:4px;border-radius:12px;margin-bottom:18px;flex-wrap:wrap;box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
-    .seg-btn{font:inherit;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:1px solid transparent;padding:7px 14px;border-radius:8px;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:background .15s,color .15s,border-color .15s}
+    .btn-sm{min-height:32px;padding:5px 12px;font-size:12px}
+    .seg-bar{display:inline-flex;gap:4px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:999px;margin-bottom:18px;flex-wrap:wrap;max-width:100%}
+    .seg-btn{font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-2);background:transparent;border:none;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;flex-shrink:0;transition:background .15s,color .15s}
     .seg-btn:hover{color:#fff}
-    .seg-btn.active{background:linear-gradient(180deg,#262730 0%,#1e1f26 100%);border-color:rgba(255,255,255,.1);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.38)}
-    .panel{background:linear-gradient(180deg,rgba(24,25,30,.96) 0%,rgba(19,20,24,.98) 100%);border:1px solid rgba(255,255,255,.085);border-radius:16px;padding:22px;box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.06)}
+    .seg-btn.active{background:#ffffff;color:#09090b}
+    .panel{background:var(--bg-2);border:1px solid var(--line);border-radius:22px;padding:20px}
     .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-    .panel-title{font-size:15px;font-weight:600;margin:0;color:#fff}
-    .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap}
-    .page-head h2{margin:0 0 3px;font-size:22px;letter-spacing:-.015em}.page-head p{margin:0;font-size:13px;color:var(--ink-2)}
-    .badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;letter-spacing:.01em;white-space:nowrap}
-    .b-pink{background:rgba(225,45,132,.16);color:#f472b6;border:1px solid rgba(225,45,132,.26)}.b-cyan{background:rgba(56,189,248,.13);color:#7dd3fc;border:1px solid rgba(56,189,248,.24)}
+    .panel-title{font-size:15px;font-weight:700;margin:0;color:#fff}
+    .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+    .page-head h2{margin:0 0 3px;font-size:22px;font-weight:800;letter-spacing:-.02em}.page-head p{margin:0;font-size:13px;color:var(--ink-2)}
+    .badge{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:3px 10px;border-radius:999px;letter-spacing:.01em;white-space:nowrap}
+    .b-pink{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.22)}.b-cyan{background:rgba(56,189,248,.13);color:#7dd3fc;border:1px solid rgba(56,189,248,.24)}
     .b-mint{background:rgba(34,197,94,.14);color:#86efac;border:1px solid rgba(34,197,94,.26)}.b-amber{background:rgba(245,158,11,.15);color:#fcd34d;border:1px solid rgba(245,158,11,.28)}.b-rose{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.28)}
     .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
     .grid-2,.grid-3{display:grid;grid-template-columns:1fr;gap:14px}
     @media (min-width:640px){.grid-2{grid-template-columns:1fr 1fr}.grid-3{grid-template-columns:1fr 1fr 1fr}}
-    .split-2{display:grid;grid-template-columns:1fr;gap:20px;align-items:start}
+    .split-2{display:grid;grid-template-columns:1fr;gap:18px;align-items:start}
     @media (min-width:1024px){.split-2{grid-template-columns:1.05fr .95fr}.sticky-col{position:sticky;top:80px}}
     label.fl{font-size:12px;font-weight:500;color:var(--ink-2);display:flex;justify-content:space-between;gap:8px}
-    input[type=text],input[type=url],input[type=email],input[type=password],input[type=number],select,textarea{width:100%;font:inherit;font-size:13px;color:var(--ink);background:#0d0e11;border:1px solid rgba(255,255,255,.09);border-radius:9px;padding:9px 12px;transition:border-color .15s,box-shadow .15s}
-    input:focus,select:focus,textarea:focus{border-color:rgba(225,45,132,.5)}
-    textarea{resize:vertical;min-height:64px}input[type=color]{width:100%;height:36px;border:1px solid var(--line);border-radius:9px;background:transparent;cursor:pointer;padding:0}input[type=range]{width:100%;accent-color:var(--pink)}
-    .sub-box{background:rgba(13,14,17,.85);border:1px solid rgba(255,255,255,.07);border-radius:11px;padding:13px;margin-bottom:11px}
-    .status-box{padding:10px 13px;border-radius:9px;font-size:12.5px;margin-top:10px;display:none;white-space:pre-line}
+    input[type=text],input[type=url],input[type=email],input[type=password],input[type=number],select,textarea{width:100%;font:inherit;font-size:13px;color:var(--ink);background:#060608;border:1px solid var(--line-s);border-radius:12px;padding:9px 12px;transition:border-color .15s}
+    input:focus,select:focus,textarea:focus{border-color:#fff}
+    textarea{resize:vertical;min-height:64px}input[type=color]{width:100%;height:36px;border:1px solid var(--line);border-radius:10px;background:transparent;cursor:pointer;padding:0}input[type=range]{width:100%;accent-color:#fff}
+    .sub-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:11px}
+    .status-box{padding:10px 13px;border-radius:12px;font-size:12.5px;margin-top:10px;display:none;white-space:pre-line}
     .status-box.show{display:block}.status-box.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#86efac}
     .status-box.err{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);color:#fca5a5}
-    .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:14px;margin-bottom:24px}
-    .kpi{background:linear-gradient(180deg,rgba(24,25,31,.92) 0%,rgba(17,18,22,.96) 100%);border:1px solid rgba(255,255,255,.085);border-radius:15px;padding:17px 19px;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);transition:border-color .16s,transform .16s}
-    .kpi:hover{border-color:rgba(255,255,255,.16);transform:translateY(-2px)}
-    .kpi .l{font-size:12px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
-    .bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:15px}
-    .m-card{position:relative;overflow:hidden;background:radial-gradient(280px circle at var(--mx,50%) var(--my,0%),rgba(225,45,132,.11),transparent 70%),linear-gradient(180deg,rgba(25,26,32,.95) 0%,rgba(17,18,22,.98) 100%);border:1px solid rgba(255,255,255,.085);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.06);transition:border-color .18s,transform .18s var(--ease),box-shadow .18s}
-    .m-card:hover{border-color:rgba(244,114,182,.34);transform:translateY(-3px);box-shadow:0 16px 36px rgba(0,0,0,.4),0 0 0 1px rgba(244,114,182,.12)}
+    .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin-bottom:20px}
+    .kpi{background:var(--bg-2);border:1px solid var(--line);border-radius:18px;padding:16px 18px;transition:border-color .16s,transform .16s}
+    .kpi:hover{border-color:var(--line-s);transform:translateY(-2px)}
+    .kpi .l{font-size:12px;color:var(--muted)}.kpi .v{font-size:22px;font-weight:800;margin-top:3px;font-variant-numeric:tabular-nums;color:#fff}
+    .bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+    .m-card{position:relative;overflow:hidden;background:var(--bg-2);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:8px;cursor:pointer;transition:border-color .18s,transform .18s var(--ease)}
+    .m-card:hover{border-color:var(--line-s);transform:translateY(-2px)}
     .m-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
-    .m-meta{font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:.01em}
-    .m-ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex-shrink:0}
-    .m-ico svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
-    .m-ico.c-pink{background:rgba(225,45,132,.16);color:#f472b6;border:1px solid rgba(225,45,132,.26)}
-    .m-ico.c-cyan{background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.24)}
-    .m-ico.c-mint{background:rgba(34,197,94,.14);color:#86efac;border:1px solid rgba(34,197,94,.24)}
-    .m-ico.c-amber{background:rgba(245,158,11,.15);color:#fcd34d;border:1px solid rgba(245,158,11,.26)}
+    .m-meta{font-size:11.5px;font-weight:500;color:var(--muted)}
+    .m-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex-shrink:0;background:rgba(255,255,255,.06);color:#fff;border:1px solid var(--line)}
+    .m-ico svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
     .m-arr{color:var(--muted);font-size:15px;transition:transform .18s var(--ease),color .18s}
     .m-card:hover .m-arr{transform:translate(2px,-2px);color:#fff}
-    .m-card h3{margin:0;font-size:15.5px;color:#fff}.m-card p{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.55}
-    .eco-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;padding:15px 18px;border-radius:14px;background:rgba(22,23,28,.8);border:1px solid var(--line)}
+    .m-card h3{margin:0;font-size:15.5px;font-weight:700;color:#fff}.m-card p{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.55}
+    .eco-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:18px;padding:15px 18px;border-radius:20px;background:var(--bg-2);border:1px solid var(--line)}
 
     /* LIVE SECURITY TERMINAL */
-    .term{background:#08090c;border:1px solid rgba(255,255,255,.12);border-radius:13px;overflow:hidden;font-family:var(--mono);font-size:11.5px;box-shadow:inset 0 2px 12px rgba(0,0,0,.5)}
-    .term-bar{background:linear-gradient(180deg,#17181f 0%,#121318 100%);padding:9px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;color:var(--muted)}
+    .term{background:#060608;border:1px solid var(--line-s);border-radius:16px;overflow:hidden;font-family:var(--mono);font-size:11.5px}
+    .term-bar{background:var(--panel);padding:9px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;color:var(--muted)}
     .term-dots{display:flex;gap:6px}.term-dots span{width:9px;height:9px;border-radius:50%;display:block}
     .term-body{padding:13px;height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
     .t-ok{color:#86efac}.t-warn{color:#fcd34d}.t-err{color:#fca5a5}.t-dim{color:#71717a}
 
     /* BLUEPRINT, SIMULATOR & DISCORD PREVIEW */
-    .bp-cat{background:var(--bg-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:9px}
+    .bp-cat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:9px}
     .bp-cat-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12px;font-weight:700;color:var(--ink-2)}
-    .bp-ch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:6px;background:#0d0e11;border:1px solid var(--line);font-size:12.5px;margin-bottom:4px}
-    .role-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:var(--bg-2);border:1px solid var(--line);font-size:12px}
+    .bp-ch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-radius:8px;background:#08080b;border:1px solid var(--line);font-size:12.5px;margin-bottom:4px}
+    .role-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:12px}
     .role-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
-    .sim-shell{display:grid;grid-template-columns:1fr;border:1px solid var(--line-s);border-radius:12px;overflow:hidden;background:var(--dc-bg);min-height:460px}
+    .sim-shell{display:grid;grid-template-columns:1fr;border:1px solid var(--line-s);border-radius:18px;overflow:hidden;background:var(--dc-bg);min-height:460px}
     @media (min-width:640px){.sim-shell{grid-template-columns:205px 1fr}}
     .sim-side{background:var(--dc-side);border-right:1px solid rgba(0,0,0,.3);padding:10px 8px;max-height:520px;overflow-y:auto}
     .sim-cat{font-size:10.5px;font-weight:700;color:var(--dc-muted);padding:8px 6px 3px}
     .sim-ch{font:inherit;width:100%;text-align:left;background:transparent;border:none;color:var(--dc-muted);font-size:12.5px;padding:6px 8px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between}
     .sim-ch.active{background:rgba(255,255,255,.1);color:#fff}.sim-ch.locked{opacity:.4;cursor:not-allowed}
-    .sim-msg{background:#2b2d31;border-left:3px solid var(--pink);border-radius:7px;padding:13px 15px;font-size:13px;color:var(--dc-text)}
-    .dc-frame{background:#1e1f22;border:1px solid var(--line-s);border-radius:12px;overflow:hidden}
-    .dc-frame.mobile{max-width:380px;margin:0 auto;border:2px solid #3f4147;border-radius:18px}
+    .sim-msg{background:#2b2d31;border-left:3px solid #fff;border-radius:7px;padding:13px 15px;font-size:13px;color:var(--dc-text)}
+    .dc-frame{background:#1e1f22;border:1px solid var(--line-s);border-radius:16px;overflow:hidden}
+    .dc-frame.mobile{max-width:380px;margin:0 auto;border:2px solid #3f4147;border-radius:20px}
     .dc-bar{background:var(--dc-side);padding:9px 14px;border-bottom:1px solid rgba(0,0,0,.3);display:flex;justify-content:space-between;font-size:13px;font-weight:600}
     .dc-chat{background:var(--dc-bg);padding:14px}
-    .dc-embed{background:#2b2d31;border-left:4px solid var(--pink);border-radius:6px;padding:12px 14px;margin-bottom:8px}
+    .dc-embed{background:#2b2d31;border-left:4px solid #fff;border-radius:6px;padding:12px 14px;margin-bottom:8px}
     .dc-frame.dc-onyx .dc-chat{background:#0d0e10}.dc-frame.dc-onyx .dc-embed{background:#141518}
     .dc-frame.dc-light .dc-chat{background:#fff;color:#313338}.dc-frame.dc-light .dc-embed{background:#f2f3f5;color:#313338}
     .dc-code{background:#1e1f22;padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:11px;color:#e2e8f0}
     .dc-ts{background:rgba(88,101,242,.24);color:#c7d2fe;padding:1px 6px;border-radius:4px;font-size:11.5px}
     .dc-btn{display:inline-flex;align-items:center;gap:4px;background:#4e5058;color:#fff;font-size:12px;padding:4px 10px;border-radius:5px;margin:4px 6px 0 0}
     .shield-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:12px}
-    .shield-card{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg-2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;cursor:pointer}
+    .shield-card{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 13px;cursor:pointer}
     .shield-card.on{border-color:rgba(34,197,94,.42);background:rgba(34,197,94,.06)}
     .sw-pill{width:36px;height:20px;border-radius:99px;background:#2f3136;position:relative;flex-shrink:0;transition:background .18s}
     .sw-pill::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s var(--ease)}
     .shield-card.on .sw-pill{background:var(--mint)}.shield-card.on .sw-pill::after{transform:translateX(16px)}
-    .code-box{background:#0a0b0e;border:1px solid var(--line);border-radius:9px;padding:12px;font-family:var(--mono);font-size:11px;color:#a5f3fc;max-height:300px;overflow:auto;white-space:pre;margin:0}
-    .bio-card{max-width:360px;margin:0 auto;background:#141518;border:1px solid var(--line-s);border-radius:14px;overflow:hidden}
-    .bio-link-btn{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);color:#fff;font-size:13px;text-decoration:none;margin-top:7px}
+    .code-box{background:#060608;border:1px solid var(--line);border-radius:14px;padding:12px;font-family:var(--mono);font-size:11px;color:#e4e4e7;max-height:300px;overflow:auto;white-space:pre;margin:0}
+    .bio-card{max-width:360px;margin:0 auto;background:#141518;border:1px solid var(--line-s);border-radius:18px;overflow:hidden}
+    .bio-link-btn{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line);color:#fff;font-size:13px;text-decoration:none;margin-top:7px}
     .price-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:20px}
-    .price-card{background:linear-gradient(180deg,rgba(24,25,31,.94) 0%,rgba(17,18,22,.98) 100%);border:1px solid rgba(255,255,255,.085);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transition:border-color .16s,transform .16s}
-    .price-card:hover{border-color:rgba(255,255,255,.16);transform:translateY(-2px)}
-    .price-card.featured{border-color:rgba(244,114,182,.55);background:radial-gradient(ellipse 90% 60% at 50% 0%,rgba(225,45,132,.14),transparent 65%),linear-gradient(180deg,rgba(28,24,32,.96) 0%,rgba(18,18,22,.98) 100%);box-shadow:0 12px 32px rgba(225,45,132,.14),inset 0 1px 0 rgba(244,114,182,.3)}
-    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
-    table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{background:var(--bg-2);color:var(--muted);font-size:11px}th.num,td.num{text-align:right}
-    .promo-out{background:#0f1013;border:1px solid var(--line);border-radius:9px;padding:13px;font-size:12.5px;color:var(--ink-2);white-space:pre-wrap}
-    .slip-drop{border:1px dashed var(--line-s);border-radius:10px;background:var(--bg-2);padding:20px;text-align:center;cursor:pointer;margin-bottom:10px}.slip-drop.drag{border-color:var(--pink)}
-    .chk-row{display:flex;align-items:center;gap:10px;padding:9px 11px;background:var(--bg-2);border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:12.5px;margin-bottom:6px}
+    .price-card{background:var(--bg-2);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:8px;transition:border-color .16s,transform .16s}
+    .price-card:hover{border-color:var(--line-s);transform:translateY(-2px)}
+    .price-card.featured{border-color:rgba(255,255,255,.35);background:linear-gradient(180deg,#15151a 0%,#0b0b0f 100%)}
+    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+    table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}th{background:var(--panel);color:var(--muted);font-size:11px}th.num,td.num{text-align:right}
+    .promo-out{background:#08080b;border:1px solid var(--line);border-radius:12px;padding:13px;font-size:12.5px;color:var(--ink-2);white-space:pre-wrap}
+    .slip-drop{border:1px dashed var(--line-s);border-radius:14px;background:var(--panel);padding:20px;text-align:center;cursor:pointer;margin-bottom:10px}.slip-drop.drag{border-color:#fff}
+    .chk-row{display:flex;align-items:center;gap:10px;padding:9px 11px;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:12.5px;margin-bottom:6px}
     .chk-row.done{border-color:rgba(34,197,94,.35);color:var(--muted);text-decoration:line-through}
-    .bot-fab{position:fixed;right:20px;bottom:20px;z-index:80;height:46px;padding:0 16px;border-radius:999px;background:linear-gradient(135deg,#ec3890 0%,#c81e6f 100%);color:#fff;border:1px solid rgba(255,255,255,.18);font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px;box-shadow:0 10px 28px rgba(225,45,132,.34),0 6px 16px rgba(0,0,0,.45);transition:transform .16s var(--ease),box-shadow .18s ease}
-    .bot-fab:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(225,45,132,.45),0 8px 20px rgba(0,0,0,.5)}
-    .bot-panel{position:fixed;right:20px;bottom:76px;z-index:82;width:min(380px,calc(100vw - 24px));height:min(520px,calc(100vh - 108px));background:var(--panel);border:1px solid var(--line-s);border-radius:14px;box-shadow:0 22px 60px rgba(0,0,0,.65);display:none;flex-direction:column;overflow:hidden}
+
+    /* FLOATING BOTTOM DOCK (MOBILE/TABLET QUICK NAV) */
+    .studio-dock-wrap{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:65;width:min(440px,calc(100vw - 24px));pointer-events:none}
+    @media (min-width:1020px){.studio-dock-wrap{display:none}}
+    .studio-dock{pointer-events:auto;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;gap:4px;padding:5px;border-radius:999px;background:rgba(16,16,20,.88);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid var(--line-s);box-shadow:0 16px 40px rgba(0,0,0,.65)}
+    .sd-item{font:inherit;font-size:10px;font-weight:600;color:var(--ink-2);background:transparent;border:none;border-radius:999px;padding:6px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;white-space:nowrap}
+    .sd-item.active{background:#ffffff;color:#09090b}
+    .sd-item svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+    .bot-fab{position:fixed;right:18px;bottom:78px;z-index:60;height:42px;padding:0 15px;border-radius:999px;background:#ffffff;color:#09090b;border:none;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 12px 28px rgba(0,0,0,.55);transition:transform .16s var(--ease)}
+    @media (min-width:1020px){.bot-fab{bottom:20px}}
+    .bot-fab:hover{transform:translateY(-2px);background:#e4e4e7}
+    .bot-panel{position:fixed;right:18px;bottom:130px;z-index:62;width:min(380px,calc(100vw - 24px));height:min(500px,calc(100vh - 150px));background:var(--panel);border:1px solid var(--line-s);border-radius:22px;box-shadow:0 22px 60px rgba(0,0,0,.75);display:none;flex-direction:column;overflow:hidden}
+    @media (min-width:1020px){.bot-panel{bottom:74px}}
     .bot-panel.open{display:flex;animation:botPop .22s var(--ease) both}
     @keyframes botPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
     .bot-head{padding:12px 14px;background:var(--bg-2);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
     .bot-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-    .bot-m{max-width:89%;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.5;white-space:pre-line;word-break:break-word}
-    .bot-m.bot{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line)}.bot-m.usr{align-self:flex-end;background:var(--pink);color:#fff}
+    .bot-m{max-width:89%;padding:9px 12px;border-radius:14px;font-size:12.5px;line-height:1.5;white-space:pre-line;word-break:break-word}
+    .bot-m.bot{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line)}.bot-m.usr{align-self:flex-end;background:#ffffff;color:#09090b;font-weight:500}
     .bot-chips{padding:7px 10px 4px;display:flex;gap:5px;overflow-x:auto;border-top:1px solid var(--line);background:var(--bg-2)}
     .bot-chip{font:inherit;font-size:11px;padding:5px 10px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);cursor:pointer;white-space:nowrap}
     .bot-form{padding:8px 10px 10px;display:flex;gap:6px;background:var(--bg-2)}
-    .modal-bg{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px}
-    .modal-bg.open{display:flex}.modal{width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line-s);border-radius:14px;padding:22px}.modal.wide{max-width:560px}
+    .modal-bg{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.76);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:16px}
+    .modal-bg.open{display:flex}.modal{width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:var(--panel);border:1px solid var(--line-s);border-radius:24px;padding:22px}.modal.wide{max-width:560px}
     .modal-bg.open .modal{animation:modalPop .2s var(--ease) both}
     @keyframes modalPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
     .pane-anim{animation:vIn .22s var(--ease) both}
     .site-foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
     .site-foot a{color:var(--ink-2);text-decoration:none;transition:color .15s}.site-foot a:hover{color:#fff}
     .gif-shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:8px}
-    .gif-card{background:#0d0e11;border:1px solid var(--line);border-radius:9px;padding:5px;cursor:pointer;text-align:center;transition:border-color .15s,transform .12s}
-    .gif-card:hover{border-color:var(--pink);transform:translateY(-1px)}
-    .gif-card.active{border-color:var(--pink);box-shadow:0 0 0 2px rgba(225,45,132,.2)}
+    .gif-card{background:#060608;border:1px solid var(--line);border-radius:10px;padding:5px;cursor:pointer;text-align:center;transition:border-color .15s,transform .12s}
+    .gif-card:hover{border-color:#fff;transform:translateY(-1px)}
+    .gif-card.active{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.2)}
     .gif-card img{width:100%;height:54px;object-fit:cover;border-radius:6px;display:block}
     .gif-card span{display:block;font-size:10.5px;color:var(--ink-2);margin-top:4px;font-family:var(--mono)}
     .xm-prod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:12px}
-    .q-chip{font:inherit;font-size:11.5px;font-weight:500;color:var(--ink-2);background:#1b1c23;border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .15s var(--ease)}
-    .q-chip:hover{color:#fff;border-color:rgba(225,45,132,.45);background:rgba(225,45,132,.14)}
+    .q-chip{font:inherit;font-size:11.5px;font-weight:500;color:var(--ink-2);background:var(--panel-2);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;transition:all .15s var(--ease)}
+    .q-chip:hover{color:#fff;border-color:#fff}
   </style>
 </head>
 <body>
@@ -274,14 +287,13 @@
   </div>
   <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
 
-  <!-- TOP GLASS NAVBAR -->
+  <!-- FLOATING PILL TOP NAVBAR -->
   <header class="nav-wrap">
     <div class="nav-in">
       <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
-        <button type="button" class="icon-btn mob-only" onclick="toggleMob(true)" aria-label="เมนู">☰</button>
         <div class="brand" onclick="goView('home')">
           <div class="brand-mark">M</div>
-          <span style="font-size:16px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;" id="sbBrandName">meovv</span>
+          <span style="font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;" id="sbBrandName">meovv</span>
         </div>
       </div>
 
@@ -290,7 +302,7 @@
         <button class="np" data-view="serveros" onclick="goView('serveros')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>Server OS</button>
         <button class="np" data-view="studio" onclick="goView('studio')"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg>Studio</button>
         <button class="np" data-view="security" onclick="goView('security')"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg>Bot &amp; Shield</button>
-        <button class="np" data-view="shop" onclick="goView('shop')"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg>ร้านค้า &amp; การเงิน</button>
+        <button class="np" data-view="shop" onclick="goView('shop')"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg>ร้านค้า</button>
         <button class="np admin-p hidden" id="navAdminBtn" data-view="admin" onclick="goView('admin')">★ Admin</button>
       </nav>
 
@@ -298,33 +310,38 @@
         <a href="/store" class="nav-ext">หน้าร้าน</a>
         <a href="/invite" class="nav-ext">เชิญบอท</a>
         <div class="accent-dots" role="group" aria-label="ธีมสี Studio">
-          <button type="button" class="acc-dot active" data-accent="rose" style="background:#e12d84;" title="Rose Pink" onclick="setStudioAccent('rose')"></button>
+          <button type="button" class="acc-dot active" data-accent="rose" style="background:#ffffff;" title="Monochrome" onclick="setStudioAccent('rose')"></button>
           <button type="button" class="acc-dot" data-accent="cyan" style="background:#38bdf8;" title="Cyber Cyan" onclick="setStudioAccent('cyan')"></button>
-          <button type="button" class="acc-dot" data-accent="gold" style="background:#f0b232;" title="Royal Gold" onclick="setStudioAccent('gold')"></button>
-          <button type="button" class="acc-dot" data-accent="violet" style="background:#a855f7;" title="Violet Pulse" onclick="setStudioAccent('violet')"></button>
+          <button type="button" class="acc-dot" data-accent="gold" style="background:#fbbf24;" title="Royal Gold" onclick="setStudioAccent('gold')"></button>
+          <button type="button" class="acc-dot" data-accent="violet" style="background:#c084fc;" title="Violet Pulse" onclick="setStudioAccent('violet')"></button>
         </div>
-        <button type="button" class="icon-btn" onclick="openCmdPalette()" title="ค้นหา (⌘K)">⌘</button>
+        <button type="button" class="icon-btn" onclick="openCmdPalette()" title="ค้นหา (⌘K)" aria-label="ค้นหาเมนู">⌘</button>
         <button type="button" class="wallet-pill" onclick="goView('shop');swShopTab('wallet')"><span id="topWalletBalance">฿0</span></button>
-        <button type="button" class="btn btn-secondary btn-sm" id="authBtn" onclick="openAuthModal()">เข้าสู่ระบบ</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="authBtn" onclick="openAuthModal()" style="display:inline-flex;align-items:center;gap:6px;">เข้าสู่ระบบ Discord</button>
+        <button type="button" class="icon-btn" id="mobMenuBtn" onclick="toggleMob()" aria-label="เมนูทั้งหมด" aria-expanded="false">☰</button>
       </div>
     </div>
   </header>
 
-  <!-- MOBILE SHEET -->
+  <!-- FROSTED SLIDE-DOWN MENU DRAWER -->
   <div class="mob-bg" id="mobBg" onclick="toggleMob(false)"></div>
-  <aside class="mob-sheet" id="mobSheet">
-    <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:4px;">
-      <div class="brand" onclick="goView('home')"><div class="brand-mark">M</div><div><div style="font-weight:700;" id="mobBrand">meovv</div><div style="font-size:10px;color:var(--muted);">Discord Studio</div></div></div>
-      <button type="button" class="icon-btn" onclick="toggleMob(false)">✕</button>
+  <aside class="mob-sheet" id="mobSheet" aria-label="เมนูทั้งหมด">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:2px 6px 8px;">
+      <div class="brand" onclick="goView('home')"><div class="brand-mark" style="width:30px;height:30px;font-size:13px;">M</div><div><div style="font-weight:700;font-size:14px;" id="mobBrand">meovv Studio</div></div></div>
+      <button type="button" class="icon-btn" style="width:30px;height:30px;" onclick="toggleMob(false)" aria-label="ปิดเมนู">✕</button>
     </div>
     <button class="mob-card active" data-view="home" onclick="goView('home')"><span class="mob-ico"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">ภาพรวม &amp; สร้างเซิร์ฟ 3 วิ</div><div style="font-size:11px;color:var(--muted);">พิมพ์แนวเซิร์ฟแล้วสร้างทันที</div></div></button>
     <button class="mob-card" data-view="serveros" onclick="goView('serveros')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Server OS (จอคู่)</div><div style="font-size:11px;color:var(--muted);">ออกแบบหมวด/ห้อง/ยศ + จำลองสด</div></div></button>
     <button class="mob-card" data-view="studio" onclick="goView('studio')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6M7 16h8"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Creative Studio</div><div style="font-size:11px;color:var(--muted);">การ์ด · แบนเนอร์ · Bio · .GIF · เสียง</div></div></button>
     <button class="mob-card" data-view="security" onclick="goView('security')"><span class="mob-ico"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">Bot &amp; Shield</div><div style="font-size:11px;color:var(--muted);">คุมบอทสด · ป้องกัน 5 ชั้น · โค้ด &amp; SQL</div></div></button>
     <button class="mob-card" data-view="shop" onclick="goView('shop')"><span class="mob-ico"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M16 12h6"/></svg></span><div><div style="font-weight:600;font-size:13.5px;">ร้านค้า &amp; การเงิน</div><div style="font-size:11px;color:var(--muted);">แพ็กเกจ · วอเล็ต · DeCoS · สต็อก &amp; ออเดอร์</div></div></button>
-    <a class="mob-card" href="/store" style="text-decoration:none;"><span class="mob-ico">🛍️</span><div><div style="font-weight:600;font-size:13.5px;">หน้าร้านค้า (/store)</div><div style="font-size:11px;color:var(--muted);">สต็อกดิจิทัล · VIP · DeCoS · AI</div></div></a>
+    <a class="mob-card" href="/store" style="text-decoration:none;"><span class="mob-ico">🛍️</span><div><div style="font-weight:600;font-size:13.5px;">หน้าร้านค้า (/store)</div><div style="font-size:11px;color:var(--muted);">สต็อกดิจิทัล · VIP · DeCoS · ลองกรอบ</div></div></a>
     <a class="mob-card" href="/invite" style="text-decoration:none;"><span class="mob-ico">🤖</span><div><div style="font-weight:600;font-size:13.5px;">หน้าเชิญบอท (/invite)</div><div style="font-size:11px;color:var(--muted);">HUD เชิญบอท &amp; ตัวอย่างแชท</div></div></a>
-    <button class="mob-card hidden" id="mobAdminBtn" data-view="admin" onclick="goView('admin')" style="border-color:rgba(245,158,11,.3);"><span class="mob-ico" style="color:#fbbf24;">★</span><div><div style="font-weight:600;font-size:13.5px;color:#fbbf24;">หลังบ้านร้าน (Admin)</div><div style="font-size:11px;color:var(--muted);">คิวงาน · โค้ด · สคริปต์ · เปิดร้าน</div></div></button>
+    <div style="height:1px;background:var(--line);margin:6px 4px;"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px;">
+      <button type="button" class="btn btn-primary btn-sm" onclick="toggleMob(false);openAuthModal()">บัญชีของฉัน</button>
+      <button type="button" class="btn btn-secondary btn-sm hidden" id="mobAdminBtn" data-view="admin" onclick="goView('admin')">หลังบ้าน Admin</button>
+    </div>
   </aside>
 
   <main class="wrap">
@@ -382,6 +399,26 @@
           <button type="button" class="btn btn-secondary btn-sm" onclick="auditBlueprint()">🔍 ตรวจ Blueprint</button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="syncBlueprintToBot()">🚀 ส่งขึ้นบอท /meovv</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="goView('security')">สร้างโค้ดบอท →</button>
+        </div>
+      </div>
+      <div class="panel" style="margin-bottom:14px;padding:12px 14px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <strong style="font-size:12.5px;">🌐 ใช้งานกับเซิร์ฟเวอร์จริง:</strong>
+          <select id="osGuildSelect" style="flex:1;min-width:210px;max-width:340px;" onchange="onGuildSelected(this.value)">
+            <option value="">-- เลือกเซิร์ฟเวอร์ Discord (ล็อกอินหรือเปิดบอท) --</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" id="osDeployBtn" onclick="deployBlueprintToGuild()">⚡ สร้างเซิร์ฟเวอร์นี้จริง (1-Click Deploy)</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="backupGuildIntoBlueprint()">📥 ดึงเซิร์ฟจริงเข้า Blueprint</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="window.meovvCloud?.saveBlueprint?.()">☁️ เซฟขึ้น Cloud</button>
+        </div>
+        <div id="bpDeployProgress" class="hidden" style="margin-top:10px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-2);margin-bottom:4px;">
+            <span id="bpDeployStepLbl">กำลังเตรียมสร้างเซิร์ฟเวอร์...</span>
+            <span id="bpDeployPctLbl" style="font-family:var(--mono);">0%</span>
+          </div>
+          <div style="height:6px;border-radius:99px;background:#0d0e11;overflow:hidden;border:1px solid var(--line);">
+            <div id="bpDeployBar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--pink),var(--cyan));transition:width .25s ease;"></div>
+          </div>
         </div>
       </div>
       <div id="bpAuditOut" class="status-box" style="margin-top:0;margin-bottom:14px;"></div>
@@ -459,6 +496,7 @@
               <button type="button" class="btn btn-ghost btn-sm" id="undoBtn" onclick="undoCard()" disabled>ย้อนกลับ</button>
               <button type="button" class="btn btn-ghost btn-sm" id="redoBtn" onclick="redoCard()" disabled>ทำซ้ำ</button>
               <button type="button" class="btn btn-secondary btn-sm" onclick="saveCurrentDraft()">เซฟแบบร่าง</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="window.meovvCloud?.saveEmbedDraft?.()">☁️ เซฟลง Cloud</button>
               <span style="margin-left:auto;font-size:11px;font-family:var(--mono);color:var(--muted);" id="charCounter">0 / 6,000</span>
               <div id="draftChipsWrap" style="display:flex;gap:5px;flex-wrap:wrap;width:100%;"></div>
             </div>
@@ -489,7 +527,15 @@
             <div style="border-top:1px solid var(--line);padding-top:12px;">
               <div class="field"><label class="fl">Discord Webhook URL</label><input type="url" id="webhookUrlInput" placeholder="วางลิงก์ Webhook ของห้อง"></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><button type="button" class="btn btn-primary" onclick="sendToWebhook()" style="flex:1;">ส่งผ่าน Webhook</button><button type="button" class="btn btn-secondary" onclick="copyEmbedJson()">คัดลอก JSON</button></div>
-              <div class="field"><label class="fl">หรือส่งตรงผ่านบอท Discord (ใส่ Channel ID · ไม่ต้องใช้ Webhook)</label>
+              <div class="field"><label class="fl">หรือส่งตรงผ่านบอท Discord (เลือกเซิร์ฟ/ห้อง หรือใส่ Channel ID · รองรับปุ่ม Verify/Ticket/รับยศ)</label>
+                <div class="grid-2" style="gap:8px;margin-bottom:8px;">
+                  <select id="embedGuildSel" onchange="inspectGuildAndFill(this.value)">
+                    <option value="">-- เลือกเซิร์ฟเวอร์ --</option>
+                  </select>
+                  <select id="embedChSel" onchange="if(this.value)document.getElementById('botSendChId').value=this.value;">
+                    <option value="">-- เลือกห้องแชท --</option>
+                  </select>
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <input type="text" id="botSendChId" placeholder="Channel ID เช่น 123456789012345678" style="flex:1;min-width:170px;">
                   <button type="button" class="btn btn-secondary" onclick="sendEmbedViaBot()">🤖 ส่งผ่านบอทจริง</button>
@@ -557,7 +603,7 @@
         </div>
         <div class="sticky-col panel">
           <div class="panel-head"><h3 class="panel-title">ตัวอย่างโปรไฟล์ Bio สด</h3></div>
-          <div class="bio-card" style="margin-top:4px;"><div id="bioPvBan" style="height:88px;"></div><div style="padding:0 16px 16px;"><div id="bioPvAva" style="width:62px;height:62px;border-radius:50%;border:4px solid #141518;background:var(--pink);color:#fff;font-size:21px;font-weight:700;display:grid;place-items:center;margin-top:-31px;position:relative;">M<span id="bioPvDot" style="width:15px;height:15px;border-radius:50%;border:3px solid #141518;background:var(--mint);position:absolute;right:0;bottom:0;"></span></div><div style="font-size:16px;font-weight:700;margin-top:7px;" id="bioPvName">meovv</div><div style="font-size:11.5px;color:var(--muted);font-family:var(--mono);" id="bioPvHandle">@meovv.studio</div><div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;" id="bioPvAbout"></div><div id="bioPvLinks" style="margin-top:10px;"></div></div></div>
+          <div class="bio-card" style="margin-top:4px;"><div id="bioPvBan" style="height:88px;"></div><div style="padding:0 16px 16px;"><div id="bioPvAva" style="width:62px;height:62px;border-radius:50%;border:4px solid #141518;background:#27272a;color:#ffffff;font-size:21px;font-weight:700;display:grid;place-items:center;margin-top:-31px;position:relative;">M<span id="bioPvDot" style="width:15px;height:15px;border-radius:50%;border:3px solid #141518;background:var(--mint);position:absolute;right:0;bottom:0;"></span></div><div style="font-size:16px;font-weight:700;margin-top:7px;" id="bioPvName">meovv</div><div style="font-size:11.5px;color:var(--muted);font-family:var(--mono);" id="bioPvHandle">@meovv.studio</div><div style="font-size:12.5px;color:var(--ink-2);margin-top:8px;" id="bioPvAbout"></div><div id="bioPvLinks" style="margin-top:10px;"></div></div></div>
         </div>
       </div>
 
@@ -605,6 +651,7 @@
           <form onsubmit="submitBotAdminGate(event,'bot')" style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="password" id="botAdminPassInp" minlength="6" placeholder="รหัสผ่านผู้ดูแลระบบ (6+ ตัว)" style="flex:1;min-width:200px;" required>
             <button type="submit" class="btn btn-primary btn-sm" id="botAdminGateBtn">ปลดล็อก</button>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="botDiscordUnlockBtn" onclick="unlockWithDiscordAdmin()">🔓 ปลดล็อกด้วย Discord Admin</button>
           </form>
           <div id="botGateStatus" class="status-box"></div>
         </div>
@@ -626,6 +673,14 @@
               <div class="kpi"><div class="l">ลูกค้า / ออเดอร์บอท</div><div class="v" id="xmDataStat" style="font-size:15px;">0 คน · 0 คิว</div></div>
               <div class="kpi"><div class="l">ยอด XM API คงเหลือ</div><div class="v" id="xmApiBalStat" style="font-size:16px;color:var(--mint);">-</div></div>
             </div>
+            <div class="sub-box" style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <strong style="font-size:12.5px;">🔎 ดึงรายชื่อห้อง &amp; ยศจากเซิร์ฟเวอร์ (ไม่ต้องก๊อป ID เอง):</strong>
+              <select id="xmInspectGuildSel" style="flex:1;min-width:210px;max-width:340px;" onchange="inspectGuildAndFill(this.value)">
+                <option value="">-- เลือกเซิร์ฟเวอร์ Discord --</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="inspectGuildAndFill(document.getElementById('xmInspectGuildSel').value, true)">↻ ดึงห้อง &amp; ยศล่าสุด</button>
+              <span id="xmInspectStat" style="font-size:11.5px;color:var(--mint);"></span>
+            </div>
             <div class="split-2">
               <div>
                 <form onsubmit="saveLiveBotConfig(event)">
@@ -638,12 +693,12 @@
                     <div class="field"><label class="fl">Admin Discord IDs (คั่นด้วย ,)</label><input type="text" id="xmCfgAdmins" placeholder="123456789012345678"></div>
                   </div>
                   <div class="grid-2">
-                    <div class="field"><label class="fl">ห้องออเดอร์ลูกค้า (Channel ID)</label><input type="text" id="xmCfgChCust" placeholder="Channel ID"></div>
-                    <div class="field"><label class="fl">ห้องแจ้งแอดมิน (Channel ID)</label><input type="text" id="xmCfgChAdm" placeholder="Channel ID"></div>
+                    <div class="field"><label class="fl">ห้องออเดอร์ลูกค้า (Channel ID)</label><select class="guild-ch-picker" data-target="xmCfgChCust" onchange="if(this.value)document.getElementById('xmCfgChCust').value=this.value;" style="margin-bottom:5px;"><option value="">-- เลือกห้อง --</option></select><input type="text" id="xmCfgChCust" placeholder="Channel ID"></div>
+                    <div class="field"><label class="fl">ห้องแจ้งแอดมิน (Channel ID)</label><select class="guild-ch-picker" data-target="xmCfgChAdm" onchange="if(this.value)document.getElementById('xmCfgChAdm').value=this.value;" style="margin-bottom:5px;"><option value="">-- เลือกห้อง --</option></select><input type="text" id="xmCfgChAdm" placeholder="Channel ID"></div>
                   </div>
                   <div class="grid-2">
-                    <div class="field"><label class="fl">ห้องแจ้งเติมเงิน (Channel ID)</label><input type="text" id="xmCfgChTop" placeholder="Channel ID"></div>
-                    <div class="field"><label class="fl">ยศหลังเติมเงิน (Role ID)</label><input type="text" id="xmCfgRoleTop" placeholder="Role ID"></div>
+                    <div class="field"><label class="fl">ห้องแจ้งเติมเงิน (Channel ID)</label><select class="guild-ch-picker" data-target="xmCfgChTop" onchange="if(this.value)document.getElementById('xmCfgChTop').value=this.value;" style="margin-bottom:5px;"><option value="">-- เลือกห้อง --</option></select><input type="text" id="xmCfgChTop" placeholder="Channel ID"></div>
+                    <div class="field"><label class="fl">ยศหลังเติมเงิน (Role ID)</label><select class="guild-role-picker" data-target="xmCfgRoleTop" onchange="if(this.value)document.getElementById('xmCfgRoleTop').value=this.value;" style="margin-bottom:5px;"><option value="">-- เลือกยศ --</option></select><input type="text" id="xmCfgRoleTop" placeholder="Role ID"></div>
                   </div>
                   <div class="field">
                     <label class="fl"><span>รูป HomeImage ของบอท (เลือก GIF ร้านหรือ URL)</span></label>
@@ -656,11 +711,54 @@
               <div>
                 <div class="term">
                   <div class="term-bar"><div class="term-dots"><span style="background:#ef4444;"></span><span style="background:#f59e0b;"></span><span style="background:#22c55e;"></span></div><span>bot/index.js stdout</span></div>
-                  <div class="term-body" id="xmLiveLogs" style="height:290px;"></div>
+                  <div class="term-body" id="xmLiveLogs" style="height:310px;"></div>
                 </div>
               </div>
             </div>
             <div id="xmCtrlStatus" class="status-box"></div>
+
+            <!-- Welcome Card + Auto-Role & Ticket System Settings -->
+            <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:16px;" id="guildAutomationPanel">
+              <div class="panel-head">
+                <div><h3 class="panel-title">👋 Welcome Card, Auto-Role &amp; ระบบ Ticket Support</h3><div style="font-size:12px;color:var(--ink-2);">ตั้งค่าการ์ดต้อนรับสมาชิกใหม่ แจกยศอัตโนมัติ และหมวดหมู่ Ticket ต่อเซิร์ฟเวอร์</div></div>
+                <span class="badge b-cyan" id="guildAutoBadge">เลือกเซิร์ฟด้านบน</span>
+              </div>
+              <form id="welcomeSettingsForm" onsubmit="saveGuildAutomationSettings(event)" class="split-2">
+                <div class="sub-box" style="margin:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="font-size:13px;">ตั้งค่า Welcome Card &amp; Auto-Role</strong>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" id="gsWelEnabled" style="width:auto;"> เปิด Welcome Card</label>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field"><label class="fl">ห้องต้อนรับ</label><select id="gsWelChannel" class="guild-ch-picker"><option value="">-- เลือกห้อง --</option></select></div>
+                    <div class="field"><label class="fl">Auto-Role เข้าเซิร์ฟ</label><select id="gsAutoRole" class="guild-role-picker"><option value="">-- ไม่แจกอัตโนมัติ --</option></select></div>
+                  </div>
+                  <div class="grid-2">
+                    <div class="field"><label class="fl">หัวข้อการ์ด</label><input type="text" id="gsWelTitle" value="ยินดีต้อนรับสู่เซิร์ฟเวอร์!"></div>
+                    <div class="field"><label class="fl">สีการ์ดต้อนรับ</label><input type="color" id="gsWelColor" value="#e12d84"></div>
+                  </div>
+                  <div class="field"><label class="fl">ข้อความต้อนรับ (ตัวแปร: {user}, {server}, {memberCount})</label><textarea id="gsWelMsg" rows="2">สวัสดี {user} ยินดีต้อนรับสู่ {server} (สมาชิกคนที่ #{memberCount})</textarea></div>
+                  <div class="field"><label class="fl">รูป Welcome Image (GIF ร้าน หรือ URL)</label><input type="text" id="gsWelImg" placeholder="/file_...gif หรือ https://..."></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="submit" class="btn btn-primary btn-sm">💾 บันทึกตั้งค่า</button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="testWelcomeCard()">👋 ทดสอบส่ง Welcome Card</button>
+                  </div>
+                  <div id="gsStatus" class="status-box"></div>
+                </div>
+                <div class="sub-box" style="margin:0;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <strong style="font-size:13px;">🎫 ระบบ Ticket Support (ใช้ /ticket หรือปุ่มใน Embed)</strong>
+                    <button type="button" class="btn btn-ghost btn-sm" style="min-height:24px;padding:2px 8px;font-size:11px;" onclick="loadGuildTickets()">↻ รีเฟรช Ticket</button>
+                  </div>
+                  <div class="grid-3">
+                    <div class="field"><label class="fl">หมวดหมู่สร้างห้อง Ticket</label><select id="gsTicketCat" class="guild-cat-picker"><option value="">-- อัตโนมัติ --</option></select></div>
+                    <div class="field"><label class="fl">ห้อง Log Ticket</label><select id="gsTicketLog" class="guild-ch-picker"><option value="">-- ไม่ส่ง Log --</option></select></div>
+                    <div class="field"><label class="fl">ยศ Staff ดู Ticket</label><select id="gsStaffRole" class="guild-role-picker"><option value="">-- เฉพาะ Admin --</option></select></div>
+                  </div>
+                  <div id="guildTicketsList" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto;"></div>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       </div>
@@ -848,6 +946,7 @@
           <form onsubmit="submitBotAdminGate(event,'shop')" style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="password" id="shopAdminPassInp" minlength="6" placeholder="รหัสผ่านผู้ดูแลระบบ (6+ ตัว)" style="flex:1;min-width:200px;" required>
             <button type="submit" class="btn btn-primary btn-sm" id="shopAdminGateBtn">ปลดล็อก</button>
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="shopDiscordUnlockBtn" onclick="unlockWithDiscordAdmin()">🔓 ปลดล็อกด้วย Discord Admin</button>
           </form>
           <div id="shopGateStatus" class="status-box"></div>
         </div>
@@ -869,7 +968,7 @@
                   <div class="grid-3">
                     <div class="field"><label class="fl">ราคา (฿)</label><input type="number" id="stkPrice" min="1" value="59" required></div>
                     <div class="field"><label class="fl">ป้ายกำกับ (Badge)</label><input type="text" id="stkBadge" placeholder="VIP / Hot"></div>
-                    <div class="field"><label class="fl">Discord Role ID</label><input type="text" id="stkRoleId" placeholder="ไม่บังคับ"></div>
+                    <div class="field"><label class="fl">Discord Role ID</label><select class="guild-role-picker" data-target="stkRoleId" onchange="if(this.value)document.getElementById('stkRoleId').value=this.value;" style="margin-bottom:5px;"><option value="">-- เลือกยศ --</option></select><input type="text" id="stkRoleId" placeholder="ไม่บังคับ"></div>
                   </div>
                   <div class="field">
                     <label class="fl">รูปสินค้า (.GIF ร้าน หรือ URL)</label>
@@ -927,6 +1026,21 @@
                 <div id="botXmQueueList" style="display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto;"></div>
               </div>
             </div>
+          <div class="panel" style="margin-top:18px;">
+            <div class="panel-head">
+              <div><strong style="font-size:14px;">🎟️ โค้ดส่วนลดโปรโมชัน (Promo Coupons สำหรับ /store)</strong><div style="font-size:11.5px;color:var(--ink-2);">สร้างโค้ดลดเปอร์เซ็นต์ (%) หรือลดเป็นบาท (฿) กำหนดขั้นต่ำและจำนวนสิทธิ์ใช้ได้</div></div>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="loadAdminCoupons()">↻ รีเฟรชคูปอง</button>
+            </div>
+            <form onsubmit="saveAdminCoupon(event)" class="sub-box" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;">
+              <div class="field" style="margin:0;"><label class="fl">โค้ดส่วนลด</label><input type="text" id="cpCodeInp" placeholder="MEOVV20" style="font-family:var(--mono);text-transform:uppercase;" required></div>
+              <div class="field" style="margin:0;"><label class="fl">ประเภท</label><select id="cpTypeInp"><option value="percent">ลดเป็น %</option><option value="fixed">ลดเป็น ฿</option></select></div>
+              <div class="field" style="margin:0;"><label class="fl">มูลค่า</label><input type="number" id="cpValInp" min="1" value="15" required></div>
+              <div class="field" style="margin:0;"><label class="fl">ขั้นต่ำ (฿)</label><input type="number" id="cpMinInp" min="0" value="0"></div>
+              <div class="field" style="margin:0;"><label class="fl">จำนวนสิทธิ์ (ครั้ง)</label><input type="number" id="cpMaxInp" min="1" max="100000" value="50" required></div>
+              <button type="submit" class="btn btn-primary btn-sm">+ สร้าง / อัปเดตคูปอง</button>
+            </form>
+            <div id="cpStatus" class="status-box"></div>
+            <div id="adminCouponsList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin-top:10px;"></div>
           </div>
         </div>
       </div>
@@ -934,8 +1048,30 @@
 
     <!-- 6. ADMIN BACK-OFFICE (HIDDEN, ADMIN ONLY) -->
     <section id="view-admin" class="view">
-      <div class="page-head"><div><span class="badge b-amber">เฉพาะแอดมิน</span><h2>หลังบ้านร้าน</h2><p id="admOwnerLbl">ผู้ดูแลหลัก: aulak11238@gmail.com</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="goView('shop');swShopTab('ops')">📦 สต็อก &amp; ออเดอร์จริง</button><button type="button" class="btn btn-secondary btn-sm" onclick="goView('security');swSecTab('code')">💻 โค้ดบอท &amp; SQL</button><button type="button" class="btn btn-secondary btn-sm" onclick="exportBackup()">Backup JSON</button><label class="btn btn-ghost btn-sm" style="cursor:pointer;">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])"></label></div></div>
+      <div class="page-head"><div><span class="badge b-amber">เฉพาะแอดมิน</span><h2>หลังบ้านร้าน &amp; Live Analytics</h2><p id="admOwnerLbl">ผู้ดูแลหลัก: aulak11238@gmail.com</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-secondary btn-sm" onclick="loadLiveAnalytics()">↻ รีเฟรชยอดขาย</button><button type="button" class="btn btn-primary btn-sm" onclick="goView('shop');swShopTab('ops')">📦 สต็อก &amp; ออเดอร์จริง</button><button type="button" class="btn btn-secondary btn-sm" onclick="goView('security');swSecTab('code')">💻 โค้ดบอท &amp; SQL</button><button type="button" class="btn btn-secondary btn-sm" onclick="exportBackup()">Backup JSON</button><label class="btn btn-ghost btn-sm" style="cursor:pointer;">Restore JSON<input type="file" accept=".json" class="hidden" onchange="importBackup(this.files[0])"></label></div></div>
       <div class="kpi-grid"><div class="kpi"><div class="l">ยอดงานทั้งหมด</div><div class="v" id="kTot">฿0</div></div><div class="kpi"><div class="l">รับเงินแล้ว</div><div class="v" style="color:var(--mint);" id="kCol">฿0</div></div><div class="kpi"><div class="l">โค้ดที่ยังไม่ใช้</div><div class="v" id="kCode">0 โค้ด</div></div><div class="kpi"><div class="l">ความพร้อมเปิดร้าน</div><div class="v" id="kLaunch" style="color:var(--cyan);">0 / 7</div></div></div>
+      <div class="panel" id="liveAnalyticsPanel" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <div><h3 class="panel-title">📊 วิเคราะห์รายได้ &amp; สถิติหน้าร้าน (/store + Bot SQLite)</h3><div style="font-size:11.5px;color:var(--ink-2);">ยอดรวมคำนวณสดจากฐานข้อมูลเซิร์ฟเวอร์ (7 วันล่าสุด + สินค้าขายดี)</div></div>
+          <span class="badge b-mint" id="anSplitBadge">Stock 0 · DeCoS 0</span>
+        </div>
+        <div class="kpi-grid" style="margin-bottom:12px;">
+          <div class="kpi"><div class="l">รายได้เว็บสุทธิ (/store)</div><div class="v" id="anWebRev" style="color:var(--mint);">฿0</div></div>
+          <div class="kpi"><div class="l">ออเดอร์สำเร็จ / ทั้งหมด</div><div class="v" id="anOrdersStat" style="font-size:17px;">0 / 0</div></div>
+          <div class="kpi"><div class="l">กระเป๋าลูกค้าบอท</div><div class="v" id="anBotBal" style="font-size:17px;color:var(--cyan);">฿0</div></div>
+          <div class="kpi"><div class="l">Ticket ที่เปิดอยู่</div><div class="v" id="anTickets" style="font-size:17px;color:var(--amber);">0</div></div>
+        </div>
+        <div class="split-2">
+          <div class="sub-box" style="margin:0;">
+            <strong style="font-size:12px;display:block;margin-bottom:8px;">กราฟรายได้รายวัน (7 วันล่าสุด)</strong>
+            <div id="anChartWrap" style="min-height:130px;display:flex;align-items:flex-end;gap:8px;"></div>
+          </div>
+          <div class="sub-box" style="margin:0;">
+            <strong style="font-size:12px;display:block;margin-bottom:8px;">สินค้าขายดี Top 5</strong>
+            <div id="anTopProducts" style="display:flex;flex-direction:column;gap:6px;font-size:12px;"></div>
+          </div>
+        </div>
+      </div>
       <div class="seg-bar"><button type="button" class="seg-btn active" id="atOps" onclick="swAdminTab('ops')">1. คิวงาน &amp; โค้ด</button><button type="button" class="seg-btn" id="atShop" onclick="swAdminTab('shop')">2. ตั้งค่าร้าน &amp; โลโก้</button><button type="button" class="seg-btn" id="atSales" onclick="swAdminTab('sales')">3. สคริปต์ขาย</button><button type="button" class="seg-btn" id="atLaunch" onclick="swAdminTab('launch')">4. เปิดร้าน &amp; โปรโมต</button></div>
       <div id="admStatus" class="status-box" style="margin-top:0;margin-bottom:12px;"></div>
       <div id="apOps" class="split-2"><div class="panel"><div class="panel-head"><h3 class="panel-title">คิวงานลูกค้า (คลิกสถานะ / ลบคิวได้)</h3></div><div id="ordersWrap"></div></div><div class="panel"><div class="panel-head"><h3 class="panel-title">สร้างโค้ดเติมเงิน</h3></div><div style="display:flex;gap:6px;margin-bottom:10px;"><select id="genAmt" style="max-width:130px;"><option value="39">39฿</option><option value="69">69฿</option><option value="99">99฿</option><option value="149">149฿</option></select><button type="button" class="btn btn-primary btn-sm" onclick="genCode()">+ สร้างโค้ด</button></div><div id="codesList" style="max-height:220px;overflow:auto;"></div></div></div>
@@ -955,9 +1091,35 @@
     </footer>
   </main>
 
+  <!-- MOBILE FLOATING QUICK DOCK -->
+  <div class="studio-dock-wrap">
+    <nav class="studio-dock" aria-label="เมนูลัด Studio">
+      <button type="button" class="sd-item" data-view="serveros" onclick="goView('serveros')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+        <span>Server OS</span>
+      </button>
+      <button type="button" class="sd-item" data-view="studio" onclick="goView('studio')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>
+        <span>Studio</span>
+      </button>
+      <button type="button" class="sd-item active" data-view="home" onclick="goView('home')">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span>หน้าแรก</span>
+      </button>
+      <button type="button" class="sd-item" data-view="security" onclick="goView('security')">
+        <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/></svg>
+        <span>บอท</span>
+      </button>
+      <a href="/store" class="sd-item">
+        <svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+        <span>หน้าร้าน</span>
+      </a>
+    </nav>
+  </div>
+
   <!-- MODALS -->
   <div class="modal-bg" id="cmdModal"><div class="modal wide"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>ค้นหาเมนู (⌘K)</strong><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('cmdModal')">ESC</button></div><input type="text" id="cmdInp" placeholder="พิมพ์ชื่อหน้า..." oninput="renderCmd()"><div id="cmdList" style="margin-top:8px;display:flex;flex-direction:column;gap:3px;"></div></div></div>
-  <div class="modal-bg" id="authModal"><div class="modal"><div style="display:flex;justify-content:space-between;margin-bottom:10px;"><h3 style="margin:0;font-size:16px;" id="authTitle">เข้าสู่ระบบ</h3><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('authModal')">✕</button></div><div id="authForms"><div class="seg-bar" style="width:100%;"><button type="button" class="seg-btn active" id="atLog" style="flex:1;" onclick="setAuthTab('login')">เข้าสู่ระบบ</button><button type="button" class="seg-btn" id="atSig" style="flex:1;" onclick="setAuthTab('signup')">สมัครสมาชิก</button></div><form id="fLog" onsubmit="doLogin(event)"><div class="field"><label class="fl">อีเมล</label><input type="email" id="lEmail" required></div><div class="field"><label class="fl">รหัสผ่าน</label><input type="password" id="lPass" minlength="6" required></div><button type="submit" class="btn btn-primary" style="width:100%;">เข้าสู่ระบบ</button></form><form id="fSig" class="hidden" onsubmit="doSignup(event)"><div class="field"><label class="fl">ชื่อที่แสดง</label><input type="text" id="sName" required></div><div class="field"><label class="fl">อีเมล</label><input type="email" id="sEmail" required></div><div class="field"><label class="fl">ตั้งรหัสผ่าน (6+ ตัว)</label><input type="password" id="sPass" minlength="6" required></div><button type="submit" class="btn btn-primary" style="width:100%;">สมัครสมาชิก</button></form></div><div id="authProf" class="hidden"><div class="sub-box"><strong id="pName"></strong><div style="font-size:12px;color:var(--muted);font-family:var(--mono);" id="pEmail"></div></div><button type="button" id="profAdminShortcut" class="btn btn-primary btn-sm hidden" style="width:100%;margin-bottom:10px;" onclick="closeModal('authModal');goView('admin')">★ เปิดหลังบ้านร้าน (Admin)</button><form onsubmit="updName(event)" style="display:flex;gap:6px;margin-bottom:10px;"><input type="text" id="pEdit" required><button type="submit" class="btn btn-secondary btn-sm">เปลี่ยนชื่อ</button></form><button type="button" class="btn btn-danger" onclick="doLogout()" style="width:100%;">ออกจากระบบ</button></div><div id="authSt" class="status-box"></div></div></div>
+  <div class="modal-bg" id="authModal"><div class="modal"><div style="display:flex;justify-content:space-between;margin-bottom:10px;align-items:center;"><h3 style="margin:0;font-size:16px;" id="authTitle">เข้าสู่ระบบด้วย Discord</h3><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('authModal')">✕</button></div><div id="cloudSyncBox" class="sub-box" style="margin:0 0 12px;border-color:rgba(56,189,248,.32);"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><div><strong style="font-size:12.5px;">☁️ Cloud Sync (Firebase Firestore)</strong><div id="cloudUserLbl" style="font-size:11px;color:var(--ink-2);">ซิงค์ Blueprint และ Embed Draft ข้ามอุปกรณ์อัตโนมัติ</div></div><div style="display:flex;gap:6px;"><button type="button" class="btn btn-secondary btn-sm" id="cloudLoginBtn" onclick="window.meovvCloud?.signIn?.()">เชื่อมต่อ Google</button><button type="button" class="btn btn-ghost btn-sm hidden" id="cloudLogoutBtn" onclick="window.meovvCloud?.signOut?.()">ออก Cloud</button></div></div><div id="cloudItemsWrap" class="hidden" style="margin-top:8px;display:flex;gap:5px;flex-wrap:wrap;"></div></div><div id="authForms"><div class="sub-box" style="margin:0 0 12px;border-color:rgba(88,101,242,.38);background:radial-gradient(ellipse 90% 70% at 50% 0%,rgba(88,101,242,.18),transparent 70%),var(--bg-2);"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div style="width:36px;height:36px;border-radius:10px;background:#5865F2;display:grid;place-items:center;color:#fff;flex-shrink:0;"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/></svg></div><div><strong style="font-size:13.5px;display:block;">ล็อกอิน Discord + เพิ่มบอทเข้าเซิร์ฟอัตโนมัติ</strong><span style="font-size:11.5px;color:var(--ink-2);">เลือกเซิร์ฟเวอร์ในหน้าต่าง Discord ครั้งเดียว บอทเข้าเซิร์ฟพร้อมซิงค์บัญชีทันที</span></div></div><div style="display:flex;flex-direction:column;gap:8px;"><button type="button" id="dcLoginBotBtn" class="btn btn-primary" style="width:100%;background:linear-gradient(135deg,#5865F2,#4752C4);box-shadow:0 6px 20px rgba(88,101,242,.34);" onclick="startDiscordOAuth('bot')">🤖 เข้าสู่ระบบ Discord + เพิ่มบอทเข้าเซิร์ฟอัตโนมัติ</button><button type="button" id="dcLoginOnlyBtn" class="btn btn-secondary btn-sm" style="width:100%;" onclick="startDiscordOAuth('login')">เข้าสู่ระบบ Discord อย่างเดียว (ซิงค์ชื่อ &amp; ID)</button></div></div><div id="dcOauthConfigNotice" class="sub-box hidden" style="margin:0 0 12px;border-color:rgba(245,158,11,.35);"><div style="font-size:12px;color:#fcd34d;font-weight:600;margin-bottom:4px;">⚙️ รอตั้งค่า Discord OAuth2 Secrets</div><div style="font-size:11.5px;color:var(--ink-2);margin-bottom:8px;">ตั้งค่า <code>DISCORD_CLIENT_ID</code> และ <code>DISCORD_CLIENT_SECRET</code> ใน Settings → Secrets แล้วเพิ่ม Redirect URI ด้านล่างใน Discord Developer Portal:</div><div style="display:flex;gap:6px;align-items:center;"><input type="text" id="dcRedirectUriDisp" readonly style="font-family:var(--mono);font-size:11px;padding:6px 8px;"><button type="button" class="btn btn-secondary btn-sm" onclick="copyDcRedirectUri()">คัดลอก</button></div></div><details style="border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--bg-2);"><summary style="cursor:pointer;font-size:12px;color:var(--ink-2);font-weight:600;">เข้าสู่ระบบแอดมิน / บัญชีอีเมลสำรอง</summary><div style="margin-top:10px;"><div class="seg-bar" style="width:100%;"><button type="button" class="seg-btn active" id="atLog" style="flex:1;" onclick="setAuthTab('login')">เข้าสู่ระบบ</button><button type="button" class="seg-btn" id="atSig" style="flex:1;" onclick="setAuthTab('signup')">สมัครสมาชิก</button></div><form id="fLog" onsubmit="doLogin(event)"><div class="field"><label class="fl">อีเมล</label><input type="email" id="lEmail" required></div><div class="field"><label class="fl">รหัสผ่าน</label><input type="password" id="lPass" minlength="6" required></div><button type="submit" class="btn btn-secondary" style="width:100%;">เข้าสู่ระบบด้วยอีเมล</button></form><form id="fSig" class="hidden" onsubmit="doSignup(event)"><div class="field"><label class="fl">ชื่อที่แสดง</label><input type="text" id="sName" required></div><div class="field"><label class="fl">อีเมล</label><input type="email" id="sEmail" required></div><div class="field"><label class="fl">ตั้งรหัสผ่าน (6+ ตัว)</label><input type="password" id="sPass" minlength="6" required></div><button type="submit" class="btn btn-secondary" style="width:100%;">สมัครสมาชิก</button></form></div></details></div><div id="authProf" class="hidden"><div class="sub-box" style="display:flex;align-items:center;gap:12px;"><img id="pAvatar" src="" alt="" class="hidden" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid rgba(88,101,242,.6);flex-shrink:0;"><div style="min-width:0;flex:1;"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><strong id="pName"></strong><span id="pDiscordBadge" class="badge b-cyan hidden">Discord</span></div><div style="font-size:12px;color:var(--muted);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;" id="pEmail"></div></div></div><div id="pInstalledBanner" class="sub-box hidden" style="border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.08);font-size:12px;color:#86efac;"></div><div id="pGuildsSection" class="hidden" style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong style="font-size:12.5px;">เซิร์ฟเวอร์ที่คุณดูแล (Manage Server)</strong><button type="button" class="btn btn-ghost btn-sm" style="min-height:26px;padding:2px 8px;font-size:11px;" onclick="refreshDiscordGuilds()">↻ รีเฟรช</button></div><div id="pGuildsList" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow:auto;"></div><button type="button" class="btn btn-secondary btn-sm" style="width:100%;margin-top:8px;" onclick="startDiscordOAuth('bot')">+ เพิ่มบอทเข้าเซิร์ฟเวอร์อื่น</button></div><button type="button" id="profAdminShortcut" class="btn btn-primary btn-sm hidden" style="width:100%;margin-bottom:10px;" onclick="closeModal('authModal');goView('admin')">★ เปิดหลังบ้านร้าน (Admin)</button><form id="pEditForm" onsubmit="updName(event)" style="display:flex;gap:6px;margin-bottom:10px;"><input type="text" id="pEdit" required><button type="submit" class="btn btn-secondary btn-sm">เปลี่ยนชื่อ</button></form><button type="button" class="btn btn-danger" onclick="doLogout()" style="width:100%;">ออกจากระบบ</button></div><div id="authSt" class="status-box"></div></div></div>
   <div class="modal-bg" id="shareModal"><div class="modal wide"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong>แชร์ / โหลดลิงก์การ์ด (#card=)</strong><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('shareModal')">✕</button></div><textarea id="shareOut" rows="2" readonly style="font-family:var(--mono);font-size:11px;margin-bottom:8px;"></textarea><button type="button" class="btn btn-primary btn-sm" onclick="copyTextEl('shareOut','shareSt')">คัดลอกลิงก์</button><div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px;"><label class="fl">วางโค้ด #card= เพื่อโหลดการ์ด</label><div style="display:flex;gap:6px;"><input type="text" id="shareImp" placeholder="#card=..."><button type="button" class="btn btn-secondary btn-sm" onclick="importShareHash()">โหลดการ์ด</button></div></div><div id="shareSt" class="status-box"></div></div></div>
   <div class="modal-bg" id="exportModal"><div class="modal wide"><div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong id="expTitle">รูป PNG</strong><button type="button" class="btn btn-ghost btn-sm" onclick="closeModal('exportModal')">✕</button></div><div style="text-align:center;margin:10px 0;"><img id="expImg" alt="PNG" style="max-width:100%;max-height:360px;border-radius:8px;"></div><a id="expDl" class="btn btn-primary" style="width:100%;" download="meovv.png">ดาวน์โหลด PNG</a></div></div>
 
@@ -966,7 +1128,7 @@
   <aside class="bot-panel" id="botPanel">
     <div class="bot-head"><div style="display:flex;align-items:center;gap:8px;"><div class="brand-mark" style="width:24px;height:24px;font-size:11px;">M</div><div><div style="font-size:13px;font-weight:700;">ผู้ช่วย meovv</div><div style="font-size:10px;color:var(--mint);" id="botSubStatus">● ออนไลน์ · สั่งทำ/แก้เซิร์ฟ/ถามได้หมด</div></div></div><div style="display:flex;gap:4px;"><button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;" onclick="clearBot()">เริ่มใหม่</button><button type="button" class="btn btn-ghost btn-sm" style="padding:2px 7px;" onclick="toggleBot(false)">✕</button></div></div>
     <div class="bot-msgs" id="botMsgs"></div>
-    <div class="bot-chips"><button type="button" class="bot-chip" style="border-color:var(--pink);color:#f9a8d4;" onclick="startOrderConcierge()">สั่งทำด่วน</button><button type="button" class="bot-chip" onclick="askBot('ช่วยสร้างเซิร์ฟร้านขายไอดีเกม โทนทองให้หน่อย')">สร้างเซิร์ฟร้านค้า</button><button type="button" class="bot-chip" onclick="askBot('เพิ่มห้อง โปรโมชัน')">+ เพิ่มห้อง</button><button type="button" class="bot-chip" onclick="askBot('ราคาเท่าไหร่บ้าง')">ดูราคา</button><button type="button" class="bot-chip" onclick="askBot('เทสต์ระบบป้องกันให้ดูหน่อย')">เทสต์ระบบป้องกัน</button></div>
+    <div class="bot-chips"><button type="button" class="bot-chip" style="border-color:rgba(255,255,255,.35);color:#ffffff;font-weight:700;" onclick="startOrderConcierge()">สั่งทำด่วน</button><button type="button" class="bot-chip" onclick="askBot('ช่วยสร้างเซิร์ฟร้านขายไอดีเกม โทนทองให้หน่อย')">สร้างเซิร์ฟร้านค้า</button><button type="button" class="bot-chip" onclick="askBot('เพิ่มห้อง โปรโมชัน')">+ เพิ่มห้อง</button><button type="button" class="bot-chip" onclick="askBot('ราคาเท่าไหร่บ้าง')">ดูราคา</button><button type="button" class="bot-chip" onclick="askBot('เทสต์ระบบป้องกันให้ดูหน่อย')">เทสต์ระบบป้องกัน</button></div>
     <form class="bot-form" onsubmit="sendBot(event)"><input type="text" id="botInp" placeholder="พิมพ์คุยได้เลย เช่น เพิ่มห้องเสียง คุยเล่น, ราคาเท่าไหร่..." autocomplete="off" required><button type="submit" class="btn btn-primary btn-sm">ส่ง</button></form>
   </aside>
 
@@ -1023,6 +1185,22 @@
     let curSecTab = 'runtime';
     let bgAccentRgb = '225,45,132';
     const ACCENT_RGB_MAP = { rose:'225,45,132', cyan:'14,165,233', gold:'217,119,6', violet:'147,51,234' };
+    let selectedGuildId = '', botRuntimeGuilds = [], adminUnlocked = false;
+    let inspectedGuildCache = { guildId: '', categories: [], textChannels: [], voiceChannels: [], roles: [] };
+    function getAdminHdrs(extra = {}) {
+      const h = { ...extra };
+      if (adminBearerToken) h.Authorization = 'Bearer ' + adminBearerToken;
+      return h;
+    }
+    function isAdminReady() {
+      return Boolean(adminBearerToken || adminUnlocked);
+    }
+    function syncAdminNavButtons() {
+      const show = Boolean(curUser?.isAdmin || isAdminReady());
+      document.getElementById('navAdminBtn')?.classList.toggle('hidden', !show);
+      document.getElementById('mobAdminBtn')?.classList.toggle('hidden', !show);
+      document.getElementById('profAdminShortcut')?.classList.toggle('hidden', !show);
+    }
 
     function setStudioAccent(theme) {
       const t = ACCENT_RGB_MAP[theme] ? theme : 'rose';
@@ -1173,8 +1351,14 @@
 
     /* NAVIGATION + INSTANT 3-SEC GENERATOR */
     function pulseLoad(){ const b=document.getElementById('loadBar'); if(!b)return; clearTimeout(ldT); b.className='load-bar go'; ldT=setTimeout(()=>{b.className='load-bar done'; setTimeout(()=>b.className='load-bar',200);},180); }
-    function toggleMob(o){ document.getElementById('mobBg').classList.toggle('open',o); document.getElementById('mobSheet').classList.toggle('open',o); }
-    function goView(v){ if(v==='admin'&&!curUser?.isAdmin)return; pulseLoad(); document.querySelectorAll('.view').forEach(x=>x.classList.remove('active')); document.getElementById('view-'+v)?.classList.add('active'); document.querySelectorAll('.np,.mob-card').forEach(b=>b.classList.toggle('active',b.dataset.view===v)); toggleMob(false); if(v==='studio'){drawBanner();renderBio();drawStaticWave();} if(v==='shop'){renderTmn();checkBotAdminStatus();} if(v==='security'){swSecTab(curSecTab);renderShields();renderBotCode();checkBotAdminStatus();} if(v==='serveros'){renderBlueprint();renderSim();} window.scrollTo({top:0,behavior:'smooth'}); }
+    function toggleMob(o){
+      const sheet=document.getElementById('mobSheet'), bg=document.getElementById('mobBg'), btn=document.getElementById('mobMenuBtn');
+      const next = typeof o==='boolean' ? o : !sheet.classList.contains('open');
+      bg.classList.toggle('open',next);
+      sheet.classList.toggle('open',next);
+      if(btn){ btn.setAttribute('aria-expanded',String(next)); btn.textContent = next ? '✕' : '☰'; }
+    }
+    function goView(v){ if(v==='admin'&&!curUser?.isAdmin&&!isAdminReady())return; pulseLoad(); document.querySelectorAll('.view').forEach(x=>x.classList.remove('active')); document.getElementById('view-'+v)?.classList.add('active'); document.querySelectorAll('.np,.mob-card,.sd-item').forEach(b=>b.classList.toggle('active',b.dataset.view===v)); toggleMob(false); if(v==='studio'){drawBanner();renderBio();drawStaticWave();populateGuildSelectors();} if(v==='shop'){renderTmn();checkBotAdminStatus();} if(v==='security'){swSecTab(curSecTab);renderShields();renderBotCode();checkBotAdminStatus();} if(v==='serveros'){renderBlueprint();renderSim();populateGuildSelectors();} if(v==='admin'){loadLiveAnalytics();} window.scrollTo({top:0,behavior:'smooth'}); }
     function swOsTab(t){ document.getElementById('osChTab').classList.toggle('active',t==='ch'); document.getElementById('osRoleTab').classList.toggle('active',t==='role'); document.getElementById('osChPane').classList.toggle('hidden',t!=='ch'); document.getElementById('osRolePane').classList.toggle('hidden',t!=='role'); playPaneAnim(document.getElementById(t==='ch'?'osChPane':'osRolePane')); }
     function swStudioTab(t){ const m={card:['stCard','spCard'],ban:['stBan','spBan'],bio:['stBio','spBio'],emj:['stEmj','spEmj'],snd:['stSnd','spSnd']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='ban')drawBanner(); if(t==='bio')renderBio(); if(t==='snd')drawStaticWave(); }
     function swShopTab(t){ const m={pkg:['shPkg','spPkg'],wallet:['shWal','spWal'],market:['shMkt','spMkt'],decos:['shDecos','spDecos'],ops:['shOps','spOps']}; Object.entries(m).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(m[t]?.[1])); if(t==='wallet')renderTmn(); if(t==='ops')checkBotAdminStatus(); }
@@ -1226,7 +1410,7 @@
       if(view==='security'&&sub) swSecTab(sub);
       if(view==='shop'&&sub) swShopTab(sub);
     }
-    function renderCmd(){ const q=document.getElementById('cmdInp').value.toLowerCase(), list=[['ภาพรวม & สร้างเซิร์ฟ 3 วิ','home'],['Server OS (ออกแบบ + จำลองสด)','serveros'],['Creative Studio — การ์ด Embed','studio:card'],['Creative Studio — แบนเนอร์ 1200×400','studio:ban'],['Creative Studio — หน้า Bio Discord','studio:bio'],['Creative Studio — อิโมจิ .GIF & ซาวด์บอร์ด','studio:emj'],['Bot & Shield (/meovv + ป้องกัน 5 ชั้น)','security:runtime'],['Bot & Shield — โค้ดบอท & Supabase SQL','security:code'],['ร้านค้า · แพ็กเกจ · กระเป๋า · DeCoS','shop:pkg'],['จัดการสต็อก & ออเดอร์ /store','shop:ops'],['หน้าร้านค้าออนไลน์ & สต็อก VIP (/store)','__store__'],['เปิดหน้าเชิญบอท (/invite)','__invite__']]; if(curUser?.isAdmin)list.push(['หลังบ้านร้าน (Admin)','admin']); document.getElementById('cmdList').innerHTML=list.filter(i=>!q||i[0].toLowerCase().includes(q)).map(i=>`<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;" onclick="navCmdTarget('${i[1]}')"><span>${i[0]}</span><span class="kbd">↵</span></button>`).join(''); }
+    function renderCmd(){ const q=document.getElementById('cmdInp').value.toLowerCase(), list=[['ภาพรวม & สร้างเซิร์ฟ 3 วิ','home'],['Server OS (ออกแบบ + จำลองสด)','serveros'],['Creative Studio — การ์ด Embed','studio:card'],['Creative Studio — แบนเนอร์ 1200×400','studio:ban'],['Creative Studio — หน้า Bio Discord','studio:bio'],['Creative Studio — อิโมจิ .GIF & ซาวด์บอร์ด','studio:emj'],['Bot & Shield (/meovv + ป้องกัน 5 ชั้น)','security:runtime'],['Bot & Shield — โค้ดบอท & Supabase SQL','security:code'],['ร้านค้า · แพ็กเกจ · กระเป๋า · DeCoS','shop:pkg'],['จัดการสต็อก & ออเดอร์ /store','shop:ops'],['หน้าร้านค้าออนไลน์ & สต็อก VIP (/store)','__store__'],['เปิดหน้าเชิญบอท (/invite)','__invite__']]; if(curUser?.isAdmin||isAdminReady())list.push(['หลังบ้านร้าน (Admin)','admin']); document.getElementById('cmdList').innerHTML=list.filter(i=>!q||i[0].toLowerCase().includes(q)).map(i=>`<button type="button" class="btn btn-ghost btn-sm" style="justify-content:space-between;" onclick="navCmdTarget('${i[1]}')"><span>${i[0]}</span><span class="kbd">↵</span></button>`).join(''); }
     window.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openCmdPalette();} if(e.key==='Escape')['cmdModal','authModal','shareModal','exportModal'].forEach(closeModal); });
 
     /* LIVE SECURITY TERMINAL */
@@ -1273,17 +1457,17 @@
       document.getElementById('cardTitleInput').value=em.title||''; document.getElementById('accentColorInput').value=safeHex(em.accent);
       document.getElementById('cardDescInput').value=em.desc||''; document.getElementById('cardFooterInput').value=em.footer||''; document.getElementById('cardImageInput').value=em.imageUrl||'';
       document.getElementById('sectionsEditor').innerHTML=(em.sections||[]).map((s,i)=>`<div class="sub-box"><div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:11px;color:var(--muted);"><span>หมวด ${i+1}</span><button type="button" class="btn btn-danger btn-sm" onclick="getEm().sections.splice(${i},1);pushH();popEd();renPv()">ลบ</button></div><input type="text" value="${escA(s.heading)}" oninput="getEm().sections[${i}].heading=this.value;renPv()" style="margin-bottom:4px;"><textarea rows="2" oninput="getEm().sections[${i}].items=this.value;renPv()">${esc(s.items)}</textarea></div>`).join('');
-      document.getElementById('buttonsEditor').innerHTML=(em.buttons||[]).map((b,i)=>`<div class="sub-box"><div class="grid-3"><input type="text" value="${escA(b.emoji)}" oninput="getEm().buttons[${i}].emoji=this.value;renPv()"><input type="text" value="${escA(b.label)}" oninput="getEm().buttons[${i}].label=this.value;renPv()"><input type="url" value="${escA(b.url)}" placeholder="URL" oninput="getEm().buttons[${i}].url=this.value;renPv()"></div></div>`).join('');
+      document.getElementById('buttonsEditor').innerHTML=(em.buttons||[]).map((b,i)=>{const act=b.action||'link'; return `<div class="sub-box"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"><select style="max-width:165px;" onchange="getEm().buttons[${i}].action=this.value;popEd();renPv()"><option value="link" ${act==='link'?'selected':''}>🔗 ลิงก์ (URL)</option><option value="verify" ${act==='verify'?'selected':''}>✅ ปุ่มยืนยันตัวตน</option><option value="ticket" ${act==='ticket'?'selected':''}>🎫 ปุ่มเปิด Ticket</option><option value="selfrole" ${act==='selfrole'?'selected':''}>🎭 ปุ่มรับ/ถอดยศ</option></select><input type="text" style="max-width:68px;" value="${escA(b.emoji||'')}" placeholder="อิโมจิ" oninput="getEm().buttons[${i}].emoji=this.value;renPv()"><input type="text" style="flex:1;min-width:120px;" value="${escA(b.label||'')}" placeholder="ชื่อปุ่ม" oninput="getEm().buttons[${i}].label=this.value;renPv()"><button type="button" class="btn btn-danger btn-sm" style="padding:2px 8px;min-height:28px;" onclick="getEm().buttons.splice(${i},1);pushH();popEd();renPv()">ลบ</button></div>${act==='link'?`<input type="url" value="${escA(b.url||'')}" placeholder="https://..." oninput="getEm().buttons[${i}].url=this.value;renPv()">`:act==='ticket'?`<input type="text" value="${escA(b.topic||'ติดต่อสอบถาม')}" placeholder="หัวข้อ Ticket เช่น แจ้งโอนเงิน" oninput="getEm().buttons[${i}].topic=this.value;renPv()">`:act==='selfrole'?`<div style="display:flex;gap:6px;flex-wrap:wrap;"><select style="flex:1;min-width:140px;" onchange="if(this.value){getEm().buttons[${i}].roleId=this.value;document.getElementById('btnRoleInp${i}').value=this.value;renPv();}"><option value="">-- เลือกยศจากเซิร์ฟ --</option>${(inspectedGuildCache.roles||[]).map(r=>`<option value="${escA(r.id)}" ${b.roleId===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select><input id="btnRoleInp${i}" type="text" style="flex:1;min-width:140px;" value="${escA(b.roleId||'')}" placeholder="Role ID (15-22 หลัก)" oninput="getEm().buttons[${i}].roleId=this.value;renPv()"></div>`:'<div style="font-size:11px;color:var(--mint);">ผู้ใช้กดปุ่มนี้ใน Discord เพื่อรับยศ Member อัตโนมัติ</div>'}</div>`;}).join('');
     }
     function syncFromInputs(){ const em=getEm(); msgState.botName=document.getElementById('botNameInput').value; msgState.channelName=document.getElementById('channelNameInput').value; em.title=document.getElementById('cardTitleInput').value; em.accent=safeHex(document.getElementById('accentColorInput').value); em.desc=document.getElementById('cardDescInput').value; em.footer=document.getElementById('cardFooterInput').value; em.imageUrl=document.getElementById('cardImageInput').value.trim(); pushH(); renPv(); }
     function addSection(){ getEm().sections.push({heading:'หัวข้อใหม่',items:'รายละเอียด'}); pushH(); popEd(); renPv(); }
-    function addButtonItem(){ if((getEm().buttons||[]).length>=5)return; (getEm().buttons=getEm().buttons||[]).push({emoji:'🔗',label:'ลิงก์',url:''}); pushH(); popEd(); renPv(); }
+    function addButtonItem(){ if((getEm().buttons||[]).length>=5)return; (getEm().buttons=getEm().buttons||[]).push({action:'link',emoji:'🔗',label:'ลิงก์',url:''}); pushH(); popEd(); renPv(); }
     const md = t => esc(t||'').replace(/&lt;t:\d+:[A-Za-z]&gt;/g,'<span class="dc-ts">ในอีก 1 ชม.</span>').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`([^`]+)`/g,'<span class="dc-code">$1</span>');
     function renPv(){
       const tot=msgState.embeds.reduce((a,em)=>a+(em.title||'').length+(em.desc||'').length+(em.sections||[]).reduce((sa,s)=>sa+(s.heading||'').length+(s.items||'').length,0),0);
       document.getElementById('charCounter').textContent=`${tot.toLocaleString('th-TH')} / 6,000`;
       document.getElementById('pvBotName').textContent=msgState.botName||'meovv'; document.getElementById('pvChannelName').textContent=msgState.channelName||'general'; document.getElementById('pvEmbedBadge').textContent=`${msgState.embeds.length} การ์ด`;
-      document.getElementById('pvEmbedsContainer').innerHTML=msgState.embeds.map(em=>`<div class="dc-embed" style="border-left-color:${safeHex(em.accent)};"><div style="font-weight:700;margin-bottom:3px;">${md(em.title)}</div><div style="font-size:12.5px;white-space:pre-line;">${md(em.desc)}</div>${(em.sections||[]).map(s=>`<div style="font-size:12.5px;font-weight:600;margin-top:6px;">${md(s.heading)}</div><div style="font-size:12px;white-space:pre-line;opacity:.9;">${md(s.items)}</div>`).join('')}${em.imageUrl&&/^(https?:\/\/|data:image\/svg\+xml)/i.test(em.imageUrl)?`<img src="${escA(em.imageUrl)}" alt="cover" referrerpolicy="no-referrer" onerror="this.style.display='none'" style="width:100%;border-radius:6px;margin-top:8px;max-height:180px;object-fit:cover;">`:''}<div>${(em.buttons||[]).filter(b=>b.label).map(b=>`<span class="dc-btn">${esc(b.emoji)} ${esc(b.label)} ↗</span>`).join('')}</div>${em.footer?`<div style="font-size:11px;color:var(--dc-muted);margin-top:6px;">${esc(em.footer)}</div>`:''}</div>`).join('');
+      document.getElementById('pvEmbedsContainer').innerHTML=msgState.embeds.map(em=>`<div class="dc-embed" style="border-left-color:${safeHex(em.accent)};"><div style="font-weight:700;margin-bottom:3px;">${md(em.title)}</div><div style="font-size:12.5px;white-space:pre-line;">${md(em.desc)}</div>${(em.sections||[]).map(s=>`<div style="font-size:12.5px;font-weight:600;margin-top:6px;">${md(s.heading)}</div><div style="font-size:12px;white-space:pre-line;opacity:.9;">${md(s.items)}</div>`).join('')}${em.imageUrl&&/^(https?:\/\/|data:image\/svg\+xml)/i.test(em.imageUrl)?`<img src="${escA(em.imageUrl)}" alt="cover" referrerpolicy="no-referrer" onerror="this.style.display='none'" style="width:100%;border-radius:6px;margin-top:8px;max-height:180px;object-fit:cover;">`:''}<div>${(em.buttons||[]).filter(b=>b.label).map(b=>{const act=b.action||'link',sfx=act==='verify'?' ✓':act==='ticket'?' 🎫':act==='selfrole'?' 🎭':' ↗'; return `<span class="dc-btn">${esc(b.emoji||'')} ${esc(b.label)}${sfx}</span>`;}).join('')}</div>${em.footer?`<div style="font-size:11px;color:var(--dc-muted);margin-top:6px;">${esc(em.footer)}</div>`:''}</div>`).join('');
     }
     function setDiscordTheme(t){ const s=document.getElementById('previewShell'); s.classList.remove('dc-onyx','dc-light'); if(t!=='dark')s.classList.add('dc-'+t); }
     function buildPayload(){ return {username:msgState.botName||'meovv',embeds:msgState.embeds.map(em=>{const o={title:em.title,description:em.desc,color:parseInt(safeHex(em.accent).slice(1),16),fields:(em.sections||[]).map(s=>({name:s.heading||'รายละเอียด',value:s.items||'-'})),footer:em.footer?{text:em.footer}:undefined}; if(em.imageUrl&&/^https?:\/\//i.test(em.imageUrl))o.image={url:em.imageUrl}; return o;})}; }
@@ -1292,8 +1476,9 @@
     async function sendEmbedViaBot(){
       const st=document.getElementById('webhookStatus');
       const chId=(document.getElementById('botSendChId')?.value||'').trim();
-      if(!adminBearerToken){ showToast('กรุณาปลดล็อกสิทธิ์แอดมินก่อนส่งผ่านบอท','err'); return showSt(st,'err','กรุณาปลดล็อกสิทธิ์ผู้ดูแลระบบในหน้า Security & Bot ก่อนส่งผ่านบอทจริง'); }
-      if(!/^\d{15,22}$/.test(chId)){ showToast('กรุณากรอก Channel ID ตัวเลข 15–22 หลัก','err'); return showSt(st,'err','กรุณากรอก Channel ID ตัวเลข 15–22 หลัก'); }
+      const guildId=(document.getElementById('embedGuildSel')?.value||selectedGuildId||'').trim();
+      if(!adminBearerToken&&!discordAuthState.authenticated){ showToast('กรุณาล็อกอิน Discord หรือปลดล็อกสิทธิ์แอดมินก่อนส่งผ่านบอท','err'); return showSt(st,'err','กรุณาล็อกอิน Discord ที่ดูแลเซิร์ฟ หรือปลดล็อกสิทธิ์แอดมินใน Bot & Shield'); }
+      if(!/^\d{15,22}$/.test(chId)){ showToast('กรุณาเลือกห้องหรือกรอก Channel ID ตัวเลข 15–22 หลัก','err'); return showSt(st,'err','กรุณาเลือกห้องหรือกรอก Channel ID ตัวเลข 15–22 หลัก'); }
       const embeds=msgState.embeds.map(em=>({
         title:em.title,
         description:em.desc,
@@ -1302,17 +1487,27 @@
         footer:em.footer||'',
         imageUrl:em.imageUrl||''
       }));
-      const buttons=(getEm().buttons||[]).filter(b=>b.label&&/^https?:\/\//i.test(b.url||''));
+      const buttons=(getEm().buttons||[]).filter(b=>b.label).map(b=>({
+        action:b.action||'link',
+        emoji:b.emoji||'',
+        label:b.label,
+        url:b.url||'',
+        topic:b.topic||'',
+        roleId:b.roleId||''
+      }));
       try{
+        const hdrs={'Content-Type':'application/json'};
+        if(adminBearerToken) hdrs.Authorization='Bearer '+adminBearerToken;
         const r=await fetch('/api/bot/send-embed',{
           method:'POST',
-          headers:{'Content-Type':'application/json',Authorization:'Bearer '+adminBearerToken},
-          body:JSON.stringify({channelId:chId,embeds,buttons})
+          credentials:'include',
+          headers:hdrs,
+          body:JSON.stringify({guildId,channelId:chId,embeds,buttons})
         });
         const d=await r.json();
         if(!d.ok){ showToast(d.error||'ส่งผ่านบอทไม่สำเร็จ','err'); return showSt(st,'err',d.error||'ส่งผ่านบอทไม่สำเร็จ'); }
-        showSt(st,'ok',`🤖 ส่ง ${embeds.length} การ์ดเข้าห้อง #${chId} เรียบร้อยแล้ว!`);
-        showToast(`ส่ง ${embeds.length} การ์ดเข้าห้อง #${chId} แล้ว`,'ok');
+        showSt(st,'ok',`🤖 ส่ง ${embeds.length} การ์ดเข้าห้อง ${d.channelName?'#'+d.channelName:'#'+chId} เรียบร้อยแล้ว!`);
+        showToast(`ส่ง ${embeds.length} การ์ดเข้าห้องสำเร็จ!`,'ok');
       }catch(err){ showSt(st,'err',err.message); showToast('ส่งผ่านบอทไม่สำเร็จ: '+err.message,'err'); }
     }
     function saveCurrentDraft(){ drafts.unshift({id:Date.now(),name:(getEm().title||'แบบร่าง').slice(0,12),st:JSON.parse(JSON.stringify(msgState))}); if(drafts.length>5)drafts=drafts.slice(0,5); try{localStorage.setItem('meovv_drafts_v3',JSON.stringify(drafts));}catch{} renderDrafts(); showToast('บันทึกแบบร่างเข้า Studio แล้ว','ok'); }
@@ -1528,14 +1723,244 @@
     function pickBrief(v){ document.getElementById('bPk').value=v; document.getElementById('bDc').focus(); }
     async function submitBrief(e){ e.preventDefault(); const dc=document.getElementById('bDc').value.trim(),[pn,ps]=document.getElementById('bPk').value.split('|'),pr=+ps||69,dep=Math.ceil(pr*.5),nt=document.getElementById('bNote').value.trim()||'-'; orders.unshift({id:Date.now(),client:dc,item:pn,price:pr,status:'deposit'}); try{localStorage.setItem('meovv_orders_v1',JSON.stringify(orders));}catch{} renderOrders(); const msg=`บรีฟสั่งทำ meovv\n• ลูกค้า: ${dc}\n• แพ็กเกจ: ${pn} (มัดจำ ${dep}฿)\n• รายละเอียด: ${nt}\n• TrueMoney: ${fmtPhone(shopTmn)} (${shopTmnName})`; try{await navigator.clipboard.writeText(msg);showSt(document.getElementById('briefStatus'),'ok',`บันทึกคิวและคัดลอกบรีฟแล้ว (มัดจำ ${dep}฿)`);showToast(`บันทึกคิว & คัดลอกบรีฟแล้ว (มัดจำ ${dep}฿)`,'ok');}catch{showSt(document.getElementById('briefStatus'),'ok',`บันทึกคิวแล้ว (มัดจำ ${dep}฿)`);showToast(`บันทึกคิวงานแล้ว (มัดจำ ${dep}฿)`,'ok');} e.target.reset(); }
 
+    let discordAuthState = { configured: false, redirectUri: '', authenticated: false, user: null, guilds: [], lastInstalledGuild: null };
+    let oauthPopupWin = null;
+    let oauthPollTimer = null;
+
+    function stopOAuthPoll() {
+      if (oauthPollTimer !== null) {
+        clearInterval(oauthPollTimer);
+        oauthPollTimer = null;
+      }
+    }
+
+    async function fetchDiscordAuthStatus() {
+      try {
+        const r = await fetch('/api/auth/status', { credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!d || !d.ok) return;
+        discordAuthState = d;
+        const notice = document.getElementById('dcOauthConfigNotice');
+        const uriInp = document.getElementById('dcRedirectUriDisp');
+        if (uriInp) uriInp.value = d.redirectUri || `${window.location.origin}/auth/callback`;
+        if (notice) notice.classList.toggle('hidden', Boolean(d.configured));
+
+        if (d.authenticated && d.user) {
+          curUser = {
+            name: d.user.globalName || d.user.username,
+            username: d.user.username,
+            discordId: d.user.id,
+            avatarUrl: d.user.avatarUrl,
+            email: `@${d.user.username} · ID ${d.user.id}`,
+            isDiscord: true,
+            isAdmin: Boolean(d.user.isBotAdmin)
+          };
+          const bDc = document.getElementById('bDc');
+          if (bDc && !bDc.value.trim()) bDc.value = '@' + d.user.username;
+        } else if (curUser?.isDiscord) {
+          curUser = null;
+        }
+        updAuth();
+        const isBotAdm = Boolean(d.authenticated && d.user?.isBotAdmin);
+        document.getElementById('botDiscordUnlockBtn')?.classList.toggle('hidden', !isBotAdm);
+        document.getElementById('shopDiscordUnlockBtn')?.classList.toggle('hidden', !isBotAdm);
+        populateGuildSelectors();
+        if (isBotAdm) {
+          checkBotAdminStatus();
+        }
+        if (document.getElementById('authModal')?.classList.contains('open')) {
+          renderAuthProfile();
+        }
+      } catch {}
+    }
+
+    function renderAuthProfile() {
+      const on = !!curUser;
+      document.getElementById('authTitle').textContent = on ? 'บัญชี Discord ของฉัน' : 'เข้าสู่ระบบด้วย Discord';
+      document.getElementById('authForms').classList.toggle('hidden', on);
+      document.getElementById('authProf').classList.toggle('hidden', !on);
+      if (!on) return;
+
+      document.getElementById('pName').textContent = curUser.name;
+      document.getElementById('pEmail').textContent = curUser.email;
+      const ava = document.getElementById('pAvatar');
+      if (ava) {
+        if (curUser.isDiscord && curUser.avatarUrl) {
+          ava.src = curUser.avatarUrl;
+          ava.classList.remove('hidden');
+        } else {
+          ava.classList.add('hidden');
+        }
+      }
+      document.getElementById('pDiscordBadge')?.classList.toggle('hidden', !curUser.isDiscord);
+      document.getElementById('pEditForm')?.classList.toggle('hidden', Boolean(curUser.isDiscord));
+      if (!curUser.isDiscord) document.getElementById('pEdit').value = curUser.name;
+
+      const instBanner = document.getElementById('pInstalledBanner');
+      if (instBanner) {
+        if (curUser.isDiscord && discordAuthState.lastInstalledGuild?.name) {
+          instBanner.textContent = `✅ เพิ่มบอทเข้าเซิร์ฟ "${discordAuthState.lastInstalledGuild.name}" อัตโนมัติแล้ว!`;
+          instBanner.classList.remove('hidden');
+        } else {
+          instBanner.classList.add('hidden');
+        }
+      }
+
+      const guildsSec = document.getElementById('pGuildsSection');
+      const guildsBox = document.getElementById('pGuildsList');
+      if (guildsSec && guildsBox) {
+        guildsSec.classList.toggle('hidden', !curUser.isDiscord);
+        if (curUser.isDiscord) {
+          const list = Array.isArray(discordAuthState.guilds) ? discordAuthState.guilds : [];
+          guildsBox.innerHTML = '';
+          if (!list.length) {
+            guildsBox.innerHTML = '<div class="sub-box" style="margin:0;font-size:12px;color:var(--muted);">ไม่พบเซิร์ฟเวอร์ที่คุณมีสิทธิ์ Admin / Manage Server</div>';
+          } else {
+            list.forEach(g => {
+              const row = document.createElement('div');
+              row.className = 'sub-box';
+              row.style.cssText = 'margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;';
+              const left = document.createElement('div');
+              left.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;flex:1;';
+              if (g.iconUrl) {
+                const img = document.createElement('img');
+                img.src = g.iconUrl;
+                img.alt = '';
+                img.style.cssText = 'width:26px;height:26px;border-radius:8px;object-fit:cover;flex-shrink:0;';
+                left.appendChild(img);
+              }
+              const info = document.createElement('div');
+              info.style.cssText = 'min-width:0;';
+              const nm = document.createElement('div');
+              nm.style.cssText = 'font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+              nm.textContent = g.name;
+              const sub = document.createElement('div');
+              sub.style.cssText = 'font-size:11px;color:' + (g.botPresent ? 'var(--mint)' : 'var(--muted)') + ';';
+              sub.textContent = g.botPresent ? '✓ บอทอยู่ในเซิร์ฟแล้ว (ใช้ /meovv ได้)' : 'ยังไม่มีบอทในเซิร์ฟนี้';
+              info.appendChild(nm);
+              info.appendChild(sub);
+              left.appendChild(info);
+
+              const act = document.createElement('button');
+              act.type = 'button';
+              act.className = 'btn ' + (g.botPresent ? 'btn-secondary' : 'btn-primary') + ' btn-sm';
+              act.style.cssText = 'min-height:28px;padding:3px 9px;font-size:11px;flex-shrink:0;';
+              act.textContent = g.botPresent ? 'ซิงค์ Blueprint' : '+ เพิ่มบอทเข้าเซิร์ฟ';
+              act.onclick = () => {
+                if (g.botPresent) {
+                  closeModal('authModal');
+                  goView('serveros');
+                  onGuildSelected(g.id);
+                  showToast(`เปิด Server OS เพื่อส่ง Blueprint เข้า "${g.name}"`, 'ok');
+                } else {
+                  startDiscordOAuth('bot', g.id);
+                }
+              };
+              row.appendChild(left);
+              row.appendChild(act);
+              guildsBox.appendChild(row);
+            });
+          }
+        }
+      }
+    }
+
+    async function startDiscordOAuth(mode = 'bot', guildId = '') {
+      const st = document.getElementById('authSt');
+      const btn = document.getElementById(mode === 'login' ? 'dcLoginOnlyBtn' : 'dcLoginBotBtn');
+      const origTxt = btn?.textContent || '';
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ กำลังเปิดหน้าต่าง Discord...'; }
+      try {
+        const qs = new URLSearchParams({ mode });
+        if (guildId) qs.set('guildId', guildId);
+        const r = await fetch(`/api/auth/url?${qs.toString()}`, { credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.url) {
+          if (d?.redirectUri && document.getElementById('dcRedirectUriDisp')) {
+            document.getElementById('dcRedirectUriDisp').value = d.redirectUri;
+          }
+          document.getElementById('dcOauthConfigNotice')?.classList.remove('hidden');
+          const msg = d?.error || 'ยังไม่ได้ตั้งค่า Discord OAuth2';
+          showSt(st, 'err', msg);
+          showToast(msg, 'err');
+          return;
+        }
+        const popup = window.open(d.url, 'meovv_discord_oauth', 'width=540,height=740');
+        if (!popup) {
+          const msg = 'เบราว์เซอร์บล็อกหน้าต่าง Popup กรุณาอนุญาต Popup แล้วลองใหม่อีกครั้ง';
+          showSt(st, 'err', msg);
+          showToast(msg, 'err');
+          return;
+        }
+        oauthPopupWin = popup;
+        stopOAuthPoll();
+        oauthPollTimer = setInterval(async () => {
+          if (!popup.closed) return;
+          stopOAuthPoll();
+          oauthPopupWin = null;
+          await fetchDiscordAuthStatus();
+          if (discordAuthState.authenticated) {
+            showToast(`เข้าสู่ระบบ Discord สำเร็จ (${discordAuthState.user?.username})`, 'ok');
+          }
+        }, 500);
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origTxt; }
+      }
+    }
+
+    window.addEventListener('message', async event => {
+      if (event.origin !== window.location.origin) return;
+      if (!oauthPopupWin || event.source !== oauthPopupWin) return;
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        stopOAuthPoll();
+        oauthPopupWin = null;
+        await fetchDiscordAuthStatus();
+        renderAuthProfile();
+        const guildMsg = discordAuthState.lastInstalledGuild?.name
+          ? ` + เพิ่มบอทเข้าเซิร์ฟ "${discordAuthState.lastInstalledGuild.name}" แล้ว!`
+          : '';
+        showToast(`เชื่อมต่อ Discord สำเร็จ${guildMsg}`, 'ok');
+      } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+        stopOAuthPoll();
+        oauthPopupWin = null;
+        const msg = event.data.error || 'เข้าสู่ระบบ Discord ไม่สำเร็จ';
+        showSt(document.getElementById('authSt'), 'err', msg);
+        showToast(msg, 'err');
+      }
+    });
+
+    async function refreshDiscordGuilds() {
+      const st = document.getElementById('authSt');
+      try {
+        const r = await fetch('/api/auth/refresh-guilds', { method: 'POST', credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) return showSt(st, 'err', d?.error || 'รีเฟรชไม่สำเร็จ');
+        discordAuthState = { ...discordAuthState, ...d };
+        renderAuthProfile();
+        showToast('อัปเดตรายชื่อเซิร์ฟเวอร์ Discord แล้ว', 'ok');
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      }
+    }
+
+    async function copyDcRedirectUri() {
+      const val = document.getElementById('dcRedirectUriDisp')?.value || `${window.location.origin}/auth/callback`;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast('คัดลอก Callback URL แล้ว', 'ok');
+      } catch {}
+    }
+
     async function hPass(s){ try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mv_'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch{return 'fb_'+s.length;} }
     function setAuthTab(t){ document.getElementById('atLog').classList.toggle('active',t==='login'); document.getElementById('atSig').classList.toggle('active',t==='signup'); document.getElementById('fLog').classList.toggle('hidden',t!=='login'); document.getElementById('fSig').classList.toggle('hidden',t!=='signup'); }
-    function openAuthModal(){ const on=!!curUser; document.getElementById('authTitle').textContent=on?'บัญชีของฉัน':'เข้าสู่ระบบ'; document.getElementById('authForms').classList.toggle('hidden',on); document.getElementById('authProf').classList.toggle('hidden',!on); if(on){document.getElementById('pName').textContent=curUser.name;document.getElementById('pEmail').textContent=curUser.email;document.getElementById('pEdit').value=curUser.name;} document.getElementById('authSt').className='status-box'; document.getElementById('authModal').classList.add('open'); }
+    function openAuthModal(){ renderAuthProfile(); document.getElementById('authSt').className='status-box'; document.getElementById('authModal').classList.add('open'); }
     async function doSignup(e){ e.preventDefault(); const n=document.getElementById('sName').value.trim(),em=document.getElementById('sEmail').value.trim().toLowerCase(),p=document.getElementById('sPass').value,us=JSON.parse(localStorage.getItem('meovv_users_v1')||'[]'); if(us.some(u=>u.em===em)){showSt(document.getElementById('authSt'),'err','อีเมลนี้สมัครไว้แล้ว');return;} us.push({n,em,h:await hPass(p)}); localStorage.setItem('meovv_users_v1',JSON.stringify(us)); curUser={name:n,email:em,isAdmin:em===adminEmail}; localStorage.setItem('meovv_session_v1',JSON.stringify(curUser)); updAuth(); closeModal('authModal'); goView(curUser.isAdmin?'admin':'home'); showToast(curUser.isAdmin?'สมัคร & เข้าสู่ระบบแอดมินแล้ว':'สมัครสมาชิกสำเร็จ','ok'); }
     async function doLogin(e){ e.preventDefault(); const em=document.getElementById('lEmail').value.trim().toLowerCase(),p=document.getElementById('lPass').value,us=JSON.parse(localStorage.getItem('meovv_users_v1')||'[]'),f=us.find(u=>u.em===em),h=await hPass(p); if(f){if(f.h!==h){showSt(document.getElementById('authSt'),'err','รหัสผ่านไม่ถูกต้อง');return;} curUser={name:f.n,email:f.em,isAdmin:f.em===adminEmail};} else if(em===adminEmail){us.push({n:'Admin',em,h});localStorage.setItem('meovv_users_v1',JSON.stringify(us));curUser={name:'Admin',email:em,isAdmin:true};} else{showSt(document.getElementById('authSt'),'err','ไม่พบบัญชีนี้ กดสมัครสมาชิกก่อน');return;} localStorage.setItem('meovv_session_v1',JSON.stringify(curUser)); updAuth(); closeModal('authModal'); goView(curUser.isAdmin?'admin':'home'); showToast(curUser.isAdmin?'เข้าสู่ระบบแอดมินแล้ว':'เข้าสู่ระบบสำเร็จ','ok'); }
-    function updName(e){ e.preventDefault(); if(!curUser)return; const nn=document.getElementById('pEdit').value.trim(); if(!nn)return; curUser.name=nn; try{const us=JSON.parse(localStorage.getItem('meovv_users_v1')||'[]'), u=us.find(x=>x.em===curUser.email); if(u){u.n=nn;localStorage.setItem('meovv_users_v1',JSON.stringify(us));} localStorage.setItem('meovv_session_v1',JSON.stringify(curUser));}catch{} document.getElementById('pName').textContent=nn; updAuth(); showSt(document.getElementById('authSt'),'ok','บันทึกชื่อใหม่เรียบร้อย'); showToast('อัปเดตชื่อแสดงผลแล้ว','ok'); }
-    function doLogout(){ curUser=null; localStorage.removeItem('meovv_session_v1'); updAuth(); closeModal('authModal'); goView('home'); showToast('ออกจากระบบแล้ว','ok'); }
-    function updAuth(){ const a1=document.getElementById('navAdminBtn'),a2=document.getElementById('mobAdminBtn'),a3=document.getElementById('profAdminShortcut'),bt=document.getElementById('authBtn'); if(!curUser){a1.classList.add('hidden');a2.classList.add('hidden');a3?.classList.add('hidden');bt.textContent='เข้าสู่ระบบ';return;} bt.textContent=curUser.name; a1.classList.toggle('hidden',!curUser.isAdmin); a2.classList.toggle('hidden',!curUser.isAdmin); a3?.classList.toggle('hidden',!curUser.isAdmin); }
+    function updName(e){ e.preventDefault(); if(!curUser||curUser.isDiscord)return; const nn=document.getElementById('pEdit').value.trim(); if(!nn)return; curUser.name=nn; try{const us=JSON.parse(localStorage.getItem('meovv_users_v1')||'[]'), u=us.find(x=>x.em===curUser.email); if(u){u.n=nn;localStorage.setItem('meovv_users_v1',JSON.stringify(us));} localStorage.setItem('meovv_session_v1',JSON.stringify(curUser));}catch{} document.getElementById('pName').textContent=nn; updAuth(); showSt(document.getElementById('authSt'),'ok','บันทึกชื่อใหม่เรียบร้อย'); showToast('อัปเดตชื่อแสดงผลแล้ว','ok'); }
+    async function doLogout(){ if(curUser?.isDiscord){ try{ await fetch('/api/auth/logout', { method:'POST', credentials:'include' }); }catch{} discordAuthState.authenticated=false; discordAuthState.user=null; discordAuthState.guilds=[]; } curUser=null; localStorage.removeItem('meovv_session_v1'); updAuth(); closeModal('authModal'); goView('home'); showToast('ออกจากระบบแล้ว','ok'); }
+    function updAuth(){ const a1=document.getElementById('navAdminBtn'),a2=document.getElementById('mobAdminBtn'),a3=document.getElementById('profAdminShortcut'),bt=document.getElementById('authBtn'); const showAdm=Boolean(curUser?.isAdmin||isAdminReady()); a1?.classList.toggle('hidden',!showAdm); a2?.classList.toggle('hidden',!showAdm); a3?.classList.toggle('hidden',!showAdm); if(!curUser){bt.textContent='เข้าสู่ระบบ Discord';return;} bt.innerHTML=''; if(curUser.isDiscord&&curUser.avatarUrl){ const im=document.createElement('img'); im.src=curUser.avatarUrl; im.alt=''; im.style.cssText='width:18px;height:18px;border-radius:50%;object-fit:cover;'; bt.appendChild(im); } const sp=document.createElement('span'); sp.textContent=curUser.name; bt.appendChild(sp); }
 
     function swAdminTab(t){ const map={ops:['atOps','apOps'],shop:['atShop','apShop'],sales:['atSales','apSales'],launch:['atLaunch','apLaunch']}; Object.entries(map).forEach(([k,[b,p]])=>{document.getElementById(b)?.classList.toggle('active',k===t);document.getElementById(p)?.classList.toggle('hidden',k!==t);}); playPaneAnim(document.getElementById(map[t]?.[1])); }
     const LAUNCH_ITEMS = ['อัปโหลด index.html ขึ้น GitHub Pages ฟรีแล้ว','ตั้งเบอร์ TrueMoney Wallet และโลโก้ร้านจริงแล้ว','ทดสอบส่ง Webhook การ์ดเข้าเซิร์ฟตัวอย่างสำเร็จ','ทดสอบสร้างไฟล์อิโมจิ .GIF (GIF89a 128px) สำเร็จ','ทดสอบตรวจสลิป EMVCo TLV + CRC16 และกันซ้ำแล้ว','ทดสอบ Live Terminal & ตั้งไฟล์ .env รันบอท /meovv','โพสต์โปรโมตหา 5 ออเดอร์แรกใน Facebook/Discord/TikTok'];
@@ -1807,7 +2232,7 @@
     }
 
     async function syncCardStyleToBot() {
-      if (!adminBearerToken) {
+      if (!isAdminReady()) {
         swSecTab('runtime');
         goView('security');
         showSt(document.getElementById('botGateStatus'), 'err', 'กรุณาปลดล็อกสิทธิ์ผู้ดูแลระบบด้านล่างก่อนซิงค์ขึ้นบอทจริง');
@@ -1820,7 +2245,8 @@
       try {
         const r = await fetch('/api/bot/config', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ Color: safeHex(em.accent), HomeImage: homeImg.startsWith('data:') ? '' : homeImg })
         });
         const d = await r.json();
@@ -1924,9 +2350,14 @@
 
     async function checkBotAdminStatus() {
       try {
-        const hdrs = adminBearerToken ? { Authorization: 'Bearer ' + adminBearerToken } : {};
-        const r = await fetch('/api/admin/auth-status', { headers: hdrs });
+        const r = await fetch('/api/admin/auth-status', { credentials: 'include', headers: getAdminHdrs() });
         const d = await r.json();
+        adminUnlocked = Boolean(d.authenticated);
+        syncAdminNavButtons();
+        const canDcUnlock = Boolean(discordAuthState?.user?.isBotAdmin);
+        document.getElementById('botDiscordUnlockBtn')?.classList.toggle('hidden', !canDcUnlock);
+        document.getElementById('shopDiscordUnlockBtn')?.classList.toggle('hidden', !canDcUnlock);
+
         const gate = document.getElementById('botAdminGate');
         const ctrl = document.getElementById('botLiveControls');
         const shopGate = document.getElementById('shopOpsGate');
@@ -1937,7 +2368,7 @@
           ctrl?.classList.remove('hidden');
           shopGate?.classList.add('hidden');
           shopLive?.classList.remove('hidden');
-          await refreshBotRuntime();
+          await Promise.all([refreshBotRuntime(), loadLiveAnalytics()]);
         } else {
           gate?.classList.remove('hidden');
           ctrl?.classList.add('hidden');
@@ -1969,6 +2400,23 @@
       } catch {}
     }
 
+    async function unlockWithDiscordAdmin() {
+      try {
+        const r = await fetch('/api/admin/discord-unlock', { method: 'POST', credentials: 'include' });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) {
+          showToast(d?.error || 'บัญชี Discord นี้ยังไม่มีสิทธิ์ Admin', 'err');
+          return;
+        }
+        adminBearerToken = d.token || '';
+        adminUnlocked = true;
+        showToast('ปลดล็อกสิทธิ์แอดมินด้วยบัญชี Discord แล้ว', 'ok');
+        await checkBotAdminStatus();
+      } catch (err) {
+        showToast(err.message, 'err');
+      }
+    }
+
     async function submitBotAdminGate(e, gateSource = 'bot') {
       e.preventDefault();
       const isShop = gateSource === 'shop';
@@ -1983,6 +2431,7 @@
       try {
         const r = await fetch(endpoint, {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ passcode })
         });
@@ -1993,6 +2442,7 @@
           return;
         }
         adminBearerToken = d.token;
+        adminUnlocked = true;
         if (inp) inp.value = '';
         if (st) st.className = 'status-box';
         showToast(botGateMode === 'claim' ? 'ตั้งรหัสแอดมินและปลดล็อกแล้ว' : 'ปลดล็อกสิทธิ์ผู้ดูแลระบบแล้ว', 'ok');
@@ -2007,32 +2457,36 @@
 
     async function logoutBotAdmin() {
       try {
-        await fetch('/api/admin/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + adminBearerToken } });
+        await fetch('/api/admin/logout', { method: 'POST', credentials: 'include', headers: getAdminHdrs() });
       } catch {}
       adminBearerToken = '';
+      adminUnlocked = false;
+      syncAdminNavButtons();
       showToast('ล็อกสิทธิ์ควบคุมบอทแล้ว', 'ok');
       await checkBotAdminStatus();
     }
 
     async function refreshBotRuntime() {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       try {
-        const hdrs = { Authorization: 'Bearer ' + adminBearerToken };
+        const hdrs = getAdminHdrs();
         const [stRes, cfgRes] = await Promise.all([
-          fetch('/api/bot/status', { headers: hdrs }),
-          fetch('/api/bot/config', { headers: hdrs })
+          fetch('/api/bot/status', { credentials: 'include', headers: hdrs }),
+          fetch('/api/bot/config', { credentials: 'include', headers: hdrs })
         ]);
-        if (stRes.status === 401) { adminBearerToken = ''; return checkBotAdminStatus(); }
+        if (stRes.status === 401) { adminBearerToken = ''; adminUnlocked = false; return checkBotAdminStatus(); }
         const st = await stRes.json();
         const cfg = await cfgRes.json();
         const badge = document.getElementById('liveBotStateBadge');
         if (st?.ok) {
+          botRuntimeGuilds = Array.isArray(st.guilds) ? st.guilds : [];
+          populateGuildSelectors();
           if (badge) {
             badge.className = 'badge ' + (st.running && st.botTag ? 'b-mint' : st.running ? 'b-cyan' : 'b-amber');
             badge.textContent = st.running && st.botTag ? `ออนไลน์ · ${st.botTag}` : st.running ? `กำลังเชื่อมต่อ (PID ${st.pid})` : 'ออฟไลน์';
           }
           document.getElementById('xmBotTag').textContent = st.running ? (st.botTag || `PID ${st.pid}`) : 'ออฟไลน์';
-          document.getElementById('xmSecretsStat').textContent = `Token:${st.hasToken ? '✓' : '✗'} · API:${st.hasApiKey ? '✓' : '✗'} · DeepSeek:${st.hasDeepSeek ? '✓' : '✗'}`;
+          document.getElementById('xmSecretsStat').textContent = `Token:${st.hasToken ? '✓' : '✗'} · OAuth:${st.hasClientId && st.hasClientSecret ? '✓' : '✗'} · API:${st.hasApiKey ? '✓' : '✗'}`;
           document.getElementById('xmDataStat').textContent = `บอท ${st.stats.users} คน · เว็บ ${st.stats.webOrders || 0} ออเดอร์ (฿${st.stats.webRevenue || 0})`;
           const logBox = document.getElementById('xmLiveLogs');
           if (logBox) {
@@ -2063,18 +2517,18 @@
             renderTmn();
           }
         }
-        await Promise.all([loadAdminStockAndOrders(), loadBotDataInspector()]);
+        await Promise.all([loadAdminStockAndOrders(), loadBotDataInspector(), loadAdminCoupons()]);
       } catch {}
     }
 
     let adminStockCache = [];
     async function loadAdminStockAndOrders() {
-      if (!adminBearerToken) return;
-      const hdrs = { Authorization: 'Bearer ' + adminBearerToken };
+      if (!isAdminReady()) return;
+      const hdrs = getAdminHdrs();
       try {
         const [sRes, oRes] = await Promise.all([
-          fetch('/api/admin/stock', { headers: hdrs }),
-          fetch('/api/admin/orders', { headers: hdrs })
+          fetch('/api/admin/stock', { credentials: 'include', headers: hdrs }),
+          fetch('/api/admin/orders', { credentials: 'include', headers: hdrs })
         ]);
         const sData = await sRes.json().catch(() => null);
         const oData = await oRes.json().catch(() => null);
@@ -2089,9 +2543,9 @@
     }
 
     async function loadBotDataInspector() {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       try {
-        const r = await fetch('/api/bot/data', { headers: { Authorization: 'Bearer ' + adminBearerToken } });
+        const r = await fetch('/api/bot/data', { credentials: 'include', headers: getAdminHdrs() });
         const d = await r.json().catch(() => null);
         if (!d?.ok) return;
         const balBox = document.getElementById('botBalanceList');
@@ -2173,12 +2627,13 @@
     }
 
     async function quickBotBalance(userId, delta) {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('botBalStatus');
       try {
         const r = await fetch('/api/bot/users/balance', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ userId, delta })
         });
         const d = await r.json();
@@ -2262,7 +2717,7 @@
 
     async function saveAdminStock(e) {
       e.preventDefault();
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('stkAdminStatus');
       const payload = {
         id: document.getElementById('stkId').value.trim() || undefined,
@@ -2279,7 +2734,8 @@
       try {
         const r = await fetch('/api/admin/stock', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload)
         });
         const d = await r.json();
@@ -2294,12 +2750,13 @@
     }
 
     async function deleteAdminStock(id) {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('stkAdminStatus');
       try {
         const r = await fetch('/api/admin/stock/' + encodeURIComponent(id), {
           method: 'DELETE',
-          headers: { Authorization: 'Bearer ' + adminBearerToken }
+          credentials: 'include',
+          headers: getAdminHdrs()
         });
         const d = await r.json();
         if (!d.ok) { showToast(d.error || 'ลบไม่สำเร็จ', 'err'); return showSt(st, 'err', d.error || 'ลบไม่สำเร็จ'); }
@@ -2372,13 +2829,14 @@
     }
 
     async function fulfillDecosOrder(ref) {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('ordAdminStatus');
       showSt(st, 'ok', `กำลังส่งคำสั่งซื้อกรอบ DeCoS (${ref}) ผ่าน XM API...`);
       try {
         const r = await fetch(`/api/admin/orders/${encodeURIComponent(ref)}/fulfill-decos`, {
           method: 'POST',
-          headers: { Authorization: 'Bearer ' + adminBearerToken }
+          credentials: 'include',
+          headers: getAdminHdrs()
         });
         const d = await r.json();
         if (!d.ok) { showToast(d.error || 'สั่งซื้อ DeCoS ไม่สำเร็จ', 'err'); return showSt(st, 'err', d.error || 'สั่งซื้อ DeCoS ไม่สำเร็จ'); }
@@ -2391,12 +2849,13 @@
     }
 
     async function setWebOrderStatus(ref, status) {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('ordAdminStatus');
       try {
         const r = await fetch(`/api/admin/orders/${encodeURIComponent(ref)}/status`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ status })
         });
         const d = await r.json();
@@ -2413,7 +2872,7 @@
 
     async function syncBlueprintToBot() {
       const out = document.getElementById('bpAuditOut');
-      if (!adminBearerToken) {
+      if (!isAdminReady()) {
         swSecTab('runtime');
         goView('security');
         showSt(document.getElementById('botGateStatus'), 'err', 'กรุณาปลดล็อกสิทธิ์ผู้ดูแลระบบก่อนส่ง Blueprint ขึ้นบอท /meovv');
@@ -2423,7 +2882,8 @@
       try {
         const r = await fetch('/api/bot/blueprint', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ themeColor: safeHex(getEm().accent), cats: blueprint.cats, roles: blueprint.roles })
         });
         const d = await r.json();
@@ -2437,7 +2897,7 @@
 
     async function saveLiveBotConfig(e) {
       e.preventDefault();
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('xmCtrlStatus');
       const payload = {
         WalletPhone: document.getElementById('xmCfgWallet').value.trim(),
@@ -2453,7 +2913,8 @@
       try {
         const r = await fetch('/api/bot/config', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(payload)
         });
         const d = await r.json();
@@ -2471,12 +2932,13 @@
     }
 
     async function controlBot(action) {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('xmCtrlStatus');
       try {
         const r = await fetch('/api/bot/control', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + adminBearerToken },
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ action })
         });
         const d = await r.json();
@@ -2493,12 +2955,13 @@
     }
 
     async function checkXmApiBalance() {
-      if (!adminBearerToken) return;
+      if (!isAdminReady()) return;
       const st = document.getElementById('xmCtrlStatus');
       try {
         const r = await fetch('/api/bot/xm-balance', {
           method: 'POST',
-          headers: { Authorization: 'Bearer ' + adminBearerToken }
+          credentials: 'include',
+          headers: getAdminHdrs()
         });
         const d = await r.json();
         if (!d.ok) {
@@ -2514,6 +2977,563 @@
       }
     }
 
+    /* LIVE GUILD INSPECTOR, 1-CLICK DEPLOY, BACKUP, WELCOME/TICKET, COUPONS & ANALYTICS */
+    function populateGuildSelectors() {
+      const merged = new Map();
+      (botRuntimeGuilds || []).forEach(g => {
+        if (g?.id) merged.set(String(g.id), { id: String(g.id), name: String(g.name || g.id) });
+      });
+      (discordAuthState?.guilds || []).filter(g => g?.botPresent && g?.id).forEach(g => {
+        if (!merged.has(String(g.id))) merged.set(String(g.id), { id: String(g.id), name: String(g.name || g.id) });
+      });
+      const list = [...merged.values()];
+      if (selectedGuildId && !merged.has(selectedGuildId)) {
+        selectedGuildId = list[0]?.id || '';
+      } else if (!selectedGuildId && list.length) {
+        selectedGuildId = list[0].id;
+      }
+      ['osGuildSelect', 'embedGuildSel', 'xmInspectGuildSel'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const placeholder = sel.options[0]?.textContent || '-- เลือกเซิร์ฟเวอร์ Discord --';
+        sel.innerHTML = '';
+        const opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = placeholder;
+        sel.appendChild(opt0);
+        list.forEach(g => {
+          const o = document.createElement('option');
+          o.value = g.id;
+          o.textContent = g.name;
+          sel.appendChild(o);
+        });
+        if (selectedGuildId) sel.value = selectedGuildId;
+      });
+      if (selectedGuildId && inspectedGuildCache.guildId !== selectedGuildId) {
+        inspectGuildAndFill(selectedGuildId);
+      }
+    }
+
+    function onGuildSelected(guildId) {
+      const clean = String(guildId || '').trim();
+      selectedGuildId = clean;
+      ['osGuildSelect', 'embedGuildSel', 'xmInspectGuildSel'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel && sel.value !== clean) sel.value = clean;
+      });
+      if (clean) {
+        inspectGuildAndFill(clean);
+      } else {
+        const autoBdg = document.getElementById('guildAutoBadge');
+        if (autoBdg) autoBdg.textContent = 'เลือกเซิร์ฟด้านบน';
+      }
+    }
+
+    async function inspectGuildAndFill(guildId, notify = false) {
+      const clean = String(guildId || '').trim();
+      if (!/^\d{15,22}$/.test(clean)) return;
+      selectedGuildId = clean;
+      ['osGuildSelect', 'embedGuildSel', 'xmInspectGuildSel'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel && sel.value !== clean) sel.value = clean;
+      });
+      const statEl = document.getElementById('xmInspectStat');
+      const autoBdg = document.getElementById('guildAutoBadge');
+      if (statEl) statEl.textContent = 'กำลังดึงห้อง & ยศ...';
+      try {
+        const hdrs = getAdminHdrs();
+        const [resR, setR] = await Promise.all([
+          fetch('/api/bot/guild-resources?guildId=' + encodeURIComponent(clean), { credentials: 'include', headers: hdrs }),
+          fetch('/api/bot/guild-settings?guildId=' + encodeURIComponent(clean), { credentials: 'include', headers: hdrs })
+        ]);
+        const resD = await resR.json().catch(() => null);
+        const setD = await setR.json().catch(() => null);
+        if (!resR.ok || !resD?.ok) {
+          if (statEl) statEl.textContent = resD?.error || 'ดึงข้อมูลเซิร์ฟไม่สำเร็จ';
+          if (notify) showToast(resD?.error || 'ดึงห้องและยศไม่สำเร็จ', 'err');
+          return;
+        }
+        inspectedGuildCache = {
+          guildId: clean,
+          categories: resD.categories || [],
+          textChannels: resD.textChannels || [],
+          voiceChannels: resD.voiceChannels || [],
+          roles: resD.roles || []
+        };
+        if (statEl) {
+          statEl.textContent = `✓ ${inspectedGuildCache.categories.length} หมวด · ${inspectedGuildCache.textChannels.length} ห้องแชท · ${inspectedGuildCache.roles.length} ยศ`;
+        }
+        if (autoBdg) autoBdg.textContent = `Guild · ${clean.slice(-6)}`;
+
+        const embedChSel = document.getElementById('embedChSel');
+        if (embedChSel) {
+          const curVal = document.getElementById('botSendChId')?.value?.trim() || embedChSel.value;
+          embedChSel.innerHTML = '<option value="">-- เลือกห้องแชท --</option>';
+          inspectedGuildCache.textChannels.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = '#' + c.name;
+            embedChSel.appendChild(o);
+          });
+          if (curVal && inspectedGuildCache.textChannels.some(c => c.id === curVal)) embedChSel.value = curVal;
+        }
+
+        document.querySelectorAll('.guild-ch-picker').forEach(sel => {
+          const targetInp = sel.dataset.target ? document.getElementById(sel.dataset.target) : null;
+          const prev = targetInp?.value?.trim() || sel.value || '';
+          const ph = sel.options[0]?.textContent || '-- เลือกห้อง --';
+          sel.innerHTML = '';
+          const o0 = document.createElement('option');
+          o0.value = '';
+          o0.textContent = ph;
+          sel.appendChild(o0);
+          inspectedGuildCache.textChannels.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = '#' + c.name;
+            sel.appendChild(o);
+          });
+          if (prev && inspectedGuildCache.textChannels.some(c => c.id === prev)) sel.value = prev;
+        });
+
+        document.querySelectorAll('.guild-role-picker').forEach(sel => {
+          const targetInp = sel.dataset.target ? document.getElementById(sel.dataset.target) : null;
+          const prev = targetInp?.value?.trim() || sel.value || '';
+          const ph = sel.options[0]?.textContent || '-- เลือกยศ --';
+          sel.innerHTML = '';
+          const o0 = document.createElement('option');
+          o0.value = '';
+          o0.textContent = ph;
+          sel.appendChild(o0);
+          inspectedGuildCache.roles.forEach(r => {
+            const o = document.createElement('option');
+            o.value = r.id;
+            o.textContent = '@' + r.name;
+            sel.appendChild(o);
+          });
+          if (prev && inspectedGuildCache.roles.some(r => r.id === prev)) sel.value = prev;
+        });
+
+        document.querySelectorAll('.guild-cat-picker').forEach(sel => {
+          const prev = sel.value || '';
+          const ph = sel.options[0]?.textContent || '-- อัตโนมัติ --';
+          sel.innerHTML = '';
+          const o0 = document.createElement('option');
+          o0.value = '';
+          o0.textContent = ph;
+          sel.appendChild(o0);
+          inspectedGuildCache.categories.forEach(c => {
+            const o = document.createElement('option');
+            o.value = c.id;
+            o.textContent = c.name;
+            sel.appendChild(o);
+          });
+          if (prev && inspectedGuildCache.categories.some(c => c.id === prev)) sel.value = prev;
+        });
+
+        popEd();
+
+        if (setD?.ok && setD.settings) {
+          const s = setD.settings;
+          const welChk = document.getElementById('gsWelEnabled');
+          if (welChk) welChk.checked = Boolean(s.welcomeEnabled);
+          if (document.getElementById('gsWelChannel')) document.getElementById('gsWelChannel').value = s.welcomeChannelId || '';
+          if (document.getElementById('gsAutoRole')) document.getElementById('gsAutoRole').value = s.autoRoleId || '';
+          if (document.getElementById('gsWelTitle')) document.getElementById('gsWelTitle').value = s.welcomeTitle || 'ยินดีต้อนรับสู่เซิร์ฟเวอร์!';
+          if (document.getElementById('gsWelColor')) document.getElementById('gsWelColor').value = safeHex(s.welcomeColor);
+          if (document.getElementById('gsWelMsg')) document.getElementById('gsWelMsg').value = s.welcomeMessage || 'สวัสดี {user} ยินดีต้อนรับสู่ {server} (สมาชิกคนที่ #{memberCount})';
+          if (document.getElementById('gsWelImg')) document.getElementById('gsWelImg').value = s.welcomeImage || '';
+          if (document.getElementById('gsTicketCat')) document.getElementById('gsTicketCat').value = s.ticketCategoryId || '';
+          if (document.getElementById('gsTicketLog')) document.getElementById('gsTicketLog').value = s.ticketLogChannelId || '';
+          if (document.getElementById('gsStaffRole')) document.getElementById('gsStaffRole').value = s.staffRoleId || '';
+        }
+
+        await loadGuildTickets(clean);
+        if (notify) showToast('ดึงรายชื่อห้องและยศล่าสุดแล้ว', 'ok');
+      } catch (err) {
+        if (statEl) statEl.textContent = err.message;
+      }
+    }
+
+    let deployPollTimer = null;
+    async function deployBlueprintToGuild() {
+      const out = document.getElementById('bpAuditOut');
+      const guildId = (document.getElementById('osGuildSelect')?.value || selectedGuildId || '').trim();
+      if (!/^\d{15,22}$/.test(guildId)) {
+        showSt(out, 'err', 'กรุณาเลือกเซิร์ฟเวอร์ Discord ที่ต้องการสร้างจริงด้านบน (ต้องล็อกอิน Discord หรือเปิดบอทอยู่)');
+        showToast('กรุณาเลือกเซิร์ฟเวอร์ปลายทาง', 'err');
+        return;
+      }
+      const btn = document.getElementById('osDeployBtn');
+      const progWrap = document.getElementById('bpDeployProgress');
+      const stepLbl = document.getElementById('bpDeployStepLbl');
+      const pctLbl = document.getElementById('bpDeployPctLbl');
+      const bar = document.getElementById('bpDeployBar');
+      if (btn) btn.disabled = true;
+      progWrap?.classList.remove('hidden');
+      if (bar) bar.style.width = '10%';
+      if (pctLbl) pctLbl.textContent = '10%';
+      if (stepLbl) stepLbl.textContent = 'กำลังส่ง Blueprint ไปให้บอทสร้างเซิร์ฟเวอร์...';
+
+      try {
+        const r = await fetch('/api/bot/deploy-blueprint', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            guildId,
+            blueprint: { themeColor: safeHex(getEm().accent), cats: blueprint.cats, roles: blueprint.roles }
+          })
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok || !d.job?.jobId) {
+          throw new Error(d?.error || 'เริ่มงานสร้างเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+        const jobId = d.job.jobId;
+        if (deployPollTimer) clearInterval(deployPollTimer);
+        deployPollTimer = setInterval(async () => {
+          try {
+            const jr = await fetch('/api/bot/deploy-jobs/' + encodeURIComponent(jobId), {
+              credentials: 'include',
+              headers: getAdminHdrs()
+            });
+            const jd = await jr.json().catch(() => null);
+            const job = jd?.job;
+            if (!job) return;
+            const total = Math.max(1, Number(job.total) || 1);
+            const step = Math.min(total, Number(job.step) || 0);
+            const pct = job.status === 'completed' ? 100 : Math.min(95, Math.max(12, Math.round((step / total) * 100)));
+            if (bar) bar.style.width = pct + '%';
+            if (pctLbl) pctLbl.textContent = pct + '%';
+            if (stepLbl && Array.isArray(job.logs) && job.logs.length) {
+              stepLbl.textContent = job.logs[job.logs.length - 1];
+            }
+            if (job.status === 'completed' || job.status === 'failed') {
+              clearInterval(deployPollTimer);
+              deployPollTimer = null;
+              if (btn) btn.disabled = false;
+              if (job.status === 'completed') {
+                const sm = job.summary || {};
+                showSt(out, 'ok', `✅ สร้างเซิร์ฟเวอร์สำเร็จ! (สร้างยศ ${sm.createdRoles ?? 0} · หมวด ${sm.createdCategories ?? 0} · ห้อง ${sm.createdChannels ?? 0})`);
+                showToast('1-Click Deploy สร้างเซิร์ฟเวอร์สำเร็จ!', 'ok');
+                inspectGuildAndFill(guildId);
+              } else {
+                showSt(out, 'err', job.error || 'สร้างเซิร์ฟเวอร์ไม่สำเร็จ');
+                showToast(job.error || 'Deploy ไม่สำเร็จ', 'err');
+              }
+            }
+          } catch {}
+        }, 650);
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        showSt(out, 'err', err.message);
+        showToast(err.message, 'err');
+      }
+    }
+
+    async function backupGuildIntoBlueprint() {
+      const out = document.getElementById('bpAuditOut');
+      const guildId = (document.getElementById('osGuildSelect')?.value || selectedGuildId || '').trim();
+      if (!/^\d{15,22}$/.test(guildId)) {
+        showSt(out, 'err', 'กรุณาเลือกเซิร์ฟเวอร์ Discord ที่ต้องการดูดโครงสร้างก่อน');
+        showToast('กรุณาเลือกเซิร์ฟเวอร์ก่อน Backup', 'err');
+        return;
+      }
+      showSt(out, 'ok', 'กำลังดึงโครงสร้างหมวดหมู่ ห้อง และยศจากเซิร์ฟเวอร์จริง...');
+      try {
+        const r = await fetch('/api/bot/guild-backup', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ guildId })
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok || !d.blueprint?.cats?.length) {
+          throw new Error(d?.error || 'ดึงโครงสร้างเซิร์ฟเวอร์ไม่สำเร็จ');
+        }
+        blueprint = {
+          cats: d.blueprint.cats,
+          roles: Array.isArray(d.blueprint.roles) && d.blueprint.roles.length ? d.blueprint.roles : blueprint.roles
+        };
+        saveBp(); renderBlueprint(); renderBotCode(); renderSim();
+        const totCh = blueprint.cats.reduce((a, c) => a + c.chs.length, 0);
+        showSt(out, 'ok', `📥 ดึงโครงสร้างจาก "${d.guildName || guildId}" เข้า Blueprint แล้ว (${blueprint.cats.length} หมวด · ${totCh} ห้อง · ${blueprint.roles.length} ยศ)`);
+        showToast(`Backup เซิร์ฟเวอร์ "${d.guildName || guildId}" แล้ว`, 'ok');
+      } catch (err) {
+        showSt(out, 'err', err.message);
+        showToast(err.message, 'err');
+      }
+    }
+
+    function readWelcomeFormPayload(guildId) {
+      return {
+        guildId,
+        welcomeEnabled: Boolean(document.getElementById('gsWelEnabled')?.checked),
+        welcomeChannelId: document.getElementById('gsWelChannel')?.value || '',
+        autoRoleId: document.getElementById('gsAutoRole')?.value || '',
+        welcomeTitle: document.getElementById('gsWelTitle')?.value.trim() || 'ยินดีต้อนรับสู่เซิร์ฟเวอร์!',
+        welcomeColor: document.getElementById('gsWelColor')?.value || '#e12d84',
+        welcomeMessage: document.getElementById('gsWelMsg')?.value.trim() || 'สวัสดี {user} ยินดีต้อนรับ!',
+        welcomeImage: document.getElementById('gsWelImg')?.value.trim() || '',
+        ticketCategoryId: document.getElementById('gsTicketCat')?.value || '',
+        ticketLogChannelId: document.getElementById('gsTicketLog')?.value || '',
+        staffRoleId: document.getElementById('gsStaffRole')?.value || ''
+      };
+    }
+
+    async function saveGuildAutomationSettings(e) {
+      e.preventDefault();
+      const st = document.getElementById('gsStatus');
+      const guildId = (document.getElementById('xmInspectGuildSel')?.value || selectedGuildId || '').trim();
+      if (!/^\d{15,22}$/.test(guildId)) {
+        showToast('กรุณาเลือกเซิร์ฟเวอร์ด้านบนก่อน', 'err');
+        return showSt(st, 'err', 'กรุณาเลือกเซิร์ฟเวอร์ด้านบนก่อน');
+      }
+      try {
+        const r = await fetch('/api/bot/guild-settings', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(readWelcomeFormPayload(guildId))
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) return showSt(st, 'err', d?.error || 'บันทึกไม่สำเร็จ');
+        showSt(st, 'ok', '✅ บันทึกตั้งค่า Welcome Card, Auto-Role และ Ticket ลง SQLite แล้ว');
+        showToast('บันทึกตั้งค่าเซิร์ฟเวอร์อัตโนมัติแล้ว', 'ok');
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      }
+    }
+
+    async function testWelcomeCard() {
+      const st = document.getElementById('gsStatus');
+      const guildId = (document.getElementById('xmInspectGuildSel')?.value || selectedGuildId || '').trim();
+      if (!/^\d{15,22}$/.test(guildId)) {
+        showToast('กรุณาเลือกเซิร์ฟเวอร์ด้านบนก่อน', 'err');
+        return showSt(st, 'err', 'กรุณาเลือกเซิร์ฟเวอร์ด้านบนก่อน');
+      }
+      try {
+        const r = await fetch('/api/bot/guild-settings/test-welcome', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(readWelcomeFormPayload(guildId))
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) {
+          showToast(d?.error || 'ทดสอบส่ง Welcome Card ไม่สำเร็จ', 'err');
+          return showSt(st, 'err', d?.error || 'ทดสอบส่ง Welcome Card ไม่สำเร็จ');
+        }
+        showSt(st, 'ok', `👋 ส่ง Welcome Card ตัวอย่างเข้าห้อง ${d.channelName ? '#' + d.channelName : 'ที่เลือก'} สำเร็จ!`);
+        showToast('ส่ง Welcome Card ตัวอย่างเข้า Discord แล้ว', 'ok');
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      }
+    }
+
+    async function loadGuildTickets(guildId) {
+      const box = document.getElementById('guildTicketsList');
+      if (!box) return;
+      const gId = String(guildId || document.getElementById('xmInspectGuildSel')?.value || selectedGuildId || '').trim();
+      if (!/^\d{15,22}$/.test(gId)) {
+        box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);">เลือกเซิร์ฟเวอร์ด้านบนเพื่อดู Ticket</div>';
+        return;
+      }
+      try {
+        const r = await fetch('/api/bot/tickets?guildId=' + encodeURIComponent(gId), {
+          credentials: 'include',
+          headers: getAdminHdrs()
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) return;
+        const list = d.tickets || [];
+        box.innerHTML = '';
+        if (!list.length) {
+          box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);">ยังไม่มีประวัติ Ticket ในเซิร์ฟเวอร์นี้</div>';
+          return;
+        }
+        list.slice(0, 12).forEach(tk => {
+          const row = document.createElement('div');
+          row.className = 'sub-box';
+          row.style.cssText = 'margin:0;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
+          const left = document.createElement('div');
+          const title = document.createElement('div');
+          title.style.cssText = 'font-size:12px;font-weight:600;';
+          title.textContent = `${tk.openerTag || tk.openerId} · ${tk.topic || 'Ticket'}`;
+          const meta = document.createElement('div');
+          meta.style.cssText = 'font-size:10.5px;color:var(--muted);font-family:var(--mono);';
+          meta.textContent = `CH ${tk.channelId} · ${String(tk.createdAt || '').slice(0, 16).replace('T', ' ')}`;
+          left.appendChild(title);
+          left.appendChild(meta);
+          const bdg = document.createElement('span');
+          bdg.className = 'badge ' + (tk.status === 'open' ? 'b-mint' : 'b-rose');
+          bdg.textContent = tk.status === 'open' ? 'เปิดอยู่' : 'ปิดแล้ว';
+          row.appendChild(left);
+          row.appendChild(bdg);
+          box.appendChild(row);
+        });
+      } catch {}
+    }
+
+    async function loadAdminCoupons() {
+      if (!isAdminReady()) return;
+      const box = document.getElementById('adminCouponsList');
+      if (!box) return;
+      try {
+        const r = await fetch('/api/admin/coupons', { credentials: 'include', headers: getAdminHdrs() });
+        const d = await r.json().catch(() => null);
+        if (!d?.ok) return;
+        const list = d.coupons || [];
+        box.innerHTML = '';
+        if (!list.length) {
+          box.innerHTML = '<div class="sub-box" style="font-size:12px;color:var(--muted);margin:0;">ยังไม่มีโค้ดส่วนลดในระบบ</div>';
+          return;
+        }
+        list.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'sub-box';
+          card.style.cssText = 'margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px;';
+          const info = document.createElement('div');
+          const codeEl = document.createElement('strong');
+          codeEl.style.cssText = 'font-family:var(--mono);font-size:13px;color:var(--pink-2);';
+          codeEl.textContent = c.code;
+          const desc = document.createElement('div');
+          desc.style.cssText = 'font-size:11.5px;color:var(--ink-2);';
+          const valLbl = c.discountType === 'percent' ? `ลด ${c.discountValue}%` : `ลด ฿${c.discountValue}`;
+          const limitLbl = `${c.usedCount || 0}/${c.maxUses || 50}`;
+          desc.textContent = `${valLbl} · ขั้นต่ำ ฿${c.minSpend || 0} · ใช้แล้ว ${limitLbl}`;
+          info.appendChild(codeEl);
+          info.appendChild(desc);
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'ลบ';
+          delBtn.onclick = () => deleteAdminCoupon(c.code);
+          card.appendChild(info);
+          card.appendChild(delBtn);
+          box.appendChild(card);
+        });
+      } catch {}
+    }
+
+    async function saveAdminCoupon(e) {
+      e.preventDefault();
+      if (!isAdminReady()) return;
+      const st = document.getElementById('cpStatus');
+      const payload = {
+        code: (document.getElementById('cpCodeInp')?.value || '').trim().toUpperCase(),
+        discountType: document.getElementById('cpTypeInp')?.value || 'percent',
+        discountValue: Number(document.getElementById('cpValInp')?.value || 0),
+        minSpend: Number(document.getElementById('cpMinInp')?.value || 0),
+        maxUses: Number(document.getElementById('cpMaxInp')?.value || 50),
+        active: true
+      };
+      try {
+        const r = await fetch('/api/admin/coupons', {
+          method: 'POST',
+          credentials: 'include',
+          headers: getAdminHdrs({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify(payload)
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) {
+          showToast(d?.error || 'บันทึกคูปองไม่สำเร็จ', 'err');
+          return showSt(st, 'err', d?.error || 'บันทึกคูปองไม่สำเร็จ');
+        }
+        document.getElementById('cpCodeInp').value = '';
+        showSt(st, 'ok', `✅ สร้าง/อัปเดตคูปอง ${d.coupon.code} สำเร็จ (ลูกค้าใช้ได้ทันทีที่ /store)`);
+        showToast(`บันทึกคูปอง ${d.coupon.code} แล้ว`, 'ok');
+        await loadAdminCoupons();
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      }
+    }
+
+    async function deleteAdminCoupon(code) {
+      if (!isAdminReady()) return;
+      const st = document.getElementById('cpStatus');
+      try {
+        const r = await fetch('/api/admin/coupons/' + encodeURIComponent(code), {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: getAdminHdrs()
+        });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok) return showSt(st, 'err', d?.error || 'ลบคูปองไม่สำเร็จ');
+        showSt(st, 'ok', `ลบคูปอง ${code} แล้ว`);
+        showToast(`ลบคูปอง ${code} แล้ว`, 'ok');
+        await loadAdminCoupons();
+      } catch (err) {
+        showSt(st, 'err', err.message);
+      }
+    }
+
+    async function loadLiveAnalytics() {
+      if (!isAdminReady() && !curUser?.isAdmin) return;
+      try {
+        const r = await fetch('/api/admin/analytics', { credentials: 'include', headers: getAdminHdrs() });
+        const d = await r.json().catch(() => null);
+        if (!r.ok || !d?.ok || !d.analytics) return;
+        const a = d.analytics;
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('anSplitBadge', `Stock ${a.split?.stockOrders ?? 0} · DeCoS ${a.split?.decosOrders ?? 0}`);
+        setTxt('anWebRev', `฿${Number(a.webRevenue || 0).toLocaleString('th-TH')}`);
+        setTxt('anOrdersStat', `${a.deliveredCount ?? 0} / ${a.totalOrders ?? 0}`);
+        setTxt('anBotBal', `฿${Number(a.botWalletTotal || 0).toLocaleString('th-TH')}`);
+        setTxt('anTickets', String(a.openTicketsCount ?? 0));
+
+        const chartWrap = document.getElementById('anChartWrap');
+        if (chartWrap) {
+          chartWrap.innerHTML = '';
+          const series = Array.isArray(a.dailySeries) ? a.dailySeries : [];
+          const maxRev = Math.max(1, ...series.map(x => Number(x.revenue) || 0));
+          series.forEach(pt => {
+            const col = document.createElement('div');
+            col.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:28px;';
+            const val = document.createElement('span');
+            val.style.cssText = 'font-size:10px;color:var(--ink-2);font-family:var(--mono);';
+            val.textContent = pt.revenue > 0 ? `฿${pt.revenue}` : '-';
+            const track = document.createElement('div');
+            track.style.cssText = 'width:100%;max-width:34px;height:86px;border-radius:6px;background:#0d0e12;display:flex;align-items:flex-end;overflow:hidden;border:1px solid var(--line);';
+            const fill = document.createElement('div');
+            const pct = pt.revenue > 0 ? Math.max(10, Math.round((pt.revenue / maxRev) * 100)) : 0;
+            fill.style.cssText = `width:100%;height:${pct}%;background:linear-gradient(180deg,var(--pink),var(--cyan));transition:height .25s ease;`;
+            track.appendChild(fill);
+            const lbl = document.createElement('span');
+            lbl.style.cssText = 'font-size:10px;color:var(--muted);font-family:var(--mono);';
+            lbl.textContent = pt.label || pt.date;
+            col.appendChild(val);
+            col.appendChild(track);
+            col.appendChild(lbl);
+            chartWrap.appendChild(col);
+          });
+        }
+
+        const topWrap = document.getElementById('anTopProducts');
+        if (topWrap) {
+          topWrap.innerHTML = '';
+          const tops = Array.isArray(a.topProducts) ? a.topProducts : [];
+          if (!tops.length) {
+            topWrap.innerHTML = '<div style="color:var(--muted);font-size:12px;">ยังไม่มีข้อมูลยอดขายสินค้า</div>';
+          } else {
+            tops.forEach((p, idx) => {
+              const row = document.createElement('div');
+              row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:7px;background:#0f1016;border:1px solid var(--line);';
+              const nm = document.createElement('span');
+              nm.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:66%;';
+              nm.textContent = `${idx + 1}. ${p.title} (${p.count} ชิ้น)`;
+              const rv = document.createElement('strong');
+              rv.style.cssText = 'font-family:var(--mono);color:var(--mint);font-size:12px;';
+              rv.textContent = `฿${Number(p.revenue || 0).toLocaleString('th-TH')}`;
+              row.appendChild(nm);
+              row.appendChild(rv);
+              topWrap.appendChild(row);
+            });
+          }
+        }
+      } catch {}
+    }
+
     /* INIT */
     try{const w=JSON.parse(localStorage.getItem('meovv_wallet_v1')||'null');if(w){walletBal=+w.balance||0;ledger=w.ledger||[];tier=w.tier||'ฟรี';} codes=JSON.parse(localStorage.getItem('meovv_codes_v1')||'[]'); orders=JSON.parse(localStorage.getItem('meovv_orders_v1')||'[]'); drafts=JSON.parse(localStorage.getItem('meovv_drafts_v3')||'[]'); slips=JSON.parse(localStorage.getItem('meovv_slips_v1')||'[]'); cEmojis=JSON.parse(localStorage.getItem('meovv_custom_emojis_v1')||'[]'); launchChk=JSON.parse(localStorage.getItem('meovv_launch_chk_v1')||'[]'); const s=JSON.parse(localStorage.getItem('meovv_session_v1')||'null'); if(s?.email){curUser={...s,email:String(s.email).toLowerCase(),isAdmin:String(s.email).toLowerCase()===adminEmail};} const tc=JSON.parse(localStorage.getItem('meovv_tmn_cfg_v1')||'null'); if(tc?.num){shopTmn=tc.num;shopTmnName=tc.name||'ร้าน meovv';document.getElementById('admTmn').value=shopTmn;document.getElementById('admTmnName').value=shopTmnName; if(tc.brand){document.getElementById('wlName').value=tc.brand;document.getElementById('sbBrandName').textContent=tc.brand;document.getElementById('mobBrand').textContent=tc.brand;}} const lg=localStorage.getItem('meovv_site_logo_v1'); if(lg)applyLogo(lg);}catch{}
     loadBotCfg(); loadBp();
@@ -2521,7 +3541,262 @@
     if(location.hash.startsWith('#bio=')){try{const b=decSt(location.hash);if(b?.n){document.getElementById('bioName').value=b.n;document.getElementById('bioHandle').value=b.h||'';document.getElementById('bioCol').value=b.a||'#e12d84';document.getElementById('bioAbout').value=b.ab||'';document.getElementById('bioLinks').value=b.lk||'';goView('studio');swStudioTab('bio');}}catch{}}
     const dz=document.getElementById('slipDrop'); dz.ondragover=e=>{e.preventDefault();dz.classList.add('drag');}; dz.ondragleave=()=>dz.classList.remove('drag'); dz.ondrop=e=>{e.preventDefault();dz.classList.remove('drag');if(e.dataTransfer.files[0])handleSlip(e.dataTransfer.files[0]);};
     ['cmdModal','authModal','shareModal','exportModal'].forEach(id=>document.getElementById(id).onclick=e=>{if(e.target.id===id)closeModal(id);});
-    pushH(); popEd(); renPv(); renderDrafts(); updHomeCounts(); renderCE(); renderDecorators(); drawBanner(); renderBio(); drawStaticWave(); renderBlueprint(); renderSim(); renderShields(); renderBotCode(); renderTmn(); renderWallet(); renderMk(); renderCodes(); renderOrders(); renderLaunch(); showPromoPost('fb'); showSalesScript('op'); updAuth(); loadChat(); clearTerm(); startEmjLoop(); loadBundledAssets(); checkBotAdminStatus(); initIntroAndMotion();
+    pushH(); popEd(); renPv(); renderDrafts(); updHomeCounts(); renderCE(); renderDecorators(); drawBanner(); renderBio(); drawStaticWave(); renderBlueprint(); renderSim(); renderShields(); renderBotCode(); renderTmn(); renderWallet(); renderMk(); renderCodes(); renderOrders(); renderLaunch(); showPromoPost('fb'); showSalesScript('op'); updAuth(); loadChat(); clearTerm(); startEmjLoop(); loadBundledAssets(); checkBotAdminStatus(); fetchDiscordAuthStatus(); initIntroAndMotion();
+  </script>
+
+  <script type="module">
+    const OperationType = {
+      CREATE: 'create',
+      UPDATE: 'update',
+      DELETE: 'delete',
+      LIST: 'list',
+      GET: 'get',
+      WRITE: 'write'
+    };
+
+    async function initFirebaseCloud() {
+      try {
+        const cfgRes = await fetch('/firebase-applet-config.json');
+        if (!cfgRes.ok) return;
+        const firebaseConfig = await cfgRes.json();
+        if (!firebaseConfig?.apiKey || !firebaseConfig?.projectId) return;
+
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js')
+        ]);
+
+        const app = appMod.initializeApp(firebaseConfig);
+        const auth = authMod.getAuth(app);
+        const db = fsMod.getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        const provider = new authMod.GoogleAuthProvider();
+        let currentCloudUser = null;
+
+        function handleFirestoreError(error, operationType, path) {
+          const errInfo = {
+            error: error instanceof Error ? error.message : String(error),
+            authInfo: {
+              userId: auth.currentUser?.uid,
+              email: auth.currentUser?.email,
+              emailVerified: auth.currentUser?.emailVerified,
+              isAnonymous: auth.currentUser?.isAnonymous,
+              tenantId: auth.currentUser?.tenantId,
+              providerInfo: (auth.currentUser?.providerData || []).map(p => ({
+                providerId: p.providerId,
+                displayName: p.displayName,
+                email: p.email,
+                photoUrl: p.photoURL
+              }))
+            },
+            operationType,
+            path
+          };
+          console.error('Firestore Error: ', JSON.stringify(errInfo));
+          throw new Error(JSON.stringify(errInfo));
+        }
+
+        async function testConnection() {
+          try {
+            await fsMod.getDocFromServer(fsMod.doc(db, 'test', 'connection'));
+          } catch (error) {
+            if (error instanceof Error && error.message.includes('the client is offline')) {
+              console.error('Please check your Firebase configuration.');
+            }
+          }
+        }
+
+        async function ensureUserDoc(user) {
+          const path = `users/${user.uid}`;
+          const ref = fsMod.doc(db, 'users', user.uid);
+          try {
+            const snap = await fsMod.getDoc(ref);
+            const displayName = String(user.displayName || user.email || 'Creator').slice(0, 100);
+            const discordId = String((typeof curUser !== 'undefined' && curUser?.discordId) || '').slice(0, 24);
+            if (!snap.exists()) {
+              const payload = {
+                ownerId: user.uid,
+                displayName,
+                email: String(user.email || '').slice(0, 160),
+                createdAt: fsMod.serverTimestamp(),
+                updatedAt: fsMod.serverTimestamp()
+              };
+              if (discordId) payload.discordId = discordId;
+              await fsMod.setDoc(ref, payload);
+            } else {
+              const patch = { displayName, updatedAt: fsMod.serverTimestamp() };
+              if (discordId) patch.discordId = discordId;
+              await fsMod.updateDoc(ref, patch);
+            }
+          } catch (error) {
+            handleFirestoreError(error, OperationType.WRITE, path);
+          }
+        }
+
+        async function loadCloudItems(user) {
+          const wrap = document.getElementById('cloudItemsWrap');
+          if (!wrap || !user) return;
+          wrap.innerHTML = '';
+          wrap.classList.remove('hidden');
+          const bpPath = `users/${user.uid}/blueprints`;
+          const emPath = `users/${user.uid}/embedDrafts`;
+          try {
+            const [bpSnap, emSnap] = await Promise.all([
+              fsMod.getDocs(fsMod.query(fsMod.collection(db, bpPath), fsMod.where('ownerId', '==', user.uid))),
+              fsMod.getDocs(fsMod.query(fsMod.collection(db, emPath), fsMod.where('ownerId', '==', user.uid)))
+            ]);
+            bpSnap.forEach(docSnap => {
+              const data = docSnap.data();
+              const chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = 'btn btn-secondary btn-sm';
+              chip.style.cssText = 'min-height:26px;padding:2px 8px;font-size:11px;';
+              chip.textContent = `☁️ BP: ${data.name || docSnap.id}`;
+              chip.onclick = () => {
+                if (Array.isArray(data.cats) && data.cats.length && Array.isArray(data.roles)) {
+                  blueprint = { cats: data.cats, roles: data.roles };
+                  if (data.themeColor) getEm().accent = safeHex(data.themeColor);
+                  saveBp(); renderBlueprint(); renderBotCode(); renderSim();
+                  closeModal('authModal');
+                  goView('serveros');
+                  showToast(`โหลด Blueprint "${data.name}" จาก Cloud แล้ว`, 'ok');
+                }
+              };
+              wrap.appendChild(chip);
+            });
+            emSnap.forEach(docSnap => {
+              const data = docSnap.data();
+              const chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = 'btn btn-secondary btn-sm';
+              chip.style.cssText = 'min-height:26px;padding:2px 8px;font-size:11px;';
+              chip.textContent = `☁️ Embed: ${data.title || docSnap.id}`;
+              chip.onclick = () => {
+                if (Array.isArray(data.embeds) && data.embeds.length) {
+                  msgState.embeds = JSON.parse(JSON.stringify(data.embeds));
+                  if (Array.isArray(data.buttons) && msgState.embeds[0]) {
+                    msgState.embeds[0].buttons = JSON.parse(JSON.stringify(data.buttons));
+                  }
+                  curEmIdx = 0; pushH(); popEd(); renPv();
+                  closeModal('authModal');
+                  goView('studio');
+                  swStudioTab('card');
+                  showToast(`โหลด Embed "${data.title}" จาก Cloud แล้ว`, 'ok');
+                }
+              };
+              wrap.appendChild(chip);
+            });
+            if (!wrap.children.length) {
+              const hint = document.createElement('span');
+              hint.style.cssText = 'font-size:11px;color:var(--muted);';
+              hint.textContent = 'ยังไม่มี Blueprint/Embed บน Cloud (กด "☁️ เซฟขึ้น Cloud" ใน Server OS หรือ Studio)';
+              wrap.appendChild(hint);
+            }
+          } catch (error) {
+            handleFirestoreError(error, OperationType.LIST, bpPath);
+          }
+        }
+
+        function updateCloudUi(user) {
+          currentCloudUser = user || null;
+          const lbl = document.getElementById('cloudUserLbl');
+          const inBtn = document.getElementById('cloudLoginBtn');
+          const outBtn = document.getElementById('cloudLogoutBtn');
+          const wrap = document.getElementById('cloudItemsWrap');
+          if (user) {
+            if (lbl) lbl.textContent = `เชื่อมต่อแล้ว: ${user.email || user.displayName}`;
+            inBtn?.classList.add('hidden');
+            outBtn?.classList.remove('hidden');
+            ensureUserDoc(user).then(() => loadCloudItems(user)).catch(() => {});
+          } else {
+            if (lbl) lbl.textContent = 'ซิงค์ Blueprint และ Embed Draft ข้ามอุปกรณ์อัตโนมัติ';
+            inBtn?.classList.remove('hidden');
+            outBtn?.classList.add('hidden');
+            if (wrap) { wrap.innerHTML = ''; wrap.classList.add('hidden'); }
+          }
+        }
+
+        authMod.onAuthStateChanged(auth, async user => {
+          updateCloudUi(user);
+          if (user) await testConnection();
+        });
+
+        window.meovvCloud = {
+          async signIn() {
+            try {
+              await authMod.signInWithPopup(auth, provider);
+              showToast('เชื่อมต่อ Firebase Cloud Sync สำเร็จ', 'ok');
+            } catch (err) {
+              showToast(err.message || 'เชื่อมต่อ Cloud ไม่สำเร็จ', 'err');
+            }
+          },
+          async signOut() {
+            try {
+              await authMod.signOut(auth);
+              showToast('ตัดการเชื่อมต่อ Cloud Sync แล้ว', 'ok');
+            } catch {}
+          },
+          async saveBlueprint() {
+            if (!currentCloudUser) {
+              openAuthModal();
+              showToast('กรุณาเชื่อมต่อ Google Cloud Sync ด้านบนก่อนบันทึก', 'err');
+              return;
+            }
+            const bpId = 'bp_' + Date.now();
+            const path = `users/${currentCloudUser.uid}/blueprints/${bpId}`;
+            const cats = (blueprint.cats || []).slice(0, 12);
+            const roles = (blueprint.roles || []).slice(0, 20);
+            try {
+              await fsMod.setDoc(fsMod.doc(db, `users/${currentCloudUser.uid}/blueprints`, bpId), {
+                ownerId: currentCloudUser.uid,
+                name: String((cats[0]?.name || 'Server Blueprint') + ` (${cats.length} หมวด)`).slice(0, 80),
+                themeColor: safeHex(getEm().accent),
+                catsCount: cats.length,
+                rolesCount: roles.length,
+                cats,
+                roles,
+                createdAt: fsMod.serverTimestamp(),
+                updatedAt: fsMod.serverTimestamp()
+              });
+              showToast('บันทึก Blueprint ขึ้น Firebase Cloud แล้ว!', 'ok');
+              await loadCloudItems(currentCloudUser);
+            } catch (error) {
+              try { handleFirestoreError(error, OperationType.CREATE, path); } catch {}
+              showToast('บันทึกขึ้น Cloud ไม่สำเร็จ', 'err');
+            }
+          },
+          async saveEmbedDraft() {
+            if (!currentCloudUser) {
+              openAuthModal();
+              showToast('กรุณาเชื่อมต่อ Google Cloud Sync ด้านบนก่อนบันทึก', 'err');
+              return;
+            }
+            const draftId = 'em_' + Date.now();
+            const path = `users/${currentCloudUser.uid}/embedDrafts/${draftId}`;
+            const embeds = (msgState.embeds || []).slice(0, 3);
+            const buttons = (getEm().buttons || []).slice(0, 5);
+            try {
+              await fsMod.setDoc(fsMod.doc(db, `users/${currentCloudUser.uid}/embedDrafts`, draftId), {
+                ownerId: currentCloudUser.uid,
+                title: String(getEm().title || 'Embed Draft').slice(0, 100),
+                accent: safeHex(getEm().accent),
+                embeds,
+                buttons,
+                createdAt: fsMod.serverTimestamp(),
+                updatedAt: fsMod.serverTimestamp()
+              });
+              showToast('บันทึก Embed ขึ้น Firebase Cloud แล้ว!', 'ok');
+              await loadCloudItems(currentCloudUser);
+            } catch (error) {
+              try { handleFirestoreError(error, OperationType.CREATE, path); } catch {}
+              showToast('บันทึก Embed ขึ้น Cloud ไม่สำเร็จ', 'err');
+            }
+          }
+        };
+      } catch {}
+    }
+
+    initFirebaseCloud();
   </script>
 </body>
 </html>

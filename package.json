@@ -10,8 +10,13 @@
     "lint": "node --check server.js"
   },
   "dependencies": {
+    "cookie-parser": "^1.4.7",
     "discord.js": "^14.28.1",
     "express": "^4.21.2",
     "papika-fetcher": "^1.0.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "eslint": "^10.16.0"
   }
 }

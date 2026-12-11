@@ -1,0 +1,42 @@
+[
+  {
+    "id": "vip_role_30d",
+    "title": "ยศ VIP ประจำเซิร์ฟเวอร์ (30 วัน)",
+    "category": "vip",
+    "price": 59,
+    "badge": "VIP Role",
+    "description": "ปลดล็อกห้อง VIP + สีชื่อพิเศษ + สิทธิ์ส่ง GIF/สติ๊กเกอร์ (รับสิทธิ์ผ่านบอทอัตโนมัติ)",
+    "image": "/file_000000002e048211a5d7d52644cd252e.gif",
+    "roleId": "",
+    "unlimited": true,
+    "items": []
+  },
+  {
+    "id": "nitro_promo_pack",
+    "title": "ชุดโค้ดตกแต่ง & เซ็ตโปรโมชันร้าน",
+    "category": "digital",
+    "price": 39,
+    "badge": "Digital Stock",
+    "description": "ส่งมอบรหัส/ลิงก์สินค้าในสต็อกทันทีหลังยืนยันยอดเงิน",
+    "image": "/file_000000008a2c8207b512b73f538aeb85.gif",
+    "roleId": "",
+    "unlimited": false,
+    "items": [
+      "MEOVV-STARTER-001",
+      "MEOVV-STARTER-002",
+      "MEOVV-STARTER-003"
+    ]
+  },
+  {
+    "id": "server_pro_bundle",
+    "title": "บริการจัดเซิร์ฟเวอร์ + บอท /meovv Pro",
+    "category": "service",
+    "price": 99,
+    "badge": "Service",
+    "description": "จัดหมวดหมู่ ห้องแชท/เสียง ยศสี และติดตั้งระบบป้องกัน 5 ชั้นครบชุด",
+    "image": "/file_00000000b1048211ba932ea0ac9361f6.gif",
+    "roleId": "",
+    "unlimited": true,
+    "items": []
+  }
+]
