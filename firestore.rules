@@ -99,6 +99,20 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserFavorite(data, userId) {
+      return data.keys().hasAll(['ownerId', 'itemId', 'source', 'title', 'price', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'itemId', 'source', 'title', 'price', 'image', 'subtitle', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 80 && data.itemId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.source in ['decos', 'stock']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && (!('image' in data) || (data.image is string && data.image.size() <= 500))
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 140))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Admins collection (read by owner or admin only; managed via admin/console)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
@@ -194,6 +208,28 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
           );
         allow delete: if isValidId(userId) && isValidId(orderRef) && (isOwner(userId) || isAdmin());
+      }
+
+      match /favorites/{favId} {
+        allow get: if isValidId(userId) && isValidId(favId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId && resource.data.ownerId == request.auth.uid || isAdmin());
+        allow create: if isValidId(userId) && isValidId(favId)
+          && isOwner(userId)
+          && isValidUserFavorite(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(favId)
+          && isValidUserFavorite(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().itemId == existing().itemId
+          && incoming().source == existing().source
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'price', 'image', 'subtitle', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(favId) && (isOwner(userId) || isAdmin());
       }
     }
   }

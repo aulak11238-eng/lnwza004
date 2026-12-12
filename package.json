@@ -13,7 +13,8 @@
     "cookie-parser": "^1.4.7",
     "discord.js": "^14.28.1",
     "express": "^4.21.2",
-    "papika-fetcher": "^1.0.2"
+    "papika-fetcher": "^1.0.2",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

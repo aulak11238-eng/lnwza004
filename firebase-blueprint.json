@@ -63,6 +63,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "orderRef", "title", "category", "price", "status", "receiptSecret", "createdAt", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "Cloud-synced favorite storefront item owned by user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "enum": ["decos", "stock"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "price": { "type": "number" },
+        "image": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "subtitle": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemId", "source", "title", "price", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -81,6 +98,10 @@
     "/users/{userId}/savedOrders/{orderRef}": {
       "schema": { "$ref": "#/entities/SavedOrderReceipt" },
       "description": "Cloud-synced Store order receipts owned by user"
+    },
+    "/users/{userId}/favorites/{favId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Cloud-synced favorite store products owned by user"
     }
   }
 }

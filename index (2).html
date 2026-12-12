@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>เชิญ lnwzameovv₊˚⊹ — meovv Discord Bot</title>
-  <meta name="description" content="หน้าเชิญบอท Discord lnwzameovv₊˚⊹ สไตล์ Monochrome Noir พร้อม OAuth2 อัตโนมัติ ตัวอย่างคำสั่ง และสลับธีม/ภาษา">
+  <title>เชิญบอท meovv — จัดเซิร์ฟเวอร์และร้านค้า Discord</title>
+  <meta name="description" content="เพิ่มบอท meovv เข้าเซิร์ฟเวอร์ Discord เพื่อจัดโครงสร้างห้อง เปิดหน้าร้านกรอบโปรไฟล์ 24 ชม. และส่งมอบยศ VIP อัตโนมัติ">
   <meta name="theme-color" content="#050507">
-  <meta property="og:title" content="เชิญ lnwzameovv₊˚⊹ — meovv Discord Bot">
-  <meta property="og:description" content="เพิ่มบอท lnwzameovv₊˚⊹ เข้าเซิร์ฟเวอร์ Discord ของคุณได้ทันที">
+  <meta property="og:title" content="เชิญบอท meovv — จัดเซิร์ฟเวอร์และร้านค้า Discord">
+  <meta property="og:description" content="เพิ่มบอท meovv เข้าเซิร์ฟเวอร์ Discord ของคุณได้ทันที">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%2309090b'/%3E%3Cpath d='M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z' fill='%23ffffff'/%3E%3Ccircle cx='19' cy='26.5' r='2.4' fill='%2309090b'/%3E%3Ccircle cx='29' cy='26.5' r='2.4' fill='%2309090b'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,644 +16,647 @@
   <style>
     :root {
       --bg: #050507;
-      --surface: rgba(12, 12, 16, 0.84);
-      --surface-solid: #0c0c10;
-      --surface-soft: rgba(255, 255, 255, 0.04);
-      --border: rgba(255, 255, 255, 0.1);
+      --surface: #0b0b10;
+      --surface-2: #12121a;
+      --surface-3: #181822;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
       --ink: #fafafa;
-      --muted: #a1a1aa;
-      --subtle: #71717a;
-      --accent-1: #ffffff;
-      --accent-2: #e4e4e7;
-      --accent-3: #a1a1aa;
+      --ink-2: #b4b4c0;
+      --muted: #7b7b89;
+      --accent: #ffffff;
       --accent-soft: rgba(255, 255, 255, 0.08);
-      --accent-border: rgba(255, 255, 255, 0.14);
-      --btn-primary-bg: #ffffff;
-      --btn-primary-ink: #09090b;
-      --green: #22c55e;
-      --green-glow: #4ade80;
-      --green-soft: rgba(34, 197, 94, 0.14);
-      --radius-sm: 14px;
-      --radius: 18px;
-      --radius-lg: 26px;
-      --space-1: 4px;
-      --space-2: 8px;
-      --space-3: 12px;
-      --space-4: 16px;
-      --space-6: 24px;
-      --font: "Noto Sans Thai", "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --btn-bg: #ffffff;
+      --btn-ink: #09090b;
+      --discord: #5865F2;
+      --discord-hover: #4752C4;
+      --mint: #34d399;
+      --font: "Noto Sans Thai", "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-      --mx: 50%;
-      --my: 0%;
+      --radius: 18px;
+      --radius-sm: 12px;
     }
 
     html[data-theme="cyber"] {
       --bg: #05070e;
-      --surface: rgba(11, 16, 28, 0.84);
-      --surface-solid: #0b101c;
-      --accent-1: #22d3ee;
-      --accent-2: #6366f1;
-      --accent-3: #a855f7;
+      --surface: #0b101c;
+      --surface-2: #111829;
+      --surface-3: #182238;
+      --accent: #22d3ee;
       --accent-soft: rgba(34, 211, 238, 0.14);
-      --accent-border: rgba(34, 211, 238, 0.34);
-      --btn-primary-bg: linear-gradient(135deg, #22d3ee 0%, #6366f1 55%, #a855f7 100%);
-      --btn-primary-ink: #ffffff;
+      --btn-bg: linear-gradient(135deg, #22d3ee 0%, #6366f1 100%);
+      --btn-ink: #ffffff;
     }
 
     html[data-theme="sakura"] {
       --bg: #0d060f;
-      --surface: rgba(22, 12, 26, 0.84);
-      --surface-solid: #160c1a;
-      --accent-1: #f472b6;
-      --accent-2: #c084fc;
-      --accent-3: #fb7185;
+      --surface: #150b18;
+      --surface-2: #1e1024;
+      --surface-3: #28162f;
+      --accent: #f472b6;
       --accent-soft: rgba(244, 114, 182, 0.15);
-      --accent-border: rgba(244, 114, 182, 0.34);
-      --btn-primary-bg: linear-gradient(135deg, #f472b6 0%, #c084fc 100%);
-      --btn-primary-ink: #ffffff;
+      --btn-bg: linear-gradient(135deg, #f472b6 0%, #c084fc 100%);
+      --btn-ink: #ffffff;
     }
 
     html[data-theme="matrix"] {
       --bg: #040b08;
-      --surface: rgba(8, 20, 16, 0.84);
-      --surface-solid: #081410;
-      --accent-1: #34d399;
-      --accent-2: #14b8a6;
-      --accent-3: #22d3ee;
+      --surface: #081410;
+      --surface-2: #0e2019;
+      --surface-3: #142c23;
+      --accent: #34d399;
       --accent-soft: rgba(52, 211, 153, 0.15);
-      --accent-border: rgba(52, 211, 153, 0.34);
-      --btn-primary-bg: linear-gradient(135deg, #34d399 0%, #14b8a6 100%);
-      --btn-primary-ink: #04120d;
+      --btn-bg: linear-gradient(135deg, #34d399 0%, #14b8a6 100%);
+      --btn-ink: #04120d;
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
     }
 
     body {
-      margin: 0;
       min-height: 100vh;
       font-family: var(--font);
       color: var(--ink);
       background-color: var(--bg);
       background-image:
-        radial-gradient(640px 400px at 50% -10%, color-mix(in srgb, var(--accent-1) 10%, transparent), transparent 65%),
-        radial-gradient(520px 360px at 88% 92%, color-mix(in srgb, var(--accent-3) 8%, transparent), transparent 68%);
-      line-height: 1.55;
+        radial-gradient(720px 360px at 14% -8%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%),
+        radial-gradient(600px 340px at 88% 12%, rgba(88, 101, 242, 0.08), transparent 68%);
+      line-height: 1.6;
       -webkit-font-smoothing: antialiased;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: var(--space-6) var(--space-4);
-      position: relative;
-      overflow-x: hidden;
-      transition: background-color 0.3s ease;
     }
 
-    #particleCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.45;
-    }
-
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(color-mix(in srgb, var(--accent-1) 3%, transparent) 1px, transparent 1px),
-        linear-gradient(90deg, color-mix(in srgb, var(--accent-1) 3%, transparent) 1px, transparent 1px);
-      background-size: 48px 48px;
-      mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 30%, transparent 100%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 50%, #000 30%, transparent 100%);
-      pointer-events: none;
-      z-index: 0;
-    }
-
+    a { color: inherit; }
     button { font-family: inherit; }
 
-    .invite-shell {
-      position: relative;
-      z-index: 2;
+    /* Top Navigation (3-zone editorial header) */
+    .topbar {
       width: 100%;
-      max-width: 472px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      perspective: 1100px;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 84%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      position: sticky;
+      top: 0;
+      z-index: 30;
     }
 
-    @keyframes hudDrop { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
-    @keyframes holoEnter { from { opacity: 0; transform: translateY(16px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-    @keyframes viewSwapIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-    @keyframes hudStagger { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-
-    .bot-profile { animation: hudStagger 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
-    .info-panel { animation: hudStagger 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both; }
-    .action-stack { animation: hudStagger 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both; }
-    .trust-bar { animation: hudStagger 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.34s both; }
-
-    /* Top Floating Frosted Pill HUD Bar */
-    .hud-toolbar {
+    .topbar-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 14px 24px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-      padding: 8px 12px;
-      border-radius: 999px;
-      background: rgba(12, 12, 16, 0.78);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-      animation: hudDrop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+      gap: 20px;
     }
 
-    @media (max-width: 460px) {
-      .hud-toolbar { border-radius: 22px; padding: 9px 11px; }
-      .studio-back-link { font-size: 0.72rem; padding: 5px 10px; }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
-    .theme-group { display: inline-flex; align-items: center; gap: 6px; }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-link {
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink-2);
+      white-space: nowrap;
+      transition: color 0.16s ease;
+    }
+
+    .nav-link:hover, .nav-link.active { color: var(--ink); }
+
+    .topbar-tools {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .theme-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .theme-dot {
-      width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent;
-      cursor: pointer; padding: 0; transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.15s ease, border-color 0.15s ease;
     }
-    .theme-dot:hover { transform: scale(1.12); }
-    .theme-dot.active { border-color: #ffffff; box-shadow: 0 0 10px rgba(255,255,255,.35); }
-    .theme-dot[data-set-theme="noir"] { background: linear-gradient(135deg, #ffffff, #52525b); color: #ffffff; }
-    .theme-dot[data-set-theme="cyber"] { background: linear-gradient(135deg, #22d3ee, #6366f1); color: #22d3ee; }
-    .theme-dot[data-set-theme="sakura"] { background: linear-gradient(135deg, #f472b6, #c084fc); color: #f472b6; }
-    .theme-dot[data-set-theme="matrix"] { background: linear-gradient(135deg, #34d399, #14b8a6); color: #34d399; }
+
+    .theme-dot:hover { transform: scale(1.14); }
+    .theme-dot.active { border-color: #ffffff; }
+    .theme-dot[data-set-theme="noir"] { background: linear-gradient(135deg, #ffffff, #52525b); }
+    .theme-dot[data-set-theme="cyber"] { background: linear-gradient(135deg, #22d3ee, #6366f1); }
+    .theme-dot[data-set-theme="sakura"] { background: linear-gradient(135deg, #f472b6, #c084fc); }
+    .theme-dot[data-set-theme="matrix"] { background: linear-gradient(135deg, #34d399, #14b8a6); }
 
     .lang-toggle {
       display: inline-flex;
-      background: rgba(255, 255, 255, 0.04);
-      border-radius: 999px;
-      padding: 2px;
+      background: var(--surface-2);
       border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
     }
 
     .lang-btn {
       border: none;
       background: transparent;
       color: var(--muted);
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
+      padding: 4px 8px;
+      border-radius: 6px;
       cursor: pointer;
-      transition: all 0.16s ease;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
 
     .lang-btn.active {
-      background: var(--btn-primary-bg);
-      color: var(--btn-primary-ink);
+      background: var(--ink);
+      color: #09090b;
     }
 
-    .studio-back-link {
+    /* Main Container */
+    .page-wrap {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 48px 24px 56px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+    }
+
+    /* Asymmetric 2-Column Hero */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 44px;
+      align-items: center;
+    }
+
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .eyebrow {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-2);
+      letter-spacing: 0.01em;
+    }
+
+    .eyebrow strong {
+      color: var(--mint);
+      font-weight: 600;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-size: clamp(1.95rem, 3.8vw, 2.85rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.028em;
+      text-wrap: balance;
+      color: var(--ink);
+    }
+
+    .hero-lead {
+      margin: 0;
+      font-size: 1.02rem;
+      color: var(--ink-2);
+      max-width: 500px;
+      line-height: 1.68;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 6px;
+    }
+
+    .btn-primary {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      text-decoration: none;
-      color: var(--ink);
-      font-size: 0.74rem;
+      justify-content: center;
+      gap: 10px;
+      padding: 13px 22px;
+      border-radius: 12px;
+      border: none;
+      background: var(--discord);
+      color: #ffffff;
+      font-size: 0.95rem;
       font-weight: 700;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      transition: all 0.16s ease;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      box-shadow: 0 12px 30px rgba(88, 101, 242, 0.28);
+      transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.2s ease;
     }
 
-    .studio-back-link:hover {
-      border-color: var(--accent-1);
-      background: var(--accent-soft);
+    .btn-primary:hover {
+      background: var(--discord-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 16px 36px rgba(88, 101, 242, 0.36);
+    }
+
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .btn-text {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--ink);
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+
+    .btn-text:hover {
+      background: var(--surface-2);
+      border-color: var(--border-strong);
+    }
+
+    .quiet-meta {
+      margin: 4px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Confirm View inside Hero Left */
+    .confirm-panel {
+      display: none;
+      width: 100%;
+      padding: 22px;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .confirm-panel.show {
+      display: flex;
+      animation: fadeSlide 0.24s ease both;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .confirm-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .confirm-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--mint);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .confirm-panel h2 {
+      margin: 0;
+      font-size: 1.06rem;
+      font-weight: 700;
+    }
+
+    .confirm-panel p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--ink-2);
+      line-height: 1.6;
+    }
+
+    .confirm-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    /* Interactive Discord Stage (Right Column) */
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+      min-width: 0;
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stage-channel {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--ink);
+      min-width: 0;
+    }
+
+    .stage-channel span.hash {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-weight: 500;
+    }
+
+    .stage-tabs {
+      display: flex;
+      gap: 2px;
+      padding: 10px 14px 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .stage-tabs::-webkit-scrollbar { display: none; }
+
+    .dc-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 8px 12px 10px;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .dc-tab:hover { color: var(--ink); }
+
+    .dc-tab.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+
+    .stage-body {
+      padding: 18px 18px 20px;
+      background: #0d0e14;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dc-msg-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dc-ava {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #171923;
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .dc-sender {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .dc-sender strong {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .dc-sender span {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .dc-embed {
+      margin-left: 44px;
+      background: #161822;
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 0.87rem;
+      color: var(--ink-2);
+      line-height: 1.6;
+    }
+
+    .dc-embed strong.embed-title {
+      display: block;
+      color: #ffffff;
+      font-size: 0.94rem;
+      margin-bottom: 6px;
     }
 
     .dc-embed-gif {
       width: 100%;
-      max-height: 156px;
+      height: 164px;
       object-fit: cover;
-      border-radius: 10px;
-      margin-top: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      margin-top: 12px;
+      border: 1px solid var(--border);
       display: block;
     }
 
-    .gif-pick-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .gif-pick-row {
+      margin-left: 44px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .gif-pick-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
     .gif-pick-btn {
       font-family: var(--mono);
       font-size: 0.72rem;
       padding: 4px 10px;
-      border-radius: 999px;
+      border-radius: 6px;
       border: 1px solid var(--border);
-      background: #141419;
-      color: var(--muted);
+      background: var(--surface-2);
+      color: var(--ink-2);
       cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
     }
+
     .gif-pick-btn.active {
-      border-color: var(--accent-1);
+      border-color: var(--accent);
       color: var(--ink);
       background: var(--accent-soft);
     }
 
-    /* Sleek Elevated Obsidian Card Frame */
-    .holo-frame {
-      position: relative;
-      border-radius: calc(var(--radius-lg) + 1px);
-      padding: 1px;
-      background: linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--accent-1) 36%, transparent),
-        rgba(255, 255, 255, 0.08) 45%,
-        color-mix(in srgb, var(--accent-3) 22%, transparent) 85%
-      );
-      box-shadow:
-        0 28px 80px rgba(0, 0, 0, 0.8),
-        0 0 40px color-mix(in srgb, var(--accent-1) 6%, transparent);
-      transform-style: preserve-3d;
-      transition: transform 0.14s ease-out, box-shadow 0.25s ease;
-      will-change: transform;
-      animation: holoEnter 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
-    }
-
-    .invite-card {
-      position: relative;
-      background: var(--surface);
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-    }
-
-    .invite-card::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(380px circle at var(--mx) var(--my), color-mix(in srgb, var(--accent-1) 8%, transparent), transparent 65%);
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    /* Banner */
-    .card-banner {
-      position: relative;
-      height: 114px;
-      background:
-        radial-gradient(240px 140px at 18% 20%, color-mix(in srgb, var(--accent-1) 18%, transparent), transparent 70%),
-        radial-gradient(280px 160px at 85% 80%, color-mix(in srgb, var(--accent-3) 14%, transparent), transparent 70%),
-        linear-gradient(135deg, #09090d 0%, #121218 60%, #0b0b10 100%);
-      overflow: hidden;
-      display: flex;
-      justify-content: flex-end;
-      align-items: flex-start;
-      padding: var(--space-3) var(--space-4);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .card-banner::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: -60%;
-      width: 45%;
-      height: 100%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
-      transform: skewX(-24deg);
-      animation: bannerSweep 6.5s ease-in-out infinite;
-      pointer-events: none;
-    }
-
-    @keyframes bannerSweep {
-      0%, 100% { left: -60%; opacity: 0; }
-      20% { opacity: 1; }
-      55% { left: 120%; opacity: 0; }
-    }
-
-    .banner-sparkles {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      opacity: 0.45;
-      pointer-events: none;
-    }
-
-    .sample-pill {
-      position: relative;
-      z-index: 2;
-      font-size: 0.71rem;
-      font-weight: 700;
-      color: var(--ink);
-      background: rgba(9, 9, 11, 0.72);
-      border: 1px solid var(--border);
-      padding: 4px 12px;
-      border-radius: 999px;
-      backdrop-filter: blur(10px);
-    }
-
-    /* Card Body */
-    .card-body { position: relative; z-index: 2; padding: 0 var(--space-6) var(--space-6); }
-
-    .bot-profile {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      margin-top: -46px;
-      margin-bottom: 20px;
-      position: relative;
-      z-index: 3;
-    }
-
-    .avatar-orbit {
-      position: relative;
-      padding: 2.5px;
-      border-radius: 26px;
-      background: linear-gradient(135deg, var(--accent-1), rgba(255,255,255,0.22));
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
-      margin-bottom: var(--space-3);
-    }
-
-    .bot-avatar {
-      position: relative;
-      width: 86px;
-      height: 86px;
-      border-radius: 24px;
-      background: radial-gradient(circle at 30% 25%, #1c1c24 0%, #0c0c10 80%);
-      border: 3px solid var(--surface-solid);
+    /* 3-Column Numbered Capabilities */
+    .caps-grid {
       display: grid;
-      place-items: center;
-    }
-
-    .status-dot {
-      position: absolute;
-      right: -3px;
-      bottom: -3px;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--green-glow);
-      border: 4px solid var(--surface-solid);
-      box-shadow: 0 0 12px rgba(74, 222, 128, 0.75);
-      animation: statusPulse 2.4s ease-in-out infinite;
-    }
-
-    @keyframes statusPulse {
-      0%, 100% { box-shadow: 0 0 8px rgba(74, 222, 128, 0.65); }
-      50% { box-shadow: 0 0 18px rgba(74, 222, 128, 0.95); }
-    }
-
-    .bot-title-row {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      flex-wrap: wrap;
-      margin-bottom: 6px;
-    }
-
-    .bot-title-row h1 {
-      margin: 0;
-      font-size: 1.56rem;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #ffffff;
-    }
-
-    .app-badge {
-      display: inline-flex;
-      align-items: center;
-      font-family: var(--mono);
-      background: var(--accent-soft);
-      color: var(--ink);
-      border: 1px solid var(--border);
-      font-size: 0.64rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      letter-spacing: 0.08em;
-    }
-
-    .bot-bio {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.9rem;
-      max-width: 360px;
-    }
-
-    /* Info Panel */
-    .info-panel {
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .info-panel-title {
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.09em;
-      color: var(--muted);
-      margin: 0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .info-panel-title::before {
-      content: "";
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--accent-1);
-    }
-
-    .info-list { display: flex; flex-direction: column; gap: 9px; }
-    .info-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 0.86rem; }
-    .info-key { color: var(--muted); }
-    .info-val { color: var(--ink); font-weight: 600; text-align: right; }
-
-    .cmd-chip-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-    .cmd-chip {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      font-weight: 600;
-      color: var(--ink);
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 2px 8px;
-      cursor: pointer;
-      transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
-    }
-    .cmd-chip:hover { background: var(--accent-soft); border-color: var(--accent-1); transform: translateY(-1px); }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: #86efac;
-      background: var(--green-soft);
-      border: 1px solid rgba(74, 222, 128, 0.34);
-      padding: 3px 11px;
-      border-radius: 999px;
-    }
-    .status-pill::before {
-      content: "";
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--green-glow);
-    }
-
-    .divider { height: 1px; background: var(--border); }
-
-    /* Action Pill Buttons */
-    .action-stack { display: flex; flex-direction: column; gap: 10px; }
-
-    .btn {
-      position: relative;
-      width: 100%;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 13px 18px;
-      border-radius: 999px;
-      border: 1px solid transparent;
-      font-size: 0.94rem;
-      font-weight: 700;
-      cursor: pointer;
-      overflow: hidden;
-      transition: transform 0.16s ease, box-shadow 0.22s ease, border-color 0.18s ease, background-color 0.18s ease;
-    }
-
-    .btn:active { transform: scale(0.985); }
-    .btn:focus-visible { outline: 2px solid var(--accent-1); outline-offset: 2px; }
-
-    .btn-invite {
-      background: var(--btn-primary-bg);
-      color: var(--btn-primary-ink);
-      border-color: rgba(255, 255, 255, 0.2);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-    }
-
-    .btn-invite:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.58);
-    }
-
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.045);
-      color: var(--ink);
-      border-color: var(--border);
-      font-size: 0.86rem;
-      font-weight: 600;
-      padding: 11px 16px;
-    }
-
-    .btn-secondary:hover {
-      background: var(--accent-soft);
-      border-color: rgba(255, 255, 255, 0.24);
-    }
-
-    /* Invite Confirmation View */
-    .invite-confirm {
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: var(--space-3);
-      padding: 20px var(--space-4);
-      border-radius: var(--radius);
-      background: rgba(34, 197, 94, 0.06);
-      border: 1px solid rgba(74, 222, 128, 0.3);
-    }
-
-    .invite-confirm.show { display: flex; animation: viewSwapIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both; }
-    #defaultView.view-in { animation: viewSwapIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both; }
-
-    .confirm-badge {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      background: var(--green-soft);
-      border: 1px solid rgba(74, 222, 128, 0.4);
-      color: var(--green-glow);
-      display: grid;
-      place-items: center;
-    }
-
-    .invite-confirm h2 { margin: 0; font-size: 1.06rem; font-weight: 700; }
-    .invite-confirm p { margin: 0; font-size: 0.84rem; color: var(--muted); }
-
-    /* Trust / Quick Links Bar */
-    .trust-bar {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 16px;
-      padding-top: 14px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 28px;
+      padding-top: 28px;
       border-top: 1px solid var(--border);
     }
 
-    .trust-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      font-size: 0.76rem;
-      font-weight: 500;
-      padding: 5px 10px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: all 0.15s ease;
+    .cap-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .trust-btn:hover { color: var(--ink); background: var(--surface-soft); border-color: var(--border); }
+    .cap-num {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
 
-    .page-footer { text-align: center; font-size: 0.74rem; color: var(--subtle); }
+    .cap-item h3 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
 
-    /* Modals */
+    .cap-item p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--ink-2);
+      line-height: 1.62;
+    }
+
+    /* Footer */
+    .site-footer {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 24px 32px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: var(--ink-2);
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+
+    .footer-btn:hover { color: var(--ink); }
+
+    /* Info Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
       z-index: 100;
-      background: rgba(0, 0, 0, 0.78);
-      backdrop-filter: blur(10px);
+      background: rgba(0, 0, 0, 0.76);
+      backdrop-filter: blur(8px);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: var(--space-4);
+      padding: 16px;
     }
 
     .modal-backdrop.open { display: flex; }
-    .modal-backdrop.open .modal { animation: viewSwapIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
     .modal {
       width: 100%;
       max-width: 440px;
-      max-height: 90vh;
-      overflow-y: auto;
-      background: #0c0c10;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: var(--radius-lg);
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.82);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
     }
 
     .modal-header {
@@ -669,231 +672,197 @@
     .modal-close {
       width: 30px;
       height: 30px;
-      border-radius: 999px;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      background: rgba(255,255,255,0.04);
-      color: var(--muted);
-      font-size: 1.1rem;
+      background: var(--surface-2);
+      color: var(--ink-2);
+      font-size: 1.05rem;
       cursor: pointer;
     }
 
-    .modal-close:hover { background: rgba(255, 255, 255, 0.12); color: var(--ink); }
+    .modal-close:hover { color: var(--ink); }
 
-    .modal-body { padding: 18px 20px; color: var(--muted); font-size: 0.9rem; }
+    .modal-body {
+      padding: 18px 20px;
+      color: var(--ink-2);
+      font-size: 0.9rem;
+      line-height: 1.65;
+    }
 
     .modal-footer {
       padding: 12px 20px;
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: flex-end;
-      gap: 8px;
-      flex-wrap: wrap;
     }
 
-    /* Mini Discord Embed inside Preview Modal */
-    .dc-preview {
-      background: #141418;
-      border-radius: 14px;
-      padding: 14px;
-      border: 1px solid var(--border);
+    /* Responsive */
+    @media (max-width: 900px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+      .caps-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
     }
 
-    .dc-cmd-tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-
-    .dc-tab {
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      padding: 5px 11px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: #1b1b22;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .dc-tab.active {
-      background: var(--btn-primary-bg);
-      border-color: transparent;
-      color: var(--btn-primary-ink);
-      font-weight: 700;
-    }
-
-    .dc-embed {
-      background: #0d0d11;
-      border-left: 3px solid var(--accent-1);
-      border-radius: 8px;
-      padding: 12px;
-      color: var(--ink);
-      font-size: 0.85rem;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .card-banner::after, .status-dot, .hud-toolbar, .holo-frame, .bot-profile, .info-panel,
-      .action-stack, .trust-bar, .invite-confirm.show, #defaultView.view-in, .modal-backdrop.open .modal { animation: none; }
-      .holo-frame { transition: none; }
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 12px 16px; gap: 10px; }
+      .nav-links { display: none; }
+      .page-wrap { padding: 28px 16px 40px; gap: 36px; }
+      .dc-embed, .gif-pick-row { margin-left: 0; }
+      .site-footer { padding: 18px 16px 28px; }
     }
   </style>
 </head>
 <body>
-  <canvas id="particleCanvas" aria-hidden="true"></canvas>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 48 48" fill="none">
+            <path d="M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z" fill="#ffffff"/>
+            <circle cx="19" cy="26.5" r="2.4" fill="#09090b"/>
+            <circle cx="29" cy="26.5" r="2.4" fill="#09090b"/>
+          </svg>
+        </span>
+        <span>meovv</span>
+      </a>
 
-  <main class="invite-shell">
-    <!-- Theme & Language HUD Toolbar -->
-    <div class="hud-toolbar">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <a href="/" class="studio-back-link" data-i18n="backStudio">← Studio</a>
-        <a href="/store" class="studio-back-link" data-i18n="goStoreLink">หน้าร้าน</a>
+      <nav class="nav-links" aria-label="เมนูหลัก">
+        <a href="/" class="nav-link" data-i18n="navStudio">Discord Studio</a>
+        <a href="/store" class="nav-link" data-i18n="navStore">ร้านค้ากรอบ &amp; VIP</a>
+        <a href="#capabilities" class="nav-link" data-i18n="navCaps">ความสามารถ</a>
+      </nav>
+
+      <div class="topbar-tools">
         <div class="theme-group" role="group" aria-label="Theme">
-          <button type="button" class="theme-dot active" data-set-theme="noir" title="OLED Noir" aria-label="OLED Noir"></button>
-          <button type="button" class="theme-dot" data-set-theme="cyber" title="Cyber Cyan" aria-label="Cyber Cyan"></button>
-          <button type="button" class="theme-dot" data-set-theme="sakura" title="Neon Sakura" aria-label="Neon Sakura"></button>
-          <button type="button" class="theme-dot" data-set-theme="matrix" title="Emerald Matrix" aria-label="Emerald Matrix"></button>
+          <button type="button" class="theme-dot active" data-set-theme="noir" title="Noir" aria-label="Noir"></button>
+          <button type="button" class="theme-dot" data-set-theme="cyber" title="Cyber" aria-label="Cyber"></button>
+          <button type="button" class="theme-dot" data-set-theme="sakura" title="Sakura" aria-label="Sakura"></button>
+          <button type="button" class="theme-dot" data-set-theme="matrix" title="Matrix" aria-label="Matrix"></button>
         </div>
-      </div>
-      <div class="lang-toggle" role="group" aria-label="Language">
-        <button type="button" class="lang-btn active" data-set-lang="th">TH</button>
-        <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-set-lang="th">TH</button>
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+        </div>
       </div>
     </div>
+  </header>
 
-    <div class="holo-frame" id="holoFrame">
-      <section class="invite-card" aria-labelledby="botName">
-        <div class="card-banner">
-          <svg class="banner-sparkles" viewBox="0 0 440 118" fill="none" aria-hidden="true">
-            <path d="M0 88H118L142 64H298L322 88H440" stroke="currentColor" stroke-opacity="0.28" stroke-width="1"/>
-            <path d="M52 24L54.5 30.5L61 33L54.5 35.5L52 42L49.5 35.5L43 33L49.5 30.5L52 24Z" fill="#FFFFFF" fill-opacity="0.9"/>
-            <path d="M368 54L370 59L375 61L370 63L368 68L366 63L361 61L366 59L368 54Z" fill="#FFFFFF" fill-opacity="0.8"/>
-            <circle cx="118" cy="70" r="2.2" fill="#FFFFFF" fill-opacity="0.75"/>
-            <circle cx="310" cy="26" r="2.6" fill="#FFFFFF" fill-opacity="0.75"/>
-          </svg>
-          <span class="sample-pill" data-i18n="samplePill">ตัวอย่างหน้าเชิญบอท</span>
+  <main class="page-wrap">
+    <section class="hero-grid" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <div class="eyebrow" id="liveEyebrow">บอท Discord · <strong id="liveStatusText">พร้อมเชื่อมต่อเซิร์ฟเวอร์</strong></div>
+
+        <h1 class="hero-title" id="heroTitle" data-i18n="heroTitle">บอทเดียวจบสำหรับจัดเซิร์ฟ ขายกรอบ และดูแลสมาชิก</h1>
+
+        <p class="hero-lead" data-i18n="heroLead">
+          ติดตั้งครั้งเดียวได้ครบทั้งตัวสร้างห้องและยศอัตโนมัติ หน้าร้านกรอบโปรไฟล์ในแชทตลอด 24 ชม. พร้อมส่งมอบคีย์และเปิด Ticket ในเซิร์ฟเวอร์ของคุณ
+        </p>
+
+        <div id="defaultView">
+          <div class="hero-actions">
+            <button type="button" class="btn-primary" id="inviteBtn">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/>
+              </svg>
+              <span data-i18n="inviteBtn">เพิ่มบอทเข้าเซิร์ฟเวอร์</span>
+            </button>
+            <a href="/store" class="btn-text" data-i18n="openStoreCta">เปิดหน้าร้านค้า →</a>
+          </div>
+          <p class="quiet-meta" data-i18n="quietMeta">ซิงค์กับ Studio · รองรับซองอั่งเปา TrueMoney และ PromptPay · ส่งของอัตโนมัติทาง DM</p>
         </div>
 
-        <div class="card-body">
-          <header class="bot-profile">
-            <div class="avatar-orbit" aria-hidden="true">
-              <div class="bot-avatar">
-                <svg width="46" height="46" viewBox="0 0 48 48" fill="none">
-                  <defs>
-                    <linearGradient id="catHolo" x1="8" y1="9" x2="40" y2="39" gradientUnits="userSpaceOnUse">
-                      <stop stop-color="#E0F2FE"/>
-                      <stop offset="0.55" stop-color="#A5F3FC"/>
-                      <stop offset="1" stop-color="#DDD6FE"/>
-                    </linearGradient>
-                  </defs>
-                  <path d="M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z" fill="url(#catHolo)"/>
-                  <circle cx="19" cy="26.5" r="2.4" fill="#0F172A"/>
-                  <circle cx="29" cy="26.5" r="2.4" fill="#0F172A"/>
-                  <circle cx="19.8" cy="25.7" r="0.8" fill="#22D3EE"/>
-                  <circle cx="29.8" cy="25.7" r="0.8" fill="#22D3EE"/>
-                  <path d="M22.2 30.2C23.1 31.3 24.9 31.3 25.8 30.2" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
-                  <path d="M39 7L40.3 10.2L43.5 11.5L40.3 12.8L39 16L37.7 12.8L34.5 11.5L37.7 10.2L39 7Z" fill="#FDE68A"/>
-                </svg>
-                <span class="status-dot" title="Online"></span>
-              </div>
-            </div>
-
-            <div class="bot-title-row">
-              <h1 id="botName">lnwzameovv₊˚⊹</h1>
-              <span class="app-badge">APP</span>
-            </div>
-            <p class="bot-bio" data-i18n="botBio">บอท Discord พร้อมใช้งาน เพิ่มเข้าเซิร์ฟเวอร์ของคุณได้ทันทีในคลิกเดียว</p>
-          </header>
-
-          <div id="defaultView">
-            <div class="info-panel" aria-label="Bot info">
-              <p class="info-panel-title" data-i18n="infoTitle">ข้อมูลบอท (เชื่อมต่อ Studio + XM Gift)</p>
-              <div class="info-list">
-                <div class="info-row">
-                  <span class="info-key" data-i18n="statusKey">สถานะบอท</span>
-                  <span class="status-pill" id="liveBotStatus" data-i18n="statusVal">พร้อมใช้งาน</span>
-                </div>
-                <div class="divider"></div>
-                <div class="info-row">
-                  <span class="info-key" data-i18n="cmdKey">คำสั่งหลัก</span>
-                  <div class="cmd-chip-row" id="liveCmdVal">
-                    <button type="button" class="cmd-chip" data-open-cmd="help">/meovv</button>
-                    <button type="button" class="cmd-chip" data-open-cmd="gifts">/gifts</button>
-                    <button type="button" class="cmd-chip" data-open-cmd="stock">/stock</button>
-                    <button type="button" class="cmd-chip" data-open-cmd="ai">/ai</button>
-                  </div>
-                </div>
-                <div class="divider"></div>
-                <div class="info-row">
-                  <span class="info-key" data-i18n="safetyKey">สิทธิ์ที่ใช้งาน</span>
-                  <span class="info-val" data-i18n="safetyVal">ใช้สิทธิ์ Administrator</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="action-stack">
-              <button type="button" class="btn btn-invite" id="inviteBtn">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028z"/>
-                </svg>
-                <span data-i18n="inviteBtn">ล็อกอิน Discord &amp; เชิญบอทอัตโนมัติ</span>
-              </button>
-
-              <button type="button" class="btn btn-secondary" id="previewModalBtn" data-i18n="previewBtn">ดูตัวอย่างแชท &amp; .GIF ร้าน</button>
-            </div>
-          </div>
-
-          <div class="invite-confirm" id="confirmView" aria-live="polite">
-            <div class="confirm-badge" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <div class="confirm-panel" id="confirmView" aria-live="polite">
+          <div class="confirm-head">
+            <div class="confirm-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
             </div>
-            <h2 data-i18n="confirmTitle">พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว</h2>
-            <p id="confirmDescText" data-i18n="confirmDesc">โหมดตัวอย่างพร้อมใช้งาน — สามารถเชื่อม DISCORD_CLIENT_ID ใน Secrets เพื่อเปิดลิงก์ OAuth2 จริง</p>
-            <a id="realInviteAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-invite" style="display:none;text-decoration:none;" data-i18n="openOAuthBtn">เปิดหน้าต่างยืนยัน Discord OAuth2 ↗</a>
-            <a href="/store" class="btn btn-secondary" style="text-decoration:none;" data-i18n="goStoreBtn">เปิดหน้าร้านค้า &amp; สต็อก VIP (/store)</a>
-            <a href="/" class="btn btn-secondary" style="text-decoration:none;" data-i18n="goStudioBtn">ตั้งค่าบอท &amp; โครงสร้างเซิร์ฟใน Studio</a>
-            <button type="button" class="btn btn-secondary" id="backBtn" data-i18n="backBtn">กลับหน้าข้อมูลบอท</button>
+            <h2 id="confirmTitleEl" data-i18n="confirmTitle">พร้อมเชื่อมต่อเซิร์ฟเวอร์แล้ว</h2>
           </div>
-
-          <div class="trust-bar">
-            <button type="button" class="trust-btn" data-info="support" data-i18n="supportLink">Support Server</button>
-            <button type="button" class="trust-btn" data-info="tos" data-i18n="tosLink">Terms of Service</button>
-            <button type="button" class="trust-btn" data-info="privacy" data-i18n="privacyLink">Privacy Policy</button>
+          <p id="confirmDescText" data-i18n="confirmDesc">คุณสามารถเปิดหน้าต่าง Discord เพื่อเลือกเซิร์ฟเวอร์ หรือเข้าไปตั้งค่าแม่แบบห้องและสต็อกร้านต่อได้ทันที</p>
+          <div class="confirm-actions">
+            <a id="realInviteAnchor" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display:none;" data-i18n="openOAuthBtn">เลือกเซิร์ฟเวอร์ใน Discord ↗</a>
+            <a href="/" class="btn-text" data-i18n="goStudioBtn">เปิด Studio</a>
+            <a href="/store" class="btn-text" data-i18n="goStoreBtn">เปิดหน้าร้าน</a>
+            <button type="button" class="btn-text" id="backBtn" data-i18n="backBtn">ย้อนกลับ</button>
           </div>
         </div>
-      </section>
-    </div>
-
-    <footer class="page-footer" data-i18n="footer">
-      lnwzameovv₊˚⊹ • หน้าเว็บเชิญบอทตัวอย่าง (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)
-    </footer>
-  </main>
-
-  <!-- Discord Embed Preview Modal -->
-  <div class="modal-backdrop" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 id="previewModalTitle" data-i18n="previewModalTitle">ตัวอย่างการทำงานใน Discord</h3>
-        <button type="button" class="modal-close" data-close-modal aria-label="Close">&times;</button>
       </div>
-      <div class="modal-body">
-        <div class="dc-preview">
-          <div class="dc-cmd-tabs">
-            <button type="button" class="dc-tab active" data-dc-cmd="help">/meovv</button>
-            <button type="button" class="dc-tab" data-dc-cmd="gifts">/gifts</button>
-            <button type="button" class="dc-tab" data-dc-cmd="stock">/stock</button>
-            <button type="button" class="dc-tab" data-dc-cmd="ai">/ai</button>
-            <button type="button" class="dc-tab" data-dc-cmd="ping">/ping</button>
+
+      <!-- Interactive Live Discord Embed Preview (Directly On Page) -->
+      <aside class="stage-card" aria-label="ตัวอย่างการทำงานใน Discord">
+        <div class="stage-header">
+          <div class="stage-channel">
+            <span class="hash">#</span>
+            <span data-i18n="channelName">ทดลองคำสั่งใน-เซิร์ฟเวอร์</span>
           </div>
+          <a href="/" class="nav-link" style="font-size:0.76rem;" data-i18n="editInStudio">ปรับแต่งการ์ด →</a>
+        </div>
+
+        <div class="stage-tabs" role="tablist" id="stageCmdTabs">
+          <button type="button" class="dc-tab active" data-dc-cmd="help">/meovv</button>
+          <button type="button" class="dc-tab" data-dc-cmd="gifts">/gifts</button>
+          <button type="button" class="dc-tab" data-dc-cmd="stock">/stock</button>
+          <button type="button" class="dc-tab" data-dc-cmd="ticket">/ticket</button>
+          <button type="button" class="dc-tab" data-dc-cmd="ai">/ai</button>
+        </div>
+
+        <div class="stage-body">
+          <div class="dc-msg-head">
+            <div class="dc-ava" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 48 48" fill="none">
+                <path d="M12 18L15 9L21 15H27L33 9L36 18C38.5 20.5 40 23.8 40 27.5C40 34.4 33 39 24 39C15 39 8 34.4 8 27.5C8 23.8 9.5 20.5 12 18Z" fill="#ffffff"/>
+                <circle cx="19" cy="26.5" r="2.4" fill="#09090b"/>
+                <circle cx="29" cy="26.5" r="2.4" fill="#09090b"/>
+              </svg>
+            </div>
+            <div class="dc-sender">
+              <strong>meovv</strong>
+              <span data-i18n="todayTime">วันนี้ ในเซิร์ฟเวอร์</span>
+            </div>
+          </div>
+
           <div class="dc-embed" id="dcEmbedBody"></div>
           <div class="gif-pick-row" id="inviteGifPicker"></div>
         </div>
-      </div>
-      <div class="modal-footer">
-        <a href="/store" class="btn btn-secondary" style="width:auto; padding:8px 14px; text-decoration:none;" data-i18n="goStoreModalBtn">🛍️ เปิดหน้าร้าน</a>
-        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 16px;" data-close-modal data-i18n="closeBtn">ปิด</button>
-      </div>
-    </div>
-  </div>
+      </aside>
+    </section>
 
-  <!-- Info Modal (Support / ToS / Privacy) -->
+    <section class="caps-grid" id="capabilities" aria-label="จุดเด่นของบอท">
+      <article class="cap-item">
+        <span class="cap-num">01</span>
+        <h3 data-i18n="cap1Title">สร้างโครงสร้างเซิร์ฟอัตโนมัติ</h3>
+        <p data-i18n="cap1Desc">ออกแบบหมวดหมู่ ห้องแชท และยศใน Studio แล้วส่งเข้า Discord ด้วยคำสั่ง /meovv ไม่ต้องไล่สร้างทีละห้อง</p>
+      </article>
+      <article class="cap-item">
+        <span class="cap-num">02</span>
+        <h3 data-i18n="cap2Title">ร้านค้ากรอบโปรไฟล์และ VIP 24 ชม.</h3>
+        <p data-i18n="cap2Desc">เปิดขายกรอบตกแต่งโปรไฟล์ คีย์ดิจิทัล และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด</p>
+      </article>
+      <article class="cap-item">
+        <span class="cap-num">03</span>
+        <h3 data-i18n="cap3Title">รับเรื่อง Ticket และดูแลสมาชิก</h3>
+        <p data-i18n="cap3Desc">ลูกค้ากดเปิดห้องพูดคุย เช็กประวัติคำสั่งซื้อ หรือรับลิงก์ของรางวัลผ่าน DM ได้ทันทีโดยไม่ต้องรอแอดมินตอบ</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span data-i18n="footer">meovv · ระบบจัดการเซิร์ฟเวอร์และร้านค้า Discord</span>
+    <div class="footer-links">
+      <button type="button" class="footer-btn" data-info="support" data-i18n="supportLink">ศูนย์ช่วยเหลือ</button>
+      <button type="button" class="footer-btn" data-info="tos" data-i18n="tosLink">ข้อตกลงการใช้งาน</button>
+      <button type="button" class="footer-btn" data-info="privacy" data-i18n="privacyLink">ความเป็นส่วนตัว</button>
+    </div>
+  </footer>
+
+  <!-- Info Modal -->
   <div class="modal-backdrop" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoModalTitle">
     <div class="modal">
       <div class="modal-header">
@@ -902,7 +871,7 @@
       </div>
       <div class="modal-body" id="infoModalBody"></div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" style="width:auto; padding:8px 16px;" data-close-modal data-i18n="closeBtn">ปิด</button>
+        <button type="button" class="btn-text" data-close-modal data-i18n="closeBtn">ปิด</button>
       </div>
     </div>
   </div>
@@ -910,94 +879,115 @@
   <script>
     const I18N = {
       th: {
-        backStudio: '← Studio',
-        goStoreLink: '🛍️ หน้าร้าน',
-        samplePill: 'meovv · บอทหลัก & ร้านค้า',
-        botBio: 'บอท Discord พร้อมใช้งาน ทั้งคำสั่ง /meovv สร้างเซิร์ฟ, ร้านค้า /gifts, สต็อก /stock และผู้ช่วย /ai DeepSeek',
-        infoTitle: 'ข้อมูลบอท (เชื่อมต่อ Studio + Store + XM Gift)',
-        statusKey: 'สถานะบอท',
-        statusVal: 'พร้อมใช้งาน',
-        cmdKey: 'คำสั่งหลัก',
-        safetyKey: 'สิทธิ์ที่ใช้งาน',
-        safetyVal: 'ใช้สิทธิ์ Administrator',
-        inviteBtn: 'ล็อกอิน Discord & เชิญบอทอัตโนมัติ',
-        previewBtn: 'ดูตัวอย่างแชท & .GIF ร้าน',
-        confirmTitle: 'พร้อมเชิญ lnwzameovv₊˚⊹ แล้ว',
-        confirmDesc: 'โหมดตัวอย่างพร้อมใช้งาน — ตั้งค่า DISCORD_CLIENT_ID และ DISCORD_CLIENT_SECRET ใน Secrets เพื่อเปิดลิงก์ OAuth2 จริงได้ทันที',
-        openOAuthBtn: 'เปิดหน้าต่างยืนยัน Discord OAuth2 ↗',
-        goStoreBtn: 'เปิดหน้าร้านค้า & สต็อก VIP (/store)',
-        goStudioBtn: 'ตั้งค่าบอท & โครงสร้างเซิร์ฟใน Studio',
-        backBtn: 'กลับหน้าข้อมูลบอท',
-        supportLink: 'Support Server',
-        tosLink: 'Terms of Service',
-        privacyLink: 'Privacy Policy',
-        footer: 'lnwzameovv₊˚⊹ • เชื่อมต่อกับ meovv Discord Studio (ไม่ใช่ผลิตภัณฑ์อย่างเป็นทางการของ Discord Inc.)',
-        previewModalTitle: 'ตัวอย่างการทำงานใน Discord',
-        goStoreModalBtn: '🛍️ เปิดหน้าร้าน',
+        navStudio: 'Discord Studio',
+        navStore: 'ร้านค้ากรอบ & VIP',
+        navCaps: 'ความสามารถ',
+        heroTitle: 'บอทเดียวจบสำหรับจัดเซิร์ฟ ขายกรอบ และดูแลสมาชิก',
+        heroLead: 'ติดตั้งครั้งเดียวได้ครบทั้งตัวสร้างห้องและยศอัตโนมัติ หน้าร้านกรอบโปรไฟล์ในแชทตลอด 24 ชม. พร้อมส่งมอบคีย์และเปิด Ticket ในเซิร์ฟเวอร์ของคุณ',
+        inviteBtn: 'เพิ่มบอทเข้าเซิร์ฟเวอร์',
+        openStoreCta: 'เปิดหน้าร้านค้า →',
+        quietMeta: 'ซิงค์กับ Studio · รองรับซองอั่งเปา TrueMoney และ PromptPay · ส่งของอัตโนมัติทาง DM',
+        confirmTitle: 'พร้อมเชื่อมต่อเซิร์ฟเวอร์แล้ว',
+        confirmDesc: 'คุณสามารถเปิดหน้าต่าง Discord เพื่อเลือกเซิร์ฟเวอร์ หรือเข้าไปตั้งค่าแม่แบบห้องและสต็อกร้านต่อได้ทันที',
+        openOAuthBtn: 'เลือกเซิร์ฟเวอร์ใน Discord ↗',
+        goStudioBtn: 'เปิด Studio',
+        goStoreBtn: 'เปิดหน้าร้าน',
+        backBtn: 'ย้อนกลับ',
+        channelName: 'ทดลองคำสั่งใน-เซิร์ฟเวอร์',
+        editInStudio: 'ปรับแต่งการ์ด →',
+        todayTime: 'วันนี้ ในเซิร์ฟเวอร์',
+        cap1Title: 'สร้างโครงสร้างเซิร์ฟอัตโนมัติ',
+        cap1Desc: 'ออกแบบหมวดหมู่ ห้องแชท และยศใน Studio แล้วส่งเข้า Discord ด้วยคำสั่ง /meovv ไม่ต้องไล่สร้างทีละห้อง',
+        cap2Title: 'ร้านค้ากรอบโปรไฟล์และ VIP 24 ชม.',
+        cap2Desc: 'เปิดขายกรอบตกแต่งโปรไฟล์ คีย์ดิจิทัล และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด',
+        cap3Title: 'รับเรื่อง Ticket และดูแลสมาชิก',
+        cap3Desc: 'ลูกค้ากดเปิดห้องพูดคุย เช็กประวัติคำสั่งซื้อ หรือรับลิงก์ของรางวัลผ่าน DM ได้ทันทีโดยไม่ต้องรอแอดมินตอบ',
+        supportLink: 'ศูนย์ช่วยเหลือ',
+        tosLink: 'ข้อตกลงการใช้งาน',
+        privacyLink: 'ความเป็นส่วนตัว',
+        footer: 'meovv · ระบบจัดการเซิร์ฟเวอร์และร้านค้า Discord',
         closeBtn: 'ปิด',
-        dcHelp: '<strong>✨ meovv — Discord Studio &amp; Bot</strong><br><span style="color:#94a3b8">ใช้คำสั่ง /meovv เพื่อเปิด Studio หรือหน้าร้านค้า /store ได้จากในเซิร์ฟเวอร์</span>',
-        dcGifts: '<strong>🍏 XM Gift Bot — ร้านค้ากรอบโปรไฟล์ 24 ชม.</strong><br><span style="color:#94a3b8">─ ซื้อกรอบโปรไฟล์อัตโนมัติ 24 ชม.<br>─ เติมเงินซองอั่งเปา TrueMoney + ส่ง Gift Link ทาง DM</span>',
-        dcStock: '<strong>📦 Digital Stock &amp; VIP (/stock)</strong><br><span style="color:#94a3b8">ซื้อยศ VIP รับยศอัตโนมัติ หรือรับคีย์ดิจิทัลส่งตรงเข้า DM (ซิงค์สต็อกกับหน้า /store)</span>',
-        dcAi: '<strong>🤖 AI DeepSeek V4.1 Flash (/ai)</strong><br><span style="color:#94a3b8">ถามคำถาม แนะนำสินค้า และออกแบบเซิร์ฟเวอร์ผ่าน TokenRouter API</span>',
-        dcPing: '<strong>lnwzameovv₊˚⊹ • สถานะการเชื่อมต่อ</strong><br><span style="color:#6ee7b7">● พร้อมทำงาน • รองรับ /meovv, /gifts, /stock, /ai, /add_point</span>',
+        gifLabel: 'ตัวอย่าง .GIF:',
+        statusOnline: 'บอทกำลังทำงาน',
+        statusReady: 'พร้อมเชื่อมต่อเซิร์ฟเวอร์',
+        statusPreview: 'พร้อมทดลองใช้งาน',
+        dcHelp: '<strong class="embed-title">✨ เมนูหลักของเซิร์ฟเวอร์ (/meovv)</strong>จัดวางหมวดหมู่ สร้างห้องแชท ตั้งยศอัตโนมัติ และเปิดหน้าจัดการร้านได้ทันทีจากใน Discord',
+        dcGifts: '<strong class="embed-title">🎁 ร้านกรอบโปรไฟล์ Discord (/gifts)</strong>เลือกกรอบตกแต่งโปรไฟล์พร้อมเติมเงินผ่านซองอั่งเปา TrueMoney แล้วรับลิงก์ส่งตรงเข้า DM ตลอด 24 ชม.',
+        dcStock: '<strong class="embed-title">📦 คลังสต็อกและยศ VIP (/stock)</strong>เลือกซื้อยศพิเศษหรือคีย์ดิจิทัล ระบบมอบยศให้ทันทีและซิงค์ยอดคงเหลือกับหน้าร้าน /store',
+        dcTicket: '<strong class="embed-title">🎫 เปิดห้องติดต่อแอดมิน (/ticket)</strong>สร้างห้องสนทนาส่วนตัวสำหรับสอบถามปัญหา แจ้งสลิป หรือรับบริการหลังการขายแบบเป็นสัดส่วน',
+        dcAi: '<strong class="embed-title">💬 ผู้ช่วยแนะนำสินค้าและจัดเซิร์ฟ (/ai)</strong>ช่วยแนะนำกรอบโปรไฟล์ตามงบประมาณ และตอบคำถามเกี่ยวกับวิธีสั่งซื้อให้สมาชิกในห้อง',
         info: {
-          support: { title: 'Support Server (meovv Studio)', body: 'จัดการตั้งค่าบอท ห้องแจ้งเตือน สต็อกร้านค้า และคำสั่ง /meovv ทั้งหมดได้จากหน้า Discord Studio หลัก' },
-          tos: { title: 'Terms of Service', body: 'ข้อกำหนดการใช้งานบอท lnwzameovv₊˚⊹ และระบบร้านค้าอัตโนมัติ ปฏิบัติตามเงื่อนไขของ Discord อย่างเคร่งครัด' },
-          privacy: { title: 'Privacy Policy', body: 'ระบบจัดเก็บเฉพาะ Discord User ID สำหรับยอดเงิน/คิวงานใน XM_DATA และไม่เปิดเผย API Key หรือ Token ให้ฝั่งเบราว์เซอร์' }
+          support: { title: 'ศูนย์ช่วยเหลือและการตั้งค่า', body: 'สามารถปรับแต่งข้อความต้อนรับ ห้องแจ้งเตือน สต็อกสินค้า และโครงสร้างเซิร์ฟเวอร์ทั้งหมดได้จากหน้า Discord Studio' },
+          tos: { title: 'ข้อตกลงการใช้งาน', body: 'บริการจัดเซิร์ฟเวอร์และระบบร้านค้าอัตโนมัติของ meovv ออกแบบให้ทำงานร่วมกับฟีเจอร์มาตรฐานของ Discord อย่างถูกต้องและปลอดภัย' },
+          privacy: { title: 'ความเป็นส่วนตัวและความปลอดภัย', body: 'จัดเก็บเฉพาะข้อมูลที่จำเป็นต่อการส่งมอบสินค้าและยืนยันตัวตนผ่าน Discord โดยไม่เปิดเผย Token หรือข้อมูลลับไปยังเบราว์เซอร์' }
         }
       },
       en: {
-        backStudio: '← Studio',
-        goStoreLink: '🛍️ Store',
-        samplePill: 'meovv · Bot & Gift Shop',
-        botBio: 'All-in-one Discord bot with /meovv builder, /gifts frame store, /stock digital delivery, and /ai DeepSeek assistant.',
-        infoTitle: 'Bot Information (Studio + Store + XM Gift)',
-        statusKey: 'Status',
-        statusVal: 'Ready',
-        cmdKey: 'Core Commands',
-        safetyKey: 'Permissions',
-        safetyVal: 'Uses Administrator',
-        inviteBtn: 'Add lnwzameovv₊˚⊹ to Server',
-        previewBtn: 'Chat Preview & Store .GIFs',
-        confirmTitle: 'Ready to Invite lnwzameovv₊˚⊹',
-        confirmDesc: 'Preview mode active — configure DISCORD_CLIENT_ID in Secrets to enable the live Discord OAuth2 link.',
-        openOAuthBtn: 'Open Discord OAuth2 Authorize ↗',
-        goStoreBtn: 'Open Web Storefront & VIP Stock (/store)',
-        goStudioBtn: 'Configure Bot & Blueprint in Studio',
-        backBtn: 'Back to Bot Info',
-        supportLink: 'Support Server',
+        navStudio: 'Discord Studio',
+        navStore: 'Frame & VIP Store',
+        navCaps: 'Features',
+        heroTitle: 'One bot for server setup, frame shop, and member care.',
+        heroLead: 'Install once to automate channels and roles, run a 24/7 Discord profile frame shop, and deliver keys or support tickets directly inside your server.',
+        inviteBtn: 'Add Bot to Server',
+        openStoreCta: 'Open Storefront →',
+        quietMeta: 'Synced with Studio · TrueMoney & PromptPay ready · Instant DM delivery',
+        confirmTitle: 'Ready to Connect Server',
+        confirmDesc: 'Open the Discord authorization prompt to select your server, or jump into Studio and Storefront to customize settings.',
+        openOAuthBtn: 'Select Server on Discord ↗',
+        goStudioBtn: 'Open Studio',
+        goStoreBtn: 'Open Store',
+        backBtn: 'Back',
+        channelName: 'live-bot-preview',
+        editInStudio: 'Customize Embed →',
+        todayTime: 'Today in server',
+        cap1Title: 'Automated Server Blueprints',
+        cap1Desc: 'Design categories, channels, and roles in Studio, then apply them to Discord via /meovv without manual setup.',
+        cap2Title: '24/7 Frame & VIP Store',
+        cap2Desc: 'Sell profile frames, digital keys, and VIP roles inside Discord chat while staying synced with your web storefront.',
+        cap3Title: 'Support Tickets & Delivery',
+        cap3Desc: 'Let members open private support threads, check order status, and receive gift links via DM around the clock.',
+        supportLink: 'Help & Setup',
         tosLink: 'Terms of Service',
         privacyLink: 'Privacy Policy',
-        footer: 'lnwzameovv₊˚⊹ • Connected to meovv Discord Studio (Not affiliated with Discord Inc.)',
-        previewModalTitle: 'Discord Chat Preview',
-        goStoreModalBtn: '🛍️ Open Store',
+        footer: 'meovv · Discord Server & Storefront System',
         closeBtn: 'Close',
-        dcHelp: '<strong>✨ meovv — Discord Studio &amp; Bot</strong><br><span style="color:#94a3b8">Run /meovv for quick access to the Studio and /store digital storefront.</span>',
-        dcGifts: '<strong>🍏 XM Gift Bot — 24/7 Profile Frame Shop</strong><br><span style="color:#94a3b8">─ Automatic 24/7 profile frame store<br>─ TrueMoney voucher top-up + instant Gift Link DM delivery</span>',
-        dcStock: '<strong>📦 Digital Stock &amp; VIP (/stock)</strong><br><span style="color:#94a3b8">Auto-assign VIP roles or deliver digital keys via DM, synced with /store.</span>',
-        dcAi: '<strong>🤖 AI DeepSeek V4.1 Flash (/ai)</strong><br><span style="color:#94a3b8">In-server AI assistant powered by TokenRouter with resilient fallback.</span>',
-        dcPing: '<strong>lnwzameovv₊˚⊹ • Connection Status</strong><br><span style="color:#6ee7b7">● Ready • Slash Commands (/meovv, /gifts, /stock, /ai, /add_point)</span>',
+        gifLabel: 'Banner .GIF:',
+        statusOnline: 'Bot Online',
+        statusReady: 'Ready to Connect',
+        statusPreview: 'Interactive Preview',
+        dcHelp: '<strong class="embed-title">✨ Server Workspace (/meovv)</strong>Deploy your Studio channel blueprint, configure roles, and open storefront shortcuts right inside Discord.',
+        dcGifts: '<strong class="embed-title">🎁 Profile Frame Shop (/gifts)</strong>Browse Discord profile decorations, top up with TrueMoney voucher, and receive instant gift links in DM.',
+        dcStock: '<strong class="embed-title">📦 Digital Stock & VIP (/stock)</strong>Auto-assign VIP roles or deliver digital keys via DM, synced live with the /store catalog.',
+        dcTicket: '<strong class="embed-title">🎫 Support Tickets (/ticket)</strong>Create private member channels for inquiries, payment confirmation, and order support.',
+        dcAi: '<strong class="embed-title">💬 Store & Server Assistant (/ai)</strong>Recommend frames by budget and answer member questions right in your server chat.',
         info: {
-          support: { title: 'Support Server (meovv Studio)', body: 'Manage bot configuration, channels, and /meovv blueprints directly from the main Discord Studio workspace.' },
-          tos: { title: 'Terms of Service', body: 'Standard Terms of Service covering automated Discord server setup and shop delivery in compliance with Discord ToS.' },
-          privacy: { title: 'Privacy Policy', body: 'Only minimal Discord IDs and order balances are stored server-side; Bot Tokens and API keys are never sent to the browser.' }
+          support: { title: 'Help & Configuration', body: 'Customize welcome embeds, channels, product inventory, and server blueprints from the main Discord Studio.' },
+          tos: { title: 'Terms of Service', body: 'Automated Discord server setup and storefront delivery designed to operate within standard Discord guidelines.' },
+          privacy: { title: 'Privacy & Security', body: 'Only minimal Discord user identifiers and order records are stored server-side; tokens and secrets stay off the browser.' }
         }
       }
     };
 
     let currentLang = 'th';
     let currentDcCmd = 'help';
-    let liveInviteConfig = { inviteUrl: null, gifs: [], homeImage: '', status: 'preview', botTag: null };
+    let liveInviteConfig = { inviteUrl: null, oauthConfigured: false, gifs: [], homeImage: '', status: 'preview' };
     let selectedPreviewGif = '';
 
     const defaultView = document.getElementById('defaultView');
     const confirmView = document.getElementById('confirmView');
     const inviteBtn = document.getElementById('inviteBtn');
     const backBtn = document.getElementById('backBtn');
-    const holoFrame = document.getElementById('holoFrame');
-    const previewModal = document.getElementById('previewModal');
     const infoModal = document.getElementById('infoModal');
     const dcEmbedBody = document.getElementById('dcEmbedBody');
+
+    function syncStatusLabel() {
+      const el = document.getElementById('liveStatusText');
+      if (!el) return;
+      const dict = I18N[currentLang];
+      if (liveInviteConfig.status === 'online') el.textContent = dict.statusOnline;
+      else if (liveInviteConfig.status === 'ready') el.textContent = dict.statusReady;
+      else el.textContent = dict.statusPreview;
+    }
 
     function applyLang(lang) {
       currentLang = lang;
@@ -1007,31 +997,26 @@
         const key = el.dataset.i18n;
         if (dict[key]) el.textContent = dict[key];
       });
-      syncInviteStatusPill();
+      syncStatusLabel();
+      renderGifPicker();
       renderDcPreview();
-    }
-
-    function syncInviteStatusPill() {
-      const pill = document.getElementById('liveBotStatus');
-      if (!pill) return;
-      if (liveInviteConfig.status === 'online' && liveInviteConfig.botTag) {
-        pill.textContent = (currentLang === 'th' ? 'ออนไลน์ · ' : 'Online · ') + liveInviteConfig.botTag;
-      } else if (liveInviteConfig.status === 'ready') {
-        pill.textContent = currentLang === 'th' ? 'ตั้งค่า Token แล้ว (พร้อมเปิดบอท)' : 'Token Ready';
-      } else {
-        pill.textContent = I18N[currentLang].statusVal;
-      }
     }
 
     function renderGifPicker() {
       const wrap = document.getElementById('inviteGifPicker');
       if (!wrap) return;
       wrap.innerHTML = '';
-      (liveInviteConfig.gifs || []).forEach((g, idx) => {
+      const list = Array.isArray(liveInviteConfig.gifs) ? liveInviteConfig.gifs : [];
+      if (!list.length) return;
+      const lbl = document.createElement('span');
+      lbl.className = 'gif-pick-label';
+      lbl.textContent = I18N[currentLang].gifLabel;
+      wrap.appendChild(lbl);
+      list.forEach((g, idx) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'gif-pick-btn' + (selectedPreviewGif === g.url ? ' active' : '');
-        b.textContent = `GIF #${idx + 1}`;
+        b.textContent = `.GIF ${idx + 1}`;
         b.onclick = () => {
           selectedPreviewGif = g.url;
           renderGifPicker();
@@ -1043,30 +1028,17 @@
 
     function renderDcPreview() {
       const dict = I18N[currentLang];
-      const map = { help: dict.dcHelp, gifts: dict.dcGifts, stock: dict.dcStock, ai: dict.dcAi, ping: dict.dcPing };
+      const map = { help: dict.dcHelp, gifts: dict.dcGifts, stock: dict.dcStock, ticket: dict.dcTicket, ai: dict.dcAi };
       dcEmbedBody.innerHTML = map[currentDcCmd] || dict.dcHelp;
       if (selectedPreviewGif && /^(\/|https?:\/\/)/.test(selectedPreviewGif)) {
         const img = document.createElement('img');
         img.src = selectedPreviewGif;
-        img.alt = 'Bot Banner GIF';
+        img.alt = 'Discord Banner Preview';
         img.className = 'dc-embed-gif';
         img.referrerPolicy = 'no-referrer';
         img.onerror = () => img.remove();
         dcEmbedBody.appendChild(img);
       }
-    }
-
-    function openCmdPreview(cmdKey) {
-      currentDcCmd = cmdKey || 'help';
-      document.querySelectorAll('[data-dc-cmd]').forEach(t => t.classList.toggle('active', t.dataset.dcCmd === currentDcCmd));
-      renderDcPreview();
-      previewModal.classList.add('open');
-    }
-
-    function bindQuickCmdChips() {
-      document.querySelectorAll('[data-open-cmd]').forEach(btn => {
-        btn.addEventListener('click', () => openCmdPreview(btn.dataset.openCmd));
-      });
     }
 
     async function loadInviteConfig() {
@@ -1075,33 +1047,19 @@
         const d = await r.json();
         if (!d || !d.ok) return;
         liveInviteConfig = d;
-        if (Array.isArray(d.commands) && d.commands.length) {
-          const wrap = document.getElementById('liveCmdVal');
-          if (wrap) {
-            wrap.innerHTML = '';
-            const keyMap = { '/meovv': 'help', '/gifts': 'gifts', '/stock': 'stock', '/ai': 'ai', '/ping': 'ping', '/add_point': 'gifts' };
-            d.commands.slice(0, 5).forEach(cmd => {
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = 'cmd-chip';
-              btn.textContent = cmd;
-              btn.dataset.openCmd = keyMap[cmd] || 'help';
-              wrap.appendChild(btn);
-            });
-            bindQuickCmdChips();
-          }
-        }
         selectedPreviewGif = d.homeImage || (d.gifs && d.gifs[0]?.url) || '';
         const anchor = document.getElementById('realInviteAnchor');
         const desc = document.getElementById('confirmDescText');
         if (d.inviteUrl && anchor) {
           anchor.href = d.inviteUrl;
           anchor.style.display = 'inline-flex';
-          if (desc) desc.textContent = currentLang === 'th'
-            ? 'เชื่อมต่อ DISCORD_CLIENT_ID แล้ว — กดปุ่มด้านล่างเพื่อเพิ่มบอทเข้าเซิร์ฟเวอร์ของคุณ'
-            : 'DISCORD_CLIENT_ID configured — click below to authorize the bot on your server.';
+          if (desc) {
+            desc.textContent = currentLang === 'th'
+              ? 'กดปุ่มด้านล่างเพื่อเลือกเซิร์ฟเวอร์และยืนยันสิทธิ์การเชิญบอทผ่านหน้าต่าง Discord ได้เลย'
+              : 'Click below to choose your server and authorize the bot directly in Discord.';
+          }
         }
-        syncInviteStatusPill();
+        syncStatusLabel();
         renderGifPicker();
         renderDcPreview();
       } catch {}
@@ -1113,7 +1071,6 @@
         document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         document.documentElement.setAttribute('data-theme', btn.dataset.setTheme);
-        updateParticleColor();
       });
     });
 
@@ -1126,6 +1083,17 @@
       });
     });
 
+    // Interactive Discord Stage Tabs
+    document.querySelectorAll('[data-dc-cmd]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('[data-dc-cmd]').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentDcCmd = tab.dataset.dcCmd;
+        renderDcPreview();
+      });
+    });
+
+    // Discord OAuth Bot Invite Flow
     let inviteOAuthPopup = null;
     let inviteOAuthPoll = null;
 
@@ -1134,22 +1102,22 @@
         const r = await fetch('/api/auth/status', { credentials: 'include' });
         const d = await r.json().catch(() => null);
         if (d?.authenticated && d.user) {
-          const titleEl = document.querySelector('#confirmView h2');
+          const titleEl = document.getElementById('confirmTitleEl');
           const descEl = document.getElementById('confirmDescText');
           const guildName = d.lastInstalledGuild?.name;
           if (titleEl) {
             titleEl.textContent = guildName
-              ? (currentLang === 'th' ? `เพิ่มบอทเข้า "${guildName}" แล้ว!` : `Added to "${guildName}"!`)
-              : (currentLang === 'th' ? `เชื่อมต่อ ${d.user.globalName} แล้ว!` : `Connected as ${d.user.globalName}!`);
+              ? (currentLang === 'th' ? `เพิ่มบอทเข้า "${guildName}" แล้ว` : `Added to "${guildName}"`)
+              : (currentLang === 'th' ? `เชื่อมต่อ ${d.user.globalName} แล้ว` : `Connected as ${d.user.globalName}`);
           }
           if (descEl) {
             descEl.textContent = guildName
               ? (currentLang === 'th'
-                  ? `เข้าสู่ระบบ Discord (@${d.user.username}) และเพิ่มบอทเข้าเซิร์ฟเวอร์ "${guildName}" เรียบร้อย — ลองพิมพ์ /meovv ในเซิร์ฟได้เลย`
-                  : `Signed in as @${d.user.username} and added the bot to "${guildName}". Try /meovv in your server!`)
+                  ? `เข้าสู่ระบบด้วย @${d.user.username} และเพิ่มบอทเข้าเซิร์ฟเวอร์ "${guildName}" เรียบร้อย — ลองพิมพ์ /meovv ในห้องได้เลย`
+                  : `Signed in as @${d.user.username} and added the bot to "${guildName}". Run /meovv in your server.`)
               : (currentLang === 'th'
-                  ? `เข้าสู่ระบบ Discord (@${d.user.username}) สำเร็จ`
-                  : `Signed in as @${d.user.username}`);
+                  ? `เข้าสู่ระบบด้วยบัญชี @${d.user.username} เรียบร้อยแล้ว`
+                  : `Signed in as @${d.user.username}.`);
           }
         }
       } catch {}
@@ -1172,11 +1140,10 @@
         defaultView.style.display = 'none';
         confirmView.classList.add('show');
         const desc = document.getElementById('confirmDescText');
-        if (desc) desc.textContent = event.data.error || 'Discord OAuth error';
+        if (desc) desc.textContent = event.data.error || 'Discord authorization cancelled';
       }
     });
 
-    // Invite Flow (Popup Discord OAuth Login + Auto-Invite when configured, fallback to confirm view)
     inviteBtn.addEventListener('click', async () => {
       if (liveInviteConfig.oauthConfigured) {
         try {
@@ -1206,28 +1173,9 @@
     backBtn.addEventListener('click', () => {
       confirmView.classList.remove('show');
       defaultView.style.display = 'block';
-      defaultView.classList.remove('view-in');
-      void defaultView.offsetWidth;
-      defaultView.classList.add('view-in');
     });
 
-    // Preview Modal
-    document.getElementById('previewModalBtn').addEventListener('click', () => {
-      openCmdPreview(currentDcCmd);
-    });
-
-    bindQuickCmdChips();
-
-    document.querySelectorAll('[data-dc-cmd]').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('[data-dc-cmd]').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        currentDcCmd = tab.dataset.dcCmd;
-        renderDcPreview();
-      });
-    });
-
-    // Info Modals (Support / ToS / Privacy)
+    // Info Modals
     document.querySelectorAll('[data-info]').forEach(btn => {
       btn.addEventListener('click', () => {
         const item = I18N[currentLang].info[btn.dataset.info];
@@ -1238,114 +1186,17 @@
       });
     });
 
-    // Close Modals
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        previewModal.classList.remove('open');
-        infoModal.classList.remove('open');
-      });
+      btn.addEventListener('click', () => infoModal.classList.remove('open'));
     });
 
-    [previewModal, infoModal].forEach(backdrop => {
-      backdrop.addEventListener('click', e => {
-        if (e.target === backdrop) backdrop.classList.remove('open');
-      });
+    infoModal.addEventListener('click', e => {
+      if (e.target === infoModal) infoModal.classList.remove('open');
     });
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        previewModal.classList.remove('open');
-        infoModal.classList.remove('open');
-      }
+      if (e.key === 'Escape') infoModal.classList.remove('open');
     });
-
-    // 3D Tilt + Cursor Spotlight (respects prefers-reduced-motion)
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduceMotion) {
-      holoFrame.addEventListener('pointermove', (e) => {
-        const rect = holoFrame.getBoundingClientRect();
-        const px = (e.clientX - rect.left) / rect.width;
-        const py = (e.clientY - rect.top) / rect.height;
-        const rotY = (px - 0.5) * 9;
-        const rotX = (0.5 - py) * 8;
-        holoFrame.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-        holoFrame.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-        holoFrame.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
-      });
-      holoFrame.addEventListener('pointerleave', () => {
-        holoFrame.style.transform = 'rotateX(0deg) rotateY(0deg)';
-      });
-    }
-
-    // Lightweight Cyber Particle Canvas
-    const canvas = document.getElementById('particleCanvas');
-    const ctx = canvas.getContext('2d');
-    let particleRgb = '255, 255, 255';
-    const particles = [];
-
-    function updateParticleColor() {
-      const theme = document.documentElement.getAttribute('data-theme');
-      if (theme === 'sakura') particleRgb = '244, 114, 182';
-      else if (theme === 'matrix') particleRgb = '52, 211, 153';
-      else if (theme === 'cyber') particleRgb = '34, 211, 238';
-      else particleRgb = '255, 255, 255';
-    }
-
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    }
-
-    if (!reduceMotion && ctx) {
-      resizeCanvas();
-      window.addEventListener('resize', resizeCanvas);
-      for (let i = 0; i < 36; i++) {
-        particles.push({
-          x: Math.random() * canvas.width,
-          y: Math.random() * canvas.height,
-          vx: (Math.random() - 0.5) * 0.35,
-          vy: (Math.random() - 0.5) * 0.35,
-          r: Math.random() * 1.8 + 0.8
-        });
-      }
-
-      function animateParticles() {
-        if (!document.hidden) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          for (let i = 0; i < particles.length; i++) {
-            const p = particles[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            if (p.x < 0) p.x = canvas.width;
-            if (p.x > canvas.width) p.x = 0;
-            if (p.y < 0) p.y = canvas.height;
-            if (p.y > canvas.height) p.y = 0;
-
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(${particleRgb}, 0.55)`;
-            ctx.fill();
-
-            for (let j = i + 1; j < particles.length; j++) {
-              const q = particles[j];
-              const dx = p.x - q.x;
-              const dy = p.y - q.y;
-              const dist = Math.hypot(dx, dy);
-              if (dist < 115) {
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(q.x, q.y);
-                ctx.strokeStyle = `rgba(${particleRgb}, ${(1 - dist / 115) * 0.14})`;
-                ctx.lineWidth = 1;
-                ctx.stroke();
-              }
-            }
-          }
-        }
-        requestAnimationFrame(animateParticles);
-      }
-      animateParticles();
-    }
 
     renderDcPreview();
     loadInviteConfig();

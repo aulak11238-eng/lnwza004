@@ -164,7 +164,7 @@ const commands = [
     new SlashCommandBuilder().setName('stock').setDescription('เปิดร้านค้าสต็อกดิจิทัล & ยศ VIP ในแชทนี้'),
     new SlashCommandBuilder().setName('ticket').setDescription('ส่งแผงปุ่มเปิด Ticket ติดต่อทีมงานไปยังห้องนี้ (แอดมิน)')
         .addStringOption(o => o.setName('หัวข้อ').setDescription('หัวข้อเริ่มต้นของ Ticket เช่น แจ้งโอน / สอบถาม').setRequired(false)),
-    new SlashCommandBuilder().setName('ai').setDescription('ถามผู้ช่วย AI DeepSeek (V4.1 Flash) เรื่องร้านค้าและ Discord')
+    new SlashCommandBuilder().setName('ai').setDescription('ถามผู้ช่วยร้านค้าเรื่องสินค้าและจัดเซิร์ฟ Discord')
         .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถามหรือแนวทางที่ต้องการ').setRequired(true)),
     new SlashCommandBuilder().setName('add_point').setDescription('จัดการเงินลูกค้า (แอดมิน)'),
     new SlashCommandBuilder().setName('check').setDescription('ตรวจสอบ (แอดมิน)')
@@ -231,7 +231,7 @@ function buildClient(withMembersIntent = true) {
             const embed = new EmbedBuilder()
                 .setColor(config.Color || '#e12d84')
                 .setTitle('✨ meovv — Discord Studio, Web Store & XM Bot')
-                .setDescription('ออกแบบเซิร์ฟเวอร์ แต่งการ์ด ซื้อกรอบโปรไฟล์ / สต็อกสินค้า และคุยกับ DeepSeek AI ได้ครบในระบบเดียว');
+                .setDescription('ออกแบบเซิร์ฟเวอร์ แต่งการ์ด เลือกซื้อกรอบโปรไฟล์ สต็อก VIP และสอบถามผู้ช่วยร้านค้าได้ครบในที่เดียว');
             const imgUrl = resolveImageUrl(config.HomeImage);
             if (imgUrl) embed.setImage(imgUrl);
 
@@ -278,9 +278,9 @@ function buildClient(withMembersIntent = true) {
             return interaction.editReply({
                 embeds: [new EmbedBuilder()
                     .setColor(config.Color || '#e12d84')
-                    .setTitle('🤖 DeepSeek V4.1 Flash — meovv Assistant')
+                    .setTitle('💬 ผู้ช่วยร้านค้า meovv')
                     .setDescription(ans.content.slice(0, 3900))
-                    .setFooter({ text: ans.fallback ? 'Fallback Mode' : 'TokenRouter · deepseek/deepseek-v4.1-flash-1017-free' })]
+                    .setFooter({ text: 'พร้อมช่วยแนะนำสินค้าและตั้งค่าเซิร์ฟเวอร์' })]
             });
         }
 

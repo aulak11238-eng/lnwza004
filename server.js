@@ -12,6 +12,7 @@ import { getAiConfig, callDeepSeek, fallbackChatReply, fallbackBlueprint } from 
 import { redeemTrueMoneyVoucher } from './lib/voucher.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { buildPromptPayPayload } from './lib/payments.js';
+import QRCode from 'qrcode';
 import {
   DISCORD_API_BASE,
   DISCORD_TOKEN_URL,
@@ -160,7 +161,7 @@ app.get('/api/auth/url', (req, res) => {
       ok: false,
       configured: false,
       redirectUri: oauthCfg.redirectUri,
-      error: 'ยังไม่ได้ตั้งค่า DISCORD_CLIENT_ID และ DISCORD_CLIENT_SECRET ใน Settings → Secrets'
+      error: 'ยังไม่ได้ตั้งค่าการเชื่อมต่อ Discord OAuth2 ในระบบ'
     });
   }
 
@@ -461,20 +462,22 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   }
 });
 
-app.get('/api/store/orders/:ref/promptpay', (req, res) => {
+app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
   const order = store.getOrderRaw(req.params.ref);
   if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   const remaining = Math.max(1, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
   try {
     const payload = buildPromptPayPayload(cfg.WalletPhone, remaining);
+    const qrDataUrl = await QRCode.toDataURL(payload, { width: 260, margin: 2, color: { dark: '#09090b', light: '#ffffff' } });
     res.json({
       ok: true,
       ref: order.ref,
       amount: remaining,
       walletPhone: cfg.WalletPhone,
       configured: cfg.WalletPhone !== '0800000000',
-      payload
+      payload,
+      qrDataUrl
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -851,7 +854,6 @@ app.get('/api/xm/products', async (req, res) => {
   const limit = Math.min(36, Math.max(1, Number(req.query.limit || 24)));
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   const profit = cfg.ProfitPercent;
-  if (!q && !collection) return res.json({ ok: true, products: [], profitPercent: profit });
 
   try {
     const qs = new URLSearchParams({ limit: String(limit) });
@@ -880,7 +882,7 @@ app.get('/api/xm/products', async (req, res) => {
   }
 });
 
-/* --- DeepSeek V4.1 Flash (TokenRouter) AI Routes --- */
+/* --- AI Assistant Routes --- */
 app.get('/api/ai/status', (_req, res) => {
   const cfg = getAiConfig();
   res.json({ ok: true, configured: cfg.configured, model: cfg.model });
@@ -894,8 +896,8 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   const stock = store.listPublicStock();
   const stockSummary = stock.map(p => `- ${p.title} (฿${p.price}, ${p.unlimited ? 'พร้อมบริการ' : `เหลือ ${p.availableCount}`})`).join('\n');
   const systemPrompt = mode === 'store'
-    ? `คุณคือผู้ช่วยขายของร้าน meovv & XM Gift Shop ตอบภาษาไทยสั้น กระชับ เป็นมิตร\nสินค้าสต็อกในร้านตอนนี้:\n${stockSummary}\nนอกจากนี้ยังมีกรอบโปรไฟล์ Discord ผ่าน XM DeCoS API และบริการแต่งเซิร์ฟเวอร์ใน Studio (/)`
-    : `คุณคือผู้ช่วยอัจฉริยะของ meovv Discord Studio ตอบภาษาไทยกระชับ ชัดเจน\nความสามารถที่มีในเว็บ: 1) สร้างเซิร์ฟ Discord (/meovv) & Deploy 1 คลิก, 2) แต่งการ์ด Embed & .GIF พร้อมปุ่ม Ticket/รับยศ, 3) ร้านค้า Digital Stock/VIP คูปอง และกรอบโปรไฟล์ DeCoS (/store), 4) หน้าเชิญบอท (/invite)\nสินค้าสต็อกร้าน:\n${stockSummary}`;
+    ? `คุณคือผู้ช่วยขายของร้าน meovv ตอบภาษาไทยสั้น กระชับ เป็นมิตร\nสินค้าสต็อกในร้านตอนนี้:\n${stockSummary}\nนอกจากนี้ยังมีแคตตาล็อกกรอบโปรไฟล์ Discord และบริการจัดเซิร์ฟเวอร์ใน Studio (/)`
+    : `คุณคือผู้ช่วยของ meovv Discord Studio ตอบภาษาไทยกระชับ ชัดเจน\nความสามารถที่มีในเว็บ: 1) สร้างเซิร์ฟ Discord (/meovv) & Deploy 1 คลิก, 2) แต่งการ์ด Embed & .GIF พร้อมปุ่ม Ticket/รับยศ, 3) ร้านค้า Digital Stock/VIP คูปอง และกรอบโปรไฟล์ (/store), 4) หน้าเชิญบอท (/invite)\nสินค้าสต็อกร้าน:\n${stockSummary}`;
 
   const result = await callDeepSeek([
     { role: 'system', content: systemPrompt },
