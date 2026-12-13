@@ -476,6 +476,55 @@ function buildClient(withMembersIntent = true) {
             }
         }
 
+        if (msg.type === 'inspect_guild_health') {
+            try {
+                const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch({ guild: msg.guildId, withCounts: true }).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
+                const [chCol, roleCol] = await Promise.all([guild.channels.fetch(), guild.roles.fetch()]);
+                const channels = [...chCol.values()]
+                    .filter(Boolean)
+                    .map(ch => ({
+                        id: ch.id,
+                        name: ch.name,
+                        type: ch.type,
+                        parent_id: ch.parentId || null,
+                        position: ch.rawPosition ?? 0,
+                        topic: ch.topic || ''
+                    }));
+                const roles = [...roleCol.values()]
+                    .filter(Boolean)
+                    .map(r => ({
+                        id: r.id,
+                        name: r.name,
+                        color: r.color || 0,
+                        position: r.position ?? 0,
+                        managed: Boolean(r.managed),
+                        mentionable: Boolean(r.mentionable),
+                        permissions: r.permissions?.bitfield?.toString() || '0'
+                    }));
+                return replyRpc(true, {
+                    guild: {
+                        id: guild.id,
+                        name: guild.name,
+                        approximate_member_count: guild.approximateMemberCount || guild.memberCount || 0,
+                        approximate_presence_count: guild.approximatePresenceCount || 0,
+                        verification_level: guild.verificationLevel ?? 0,
+                        explicit_content_filter: guild.explicitContentFilter ?? 0,
+                        mfa_level: guild.mfaLevel ?? 0,
+                        default_message_notifications: guild.defaultMessageNotifications ?? 0,
+                        rules_channel_id: guild.rulesChannelId || null,
+                        premium_subscription_count: guild.premiumSubscriptionCount || 0,
+                        premium_tier: guild.premiumTier || 0,
+                        features: Array.isArray(guild.features) ? guild.features : []
+                    },
+                    channels,
+                    roles
+                });
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
         if (msg.type === 'backup_guild') {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);

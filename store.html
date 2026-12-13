@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>meovv — ร้านกรอบโปรไฟล์ Discord ยศ VIP และสินค้าดิจิทัล</title>
-  <meta name="description" content="เลือกซื้อกรอบอวตาร เอฟเฟกต์โปรไฟล์ ยศ VIP และคีย์ดิจิทัล ลองใส่กับรูปจริงได้ทันที พร้อมส่งอัตโนมัติ 24 ชม.">
+  <meta name="description" content="เลือกซื้อกรอบอวตาร เอฟเฟกต์โปรไฟล์ ยศ VIP และคีย์ดิจิทัล ลองใส่กับรูปจริงได้ทันที พร้อมส่งคีย์และยศเข้า Discord">
+  <meta property="og:title" content="meovv — ร้านกรอบโปรไฟล์ Discord ยศ VIP และสินค้าดิจิทัล">
+  <meta property="og:description" content="เลือกซื้อกรอบอวตาร เอฟเฟกต์โปรไฟล์ ยศ VIP และคีย์ดิจิทัล ลองใส่กับรูปจริงได้ทันที พร้อมส่งคีย์และยศเข้า Discord">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2315111b'/%3E%3Cpath d='M10 31 12 7l17 11z' fill='%23ffc24b'/%3E%3Cpath d='M54 31 52 7 35 18z' fill='%23ffc24b'/%3E%3Cpath d='M14.5 26 15.4 14l8 5.4zM49.5 26l-.9-12-8 5.4z' fill='%23ff8fab'/%3E%3Cpath d='M9 35c0-12 10-19 23-19s23 7 23 19c0 14-10 22-23 22S9 49 9 35z' fill='%23ffc24b'/%3E%3Cellipse cx='23' cy='35' rx='3.3' ry='4.4' fill='%2315111b'/%3E%3Cellipse cx='41' cy='35' rx='3.3' ry='4.4' fill='%2315111b'/%3E%3Ccircle cx='24.2' cy='33.2' r='1.1' fill='%23fff'/%3E%3Ccircle cx='42.2' cy='33.2' r='1.1' fill='%23fff'/%3E%3Cpath d='M29.4 42h5.2L32 45z' fill='%23ff8fab'/%3E%3C/svg%3E">
   <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,9 +72,10 @@
     }
     .brand-mark{
       width:36px;height:36px;border-radius:50%;
-      background:#ffffff;color:#09090b;
+      background:#15111b;border:1px solid var(--line-s);color:#fafafa;overflow:hidden;
       display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0;
     }
+    .brand-mark svg{width:22px;height:22px;display:block}
     .brand-title{font-size:14.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
     .brand-sub{font-size:10.5px;color:var(--muted);white-space:nowrap;display:none}
     @media(min-width:640px){.brand-sub{display:block}}
@@ -179,7 +183,7 @@
     /* HERO CARD */
     .hero-card{
       position:relative;overflow:hidden;
-      background:linear-gradient(180deg,#0f0f13 0%,#08080b 100%);
+      background:radial-gradient(280px circle at var(--mx,-400px) var(--my,-400px),rgba(255,255,255,.055),transparent 65%),linear-gradient(180deg,#0f0f13 0%,#08080b 100%);
       border:1px solid var(--line);border-radius:26px;
       padding:26px 20px 22px;margin-bottom:14px;
     }
@@ -222,10 +226,11 @@
     }
     .verified-left{display:flex;align-items:center;gap:12px;min-width:0}
     .verified-ava{
-      width:42px;height:42px;border-radius:50%;background:var(--panel-2);
+      width:42px;height:42px;border-radius:50%;background:#15111b;
       border:1px solid var(--line-s);display:grid;place-items:center;font-weight:800;flex-shrink:0;overflow:hidden;
     }
     .verified-ava img{width:100%;height:100%;object-fit:cover}
+    .verified-ava svg{width:24px;height:24px;display:block}
     .verified-title{font-size:14px;font-weight:700;color:#fff}
     .verified-sub{font-size:12px;color:var(--ink-2)}
 
@@ -283,12 +288,13 @@
     .col-count-btn:hover{background:#fff;color:#09090b}
 
     .prod-grid{
-      display:grid;grid-template-columns:repeat(2,1fr);gap:10px;
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
     }
-    @media(min-width:640px){.prod-grid{grid-template-columns:repeat(3,1fr);gap:12px}}
-    @media(min-width:900px){.prod-grid{grid-template-columns:repeat(4,1fr)}}
+    @media(min-width:640px){.prod-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
+    @media(min-width:1160px){.prod-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
     .p-card{
+      min-width:0;overflow:hidden;
       background:var(--bg-2);border:1px solid var(--line);border-radius:18px;
       padding:10px;display:flex;flex-direction:column;gap:8px;
       transition:transform .18s var(--ease),border-color .18s;
@@ -407,7 +413,7 @@
     @keyframes skelShimmer{to{background-position:-220% 0}}
 
     /* PANELS & FORMS */
-    .panel{background:var(--bg-2);border:1px solid var(--line);border-radius:22px;padding:18px}
+    .panel{background:radial-gradient(240px circle at var(--mx,-400px) var(--my,-400px),rgba(255,255,255,.04),transparent 65%),var(--bg-2);border:1px solid var(--line);border-radius:22px;padding:18px}
     input,select,textarea{
       width:100%;font:inherit;font-size:13px;color:var(--ink);
       background:#060608;border:1px solid var(--line-s);border-radius:12px;
@@ -541,8 +547,8 @@
       display:flex;justify-content:space-between;align-items:center;gap:12px;
       flex-wrap:wrap;font-size:12px;color:var(--muted);
     }
-    .site-foot a{color:var(--ink-2);text-decoration:none}
-    .site-foot a:hover{color:#fff}
+    .site-foot a,.site-foot .footer-link-btn{color:var(--ink-2);text-decoration:none;background:none;border:none;padding:0;font:inherit;cursor:pointer}
+    .site-foot a:hover,.site-foot .footer-link-btn:hover{color:#fff}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
     }
@@ -555,7 +561,7 @@
   <header class="pill-nav-wrap">
     <div class="pill-nav">
       <a href="/store" class="brand">
-        <div class="brand-mark">M</div>
+        <div class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 31 12 7l17 11z" fill="#ffc24b"/><path d="M54 31 52 7 35 18z" fill="#ffc24b"/><path d="M14.5 26 15.4 14l8 5.4zM49.5 26l-.9-12-8 5.4z" fill="#ff8fab"/><path d="M9 35c0-12 10-19 23-19s23 7 23 19c0 14-10 22-23 22S9 49 9 35z" fill="#ffc24b"/><ellipse cx="23" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><ellipse cx="41" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><circle cx="24.2" cy="33.2" r="1.1" fill="#fff"/><circle cx="42.2" cy="33.2" r="1.1" fill="#fff"/><path d="M29.4 42h5.2L32 45z" fill="#ff8fab"/><path d="M32 45v2m0 0c-1.2 1.8-3.4 2-5 .8M32 47c1.2 1.8 3.4 2 5 .8" fill="none" stroke="#15111b" stroke-width="1.5" stroke-linecap="round"/><g fill="none" stroke="#f7efe6" stroke-width="1.4" stroke-linecap="round"><path d="M3 40l11 2M3 47l11-2M61 40l-11 2M61 47l-11-2"/></g></svg></div>
         <div>
           <div class="brand-title">meovv Store</div>
           <div class="brand-sub">ร้านแต่งโปรไฟล์ &amp; ยศ VIP</div>
@@ -641,7 +647,7 @@
 
     <div class="drawer-user-card" onclick="toggleDrawer(false);swTab('myorders')">
       <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-        <div class="verified-ava" id="drawerUserAva" style="width:38px;height:38px;">M</div>
+        <div class="verified-ava" id="drawerUserAva" style="width:38px;height:38px;"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 31 12 7l17 11z" fill="#ffc24b"/><path d="M54 31 52 7 35 18z" fill="#ffc24b"/><path d="M14.5 26 15.4 14l8 5.4zM49.5 26l-.9-12-8 5.4z" fill="#ff8fab"/><path d="M9 35c0-12 10-19 23-19s23 7 23 19c0 14-10 22-23 22S9 49 9 35z" fill="#ffc24b"/><ellipse cx="23" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><ellipse cx="41" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><circle cx="24.2" cy="33.2" r="1.1" fill="#fff"/><circle cx="42.2" cy="33.2" r="1.1" fill="#fff"/><path d="M29.4 42h5.2L32 45z" fill="#ff8fab"/><path d="M32 45v2m0 0c-1.2 1.8-3.4 2-5 .8M32 47c1.2 1.8 3.4 2 5 .8" fill="none" stroke="#15111b" stroke-width="1.5" stroke-linecap="round"/><g fill="none" stroke="#f7efe6" stroke-width="1.4" stroke-linecap="round"><path d="M3 40l11 2M3 47l11-2M61 40l-11 2M61 47l-11-2"/></g></svg></div>
         <div style="min-width:0;">
           <div style="font-size:13.5px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="drawerUserName">ผู้เยี่ยมชมร้าน</div>
           <div style="font-size:11.5px;color:var(--muted);" id="drawerUserSub">กดเพื่อดูประวัติคำสั่งซื้อ &amp; คีย์</div>
@@ -661,7 +667,7 @@
     <!-- HERO DISCOVERY -->
     <section class="hero-card" id="storeHero">
       <h1 class="hero-title">ร้านแต่งโปรไฟล์ Discord<br>กรอบกิ๊ฟท์ &amp; ยศ VIP</h1>
-      <p class="hero-sub">รวมกรอบอวตาร เอฟเฟกต์โปรไฟล์ และไอเทมดิจิทัล ลองใส่กับรูปโปรไฟล์จริงได้ก่อนซื้อ ส่งอัตโนมัติ 24 ชม.</p>
+      <p class="hero-sub">รวมกรอบอวตาร เอฟเฟกต์โปรไฟล์ ยศ VIP และคีย์พร้อมส่ง ลองใส่กับรูปจริงได้ก่อนสั่ง</p>
 
       <form class="search-pill" onsubmit="handleUnifiedSearch(event)">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -694,9 +700,9 @@
     <!-- SHOP STATUS & WALLET STRIP -->
     <section class="verified-card">
       <div class="verified-left">
-        <div class="verified-ava">M</div>
+        <div class="verified-ava"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 31 12 7l17 11z" fill="#ffc24b"/><path d="M54 31 52 7 35 18z" fill="#ffc24b"/><path d="M14.5 26 15.4 14l8 5.4zM49.5 26l-.9-12-8 5.4z" fill="#ff8fab"/><path d="M9 35c0-12 10-19 23-19s23 7 23 19c0 14-10 22-23 22S9 49 9 35z" fill="#ffc24b"/><ellipse cx="23" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><ellipse cx="41" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><circle cx="24.2" cy="33.2" r="1.1" fill="#fff"/><circle cx="42.2" cy="33.2" r="1.1" fill="#fff"/><path d="M29.4 42h5.2L32 45z" fill="#ff8fab"/><path d="M32 45v2m0 0c-1.2 1.8-3.4 2-5 .8M32 47c1.2 1.8 3.4 2 5 .8" fill="none" stroke="#15111b" stroke-width="1.5" stroke-linecap="round"/><g fill="none" stroke="#f7efe6" stroke-width="1.4" stroke-linecap="round"><path d="M3 40l11 2M3 47l11-2M61 40l-11 2M61 47l-11-2"/></g></svg></div>
         <div style="min-width:0;">
-          <div class="verified-title" id="storeBotBadge">ระบบหน้าร้านพร้อมให้บริการ</div>
+          <div class="verified-title" id="storeBotBadge">หน้าร้านพร้อมรับออเดอร์</div>
           <div class="verified-sub">โอนผ่าน <strong id="storeWalletBadge" style="color:#fff;font-family:var(--mono);">080-000-0000</strong> · รองรับซองอั่งเปา, PromptPay QR และยอดกระเป๋า</div>
         </div>
       </div>
@@ -837,13 +843,13 @@
       <aside class="panel" id="aiSidebarPanel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
           <div>
-            <strong style="font-size:14.5px;color:#fff;">ผู้ช่วยร้านค้า</strong>
-            <div style="font-size:11px;color:var(--muted);" id="aiSubLbl">แนะนำสินค้า &amp; เช็กโปรโมชัน</div>
+            <strong style="font-size:14.5px;color:#fff;">สอบถามสินค้า</strong>
+            <div style="font-size:11px;color:var(--muted);" id="aiSubLbl">แนะนำกรอบ ยศ VIP &amp; วิธีโอน</div>
           </div>
-          <span class="badge b-mint" id="storeAiBadge">ออนไลน์</span>
+          <span class="badge b-mint" id="storeAiBadge">ตอบไว</span>
         </div>
         <div id="aiLog" class="ai-log">
-          <div class="ai-m bot">สวัสดีครับ อยากได้ยศ VIP, ชุดตกแต่งเซิร์ฟ หรือหากรอบโปรไฟล์ Discord แนวไหน ถามผมได้เลยครับ</div>
+          <div class="ai-m bot">อยากได้กรอบแนวไหน ยศ VIP หรือเช็กวิธีโอน ทักถามตรงนี้ได้เลย</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <button type="button" class="q-chip" onclick="quickAsk('มีสินค้าอะไรบ้าง ราคาเท่าไหร่')">มีสินค้าอะไรบ้าง?</button>
@@ -858,10 +864,12 @@
 
     <footer class="site-foot">
       <span>meovv Store · เชื่อมสต็อกและกระเป๋าเงินเดียวกับ Discord Studio</span>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
         <a href="/">Discord Studio</a>
         <a href="/store">หน้าร้านค้า</a>
         <a href="/invite">เชิญบอท</a>
+        <button type="button" class="footer-link-btn" onclick="openLegalModal('terms')">เงื่อนไขการใช้งาน</button>
+        <button type="button" class="footer-link-btn" onclick="openLegalModal('privacy')">ความเป็นส่วนตัว</button>
       </div>
     </footer>
   </main>
@@ -1077,6 +1085,20 @@
     </div>
   </div>
 
+  <!-- LEGAL MODAL -->
+  <div class="modal-bg" id="legalModal" onclick="if(event.target.id==='legalModal')closeLegalModal()">
+    <div class="modal" style="max-width:540px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 id="legalModalTitle" style="margin:0;font-size:16px;">เงื่อนไขการใช้งาน</h3>
+        <button type="button" class="circle-btn" onclick="closeLegalModal()" aria-label="ปิด">✕</button>
+      </div>
+      <div id="legalModalBody" style="font-size:13px;line-height:1.75;color:var(--ink-2);max-height:62vh;overflow-y:auto;"></div>
+      <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+        <button type="button" class="btn btn-white btn-sm" onclick="closeLegalModal()">ปิด</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     let walletPhone = '0800000000';
     let walletState = { authenticated: false, balance: 0, discordUserId: '' };
@@ -1094,6 +1116,7 @@
     let activePayMethod = 'voucher';
 
     const DEFAULT_AVATAR_SVG = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#18181f"/><circle cx="60" cy="46" r="22" fill="#e4e4e7"/><path d="M24 106c6-20 22-30 36-30s30 10 36 30" fill="#e4e4e7"/></svg>');
+    const STORE_CAT_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 31 12 7l17 11z" fill="#ffc24b"/><path d="M54 31 52 7 35 18z" fill="#ffc24b"/><path d="M14.5 26 15.4 14l8 5.4zM49.5 26l-.9-12-8 5.4z" fill="#ff8fab"/><path d="M9 35c0-12 10-19 23-19s23 7 23 19c0 14-10 22-23 22S9 49 9 35z" fill="#ffc24b"/><ellipse cx="23" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><ellipse cx="41" cy="35" rx="3.3" ry="4.4" fill="#15111b"/><circle cx="24.2" cy="33.2" r="1.1" fill="#fff"/><circle cx="42.2" cy="33.2" r="1.1" fill="#fff"/><path d="M29.4 42h5.2L32 45z" fill="#ff8fab"/><path d="M32 45v2m0 0c-1.2 1.8-3.4 2-5 .8M32 47c1.2 1.8 3.4 2 5 .8" fill="none" stroke="#15111b" stroke-width="1.5" stroke-linecap="round"/><g fill="none" stroke="#f7efe6" stroke-width="1.4" stroke-linecap="round"><path d="M3 40l11 2M3 47l11-2M61 40l-11 2M61 47l-11-2"/></g></svg>';
 
     try {
       cartItems = JSON.parse(localStorage.getItem('meovv_cart_v1') || '[]');
@@ -1486,13 +1509,13 @@
       const items = currentFeedMode === 'popular' ? (catalogState.popularProducts || []) : (catalogState.newProducts || []);
       grid.innerHTML = '';
       if (!items.length) {
-        grid.innerHTML = '<div class="panel" style="grid-column:1/-1;color:var(--ink-2);">ไม่พบรายการสินค้า DeCoS ชั่วคราว หรือกำลังเชื่อมต่อ XM API</div>';
+        grid.innerHTML = '<div class="panel" style="grid-column:1/-1;color:var(--ink-2);">ไม่พบรายการกรอบโปรไฟล์ชั่วคราว กรุณารอสักครู่แล้วลองใหม่</div>';
         return;
       }
       items.slice(0, 8).forEach(p => {
         grid.appendChild(buildProductCard({
           title: p.nameTh || p.name,
-          subtitle: `${p.collection || 'DeCoS'} · ${p.typeLabel || 'กรอบโปรไฟล์'}`,
+          subtitle: `${p.collection || 'กรอบโปรไฟล์'} · ${p.typeLabel || 'กรอบโปรไฟล์'}`,
           price: p.salePrice,
           image: p.image,
           isNew: p.isNew,
@@ -1545,7 +1568,7 @@
         col.items.slice(0, 4).forEach(p => {
           grid.appendChild(buildProductCard({
             title: p.nameTh || p.name,
-            subtitle: `${col.name} · ${p.typeLabel || 'DeCoS'}`,
+            subtitle: `${col.name} · ${p.typeLabel || 'กรอบโปรไฟล์'}`,
             price: p.salePrice,
             image: p.image,
             isNew: p.isNew,
@@ -2259,8 +2282,10 @@
     function handleCheckoutSlipFile(file) {
       if (!file) return;
       const st = document.getElementById('chkStatus');
+      const objUrl = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
+        URL.revokeObjectURL(objUrl);
         if (typeof jsQR !== 'function') {
           showSt(st, 'err', 'ตัวอ่าน QR กำลังโหลด กรุณาลองใหม่ในอีกสักครู่');
           return;
@@ -2281,7 +2306,12 @@
         if (inp) inp.value = q.data;
         payOrderSlip({ preventDefault() {} });
       };
-      img.src = URL.createObjectURL(file);
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        showSt(st, 'err', 'ไม่สามารถอ่านไฟล์รูปภาพนี้ได้ กรุณาเลือกไฟล์รูปสลิป .png หรือ .jpg');
+        showToast('อ่านไฟล์รูปสลิปไม่สำเร็จ', 'err');
+      };
+      img.src = objUrl;
     }
 
     async function payOrderSlip(e) {
@@ -2461,11 +2491,11 @@
         });
         const d = await r.json();
         tp.remove();
-        document.getElementById('aiSubLbl').textContent = 'แนะนำสินค้า & คำสั่งซื้อ';
-        appendAiMsg('bot', d.reply || 'ไม่พบคำตอบ');
+        document.getElementById('aiSubLbl').textContent = 'แนะนำกรอบ ยศ VIP & วิธีโอน';
+        appendAiMsg('bot', d.reply || 'ลองพิมพ์ถามใหม่อีกทีนะ');
       } catch {
         tp.remove();
-        appendAiMsg('bot', 'ไม่สามารถเชื่อมต่อผู้ช่วยร้านค้าได้ชั่วคราว');
+        appendAiMsg('bot', 'ตอนนี้ตอบกลับไม่ได้ชั่วคราว ลองส่งใหม่อีกทีนะ');
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'ส่ง'; }
       }
@@ -2476,14 +2506,14 @@
         const [, invRes] = await Promise.all([fetch('/api/ai/status'), fetch('/api/invite-config')]);
         const inv = await invRes.json().catch(() => null);
         const aiBadge = document.getElementById('storeAiBadge');
-        if (aiBadge) aiBadge.textContent = 'ออนไลน์';
+        if (aiBadge) aiBadge.textContent = 'พร้อมตอบ';
         const botBadge = document.getElementById('storeBotBadge');
         if (inv?.ok && botBadge) {
           botBadge.textContent = inv.status === 'online'
-            ? 'ระบบส่งมอบอัตโนมัติพร้อมใช้งานตลอด 24 ชม.'
+            ? 'บอทออนไลน์ · ส่งคีย์และยศเข้า Discord ทันที'
             : inv.status === 'ready'
-              ? 'ระบบส่งมอบพร้อมใช้งาน'
-              : 'หน้าร้านออนไลน์ 24 ชม.';
+              ? 'หน้าร้านพร้อมรับออเดอร์'
+              : 'หน้าร้านออนไลน์';
         }
       } catch {}
     }
@@ -2529,7 +2559,7 @@
           if (btn) btn.innerHTML = '<span class="user-pill-txt">เข้าสู่ระบบ Discord</span>';
           if (dName) dName.textContent = 'ผู้เยี่ยมชมร้าน';
           if (dSub) dSub.textContent = 'กดเพื่อดูประวัติคำสั่งซื้อ & คีย์';
-          if (dAva) dAva.textContent = 'M';
+          if (dAva) dAva.innerHTML = STORE_CAT_SVG;
           outBtn?.classList.add('hidden');
         }
         await fetchStoreWallet();
@@ -2547,7 +2577,7 @@
         const r = await fetch('/api/auth/url?mode=login', { credentials: 'include' });
         const d = await r.json().catch(() => null);
         if (!r.ok || !d?.url) {
-          showToast(d?.error || 'ยังไม่ได้ตั้งค่า Discord OAuth2 ใน Secrets', 'err');
+          showToast(d?.error || 'ระบบเข้าสู่ระบบ Discord ยังไม่พร้อมใช้งานชั่วคราว', 'err');
           return;
         }
         const popup = window.open(d.url, 'meovv_store_oauth', 'width=540,height=740');
@@ -2596,7 +2626,61 @@
       }
     });
 
+    function openLegalModal(kind) {
+      const titleEl = document.getElementById('legalModalTitle');
+      const bodyEl = document.getElementById('legalModalBody');
+      const modalEl = document.getElementById('legalModal');
+      if (!titleEl || !bodyEl || !modalEl) return;
+      const isPrivacy = kind === 'privacy';
+      titleEl.textContent = isPrivacy ? 'นโยบายความเป็นส่วนตัว' : 'เงื่อนไขการใช้งาน';
+      bodyEl.innerHTML = '';
+      const lines = isPrivacy
+        ? [
+            '1. ข้อมูลบัญชี Discord และประวัติคำสั่งซื้อถูกใช้เพื่อยืนยันตัวตน เชื่อมยอดกระเป๋า และส่งมอบคีย์หรือยศ VIP เท่านั้น',
+            '2. การชำระเงินผ่านซองอั่งเปา TrueMoney และ PromptPay QR ตรวจสอบผ่านเซิร์ฟเวอร์โดยตรง ไม่เก็บข้อมูลบัตรหรือรหัสผ่านส่วนตัว',
+            '3. หากซิงค์รายการโปรดหรือใบเสร็จขึ้น Cloud ข้อมูลจะถูกผูกสิทธิ์กับบัญชีของคุณเท่านั้น'
+          ]
+        : [
+            '1. ร้าน meovv Store ขายกรอบโปรไฟล์ Discord เอฟเฟกต์ ยศ VIP และคีย์ดิจิทัลพร้อมส่งหลังชำระเงิน',
+            '2. กรุณาตรวจสอบ Discord User ID และรายละเอียดสินค้าก่อนกดชำระเงิน คีย์ดิจิทัลที่เปิดใช้งานแล้วไม่สามารถยกเลิกได้',
+            '3. หากไม่ได้รับสินค้าหรือพบปัญหายอดโอน สามารถนำเลขออเดอร์ติดต่อผ่าน Ticket หรือเช็กสถานะในแท็บเช็กออเดอร์ได้ทันที'
+          ];
+      lines.forEach(text => {
+        const p = document.createElement('p');
+        p.style.margin = '0 0 10px';
+        p.textContent = text;
+        bodyEl.appendChild(p);
+      });
+      modalEl.classList.add('open');
+    }
+    function closeLegalModal() {
+      document.getElementById('legalModal')?.classList.remove('open');
+    }
+    if (!window.matchMedia('(pointer:coarse)').matches) {
+      document.querySelectorAll('.hero-card, .panel').forEach(el => {
+        el.addEventListener('pointermove', e => {
+          const r = el.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          el.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+          el.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+        });
+      });
+    }
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeLegalModal();
+        closeChk();
+        closeWalletModal();
+        closeAllCollectionsModal();
+        closeTryOnModal();
+        closeCartDrawer();
+        toggleDrawer(false);
+      }
+    });
+
     document.getElementById('checkoutModal').onclick = e => { if (e.target.id === 'checkoutModal') closeChk(); };
+    const initTryAvatar = document.getElementById('tryOnAvatarImg');
+    if (initTryAvatar && !initTryAvatar.getAttribute('src')) initTryAvatar.src = DEFAULT_AVATAR_SVG;
     syncCartUi();
     syncFavoritesUi();
     loadXmCatalog();

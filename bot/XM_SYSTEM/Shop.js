@@ -18,8 +18,8 @@ const send = async (client, channelId, payload) => {
 async function Deliver(client, order) {
     const user = await client.users.fetch(order.userId).catch(() => null);
     const text = order.status === 'success'
-        ? ```🎁`` **${order.name}**\n${order.gifts.join('\n')}\n︲${order.ref}`
-        : ```❌`` สั่งซื้อ **${order.name}** ไม่สำเร็จ คืนเงิน ${order.price} บาทแล้ว\n︲${order.ref}`;
+        ? `\`🎁\` **${order.name}**\n${order.gifts.join('\n')}\n︲${order.ref}`
+        : `\`❌\` สั่งซื้อ **${order.name}** ไม่สำเร็จ คืนเงิน ${order.price} บาทแล้ว\n︲${order.ref}`;
     const dm = await user?.send(text).catch(() => null);
     if (!dm) {
         order.dmFailed = true;

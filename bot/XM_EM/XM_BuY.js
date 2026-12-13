@@ -4,7 +4,7 @@ const { absolute } = require('../XM_API/XM_Client');
 const { salePrice } = require('../XM_API/XM_GetProduct');
 
 const clean = s => String(s ?? '-').replace(/`/g, '').slice(0, 100);
-const base = () => new EmbedBuilder().setColor(config.Color);
+const base = () => new EmbedBuilder().setColor(config.Color || '#e12d84');
 
 function SearchResult(query, products) {
     const options = products.slice(0, 24).map(p => {
@@ -27,15 +27,20 @@ function SearchResult(query, products) {
 function ProductView(p) {
     const price = salePrice(p.price);
     const embed = base().setDescription([
-        '### ⸺ Oders Decos Gift',
+        '### ⸺ รายละเอียดกรอบของขวัญ Discord',
         `**สินค้า : ${p.name_th || p.name}**`,
         `**ประเภท** : \`\`${clean(p.type_label)}\`\``,
         `**คอลเลกชั่น** : \`\`${clean(p.collection_name)}\`\``,
         `**ราคาขาย** : \`\`${price.toFixed(2)} บาท\`\``
     ].join('\n'));
     const picture = absolute(p.motion_url || p.image_url);
-    if (p.banner) embed.setThumbnail(picture).setImage(p.banner);
-    else embed.setImage(picture);
+    const hasBanner = typeof p.banner === 'string' && /^https?:\/\//i.test(p.banner);
+    if (hasBanner) {
+        if (picture) embed.setThumbnail(picture);
+        embed.setImage(p.banner);
+    } else if (picture) {
+        embed.setImage(picture);
+    }
     return {
         embeds: [embed],
         components: [new ActionRowBuilder().addComponents(

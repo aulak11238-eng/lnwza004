@@ -333,6 +333,43 @@
       color: var(--muted);
     }
 
+    .invite-callback-box {
+      width: 100%;
+      margin-top: 4px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--ink-2);
+    }
+
+    .invite-callback-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink);
+      list-style: none;
+    }
+
+    .invite-callback-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+
+    .invite-callback-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+    }
+
     /* Confirm View inside Hero Left */
     .confirm-panel {
       display: none;
@@ -771,6 +808,7 @@
               </svg>
               <span data-i18n="inviteBtn">เพิ่มบอทเข้าเซิร์ฟเวอร์</span>
             </button>
+            <a id="directBotInviteQuick" href="#" target="_blank" rel="noopener noreferrer" class="btn-text" style="display:none;" data-i18n="directInviteQuick">เชิญบอทโดยตรง (ไม่ต้องตั้ง Redirect) ↗</a>
             <a href="/store" class="btn-text" data-i18n="openStoreCta">เปิดหน้าร้านค้า →</a>
           </div>
           <p class="quiet-meta" data-i18n="quietMeta">ซิงค์กับ Studio · รองรับซองอั่งเปา TrueMoney และ PromptPay · ส่งของอัตโนมัติทาง DM</p>
@@ -792,6 +830,22 @@
             <a href="/store" class="btn-text" data-i18n="goStoreBtn">เปิดหน้าร้าน</a>
             <button type="button" class="btn-text" id="backBtn" data-i18n="backBtn">ย้อนกลับ</button>
           </div>
+          <details id="inviteRedirectHelper" class="invite-callback-box" style="display:none;">
+            <summary data-i18n="redirectHelperTitle">🔗 ลิงก์ Callback สำหรับตั้งค่าใน Discord Developer Portal</summary>
+            <p style="margin:8px 0 0;font-size:0.78rem;line-height:1.5;" data-i18n="redirectHelperHint">หากขึ้นว่า redirect_uri ไม่ถูกต้อง ให้นำลิงก์นี้ไปเพิ่มใน Discord Developer Portal → OAuth2 → Redirects:</p>
+            <div class="invite-callback-row">
+              <input type="text" id="inviteRedirectUriDisp" readonly aria-label="Discord OAuth Redirect URI">
+              <button type="button" class="btn-text" id="copyInviteRedirectBtn" style="padding:7px 12px;font-size:0.78rem;" data-i18n="copyBtn">คัดลอก</button>
+            </div>
+            <div id="inviteAltRedirectRow" style="display:none;margin-top:8px;">
+              <div style="font-size:0.74rem;color:var(--muted);" data-i18n="altRedirectHint">ลิงก์สำรอง (โหมดแชร์):</div>
+              <div class="invite-callback-row">
+                <input type="text" id="inviteAltRedirectUriDisp" readonly aria-label="Discord OAuth Shared Redirect URI">
+                <button type="button" class="btn-text" id="copyInviteAltRedirectBtn" style="padding:7px 12px;font-size:0.78rem;" data-i18n="copyBtn">คัดลอก</button>
+              </div>
+            </div>
+            <div id="inviteCopyFeedback" style="margin-top:6px;font-size:0.74rem;color:var(--mint);display:none;"></div>
+          </details>
         </div>
       </div>
 
@@ -843,7 +897,7 @@
       <article class="cap-item">
         <span class="cap-num">02</span>
         <h3 data-i18n="cap2Title">ร้านค้ากรอบโปรไฟล์และ VIP 24 ชม.</h3>
-        <p data-i18n="cap2Desc">เปิดขายกรอบตกแต่งโปรไฟล์ คีย์ดิจิทัล และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด</p>
+        <p data-i18n="cap2Desc">เปิดขายกรอบตกแต่งโปรไฟล์ คีย์พร้อมส่ง และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด</p>
       </article>
       <article class="cap-item">
         <span class="cap-num">03</span>
@@ -885,11 +939,16 @@
         heroTitle: 'บอทเดียวจบสำหรับจัดเซิร์ฟ ขายกรอบ และดูแลสมาชิก',
         heroLead: 'ติดตั้งครั้งเดียวได้ครบทั้งตัวสร้างห้องและยศอัตโนมัติ หน้าร้านกรอบโปรไฟล์ในแชทตลอด 24 ชม. พร้อมส่งมอบคีย์และเปิด Ticket ในเซิร์ฟเวอร์ของคุณ',
         inviteBtn: 'เพิ่มบอทเข้าเซิร์ฟเวอร์',
+        directInviteQuick: 'เชิญบอทโดยตรง (ไม่ต้องตั้ง Redirect) ↗',
         openStoreCta: 'เปิดหน้าร้านค้า →',
         quietMeta: 'ซิงค์กับ Studio · รองรับซองอั่งเปา TrueMoney และ PromptPay · ส่งของอัตโนมัติทาง DM',
         confirmTitle: 'พร้อมเชื่อมต่อเซิร์ฟเวอร์แล้ว',
         confirmDesc: 'คุณสามารถเปิดหน้าต่าง Discord เพื่อเลือกเซิร์ฟเวอร์ หรือเข้าไปตั้งค่าแม่แบบห้องและสต็อกร้านต่อได้ทันที',
-        openOAuthBtn: 'เลือกเซิร์ฟเวอร์ใน Discord ↗',
+        openOAuthBtn: 'เชิญบอทเข้าเซิร์ฟเวอร์โดยตรง ↗',
+        redirectHelperTitle: '🔗 ลิงก์ Callback สำหรับตั้งค่าใน Discord Developer Portal',
+        redirectHelperHint: 'หากขึ้นว่า redirect_uri ไม่ถูกต้อง ให้นำลิงก์นี้ไปเพิ่มใน Discord Developer Portal → OAuth2 → Redirects:',
+        altRedirectHint: 'ลิงก์สำรอง (โหมดแชร์):',
+        copyBtn: 'คัดลอก',
         goStudioBtn: 'เปิด Studio',
         goStoreBtn: 'เปิดหน้าร้าน',
         backBtn: 'ย้อนกลับ',
@@ -899,7 +958,7 @@
         cap1Title: 'สร้างโครงสร้างเซิร์ฟอัตโนมัติ',
         cap1Desc: 'ออกแบบหมวดหมู่ ห้องแชท และยศใน Studio แล้วส่งเข้า Discord ด้วยคำสั่ง /meovv ไม่ต้องไล่สร้างทีละห้อง',
         cap2Title: 'ร้านค้ากรอบโปรไฟล์และ VIP 24 ชม.',
-        cap2Desc: 'เปิดขายกรอบตกแต่งโปรไฟล์ คีย์ดิจิทัล และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด',
+        cap2Desc: 'เปิดขายกรอบตกแต่งโปรไฟล์ คีย์พร้อมส่ง และยศพิเศษได้ทั้งในแชท Discord และบนหน้าร้านออนไลน์ที่ซิงค์สต็อกกันตลอด',
         cap3Title: 'รับเรื่อง Ticket และดูแลสมาชิก',
         cap3Desc: 'ลูกค้ากดเปิดห้องพูดคุย เช็กประวัติคำสั่งซื้อ หรือรับลิงก์ของรางวัลผ่าน DM ได้ทันทีโดยไม่ต้องรอแอดมินตอบ',
         supportLink: 'ศูนย์ช่วยเหลือ',
@@ -913,7 +972,7 @@
         statusPreview: 'พร้อมทดลองใช้งาน',
         dcHelp: '<strong class="embed-title">✨ เมนูหลักของเซิร์ฟเวอร์ (/meovv)</strong>จัดวางหมวดหมู่ สร้างห้องแชท ตั้งยศอัตโนมัติ และเปิดหน้าจัดการร้านได้ทันทีจากใน Discord',
         dcGifts: '<strong class="embed-title">🎁 ร้านกรอบโปรไฟล์ Discord (/gifts)</strong>เลือกกรอบตกแต่งโปรไฟล์พร้อมเติมเงินผ่านซองอั่งเปา TrueMoney แล้วรับลิงก์ส่งตรงเข้า DM ตลอด 24 ชม.',
-        dcStock: '<strong class="embed-title">📦 คลังสต็อกและยศ VIP (/stock)</strong>เลือกซื้อยศพิเศษหรือคีย์ดิจิทัล ระบบมอบยศให้ทันทีและซิงค์ยอดคงเหลือกับหน้าร้าน /store',
+        dcStock: '<strong class="embed-title">📦 คลังสต็อกและยศ VIP (/stock)</strong>เลือกซื้อยศพิเศษหรือคีย์พร้อมส่ง ระบบมอบยศให้ทันทีและซิงค์ยอดคงเหลือกับหน้าร้าน /store',
         dcTicket: '<strong class="embed-title">🎫 เปิดห้องติดต่อแอดมิน (/ticket)</strong>สร้างห้องสนทนาส่วนตัวสำหรับสอบถามปัญหา แจ้งสลิป หรือรับบริการหลังการขายแบบเป็นสัดส่วน',
         dcAi: '<strong class="embed-title">💬 ผู้ช่วยแนะนำสินค้าและจัดเซิร์ฟ (/ai)</strong>ช่วยแนะนำกรอบโปรไฟล์ตามงบประมาณ และตอบคำถามเกี่ยวกับวิธีสั่งซื้อให้สมาชิกในห้อง',
         info: {
@@ -929,11 +988,16 @@
         heroTitle: 'One bot for server setup, frame shop, and member care.',
         heroLead: 'Install once to automate channels and roles, run a 24/7 Discord profile frame shop, and deliver keys or support tickets directly inside your server.',
         inviteBtn: 'Add Bot to Server',
+        directInviteQuick: 'Direct Bot Invite (No Redirect URI) ↗',
         openStoreCta: 'Open Storefront →',
         quietMeta: 'Synced with Studio · TrueMoney & PromptPay ready · Instant DM delivery',
         confirmTitle: 'Ready to Connect Server',
         confirmDesc: 'Open the Discord authorization prompt to select your server, or jump into Studio and Storefront to customize settings.',
-        openOAuthBtn: 'Select Server on Discord ↗',
+        openOAuthBtn: 'Direct Bot Invite in Discord ↗',
+        redirectHelperTitle: '🔗 Callback URL for Discord Developer Portal',
+        redirectHelperHint: 'If Discord shows invalid redirect_uri, add this URL under Discord Developer Portal → OAuth2 → Redirects:',
+        altRedirectHint: 'Backup URL (Shared mode):',
+        copyBtn: 'Copy',
         goStudioBtn: 'Open Studio',
         goStoreBtn: 'Open Store',
         backBtn: 'Back',
@@ -1049,14 +1113,31 @@
         liveInviteConfig = d;
         selectedPreviewGif = d.homeImage || (d.gifs && d.gifs[0]?.url) || '';
         const anchor = document.getElementById('realInviteAnchor');
+        const quickAnchor = document.getElementById('directBotInviteQuick');
         const desc = document.getElementById('confirmDescText');
+        const helper = document.getElementById('inviteRedirectHelper');
+        const uriInp = document.getElementById('inviteRedirectUriDisp');
+        const altRow = document.getElementById('inviteAltRedirectRow');
+        const altInp = document.getElementById('inviteAltRedirectUriDisp');
         if (d.inviteUrl && anchor) {
           anchor.href = d.inviteUrl;
           anchor.style.display = 'inline-flex';
           if (desc) {
             desc.textContent = currentLang === 'th'
-              ? 'กดปุ่มด้านล่างเพื่อเลือกเซิร์ฟเวอร์และยืนยันสิทธิ์การเชิญบอทผ่านหน้าต่าง Discord ได้เลย'
-              : 'Click below to choose your server and authorize the bot directly in Discord.';
+              ? 'กดปุ่มด้านล่างเพื่อเลือกเซิร์ฟเวอร์และเชิญบอทเข้าห้องได้ทันที (ไม่ต้องตั้ง Redirect URI)'
+              : 'Click below to pick a server and invite the bot directly in Discord.';
+          }
+        }
+        if (d.inviteUrl && quickAnchor) {
+          quickAnchor.href = d.inviteUrl;
+          quickAnchor.style.display = 'inline-flex';
+        }
+        if (helper && uriInp && d.redirectUri) {
+          uriInp.value = d.redirectUri;
+          helper.style.display = 'block';
+          if (altRow && altInp && d.altRedirectUri && d.altRedirectUri !== d.redirectUri) {
+            altInp.value = d.altRedirectUri;
+            altRow.style.display = 'block';
           }
         }
         syncStatusLabel();
@@ -1139,10 +1220,28 @@
         inviteOAuthPopup = null;
         defaultView.style.display = 'none';
         confirmView.classList.add('show');
+        const helper = document.getElementById('inviteRedirectHelper');
+        if (helper) helper.open = true;
         const desc = document.getElementById('confirmDescText');
         if (desc) desc.textContent = event.data.error || 'Discord authorization cancelled';
       }
     });
+
+    async function copyInviteRedirect(inputId) {
+      const inp = document.getElementById(inputId);
+      const fb = document.getElementById('inviteCopyFeedback');
+      if (!inp?.value) return;
+      try {
+        await navigator.clipboard.writeText(inp.value);
+        if (fb) {
+          fb.textContent = currentLang === 'th' ? 'คัดลอก Callback URL แล้ว' : 'Callback URL copied';
+          fb.style.display = 'block';
+        }
+      } catch {}
+    }
+
+    document.getElementById('copyInviteRedirectBtn')?.addEventListener('click', () => copyInviteRedirect('inviteRedirectUriDisp'));
+    document.getElementById('copyInviteAltRedirectBtn')?.addEventListener('click', () => copyInviteRedirect('inviteAltRedirectUriDisp'));
 
     inviteBtn.addEventListener('click', async () => {
       if (liveInviteConfig.oauthConfigured) {

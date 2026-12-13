@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { listGifAssets, resolveSafeGif } from './lib/assets.js';
+import { ensureCuratedGifAssets } from './lib/gifs.js';
 import { createAuthManager } from './lib/auth.js';
 import { createStoreManager } from './lib/store.js';
 import { createBotManager } from './lib/botManager.js';
@@ -12,6 +13,8 @@ import { getAiConfig, callDeepSeek, fallbackChatReply, fallbackBlueprint } from 
 import { redeemTrueMoneyVoucher } from './lib/voucher.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { buildPromptPayPayload } from './lib/payments.js';
+import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure } from './lib/analyze.js';
+import { hasBannerStyle, renderBannerPng } from './lib/banners.js';
 import QRCode from 'qrcode';
 import {
   DISCORD_API_BASE,
@@ -19,6 +22,7 @@ import {
   SESSION_COOKIE_NAME,
   STATE_COOKIE_NAME,
   attachSessionDb,
+  buildDirectBotInviteUrl,
   buildDiscordAuthorizeUrl,
   buildPublicSessionView,
   consumeOAuthState,
@@ -30,16 +34,18 @@ import {
   getRedirectUri,
   isAllowedRequestOrigin,
   renderOAuthCallbackHtml,
+  resolveAppUrlForRequest,
   saveDiscordSession,
   updateDiscordSession
 } from './lib/discordOAuth.js';
 
-const authLimiter = createRateLimiter({ windowMs: 5 * 60_000, max: 12, message: 'ลองปลดล็อกหลายครั้งเกินไป กรุณารอสักครู่' });
-const voucherLimiter = createRateLimiter({ windowMs: 60_000, max: 15, message: 'ส่งตรวจซองถี่เกินไป กรุณารอสักครู่' });
-const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20, message: 'ใช้งาน AI ถี่เกินไป กรุณารอสักครู่' });
+const authLimiter = createRateLimiter({ windowMs: 5 * 60_000, max: 12, message: 'ลองปลดล็อกถี่เกินไป รอสักครู่ค่อยลองใหม่' });
+const voucherLimiter = createRateLimiter({ windowMs: 60_000, max: 15, message: 'ส่งตรวจซองถี่เกินไป รอสักครู่' });
+const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20, message: 'ส่งข้อความถี่เกินไป รอสักครู่ค่อยลองใหม่นะ' });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+ensureCuratedGifAssets(__dirname);
 
 const BOT_DIR = path.join(__dirname, 'bot');
 const BOT_DATA_DIR = path.join(BOT_DIR, 'XM_DATA');
@@ -155,18 +161,23 @@ app.get('/invite', (_req, res) => {
 
 /* --- Discord OAuth 2.0 Routes (Popup Login + Auto-Bot-Invite) --- */
 app.get('/api/auth/url', (req, res) => {
-  const oauthCfg = getOAuthConfigStatus();
+  const appBase = resolveAppUrlForRequest(req);
+  const oauthCfg = getOAuthConfigStatus(appBase);
+  const guildId = typeof req.query.guildId === 'string' ? req.query.guildId.trim() : '';
+  const directInviteUrl = buildDirectBotInviteUrl(oauthCfg.clientId || bot.runtime.botId, guildId);
+
   if (!oauthCfg.configured) {
     return res.status(400).json({
       ok: false,
       configured: false,
       redirectUri: oauthCfg.redirectUri,
+      altRedirectUri: oauthCfg.altRedirectUri,
+      directInviteUrl,
       error: 'ยังไม่ได้ตั้งค่าการเชื่อมต่อ Discord OAuth2 ในระบบ'
     });
   }
 
   const mode = req.query.mode === 'login' ? 'login' : 'bot';
-  const guildId = typeof req.query.guildId === 'string' ? req.query.guildId.trim() : '';
   const { state, nonce } = createOAuthState(mode);
 
   res.cookie(STATE_COOKIE_NAME, nonce, {
@@ -187,6 +198,8 @@ app.get('/api/auth/url', (req, res) => {
     configured: true,
     mode,
     redirectUri: oauthCfg.redirectUri,
+    altRedirectUri: oauthCfg.altRedirectUri,
+    directInviteUrl,
     url
   });
 });
@@ -204,7 +217,8 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
     return res.status(400).type('html').send(renderOAuthCallbackHtml(false, error || 'Invalid OAuth state'));
   }
 
-  const oauthCfg = getOAuthConfigStatus();
+  const appBase = resolveAppUrlForRequest(req);
+  const oauthCfg = getOAuthConfigStatus(appBase);
   if (!oauthCfg.configured) {
     return res.status(500).type('html').send(renderOAuthCallbackHtml(false, 'Discord OAuth is not configured on the server'));
   }
@@ -221,7 +235,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
         client_id: oauthCfg.clientId,
         client_secret: String(process.env['DISCORD_CLIENT_SECRET'] || '').trim(),
         code,
-        redirect_uri: getRedirectUri('/auth/callback')
+        redirect_uri: getRedirectUri('/auth/callback', appBase)
       }),
       signal: AbortSignal.timeout(10000)
     });
@@ -294,18 +308,21 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
 });
 
 app.get('/api/auth/status', async (req, res) => {
-  const oauthCfg = getOAuthConfigStatus();
+  const oauthCfg = getOAuthConfigStatus(resolveAppUrlForRequest(req));
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   const botGuildIds = session ? await resolveBotGuildIds() : [];
   const adminIds = getEffectiveAdminDiscordIds();
+  const effectiveClientId = oauthCfg.clientId || bot.runtime.botId || '';
 
   res.json({
     ok: true,
     configured: oauthCfg.configured,
     hasClientId: oauthCfg.hasClientId,
     redirectUri: oauthCfg.redirectUri,
-    ...buildPublicSessionView(session, botGuildIds, adminIds, oauthCfg.clientId)
+    altRedirectUri: oauthCfg.altRedirectUri,
+    directInviteUrl: buildDirectBotInviteUrl(effectiveClientId),
+    ...buildPublicSessionView(session, botGuildIds, adminIds, effectiveClientId)
   });
 });
 
@@ -357,9 +374,9 @@ app.get('/api/assets', (_req, res) => {
   res.json({ ok: true, gifs: listGifAssets(__dirname) });
 });
 
-app.get('/api/invite-config', (_req, res) => {
+app.get('/api/invite-config', (req, res) => {
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
-  const oauthCfg = getOAuthConfigStatus();
+  const oauthCfg = getOAuthConfigStatus(resolveAppUrlForRequest(req));
   const clientId = oauthCfg.clientId || bot.runtime.botId || '';
   const gifs = listGifAssets(__dirname);
   const homeImage = cfg.HomeImage && cfg.HomeImage !== 'รูป Emdeb' ? cfg.HomeImage : (gifs[0]?.rawPath || '');
@@ -372,6 +389,7 @@ app.get('/api/invite-config', (_req, res) => {
     hasToken: bot.hasBotToken(),
     oauthConfigured: oauthCfg.configured,
     redirectUri: oauthCfg.redirectUri,
+    altRedirectUri: oauthCfg.altRedirectUri,
     hasDeepSeek: getAiConfig().configured,
     aiModel: getAiConfig().model,
     color: cfg.Color,
@@ -379,9 +397,7 @@ app.get('/api/invite-config', (_req, res) => {
     profitPercent: cfg.ProfitPercent,
     walletPhone: cfg.WalletPhone,
     commands: ['/meovv', '/gifts', '/stock', '/ticket', '/ai', '/add_point', '/check'],
-    inviteUrl: /^\d{15,22}$/.test(clientId)
-      ? `https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=8&scope=bot%20applications.commands`
-      : null,
+    inviteUrl: buildDirectBotInviteUrl(clientId),
     gifs
   });
 });
@@ -521,13 +537,13 @@ app.post('/api/store/orders', (req, res) => {
 async function autoFulfillDecosOrder(order) {
   const apiKey = bot.getXmApiKey();
   if (!apiKey) {
-    return { ok: false, error: 'ยังไม่ได้ตั้งค่า XM_API_KEY ใน Settings → Secrets (รอแอดมินส่งมอบ)' };
+    return { ok: false, error: 'ระบบส่งมอบอัตโนมัติยังไม่ได้เชื่อมต่อคีย์ร้านค้า (รอแอดมินส่งมอบ)' };
   }
   const items = Array.isArray(order.items) && order.items.length
     ? order.items.filter(i => i.source === 'decos' && i.productId)
     : (order.source === 'decos' && order.productId ? [{ productId: order.productId, title: order.title }] : []);
   if (!items.length) {
-    return { ok: false, error: 'ไม่พบรายการกรอบ DeCoS ในออเดอร์นี้' };
+    return { ok: false, error: 'ไม่พบรายการกรอบโปรไฟล์ในออเดอร์นี้' };
   }
 
   try {
@@ -891,13 +907,13 @@ app.get('/api/ai/status', (_req, res) => {
 app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   const message = String(req.body?.message || '').trim().slice(0, 1200);
   const mode = String(req.body?.mode || 'studio').slice(0, 24);
-  if (!message) return res.status(400).json({ ok: false, error: 'กรุณาพิมพ์ข้อความ' });
+  if (!message) return res.status(400).json({ ok: false, error: 'พิมพ์ข้อความก่อนส่ง' });
 
   const stock = store.listPublicStock();
-  const stockSummary = stock.map(p => `- ${p.title} (฿${p.price}, ${p.unlimited ? 'พร้อมบริการ' : `เหลือ ${p.availableCount}`})`).join('\n');
+  const stockSummary = stock.map(p => `- ${p.title} (฿${p.price}, ${p.unlimited ? 'พร้อมส่ง' : `เหลือ ${p.availableCount}`})`).join('\n');
   const systemPrompt = mode === 'store'
-    ? `คุณคือผู้ช่วยขายของร้าน meovv ตอบภาษาไทยสั้น กระชับ เป็นมิตร\nสินค้าสต็อกในร้านตอนนี้:\n${stockSummary}\nนอกจากนี้ยังมีแคตตาล็อกกรอบโปรไฟล์ Discord และบริการจัดเซิร์ฟเวอร์ใน Studio (/)`
-    : `คุณคือผู้ช่วยของ meovv Discord Studio ตอบภาษาไทยกระชับ ชัดเจน\nความสามารถที่มีในเว็บ: 1) สร้างเซิร์ฟ Discord (/meovv) & Deploy 1 คลิก, 2) แต่งการ์ด Embed & .GIF พร้อมปุ่ม Ticket/รับยศ, 3) ร้านค้า Digital Stock/VIP คูปอง และกรอบโปรไฟล์ (/store), 4) หน้าเชิญบอท (/invite)\nสินค้าสต็อกร้าน:\n${stockSummary}`;
+    ? `ตอบเป็นภาษาไทยเหมือนเจ้าของร้าน meovv คุยแชทกับลูกค้าเอง สั้น ตรงประเด็น 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล บอทอัจฉริยะ หรือผู้ช่วยอัตโนมัติ ห้ามร่ายหัวข้อยาวๆ\nสินค้าสต็อกในร้านตอนนี้:\n${stockSummary}\nหน้าร้านยังมีกรอบโปรไฟล์ Discord (/store) และสแกนสลิป PromptPay / ซองทรูมันนี่`
+    : `ตอบเป็นภาษาไทยเหมือนทีมงานร้าน meovv คุยกับลูกค้าเอง สั้น กระชับ 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล หรือผู้ช่วยอัตโนมัติ\nสิ่งที่หน้าเว็บทำได้: จัดโครงห้อง-ยศ Discord (/meovv), แต่งการ์ด Embed & .GIF พร้อมปุ่มกด, หน้าร้าน /store ขายกรอบโปรไฟล์-คีย์-ยศ VIP, และหน้าเชิญบอท (/invite)\nสินค้าสต็อก:\n${stockSummary}`;
 
   const result = await callDeepSeek([
     { role: 'system', content: systemPrompt },
@@ -918,7 +934,7 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
 
 app.post('/api/ai/blueprint', aiLimiter, async (req, res) => {
   const prompt = String(req.body?.prompt || '').trim().slice(0, 500);
-  if (!prompt) return res.status(400).json({ ok: false, error: 'กรุณาพิมพ์แนวเซิร์ฟเวอร์ที่ต้องการ' });
+  if (!prompt) return res.status(400).json({ ok: false, error: 'พิมพ์แนวเซิร์ฟที่อยากได้ก่อน' });
 
   const sys = `You are a Discord Server Architect. Reply ONLY with valid JSON (no markdown fences) using this schema:
 {"themeColor":"#e12d84","cats":[{"name":"string","chs":[{"name":"string","type":"text|voice","access":"public|member|staff","tag":"verify|ticket|"}]}],"roles":[{"name":"string","color":"#hex","perm":"admin|staff|vip|member"}]}
@@ -1003,6 +1019,32 @@ app.get('/api/bot/guild-resources', async (req, res) => {
   const out = await bot.inspectGuildResources(guildId);
   if (!out.ok) return res.status(400).json(out);
   res.json(out);
+});
+
+app.get('/api/bot/guild-health', async (req, res) => {
+  const guildId = String(req.query.guildId || '').trim();
+  const gate = requireAdminOrGuildManager(req, res, guildId);
+  if (!gate.ok) return;
+  const snap = await bot.inspectGuildHealth(guildId);
+  if (!snap.ok) return res.status(400).json(snap);
+  res.json({
+    ok: true,
+    guildId,
+    guildName: snap.guild?.name || '',
+    health: analyzeGuild(snap),
+    security: analyzeSecurity(snap),
+    structure: extractStructure(snap)
+  });
+});
+
+app.post('/api/analyze-blueprint', (req, res) => {
+  try {
+    const bp = req.body?.blueprint || req.body || {};
+    const out = analyzeBlueprint(bp);
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/bot/guild-backup', async (req, res) => {
@@ -1168,7 +1210,7 @@ app.get('/api/bot/data', auth.requireAdmin, (_req, res) => {
 
 app.post('/api/bot/xm-balance', auth.requireAdmin, async (_req, res) => {
   const apiKey = bot.getXmApiKey();
-  if (!apiKey) return res.status(400).json({ ok: false, error: 'ยังไม่ได้ตั้งค่า XM_API_KEY ใน Settings → Secrets' });
+  if (!apiKey) return res.status(400).json({ ok: false, error: 'ยังไม่ได้ตั้งค่าคีย์ API ร้านค้าในระบบเซิร์ฟเวอร์' });
   try {
     const apiRes = await fetch(`${XM_API_BASE}/api/v2/balance`, {
       headers: { 'X-API-Key': apiKey },
@@ -1267,7 +1309,13 @@ app.post('/api/bot/send-embed', async (req, res) => {
   if (!embeds.length) {
     return res.status(400).json({ ok: false, error: 'ไม่พบข้อมูลการ์ด Embed' });
   }
-  const result = await bot.sendEmbedToChannel(channelId, embeds, req.body?.buttons || []);
+  const publicOrigin = resolveAppUrlForRequest(req);
+  const normalizedEmbeds = embeds.map(em => {
+    const rawImg = String(em?.imageUrl || '').trim();
+    const imageUrl = rawImg.startsWith('/') && publicOrigin ? `${publicOrigin}${rawImg}` : rawImg;
+    return { ...em, imageUrl };
+  });
+  const result = await bot.sendEmbedToChannel(channelId, normalizedEmbeds, req.body?.buttons || []);
   if (!result.ok) return res.status(400).json(result);
   res.json({ ok: true, channelName: result.channelName || '' });
 });
@@ -1275,12 +1323,9 @@ app.post('/api/bot/send-embed', async (req, res) => {
 app.post('/api/admin/orders/:ref/status', auth.requireAdmin, (req, res) => {
   try {
     const order = store.fulfillWebOrder(req.params.ref, String(req.body?.status || ''));
-    let roleGrant = { ok: false };
-    if (order.status === 'delivered' && order.roleId && order.discordUserId) {
-      roleGrant = bot.grantDiscordRole(order.discordUserId, order.roleId, `Admin Fulfill ${order.ref}`);
-    }
+    const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
     bot.notifyWebOrder(order, 'แอดมินอัปเดตสถานะออเดอร์');
-    res.json({ ok: true, order, roleGrantTriggered: Boolean(roleGrant.ok) });
+    res.json({ ok: true, order, roleGrantTriggered });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -1291,7 +1336,7 @@ app.post('/api/admin/orders/:ref/fulfill-decos', auth.requireAdmin, async (req, 
   const order = store.getOrderRaw(cleanRef);
   if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
   if (order.source !== 'decos' || !order.productId) {
-    return res.status(400).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่รายการกรอบโปรไฟล์ XM DeCoS' });
+    return res.status(400).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่รายการกรอบโปรไฟล์ Discord' });
   }
   if (order.status === 'delivered' || order.status === 'cancelled') {
     return res.status(400).json({ ok: false, error: 'ออเดอร์นี้ดำเนินการเสร็จสิ้นหรือถูกยกเลิกแล้ว' });
@@ -1300,7 +1345,7 @@ app.post('/api/admin/orders/:ref/fulfill-decos', auth.requireAdmin, async (req, 
   if (!auto.ok) {
     return res.status(auto.httpStatus || 400).json({ ok: false, error: auto.error });
   }
-  bot.notifyWebOrder(auto.order, 'ส่งมอบกรอบโปรไฟล์ DeCoS ผ่าน XM API');
+  bot.notifyWebOrder(auto.order, 'ส่งมอบกรอบโปรไฟล์อัตโนมัติ');
   res.json({ ok: true, order: auto.order, gifts: auto.gifts });
 });
 
@@ -1311,6 +1356,18 @@ app.post('/api/bot/users/balance', auth.requireAdmin, (req, res) => {
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
+});
+
+/* --- Procedural Banner PNG Route (for Discord embeds & studio previews) --- */
+app.get('/banner/:id.png', (req, res) => {
+  const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  if (!hasBannerStyle(id)) return res.status(404).end();
+  const w = Math.max(120, Math.min(1200, Number(req.query.w) || 600));
+  const h = Math.max(40, Math.min(400, Number(req.query.h) || 200));
+  const png = renderBannerPng(id, w, h);
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.send(png);
 });
 
 /* --- Confined Public GIF Asset Route --- */

@@ -29,7 +29,7 @@ async function Handle(interaction) {
     if (kind === 'adm_mode') return interaction.reply({ components: [picker(mode)], flags: ephemeral });
     if (kind === 'adm_user') {
         const userId = interaction.values[0];
-        if (mode === 'check') return interaction.reply({ content: ```👛`` <@${userId}> คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท`, flags: ephemeral });
+        if (mode === 'check') return interaction.reply({ content: `\`👛\` <@${userId}> คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท`, flags: ephemeral });
         return interaction.showModal(new ModalBuilder().setCustomId(`adm_submit:${mode}:${userId}`).setTitle(`${LABEL[mode]}ลูกค้า`).addComponents(
             new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('amount').setLabel('จำนวนเงิน (เช่น 10.00)').setStyle(TextInputStyle.Short).setRequired(true))));
     }
