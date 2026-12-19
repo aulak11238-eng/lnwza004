@@ -8,6 +8,8 @@
 5. `SavedOrderReceipt.status` transitions cannot skip out of terminal states (`delivered`, `cancelled`) unless performed by an admin.
 6. Every string field validates `.size()`, every list validates `.size() <= MAX` and first-item type, and shadow fields are blocked via `keys().hasAll(...) && keys().hasOnly(...)` on create and `affectedKeys().hasOnly(...)` on update.
 
+7. `StoreReview` contains no PII (`authorName`, `productTitle`, `rating`, `comment`, `orderRef`, `ownerId`), enforces `rating >= 1 && rating <= 5`, immutable `orderRef`/`ownerId`, and owner-or-admin delete.
+
 ## 2. The "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. Unauthenticated read/write to `/users/{uid}`.
 2. Creating `/users/{otherUid}` with `ownerId: request.auth.uid` (path-vs-owner mismatch).
@@ -19,5 +21,5 @@
 8. Non-owner reading or listing `/users/{otherUid}/savedOrders` or `/users/{otherUid}/favorites`.
 9. Updating `ownerId` or `createdAt` on an existing `EmbedDraft` or `itemId` on `UserFavorite`.
 10. Updating `SavedOrderReceipt` once `status == 'delivered'` as a non-admin user.
-11. Injecting an extra field on `SavedOrderReceipt` or `UserFavorite` update (`affectedKeys` violation).
-12. Overly long document ID (`blueprintId` / `favId` > 128 chars or containing invalid characters).
+11. Injecting an extra field on `SavedOrderReceipt`, `UserFavorite`, or `StoreReview` update (`affectedKeys` violation).
+12. Overly long document ID (`blueprintId` / `favId` / `reviewId` > 128 chars or containing invalid characters) or out-of-range review `rating` (0 or 6).

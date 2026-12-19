@@ -1,0 +1,1776 @@
+import { useEffect, useState } from 'react';
+import {
+  Wand2,
+  Rocket,
+  ShieldCheck,
+  Download,
+  Plus,
+  Trash2,
+  RefreshCw,
+  CheckCircle2,
+  AlertTriangle,
+  Hash,
+  Volume2,
+  Lock,
+  Sparkles,
+  LayoutGrid,
+  Upload,
+  FileJson,
+  BookmarkPlus,
+  RotateCcw,
+  GitCompare,
+  Cloud,
+  Globe,
+  Share2,
+  X,
+  Palette,
+  SeparatorHorizontal
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { computeBlueprintDiff, type ExistingGuildSnapshot } from '../utils/blueprintDiff';
+import {
+  CURATED_SERVER_BLUEPRINTS,
+  DECOR_STYLES,
+  ROLE_PALETTES,
+  applyRolePalette,
+  applyServerDecorStyle,
+  createDividerChannel,
+  isDividerChannelName,
+  type RolePaletteId,
+  type ServerDecorStyleId
+} from '../utils/serverDecor';
+import {
+  fetchCloudBlueprints,
+  signInWithGoogleCloud,
+  subscribeCloudAuth,
+  syncBlueprintToCloud
+} from '../lib/firebase';
+import type { User } from 'firebase/auth';
+import type { Blueprint, CommunityTemplate } from '../types';
+
+const BUILDER_DRAFT_KEY = 'meovv_builder_draft_v1';
+const BUILDER_PRESETS_KEY = 'meovv_builder_presets_v1';
+const GUILD_SNAPSHOTS_KEY = 'meovv_guild_snapshots_v1';
+
+interface SavedBuilderPreset {
+  id: string;
+  name: string;
+  blueprint: Blueprint;
+}
+
+interface GuildSnapshotRecord {
+  id: string;
+  guildId: string;
+  guildName: string;
+  createdAt: string;
+  blueprint: Blueprint;
+}
+
+interface DeployJobState {
+  jobId: string;
+  status: 'running' | 'completed' | 'failed';
+  step: number;
+  total: number;
+  logs: string[];
+  error?: string;
+}
+
+const PRESET_CATEGORIES: { id: 'all' | 'shop' | 'community' | 'gaming' | 'work'; label: string }[] = [
+  { id: 'all', label: 'ทั้งหมด (10)' },
+  { id: 'shop', label: 'ร้านค้า & ตลาด' },
+  { id: 'community', label: 'คอมมูนิตี้ & คาเฟ่' },
+  { id: 'gaming', label: 'เกม & RP' },
+  { id: 'work', label: 'ทำงาน & Dev' }
+];
+
+interface HealthResult {
+  score: number;
+  grade: string;
+  issues: string[];
+}
+
+export function ServerBuilderPage() {
+  const { auth, navigate, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
+
+  const [activePreset, setActivePreset] = useState(CURATED_SERVER_BLUEPRINTS[0].id);
+  const [presetCategory, setPresetCategory] = useState<'all' | 'shop' | 'community' | 'gaming' | 'work'>('all');
+  const [decorStyle, setDecorStyle] = useState<ServerDecorStyleId>('royal_frame');
+  const [smallCapsEnabled, setSmallCapsEnabled] = useState(true);
+  const [paletteId, setPaletteId] = useState<RolePaletteId>('royal_rose');
+
+  const [blueprint, setBlueprint] = useState<Blueprint>(() => {
+    try {
+      const raw = localStorage.getItem(BUILDER_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.cats) && Array.isArray(parsed.roles)) return parsed;
+      }
+    } catch {}
+    return CURATED_SERVER_BLUEPRINTS[0].blueprint;
+  });
+  const [savedBlueprints, setSavedBlueprints] = useState<SavedBuilderPreset[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BUILDER_PRESETS_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  });
+  const [blueprintSaveName, setBlueprintSaveName] = useState('');
+  const [blueprintPrompt, setBlueprintPrompt] = useState('');
+  const [generatingBlueprint, setGeneratingBlueprint] = useState(false);
+
+  const [bpHealth, setBpHealth] = useState<HealthResult | null>(null);
+  const [guildAudit, setGuildAudit] = useState<{
+    guildName: string;
+    healthScore: number;
+    issues: string[];
+  } | null>(null);
+  const [auditing, setAuditing] = useState(false);
+  const [deployStatus, setDeployStatus] = useState<string>('');
+  const [deployJob, setDeployJob] = useState<DeployJobState | null>(null);
+  const [deploying, setDeploying] = useState(false);
+  const [deployConfirmOpen, setDeployConfirmOpen] = useState(false);
+  const [deployConfirmed, setDeployConfirmed] = useState(false);
+  const [autoSnapshotOnDeploy, setAutoSnapshotOnDeploy] = useState(true);
+  const [guildSnapshots, setGuildSnapshots] = useState<GuildSnapshotRecord[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(GUILD_SNAPSHOTS_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  });
+  const [liveGuildSnapshot, setLiveGuildSnapshot] = useState<ExistingGuildSnapshot | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  const [communityModalOpen, setCommunityModalOpen] = useState(false);
+  const [communityTemplates, setCommunityTemplates] = useState<CommunityTemplate[]>([]);
+  const [loadingCommunity, setLoadingCommunity] = useState(false);
+  const [publishTitle, setPublishTitle] = useState('');
+  const [publishDesc, setPublishDesc] = useState('');
+  const [publishingTemplate, setPublishingTemplate] = useState(false);
+
+  const managedGuilds = auth?.managedGuilds || [];
+  const selectedGuild = managedGuilds.find(g => g.id === selectedGuildId) || null;
+
+  const loadCommunityTemplates = async () => {
+    setLoadingCommunity(true);
+    try {
+      const res = await fetch('/api/templates?kind=blueprint');
+      const data = await res.json();
+      if (data?.ok && Array.isArray(data.templates)) {
+        setCommunityTemplates(data.templates);
+      }
+    } catch {}
+    finally {
+      setLoadingCommunity(false);
+    }
+  };
+
+  const handlePublishBlueprintTemplate = async () => {
+    const cleanTitle = publishTitle.trim();
+    if (cleanTitle.length < 2) {
+      showToast('ตั้งชื่อเทมเพลตอย่างน้อย 2 ตัวอักษร', 'warn');
+      return;
+    }
+    setPublishingTemplate(true);
+    try {
+      const res = await fetch('/api/templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          kind: 'blueprint',
+          title: cleanTitle,
+          description: publishDesc.trim(),
+          payload: blueprint
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'เผยแพร่เทมเพลตไม่สำเร็จ', 'error');
+        return;
+      }
+      setPublishTitle('');
+      setPublishDesc('');
+      showToast('แชร์เทมเพลตเซิร์ฟเวอร์ให้ชุมชนแล้ว!', 'success');
+      await loadCommunityTemplates();
+    } catch {
+      showToast('เผยแพร่เทมเพลตไม่สำเร็จ', 'error');
+    } finally {
+      setPublishingTemplate(false);
+    }
+  };
+
+  const handleUseCommunityTemplate = async (tpl: CommunityTemplate) => {
+    const p = (tpl.payload || {}) as Partial<Blueprint>;
+    if (!Array.isArray(p.cats) || !Array.isArray(p.roles)) {
+      showToast('ข้อมูลเทมเพลตไม่สมบูรณ์', 'warn');
+      return;
+    }
+    setActivePreset('');
+    setBlueprint({
+      themeColor: p.themeColor || '#e12d84',
+      cats: p.cats,
+      roles: p.roles
+    });
+    setCommunityModalOpen(false);
+    showToast(`โหลดเทมเพลตชุมชน "${tpl.title}" แล้ว`, 'success');
+    try {
+      await fetch(`/api/templates/${encodeURIComponent(tpl.id)}/use`, { method: 'POST' });
+    } catch {}
+  };
+
+  useEffect(() => {
+    const unsub = subscribeCloudAuth(st => setCloudUser(st.user));
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BUILDER_DRAFT_KEY, JSON.stringify(blueprint));
+    } catch {}
+  }, [blueprint]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(BUILDER_PRESETS_KEY, JSON.stringify(savedBlueprints));
+    } catch {}
+  }, [savedBlueprints]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GUILD_SNAPSHOTS_KEY, JSON.stringify(guildSnapshots));
+    } catch {}
+  }, [guildSnapshots]);
+
+  const handleSaveCustomBlueprint = () => {
+    const clean = blueprintSaveName.trim() || `แบบเซิร์ฟ ${savedBlueprints.length + 1}`;
+    const bpId = `bp_${Date.now()}`;
+    const next: SavedBuilderPreset = {
+      id: bpId,
+      name: clean,
+      blueprint: JSON.parse(JSON.stringify(blueprint))
+    };
+    setSavedBlueprints(prev => [next, ...prev].slice(0, 12));
+    setBlueprintSaveName('');
+    if (cloudUser?.uid && cloudUser.emailVerified) {
+      void syncBlueprintToCloud(cloudUser.uid, {
+        id: bpId,
+        name: clean,
+        themeColor: blueprint.themeColor || '#e12d84',
+        catsCount: blueprint.cats.length,
+        rolesCount: blueprint.roles.length,
+        cats: blueprint.cats,
+        roles: blueprint.roles
+      }).catch(() => {});
+    }
+    showToast(`บันทึกแบบเซิร์ฟ "${clean}" แล้ว`, 'success');
+  };
+
+  const handleLoadCloudBlueprints = async () => {
+    setCloudSyncing(true);
+    try {
+      const user = cloudUser || (await signInWithGoogleCloud());
+      if (!user?.uid) return;
+      const list = await fetchCloudBlueprints(user.uid);
+      if (list.length === 0) {
+        showToast('ยังไม่พบแบบเซิร์ฟที่บันทึกไว้บนคลาวด์', 'info');
+        return;
+      }
+      setSavedBlueprints(prev => {
+        const existingIds = new Set(prev.map(p => p.id));
+        const merged = [...prev];
+        for (const bp of list) {
+          if (!existingIds.has(bp.id)) {
+            merged.push({
+              id: bp.id,
+              name: bp.name,
+              blueprint: {
+                themeColor: bp.themeColor,
+                cats: bp.cats.map(c => ({
+                  name: c.name,
+                  chs: c.chs.map(ch => ({
+                    name: ch.name,
+                    type: ch.type,
+                    access: ch.access,
+                    tag: (ch.tag === 'ticket' || ch.tag === 'verify' ? ch.tag : '') as '' | 'ticket' | 'verify'
+                  }))
+                })),
+                roles: bp.roles
+              }
+            });
+          }
+        }
+        return merged.slice(0, 15);
+      });
+      showToast(`ซิงก์แบบเซิร์ฟจากคลาวด์ ${list.length} รายการแล้ว`, 'success');
+    } catch {
+      showToast('โหลดแบบเซิร์ฟจากคลาวด์ไม่สำเร็จ', 'error');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/analyze-blueprint', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ blueprint })
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (active && d?.ok && d.health) {
+          setBpHealth({
+            score: Number(d.health.score ?? 0),
+            grade: String(d.health.grade || 'A'),
+            issues: Array.isArray(d.health.issues)
+              ? d.health.issues
+                  .map((x: { title?: string; detail?: string }) =>
+                    x.title ? `${x.title}${x.detail ? ` — ${x.detail}` : ''}` : ''
+                  )
+                  .filter(Boolean)
+              : []
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [blueprint]);
+
+  useEffect(() => {
+    if (!auth?.authenticated || !selectedGuildId || !selectedGuild?.botPresent) {
+      setLiveGuildSnapshot(null);
+      return;
+    }
+    let active = true;
+    fetch(`/api/bot/guild-resources?guildId=${encodeURIComponent(selectedGuildId)}`, {
+      credentials: 'include'
+    })
+      .then(r => r.json())
+      .then(d => {
+        if (!active || !d?.ok) return;
+        setLiveGuildSnapshot({
+          categories: Array.isArray(d.categories) ? d.categories : [],
+          textChannels: Array.isArray(d.textChannels) ? d.textChannels : [],
+          roles: Array.isArray(d.roles) ? d.roles : []
+        });
+      })
+      .catch(() => {
+        if (active) setLiveGuildSnapshot(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth?.authenticated, selectedGuildId, selectedGuild?.botPresent]);
+
+  const handleGenerateBlueprint = async () => {
+    if (!blueprintPrompt.trim()) {
+      showToast('พิมพ์แนวเซิร์ฟที่อยากได้ก่อน', 'warn');
+      return;
+    }
+    setGeneratingBlueprint(true);
+    try {
+      const res = await fetch('/api/ai/blueprint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: blueprintPrompt.trim() })
+      });
+      const data = await res.json();
+      if (data?.ok && data.blueprint) {
+        setBlueprint(data.blueprint);
+        setActivePreset('');
+        showToast('สร้างโครงสร้างเซิร์ฟเรียบร้อยแล้ว', 'success');
+      } else {
+        showToast(data?.error || 'สร้างโครงสร้างไม่สำเร็จ', 'error');
+      }
+    } catch {
+      showToast('สร้างโครงสร้างอัตโนมัติไม่สำเร็จ ลองใหม่อีกครั้ง', 'error');
+    } finally {
+      setGeneratingBlueprint(false);
+    }
+  };
+
+  const handleExportBlueprintJson = () => {
+    try {
+      const blob = new Blob([JSON.stringify(blueprint, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `meovv-blueprint-${activePreset || 'custom'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('ดาวน์โหลดไฟล์แบบร่าง .json แล้ว', 'success');
+    } catch {
+      showToast('ส่งออกไฟล์ไม่สำเร็จ', 'error');
+    }
+  };
+
+  const handleImportBlueprintJson = async (file?: File | null) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || !Array.isArray(parsed.cats)) {
+        showToast('ไฟล์แบบร่างไม่ถูกต้อง (ต้องมีหมวดหมู่ cats)', 'warn');
+        return;
+      }
+      setBlueprint({
+        themeColor: String(parsed.themeColor || '#e12d84'),
+        cats: parsed.cats,
+        roles: Array.isArray(parsed.roles) ? parsed.roles : []
+      });
+      setActivePreset('');
+      showToast('นำเข้าแบบร่างเซิร์ฟเวอร์เรียบร้อย', 'success');
+    } catch {
+      showToast('อ่านไฟล์ .json ไม่สำเร็จ', 'error');
+    }
+  };
+
+  const handleAuditGuild = async () => {
+    if (!selectedGuildId) {
+      openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนตรวจสุขภาพ');
+      return;
+    }
+    setAuditing(true);
+    try {
+      const res = await fetch(`/api/bot/guild-health?guildId=${encodeURIComponent(selectedGuildId)}`, {
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ตรวจสุขภาพเซิร์ฟไม่สำเร็จ (ตรวจสอบว่าบอทอยู่ในเซิร์ฟแล้ว)', 'warn');
+        return;
+      }
+      const issues = [
+        ...(data.health?.issues || []),
+        ...(data.security?.risks || []).map((r: { message?: string }) => r.message || '')
+      ].filter(Boolean);
+      setGuildAudit({
+        guildName: data.guildName || 'Discord Server',
+        healthScore: Number(data.health?.score || 0),
+        issues
+      });
+      showToast('ตรวจสุขภาพเซิร์ฟเวอร์เรียบร้อย', 'success');
+    } catch {
+      showToast('ตรวจสุขภาพเซิร์ฟไม่สำเร็จ', 'error');
+    } finally {
+      setAuditing(false);
+    }
+  };
+
+  const captureGuildSnapshot = async (guildId: string, loadIntoEditor: boolean): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/bot/guild-backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ guildId })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.blueprint) {
+        if (loadIntoEditor) showToast(data?.error || 'สำรองโครงสร้างไม่สำเร็จ', 'warn');
+        return false;
+      }
+      const gName = selectedGuild?.name || data.guildName || `Guild ${guildId.slice(-4)}`;
+      const snapId = `snap_${Date.now()}`;
+      const snap: GuildSnapshotRecord = {
+        id: snapId,
+        guildId,
+        guildName: gName,
+        createdAt: new Date().toISOString(),
+        blueprint: data.blueprint
+      };
+      setGuildSnapshots(prev => [snap, ...prev].slice(0, 10));
+      if (cloudUser?.uid && cloudUser.emailVerified) {
+        void syncBlueprintToCloud(cloudUser.uid, {
+          id: snapId,
+          name: `Backup: ${gName}`.slice(0, 80),
+          themeColor: data.blueprint.themeColor || '#e12d84',
+          catsCount: data.blueprint.cats?.length || 0,
+          rolesCount: data.blueprint.roles?.length || 0,
+          cats: data.blueprint.cats || [],
+          roles: data.blueprint.roles || []
+        }).catch(() => {});
+      }
+      if (loadIntoEditor) {
+        setBlueprint(data.blueprint);
+        setActivePreset('');
+        showToast('ดูดและสำรองโครงสร้างจากเซิร์ฟเวอร์จริงแล้ว', 'success');
+      }
+      return true;
+    } catch {
+      if (loadIntoEditor) showToast('สำรองโครงสร้างไม่สำเร็จ', 'error');
+      return false;
+    }
+  };
+
+  const handleBackupGuild = async () => {
+    if (!selectedGuildId) {
+      openAuthModal('เลือกเซิร์ฟเวอร์ก่อนดูดโครงสร้าง');
+      return;
+    }
+    await captureGuildSnapshot(selectedGuildId, true);
+  };
+
+  const handleDeployBlueprint = async () => {
+    if (!selectedGuildId) {
+      openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนส่งโครงสร้างเข้า Discord');
+      return;
+    }
+    setDeploying(true);
+    setDeployJob(null);
+    setDeployStatus(
+      autoSnapshotOnDeploy && selectedGuild?.botPresent
+        ? 'กำลังสำรองโครงสร้างเดิมของเซิร์ฟก่อนสร้างใหม่...'
+        : 'กำลังเริ่มส่งคำสั่งสร้างหมวดหมู่ ห้อง และยศ...'
+    );
+
+    if (autoSnapshotOnDeploy && selectedGuild?.botPresent) {
+      const snapped = await captureGuildSnapshot(selectedGuildId, false);
+      if (snapped) {
+        showToast('สำรองโครงสร้างเดิมของเซิร์ฟเวอร์เก็บไว้แล้ว', 'info');
+      }
+    }
+
+    setDeployStatus('กำลังส่งคำสั่งสร้างหมวดหมู่ ห้อง และยศเข้า Discord...');
+    try {
+      const res = await fetch('/api/bot/deploy-blueprint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ guildId: selectedGuildId, blueprint })
+      });
+      const data = await res.json();
+      const jobId = data?.job?.jobId || data?.job?.id;
+      if (!res.ok || !data.ok || !jobId) {
+        setDeploying(false);
+        setDeployStatus(data?.error || 'ส่งเข้า Discord ไม่สำเร็จ');
+        showToast(data?.error || 'ส่งเข้า Discord ไม่สำเร็จ', 'error');
+        return;
+      }
+
+      setDeployJob({
+        jobId,
+        status: data.job.status || 'running',
+        step: Number(data.job.step || 0),
+        total: Math.max(1, Number(data.job.total || 1)),
+        logs: Array.isArray(data.job.logs) ? data.job.logs : []
+      });
+
+      let pollCount = 0;
+      const poll = async () => {
+        pollCount += 1;
+        try {
+          const jr = await fetch(`/api/bot/deploy-jobs/${encodeURIComponent(jobId)}`, {
+            credentials: 'include'
+          });
+          const jd = await jr.json();
+          if (jd?.job) {
+            const job = jd.job;
+            const total = Math.max(1, Number(job.total || 1));
+            const step = Math.min(total, Number(job.step || 0));
+            const logs: string[] = Array.isArray(job.logs) ? job.logs : [];
+            setDeployJob({
+              jobId,
+              status: job.status,
+              step,
+              total,
+              logs,
+              error: job.error || ''
+            });
+            setDeployStatus(logs[logs.length - 1] || `ดำเนินการ ${step}/${total} ขั้นตอน`);
+            if (job.status === 'completed' || job.status === 'done') {
+              setDeploying(false);
+              showToast('สร้างโครงสร้างใน Discord สำเร็จ!', 'success');
+              return;
+            }
+            if (job.status === 'failed' || job.status === 'error') {
+              setDeploying(false);
+              showToast(job.error || 'สร้างโครงสร้างไม่สำเร็จ', 'error');
+              return;
+            }
+          }
+        } catch {}
+        if (pollCount < 60) {
+          window.setTimeout(poll, 1200);
+        } else {
+          setDeploying(false);
+        }
+      };
+      window.setTimeout(poll, 900);
+    } catch {
+      setDeploying(false);
+      showToast('ส่งเข้า Discord ไม่สำเร็จ', 'error');
+    }
+  };
+
+  const addCategory = () => {
+    setBlueprint(prev => ({
+      ...prev,
+      cats: [
+        ...prev.cats,
+        { name: 'หมวดหมู่ใหม่', chs: [{ name: 'ห้องแชทใหม่', type: 'text', access: 'member', tag: '' }] }
+      ]
+    }));
+  };
+
+  const removeCategory = (catIdx: number) => {
+    setBlueprint(prev => ({
+      ...prev,
+      cats: prev.cats.filter((_, idx) => idx !== catIdx)
+    }));
+  };
+
+  const addChannel = (catIdx: number) => {
+    setBlueprint(prev => ({
+      ...prev,
+      cats: prev.cats.map((c, idx) =>
+        idx === catIdx
+          ? { ...c, chs: [...c.chs, { name: 'ห้องใหม่', type: 'text', access: 'member', tag: '', topic: '' }] }
+          : c
+      )
+    }));
+  };
+
+  const addDividerChannel = (catIdx: number) => {
+    setBlueprint(prev => ({
+      ...prev,
+      cats: prev.cats.map((c, idx) =>
+        idx === catIdx ? { ...c, chs: [...c.chs, createDividerChannel(decorStyle)] } : c
+      )
+    }));
+    showToast('เพิ่มเส้นคั่นตกแต่งลงหมวดหมู่แล้ว', 'success');
+  };
+
+  const handleApplyDecor = (nextStyle = decorStyle, nextSmallCaps = smallCapsEnabled) => {
+    setDecorStyle(nextStyle);
+    setSmallCapsEnabled(nextSmallCaps);
+    setBlueprint(prev => applyServerDecorStyle(prev, nextStyle, { smallCaps: nextSmallCaps }));
+    const label = DECOR_STYLES.find(s => s.id === nextStyle)?.label || nextStyle;
+    showToast(`จัดแต่งโครงสร้างทั้งเซิร์ฟสไตล์ "${label}" แล้ว`, 'success');
+  };
+
+  const handleApplyColorPalette = (nextPalette: RolePaletteId) => {
+    setPaletteId(nextPalette);
+    setBlueprint(prev => applyRolePalette(prev, nextPalette));
+    const label = ROLE_PALETTES.find(p => p.id === nextPalette)?.label || nextPalette;
+    showToast(`ปรับโทนสีและสียศเป็น "${label}" แล้ว`, 'success');
+  };
+
+  const visiblePresets =
+    presetCategory === 'all'
+      ? CURATED_SERVER_BLUEPRINTS
+      : CURATED_SERVER_BLUEPRINTS.filter(p => p.category === presetCategory);
+
+  const totalChannels = blueprint.cats.reduce((s, c) => s + c.chs.length, 0);
+  const blueprintDiff = liveGuildSnapshot ? computeBlueprintDiff(blueprint, liveGuildSnapshot) : null;
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
+      {/* Unified Studio Mode Switch + Hero */}
+      <section className="glass-panel rounded-[28px] p-5 sm:p-8 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-2 max-w-2xl">
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+              สตูดิโอจัดเซิร์ฟเวอร์ Discord
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
+              ออกแบบหมวดหมู่ ห้อง และยศ พร้อมดูตัวอย่างก่อนสร้างเข้าเซิร์ฟ
+            </p>
+          </div>
+
+          <div className="tactile-group self-start lg:self-auto">
+            <button type="button" data-active={true} className="tactile-btn px-4 py-2 text-xs font-bold">
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>จัดเซิร์ฟ</span>
+            </button>
+            <button
+              type="button"
+              data-active={false}
+              onClick={() => navigate('studio')}
+              className="tactile-btn px-4 py-2 text-xs font-bold"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>แต่งการ์ด</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Presets Library (10 Rich Templates) + Theme Decorator Studio */}
+        <div className="space-y-4 pt-3 border-t border-white/[0.08]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold text-white">คลังเทมเพลตจัดเซิร์ฟ (10 แนวทางพร้อมตกแต่ง)</span>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+                <span>สีธีม</span>
+                <input
+                  type="color"
+                  value={blueprint.themeColor || '#e12d84'}
+                  onChange={e => setBlueprint(prev => ({ ...prev, themeColor: e.target.value }))}
+                  aria-label="สีธีมเซิร์ฟเวอร์"
+                  className="w-6 h-6 rounded-full bg-transparent border border-white/20 cursor-pointer"
+                />
+              </label>
+            </div>
+            <div className="tactile-group">
+              {PRESET_CATEGORIES.map(c => (
+                <button
+                  key={c.id}
+                  type="button"
+                  data-active={presetCategory === c.id}
+                  onClick={() => setPresetCategory(c.id)}
+                  className="tactile-btn px-3 py-1.5 text-[11px] font-bold"
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            {visiblePresets.map(p => {
+              const isSelected = activePreset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setActivePreset(p.id);
+                    setBlueprint(JSON.parse(JSON.stringify(p.blueprint)));
+                    showToast(`โหลดเทมเพลต "${p.label}" แล้ว`, 'info');
+                  }}
+                  className={`text-left rounded-2xl p-3 border transition-all cursor-pointer space-y-1 ${
+                    isSelected
+                      ? 'bg-white/[0.11] border-white/35 shadow-[0_8px_24px_rgba(255,255,255,0.08)]'
+                      : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/10'
+                  }`}
+                >
+                  <div className="text-xs font-extrabold text-white truncate">{p.label}</div>
+                  <div className="text-[10px] text-zinc-400 line-clamp-2 leading-relaxed">{p.summary}</div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Aesthetic Server Framing & Typography Decorator Bar */}
+          <div className="rounded-2xl bg-white/[0.035] border border-white/10 p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <Palette className="w-3.5 h-3.5 text-rose-300" />
+                <span>จัดแต่งกรอบห้อง ตัวอักษร และโทนสียศ (ไม่ใช่แค่อิโมจิ)</span>
+              </div>
+              <label className="inline-flex items-center gap-2 text-[11px] text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={smallCapsEnabled}
+                  onChange={e => handleApplyDecor(decorStyle, e.target.checked)}
+                />
+                <span>แปลงอังกฤษเป็น ꜱᴍᴀʟʟ ᴄᴀᴘꜱ</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {DECOR_STYLES.map(st => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => handleApplyDecor(st.id, smallCapsEnabled)}
+                  className={`text-left rounded-xl px-3 py-2 border transition-colors cursor-pointer space-y-0.5 ${
+                    decorStyle === st.id
+                      ? 'bg-white/15 border-white/40 text-white'
+                      : 'bg-black/30 hover:bg-white/[0.06] border-white/10 text-zinc-300'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold truncate">{st.label}</div>
+                  <div className="text-[10px] text-zinc-400 font-mono truncate">{st.sampleCh}</div>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-zinc-400 mr-1">โทนสียศ:</span>
+                {ROLE_PALETTES.map(pal => (
+                  <button
+                    key={pal.id}
+                    type="button"
+                    onClick={() => handleApplyColorPalette(pal.id)}
+                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                      paletteId === pal.id
+                        ? 'bg-white/15 border-white/40 text-white'
+                        : 'bg-black/25 hover:bg-white/[0.06] border-white/10 text-zinc-300'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: pal.themeColor }}
+                    />
+                    <span>{pal.label}</span>
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleApplyDecor(decorStyle, smallCapsEnabled)}
+                className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer"
+              >
+                จัดแต่งทุกหมวด-ห้อง-ยศอีกครั้ง
+              </button>
+            </div>
+          </div>
+
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              handleGenerateBlueprint();
+            }}
+            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 glass-input rounded-2xl sm:rounded-full p-1.5 sm:pl-4"
+          >
+            <input
+              type="text"
+              value={blueprintPrompt}
+              onChange={e => setBlueprintPrompt(e.target.value)}
+              placeholder="หรือพิมพ์แนวเซิร์ฟที่อยากให้ AI ออกแบบให้ เช่น ร้านขายคีย์ มีตั๋วสั่งซื้อ แยกห้องรีวิว..."
+              className="flex-1 bg-transparent border-0 outline-none px-3 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-500"
+            />
+            <button
+              type="submit"
+              disabled={generatingBlueprint}
+              className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Wand2 className="w-4 h-4" />
+              <span>{generatingBlueprint ? 'กำลังจัดโครง...' : 'สร้างโครงห้อง'}</span>
+            </button>
+          </form>
+
+          {/* Custom Saved Blueprints Bar */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={blueprintSaveName}
+              onChange={e => setBlueprintSaveName(e.target.value)}
+              placeholder="ตั้งชื่อแบบเซิร์ฟที่แก้ไว้..."
+              className="glass-input rounded-full px-3.5 py-1.5 text-xs min-w-[170px]"
+            />
+            <button
+              type="button"
+              onClick={handleSaveCustomBlueprint}
+              className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>บันทึกแบบที่แก้ไข</span>
+            </button>
+            <button
+              type="button"
+              disabled={cloudSyncing}
+              onClick={handleLoadCloudBlueprints}
+              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-sky-200 cursor-pointer disabled:opacity-50"
+            >
+              <Cloud className="w-3.5 h-3.5" />
+              <span>{cloudUser ? 'ดึงแบบจากคลาวด์' : 'Cloud Sync'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCommunityModalOpen(true);
+                void loadCommunityTemplates();
+              }}
+              className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-emerald-200 cursor-pointer"
+            >
+              <Globe className="w-3.5 h-3.5" />
+              <span>เทมเพลตชุมชน</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActivePreset(CURATED_SERVER_BLUEPRINTS[0].id);
+                setBlueprint(CURATED_SERVER_BLUEPRINTS[0].blueprint);
+                showToast('รีเซ็ตโครงสร้างกลับเป็นค่าตั้งต้นแล้ว', 'info');
+              }}
+              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 text-zinc-300 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>ค่าตั้งต้น</span>
+            </button>
+            {savedBlueprints.map(bp => (
+              <div
+                key={bp.id}
+                className="inline-flex items-center rounded-full bg-white/[0.06] border border-white/15 pl-3 pr-1.5 py-1 text-[11px] gap-1.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePreset('');
+                    setBlueprint(bp.blueprint);
+                    showToast(`โหลดแบบ "${bp.name}" แล้ว`, 'info');
+                  }}
+                  className="text-white font-semibold hover:underline cursor-pointer"
+                >
+                  {bp.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`ลบแบบ ${bp.name}`}
+                  onClick={() => setSavedBlueprints(prev => prev.filter(x => x.id !== bp.id))}
+                  className="w-4 h-4 rounded-full text-zinc-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Cleanly Aligned Blueprint Tree + Roles Editor */}
+        <div className="lg:col-span-7 glass-panel rounded-[26px] p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <h2 className="text-white text-sm sm:text-base font-extrabold">โครงสร้างแบบร่าง</h2>
+              <p className="text-xs text-zinc-400 tabular-nums mt-0.5">
+                {blueprint.cats.length} หมวด · {totalChannels} ห้อง · {blueprint.roles.length} ยศ
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportBlueprintJson}
+                className="btn-glass px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <FileJson className="w-3.5 h-3.5" />
+                <span>ส่งออก .json</span>
+              </button>
+              <label className="btn-glass px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                <Upload className="w-3.5 h-3.5" />
+                <span>นำเข้า .json</span>
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    handleImportBlueprintJson(file);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={addCategory}
+                className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>เพิ่มหมวดหมู่</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3.5">
+            {blueprint.cats.map((cat, cIdx) => (
+              <div key={cIdx} className="rounded-2xl bg-white/[0.03] border border-white/[0.09] p-3.5 sm:p-4 space-y-3">
+                {/* Category Header Row */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={cat.name}
+                    onChange={e =>
+                      setBlueprint(prev => ({
+                        ...prev,
+                        cats: prev.cats.map((c, idx) => (idx === cIdx ? { ...c, name: e.target.value } : c))
+                      }))
+                    }
+                    className="glass-input flex-1 min-w-0 rounded-full px-3.5 py-2 text-xs font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addDividerChannel(cIdx)}
+                    title="แทรกเส้นคั่นตกแต่ง"
+                    className="btn-glass px-2.5 py-2 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <SeparatorHorizontal className="w-3 h-3" />
+                    <span className="hidden sm:inline">เส้นคั่น</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addChannel(cIdx)}
+                    className="btn-glass px-3 py-2 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer whitespace-nowrap"
+                  >
+                    + ห้อง
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeCategory(cIdx)}
+                    aria-label="ลบหมวดหมู่"
+                    className="w-8 h-8 rounded-full text-rose-400 hover:bg-rose-500/15 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Channel Rows — aligned cleanly across mobile and desktop */}
+                <div className="space-y-2">
+                  {cat.chs.map((ch, hIdx) => (
+                    <div
+                      key={hIdx}
+                      className="rounded-xl bg-black/25 border border-white/[0.06] p-2.5 space-y-2"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={ch.name}
+                            onChange={e =>
+                              setBlueprint(prev => ({
+                                ...prev,
+                                cats: prev.cats.map((c, ci) =>
+                                  ci === cIdx
+                                    ? {
+                                        ...c,
+                                        chs: c.chs.map((x, hi) => (hi === hIdx ? { ...x, name: e.target.value } : x))
+                                      }
+                                    : c
+                                )
+                              }))
+                            }
+                            className="glass-input flex-1 min-w-0 rounded-full px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBlueprint(prev => ({
+                                ...prev,
+                                cats: prev.cats.map((c, ci) =>
+                                  ci === cIdx ? { ...c, chs: c.chs.filter((_, hi) => hi !== hIdx) } : c
+                                )
+                              }))
+                            }
+                            aria-label="ลบห้อง"
+                            className="sm:hidden w-8 h-8 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+                          <select
+                            value={ch.type}
+                            onChange={e =>
+                              setBlueprint(prev => ({
+                                ...prev,
+                                cats: prev.cats.map((c, ci) =>
+                                  ci === cIdx
+                                    ? {
+                                        ...c,
+                                        chs: c.chs.map((x, hi) =>
+                                          hi === hIdx ? { ...x, type: e.target.value as 'text' | 'voice' } : x
+                                        )
+                                      }
+                                    : c
+                                )
+                              }))
+                            }
+                            className="glass-input rounded-full px-3 py-1.5 text-[11px]"
+                          >
+                            <option value="text"># แชท</option>
+                            <option value="voice">🔊 เสียง</option>
+                          </select>
+                          <select
+                            value={ch.access}
+                            onChange={e =>
+                              setBlueprint(prev => ({
+                                ...prev,
+                                cats: prev.cats.map((c, ci) =>
+                                  ci === cIdx
+                                    ? {
+                                        ...c,
+                                        chs: c.chs.map((x, hi) =>
+                                          hi === hIdx
+                                            ? { ...x, access: e.target.value as 'public' | 'member' | 'staff' }
+                                            : x
+                                        )
+                                      }
+                                    : c
+                                )
+                              }))
+                            }
+                            className="glass-input rounded-full px-3 py-1.5 text-[11px]"
+                          >
+                            <option value="public">สาธารณะ</option>
+                            <option value="member">สมาชิก</option>
+                            <option value="staff">เฉพาะทีมงาน</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBlueprint(prev => ({
+                                ...prev,
+                                cats: prev.cats.map((c, ci) =>
+                                  ci === cIdx ? { ...c, chs: c.chs.filter((_, hi) => hi !== hIdx) } : c
+                                )
+                              }))
+                            }
+                            aria-label="ลบห้อง"
+                            className="hidden sm:flex w-7 h-7 rounded-full text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {ch.type === 'text' && !isDividerChannelName(ch.name) && (
+                        <input
+                          type="text"
+                          value={ch.topic || ''}
+                          onChange={e =>
+                            setBlueprint(prev => ({
+                              ...prev,
+                              cats: prev.cats.map((c, ci) =>
+                                ci === cIdx
+                                  ? {
+                                      ...c,
+                                      chs: c.chs.map((x, hi) => (hi === hIdx ? { ...x, topic: e.target.value } : x))
+                                    }
+                                  : c
+                              )
+                            }))
+                          }
+                          placeholder="คำอธิบายหัวข้อห้อง (Channel Topic — แสดงบน Discord ด้านบนห้อง)"
+                          className="w-full bg-white/[0.03] border border-white/[0.06] rounded-full px-3 py-1 text-[11px] text-zinc-300 placeholder:text-zinc-600 outline-none focus:border-white/20"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Roles Editor */}
+          <div className="pt-4 border-t border-white/[0.08] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs sm:text-sm font-bold text-white">
+                ยศในเซิร์ฟเวอร์ ({blueprint.roles.length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setBlueprint(prev => ({
+                    ...prev,
+                    roles: [...prev.roles, { name: 'ยศใหม่', color: '#a855f7', perm: 'member' }]
+                  }))
+                }
+                className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>เพิ่มยศ</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {blueprint.roles.map((role, rIdx) => (
+                <div
+                  key={rIdx}
+                  className="flex items-center gap-2 p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.09]"
+                >
+                  <input
+                    type="color"
+                    value={role.color || '#94a3b8'}
+                    onChange={e =>
+                      setBlueprint(prev => ({
+                        ...prev,
+                        roles: prev.roles.map((r, i) => (i === rIdx ? { ...r, color: e.target.value } : r))
+                      }))
+                    }
+                    aria-label={`สียศ ${role.name}`}
+                    className="w-7 h-7 rounded-full bg-transparent border border-white/15 cursor-pointer shrink-0"
+                  />
+                  <input
+                    type="text"
+                    value={role.name}
+                    onChange={e =>
+                      setBlueprint(prev => ({
+                        ...prev,
+                        roles: prev.roles.map((r, i) => (i === rIdx ? { ...r, name: e.target.value } : r))
+                      }))
+                    }
+                    className="glass-input flex-1 min-w-0 rounded-full px-3 py-1 text-xs font-semibold"
+                  />
+                  <select
+                    value={role.perm}
+                    onChange={e =>
+                      setBlueprint(prev => ({
+                        ...prev,
+                        roles: prev.roles.map((r, i) =>
+                          i === rIdx ? { ...r, perm: e.target.value as 'admin' | 'staff' | 'vip' | 'member' } : r
+                        )
+                      }))
+                    }
+                    className="glass-input rounded-full px-2.5 py-1 text-[10px]"
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="staff">Staff</option>
+                    <option value="vip">VIP</option>
+                    <option value="member">Member</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBlueprint(prev => ({
+                        ...prev,
+                        roles: prev.roles.filter((_, i) => i !== rIdx)
+                      }))
+                    }
+                    aria-label={`ลบยศ ${role.name}`}
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-zinc-400 hover:text-rose-400 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Live Discord Sidebar Preview + Connect/Deploy + Health */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Live Discord Sidebar Mockup */}
+          <div className="glass-panel rounded-[26px] overflow-hidden">
+            <div
+              className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between"
+              style={{
+                background: `linear-gradient(120deg, ${blueprint.themeColor || '#e12d84'}22, transparent 70%)`
+              }}
+            >
+              <div>
+                <div className="text-xs font-extrabold text-white">ภาพจำลองแถบซ้าย Discord</div>
+                <div className="text-[11px] text-zinc-400">อัปเดตสดตามโครงสร้างด้านซ้าย</div>
+              </div>
+              <span
+                className="w-3 h-3 rounded-full border border-white/30"
+                style={{ backgroundColor: blueprint.themeColor || '#e12d84' }}
+              />
+            </div>
+
+            <div className="p-4 bg-[#1e1f22]/90 space-y-3 text-xs">
+              {blueprint.cats.map((cat, idx) => (
+                <div key={idx} className="space-y-1">
+                  <div className="text-[11px] font-bold tracking-wide text-zinc-300 px-1.5 truncate">
+                    ▾ {cat.name || 'หมวดหมู่'}
+                  </div>
+                  <div className="space-y-0.5">
+                    {cat.chs.map((ch, hi) => {
+                      const isDivider = isDividerChannelName(ch.name);
+                      if (isDivider) {
+                        return (
+                          <div
+                            key={hi}
+                            className="px-2 py-1 text-center text-[10px] font-mono text-zinc-500 tracking-wider truncate"
+                          >
+                            {ch.name}
+                          </div>
+                        );
+                      }
+                      return (
+                        <div
+                          key={hi}
+                          className="px-2.5 py-1.5 rounded-lg text-zinc-200 bg-white/[0.025] space-y-0.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {ch.type === 'voice' ? (
+                                <Volume2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                              ) : (
+                                <Hash className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                              )}
+                              <span className="truncate">{ch.name || 'channel'}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {ch.tag === 'verify' && (
+                                <span className="text-[9px] text-emerald-300 font-semibold">VERIFY</span>
+                              )}
+                              {ch.tag === 'ticket' && (
+                                <span className="text-[9px] text-sky-300 font-semibold">TICKET</span>
+                              )}
+                              {ch.access === 'staff' && (
+                                <Lock className="w-3 h-3 text-amber-300/80 shrink-0" aria-label="เฉพาะทีมงาน" />
+                              )}
+                            </div>
+                          </div>
+                          {ch.topic && (
+                            <div className="text-[10px] text-zinc-500 truncate pl-5">{ch.topic}</div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {blueprint.roles.length > 0 && (
+                <div className="pt-2.5 border-t border-white/[0.08] flex flex-wrap gap-1.5">
+                  {blueprint.roles.map((r, ri) => (
+                    <span
+                      key={ri}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/[0.05] text-[11px] font-semibold text-zinc-200"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: r.color || '#94a3b8' }}
+                      />
+                      <span>{r.name}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Guild Connect & Deploy */}
+          <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+            <h2 className="text-sm font-bold text-white">เชื่อมต่อเซิร์ฟเวอร์จริง</h2>
+
+            {!auth?.authenticated ? (
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  เข้าสู่ระบบ Discord เพื่อเลือกเซิร์ฟเวอร์ ตรวจสุขภาพ และส่งโครงสร้างเข้าเซิร์ฟจริง
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal()}
+                  className="w-full py-2.5 px-4 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer shadow-[0_0_24px_rgba(88,101,242,0.3)]"
+                >
+                  เข้าสู่ระบบด้วย Discord
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <select
+                  value={selectedGuildId}
+                  onChange={e => setSelectedGuildId(e.target.value)}
+                  className="glass-input w-full rounded-full px-4 py-2.5 text-xs font-semibold"
+                >
+                  {managedGuilds.length === 0 ? (
+                    <option value="">ไม่พบเซิร์ฟเวอร์ที่คุณมีสิทธิ์จัดการ</option>
+                  ) : (
+                    managedGuilds.map(g => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} {g.botPresent ? '· บอทอยู่ในเซิร์ฟแล้ว' : '· ยังไม่มีบอท'}
+                      </option>
+                    ))
+                  )}
+                </select>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={auditing}
+                    onClick={handleAuditGuild}
+                    className="btn-glass py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{auditing ? 'กำลังตรวจ...' : 'ตรวจสุขภาพเซิร์ฟ'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBackupGuild}
+                    className="btn-glass py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>ดูดโครงเซิร์ฟมาแก้</span>
+                  </button>
+                </div>
+
+                {blueprintDiff && (
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold text-white">
+                      <GitCompare className="w-3.5 h-3.5 text-sky-300" />
+                      <span>เทียบกับเซิร์ฟจริงก่อนสร้าง</span>
+                    </div>
+                    <div className="text-emerald-300 font-mono tabular-nums">
+                      จะสร้างเพิ่ม: {blueprintDiff.newCategories.length} หมวด · {blueprintDiff.newChannels.length} ห้อง · {blueprintDiff.newRoles.length} ยศ
+                    </div>
+                    <div className="text-[11px] text-zinc-400 font-mono tabular-nums">
+                      พบซ้ำในเซิร์ฟแล้ว: {blueprintDiff.existingCategories.length} หมวด · {blueprintDiff.existingChannels.length} ห้อง · {blueprintDiff.existingRoles.length} ยศ
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={deploying}
+                  onClick={() => {
+                    if (!selectedGuildId) {
+                      openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนส่งโครงสร้างเข้า Discord');
+                      return;
+                    }
+                    setDeployConfirmed(false);
+                    setDeployConfirmOpen(true);
+                  }}
+                  className="btn-glow-white w-full py-2.5 px-4 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {deploying ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
+                  <span>{deploying ? 'กำลังสร้างใน Discord...' : 'สร้างโครงสร้างนี้เข้า Discord'}</span>
+                </button>
+
+                {(deployJob || deployStatus) && (
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-zinc-200 font-semibold truncate">{deployStatus}</span>
+                      {deployJob && (
+                        <span className="font-mono tabular-nums text-emerald-300 font-bold shrink-0">
+                          {Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)}%
+                        </span>
+                      )}
+                    </div>
+                    {deployJob && (
+                      <>
+                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-300 transition-all"
+                            style={{ width: `${Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)}%` }}
+                          />
+                        </div>
+                        {deployJob.logs.length > 0 && (
+                          <div className="max-h-28 overflow-y-auto space-y-1 text-[11px] text-zinc-300 font-mono bg-black/40 rounded-xl p-2.5">
+                            {deployJob.logs.map((line, i) => (
+                              <div key={i} className="truncate">
+                                {line}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {guildSnapshots.length > 0 && (
+            <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold text-white">ประวัติสำรองโครงสร้างเซิร์ฟเวอร์ ({guildSnapshots.length})</h2>
+                <span className="text-[11px] text-zinc-400">กู้คืนกลับมาแก้ได้ทันที</span>
+              </div>
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {guildSnapshots.map(snap => (
+                  <div
+                    key={snap.id}
+                    className="p-3 rounded-2xl bg-white/[0.035] border border-white/[0.09] flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-white truncate">{snap.guildName}</div>
+                      <div className="text-[10px] text-zinc-400 font-mono tabular-nums">
+                        {new Date(snap.createdAt).toLocaleString('th-TH')} · {snap.blueprint.cats.length} หมวด
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePreset('');
+                          setBlueprint(snap.blueprint);
+                          showToast(`โหลด Snapshot "${snap.guildName}" ลงตัวแก้ไขแล้ว`, 'success');
+                        }}
+                        className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                      >
+                        กู้คืน
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`ดาวน์โหลด ${snap.guildName}`}
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(snap.blueprint, null, 2)], { type: 'application/json' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `snapshot-${snap.guildId}.json`;
+                          document.body.appendChild(a);
+                          a.click();
+                          document.body.removeChild(a);
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="btn-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`ลบ Snapshot ${snap.guildName}`}
+                        onClick={() => setGuildSnapshots(prev => prev.filter(x => x.id !== snap.id))}
+                        className="text-zinc-500 hover:text-rose-300 p-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Blueprint & Server Health Summary */}
+          <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-300">คะแนนโครงสร้างแบบร่าง</span>
+              <span className="font-mono tabular-nums text-base font-extrabold text-emerald-300">
+                {bpHealth ? `${bpHealth.score}/100 (${bpHealth.grade})` : '—'}
+              </span>
+            </div>
+            {bpHealth && bpHealth.issues.length > 0 && (
+              <ul className="space-y-1.5 text-xs text-zinc-300">
+                {bpHealth.issues.slice(0, 4).map((it, idx) => (
+                  <li key={idx} className="flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                    <span>{it}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {guildAudit && (
+              <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-white font-semibold">{guildAudit.guildName}</span>
+                  <span className="font-mono tabular-nums text-emerald-300 font-bold">
+                    {guildAudit.healthScore}/100
+                  </span>
+                </div>
+                {guildAudit.issues.length === 0 ? (
+                  <div className="flex items-center gap-1.5 text-xs text-emerald-300">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>ตั้งค่าความปลอดภัยและโครงสร้างเรียบร้อย</span>
+                  </div>
+                ) : (
+                  <ul className="space-y-1 text-xs text-zinc-300">
+                    {guildAudit.issues.slice(0, 4).map((msg, i) => (
+                      <li key={i}>• {msg}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 2-Step Non-Destructive Deploy Confirmation Modal */}
+      {deployConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setDeployConfirmOpen(false);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-extrabold text-white">ยืนยันก่อนสร้างโครงสร้างเข้า Discord</h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  ตรวจสอบปลายทางและสรุปหมวดหมู่ก่อนส่งคำสั่งจริง
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeployConfirmOpen(false)}
+                aria-label="ปิดหน้าต่างยืนยัน"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-400">เซิร์ฟเวอร์ปลายทาง</span>
+                <strong className="text-white truncate">{selectedGuild?.name || selectedGuildId}</strong>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-zinc-400">จำนวนที่จะสร้างทั้งหมด</span>
+                <span className="font-mono text-white font-semibold">
+                  {blueprint.cats.length} หมวด · {totalChannels} ห้อง · {blueprint.roles.length} ยศ
+                </span>
+              </div>
+              {blueprintDiff && (
+                <div className="pt-2 border-t border-white/[0.08] space-y-1 font-mono text-[11px]">
+                  <div className="text-emerald-300">
+                    จะสร้างใหม่: {blueprintDiff.newCategories.length} หมวด · {blueprintDiff.newChannels.length} ห้อง · {blueprintDiff.newRoles.length} ยศ
+                  </div>
+                  <div className="text-zinc-400">
+                    ข้ามชื่อซ้ำ: {blueprintDiff.existingCategories.length} หมวด · {blueprintDiff.existingChannels.length} ห้อง · {blueprintDiff.existingRoles.length} ยศ
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-[11px] text-emerald-100/90 leading-relaxed">
+              ปลอดภัย: ระบบจะสร้างเฉพาะหมวดหมู่ ห้อง และยศที่ยังไม่มีในเซิร์ฟเวอร์ โดยไม่ลบห้องหรือข้อความเดิมของคุณ
+            </div>
+
+            {selectedGuild?.botPresent && (
+              <label className="flex items-start gap-2.5 text-xs text-zinc-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoSnapshotOnDeploy}
+                  onChange={e => setAutoSnapshotOnDeploy(e.target.checked)}
+                  className="mt-0.5 rounded accent-emerald-400 cursor-pointer"
+                />
+                <span>สำรองโครงสร้างเซิร์ฟเวอร์เดิมเก็บไว้ก่อนสร้างใหม่ (Auto Snapshot)</span>
+              </label>
+            )}
+
+            <label className="flex items-start gap-2.5 text-xs text-zinc-200 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={deployConfirmed}
+                onChange={e => setDeployConfirmed(e.target.checked)}
+                className="mt-0.5 rounded accent-white cursor-pointer"
+              />
+              <span>ฉันตรวจสอบชื่อเซิร์ฟเวอร์และโครงสร้างหมวดหมู่ถูกต้องแล้ว</span>
+            </label>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeployConfirmOpen(false)}
+                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={!deployConfirmed}
+                onClick={() => {
+                  setDeployConfirmOpen(false);
+                  void handleDeployBlueprint();
+                }}
+                className="btn-glow-white flex-1 py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-40"
+              >
+                ยืนยันสร้างเข้า Discord
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Community Blueprints Marketplace Modal */}
+      {communityModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setCommunityModalOpen(false);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-2xl rounded-3xl p-5 sm:p-6 space-y-5 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-emerald-300" />
+                  <span>คลังเทมเพลตโครงสร้างเซิร์ฟจากชุมชน</span>
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  เลือกโหลดแบบเซิร์ฟยอดนิยมมาปรับแต่งต่อ หรือแชร์โครงสร้างของคุณให้เพื่อนๆ ใช้งาน
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommunityModalOpen(false)}
+                aria-label="ปิดคลังเทมเพลตชุมชน"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Publish Current Blueprint */}
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2.5">
+              <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                <Share2 className="w-3.5 h-3.5 text-rose-300" />
+                <span>แชร์โครงสร้างปัจจุบันให้ชุมชน ({blueprint.cats.length} หมวด · {totalChannels} ห้อง)</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={publishTitle}
+                  onChange={e => setPublishTitle(e.target.value)}
+                  placeholder="ชื่อเทมเพลต เช่น ร้านขายไอดีเกม Minimal"
+                  className="glass-input rounded-full px-3.5 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  value={publishDesc}
+                  onChange={e => setPublishDesc(e.target.value)}
+                  placeholder="คำอธิบายสั้นๆ (ไม่บังคับ)"
+                  className="glass-input rounded-full px-3.5 py-2 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={publishingTemplate}
+                onClick={handlePublishBlueprintTemplate}
+                className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {publishingTemplate ? 'กำลังแชร์...' : 'แชร์แบบร่างนี้ลงคลังชุมชน'}
+              </button>
+            </div>
+
+            {/* Templates List */}
+            {loadingCommunity ? (
+              <div className="py-10 text-center text-xs text-zinc-400">กำลังโหลดเทมเพลตชุมชน...</div>
+            ) : communityTemplates.length === 0 ? (
+              <div className="py-10 text-center text-xs text-zinc-400">
+                ยังไม่มีเทมเพลตในคลังชุมชน ลองแชร์แบบร่างแรกด้านบนได้เลย!
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {communityTemplates.map(tpl => {
+                  const p = (tpl.payload || {}) as Partial<Blueprint>;
+                  const catsLen = Array.isArray(p.cats) ? p.cats.length : 0;
+                  const rolesLen = Array.isArray(p.roles) ? p.roles.length : 0;
+                  return (
+                    <div
+                      key={tpl.id}
+                      className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{tpl.title}</span>
+                          <span className="text-[10px] font-mono text-zinc-400 shrink-0">
+                            ใช้แล้ว {tpl.usesCount}
+                          </span>
+                        </div>
+                        {tpl.description && (
+                          <p className="text-[11px] text-zinc-300 line-clamp-2">{tpl.description}</p>
+                        )}
+                        <div className="text-[10px] text-zinc-400 flex items-center gap-2">
+                          <span>โดย {tpl.authorTag}</span>
+                          <span>·</span>
+                          <span className="font-mono">{catsLen} หมวด · {rolesLen} ยศ</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleUseCommunityTemplate(tpl)}
+                        className="btn-glass w-full py-2 rounded-full text-xs font-semibold cursor-pointer"
+                      >
+                        โหลดเทมเพลตนี้มาแก้
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

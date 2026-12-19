@@ -1,0 +1,2797 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Search,
+  Heart,
+  ShoppingBag,
+  Copy,
+  Wallet,
+  HelpCircle,
+  X,
+  ArrowRight,
+  Gift,
+  Sliders,
+  CheckCircle2,
+  LayoutGrid,
+  Sparkles,
+  BadgeCheck,
+  Download,
+  RefreshCw,
+  Trash2,
+  Clock,
+  Star,
+  Cloud,
+  MessageSquareHeart,
+  Eye,
+  Play,
+  Image as ImageIcon,
+  Headphones,
+  Flame,
+  ShieldCheck,
+  Gamepad2,
+  Share2,
+  Upload,
+  Bell,
+  BellRing,
+  CalendarCheck,
+  Crown,
+  Megaphone,
+  AlertCircle,
+  Layers,
+  CreditCard
+} from 'lucide-react';
+import { formatPhoneDisplay, useApp } from '../context/AppContext';
+import type {
+  CartItem,
+  CheckinStatus,
+  LoyaltyProfile,
+  ReferralProfile,
+  SiteConfig,
+  StockProduct,
+  StorePublicStats,
+  UserRoleGrant,
+  WarrantyClaim,
+  WebOrder,
+  XmDecosProduct
+} from '../types';
+import { CheckoutModal } from '../components/CheckoutModal';
+import { ArcadeHubModal } from '../components/ArcadeHubModal';
+import { MemberCardModal } from '../components/MemberCardModal';
+import { BundleBuilderModal } from '../components/BundleBuilderModal';
+import { DiscordPreviewModal } from '../components/DiscordPreviewModal';
+import { LiveEventBanner } from '../components/LiveEventBanner';
+import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
+import { resolveProductImage } from '../utils/productMedia';
+import { downloadReceiptImage } from '../utils/receiptCanvas';
+import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
+import { uploadImageFile } from '../utils/imageUpload';
+import { formatFlashCountdownText } from '../utils/engagement';
+import {
+  fetchCloudSavedOrders,
+  signInWithGoogleCloud,
+  signOutGoogleCloud,
+  subscribeCloudAuth,
+  syncSavedOrderToCloud,
+  syncStoreReviewToCloud
+} from '../lib/firebase';
+import type { User } from 'firebase/auth';
+
+type StoreTab = 'catalog' | 'orders';
+type CategoryFilter = 'all' | 'digital' | 'service' | 'decos';
+type DecosTypeFilter = 'all' | 'avatar_decoration' | 'nameplate' | 'profile_effect' | 'bundle';
+
+interface StoreReviewItem {
+  id: number;
+  orderRef: string;
+  authorName: string;
+  productTitle: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+}
+
+const DECOS_TYPE_FILTERS: { id: DecosTypeFilter; label: string }[] = [
+  { id: 'all', label: 'ทั้งหมด' },
+  { id: 'avatar_decoration', label: 'กรอบอวาตาร์' },
+  { id: 'nameplate', label: 'ป้ายชื่อ' },
+  { id: 'profile_effect', label: 'พื้นหลังโปรไฟล์' },
+  { id: 'bundle', label: 'บันเดิล' }
+];
+
+const SHOWCASE_TEMPLATES = [
+  {
+    id: 'shop',
+    title: '✦ ━━ 『 ร้านค้าพรีเมียม & ตั๋วอัตโนมัติ 』 ━━ ✦',
+    detail: 'กรอบ Unicode 『 』 จัดหมวดหน้าร้าน ห้องรีวิว ตั๋วเปิดบิล คำอธิบายห้อง และห้องแจ้งยอดแอดมิน',
+    badge: '5 หมวด · 14 ห้อง · 5 ยศ'
+  },
+  {
+    id: 'community',
+    title: '♡ · 「 คอมมูนิตี้คาเฟ่ & นั่งชิล 」 · ♡',
+    detail: 'สไตล์ละมุน 「 」 พร้อมห้องแนะนำตัว ห้องมีม ลานเพลง Lofi และโต๊ะนั่งคุยแยกชัดเจน',
+    badge: '5 หมวด · 13 ห้อง · 5 ยศ'
+  },
+  {
+    id: 'gaming',
+    title: '【 แคลนเกม & Esports 5v5 】',
+    detail: 'กรอบคม 【 】 แยกตารางซ้อม Scrim, หาตี้ LFG, ห้องเสียง Squad Alpha/Bravo และห้องโค้ช',
+    badge: '5 หมวด · 14 ห้อง · 5 ยศ'
+  }
+];
+
+const ORDER_STATUS_THAI: Record<string, string> = {
+  pending_payment: 'รอชำระเงิน',
+  pending_review: 'รอตรวจสลิป',
+  paid: 'ชำระแล้ว',
+  delivered: 'ส่งของแล้ว',
+  cancelled: 'ยกเลิกแล้ว'
+};
+
+const SERVICE_STATUS_THAI: Record<string, { label: string; cls: string }> = {
+  queued: { label: 'รอรับคิวงาน', cls: 'bg-zinc-500/20 text-zinc-200 border-white/15' },
+  in_progress: { label: 'กำลังดำเนินการ', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
+  completed: { label: 'งานเสร็จสมบูรณ์', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' }
+};
+
+const PRODUCT_INCLUDES: Record<string, string[]> = {
+  nitro_promo_pack: [
+    'รับรหัสหรือลิงก์ใช้งานทันทีเมื่อยอดชำระเข้าเรียบร้อย',
+    'เช็กประวัติและเปิดดูคีย์ย้อนหลังได้ตลอดจากเลขออเดอร์',
+    'จ่ายสะดวกทั้งซองอั่งเปา TrueMoney, สลิปโอนเงิน และกระเป๋าเงิน'
+  ],
+  studio_card_set: [
+    'แต่งการ์ดประกาศ กฎร้าน และแบนเนอร์ได้ครบในหน้าเดียว',
+    'กดส่งตรงเข้าห้อง Discord ผ่านบอทหรือลิงก์ Webhook ของร้านคุณ',
+    'กลับมาแก้ข้อความ สีการ์ด และปุ่มกดใหม่ได้ตลอดเวลา'
+  ],
+  server_pro_bundle: [
+    'จัดโครงห้องแชท ห้องเสียง และหมวดหมู่ให้พร้อมใช้งานจริง',
+    'เปิดระบบต้อนรับสมาชิกใหม่ ห้องเปิด Ticket และร้านขายยศในตัว',
+    'ตั้งชื่อบอท สีบทบาท และเบอร์รับเงินแยกเฉพาะเซิร์ฟของคุณได้เอง'
+  ]
+};
+
+export function StorePage() {
+  const {
+    auth,
+    navigate,
+    openGuildShop,
+    addToCart,
+    addCustomToCart,
+    clearCart,
+    cart,
+    favorites,
+    toggleFavorite,
+    walletBalance,
+    walletPhone: ctxWalletPhone,
+    walletTransactions,
+    refreshWallet,
+    openAuthModal,
+    pendingCartCheckout,
+    clearPendingCartCheckout,
+    pendingSearchFocus,
+    consumeSearchFocus,
+    arcadeOpen,
+    setArcadeOpen,
+    savedCoupons,
+    addSavedCoupon,
+    removeSavedCoupon,
+    cleanupDeadSavedCoupons,
+    showToast
+  } = useApp();
+
+  const [products, setProducts] = useState<StockProduct[]>([]);
+  const [decosProducts, setDecosProducts] = useState<XmDecosProduct[]>([]);
+  const [decosLoading, setDecosLoading] = useState(false);
+  const [decosError, setDecosError] = useState('');
+  const [stats, setStats] = useState<StorePublicStats>({
+    completedOrders: 0,
+    totalProducts: 0,
+    guildsConfigured: 0
+  });
+  const [storePhone, setStorePhone] = useState(ctxWalletPhone || '0969732390');
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<StoreTab>('catalog');
+  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [decosTypeFilter, setDecosTypeFilter] = useState<DecosTypeFilter>('all');
+  const [decosCollectionFilter, setDecosCollectionFilter] = useState<string>('all');
+  const [previewDecos, setPreviewDecos] = useState<XmDecosProduct | null>(null);
+  const [previewAnimated, setPreviewAnimated] = useState(true);
+  const [query, setQuery] = useState('');
+
+  const [detailProduct, setDetailProduct] = useState<StockProduct | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutItems, setCheckoutItems] = useState<CartItem[]>([]);
+  const [checkoutCoupon, setCheckoutCoupon] = useState('');
+  const [checkoutFromCart, setCheckoutFromCart] = useState(false);
+
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [myOrders, setMyOrders] = useState<WebOrder[]>([]);
+  const [recentOrders, setRecentOrders] = useState<SavedRecentOrder[]>(() => loadRecentOrderRefs());
+  const [lookupRef, setLookupRef] = useState('');
+  const [lookupSecret, setLookupSecret] = useState('');
+  const [lookupResult, setLookupResult] = useState<WebOrder | null>(null);
+  const [loyaltyProfile, setLoyaltyProfile] = useState<LoyaltyProfile | null>(null);
+  const [topupVoucher, setTopupVoucher] = useState('');
+  const [topupBusy, setTopupBusy] = useState(false);
+
+  const [reviews, setReviews] = useState<StoreReviewItem[]>([]);
+  const [reviewStats, setReviewStats] = useState<{ totalReviews: number; averageRating: number }>({
+    totalReviews: 0,
+    averageRating: 0
+  });
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [revOrderRef, setRevOrderRef] = useState('');
+  const [revSecret, setRevSecret] = useState('');
+  const [revAuthor, setRevAuthor] = useState('');
+  const [revRating, setRevRating] = useState(5);
+  const [revComment, setRevComment] = useState('');
+  const [revSubmitting, setRevSubmitting] = useState(false);
+
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+
+  const [savedGameCoupon, setSavedGameCoupon] = useState('');
+  const [memberCardOpen, setMemberCardOpen] = useState(false);
+  const [bundleOpen, setBundleOpen] = useState(false);
+  const [discordPreviewId, setDiscordPreviewId] = useState<string | null>(null);
+  const [referralProfile, setReferralProfile] = useState<ReferralProfile | null>(null);
+  const [myClaims, setMyClaims] = useState<WarrantyClaim[]>([]);
+  const [claimOrder, setClaimOrder] = useState<WebOrder | null>(null);
+  const [claimReason, setClaimReason] = useState('');
+  const [claimProofUrl, setClaimProofUrl] = useState('');
+  const [claimUploading, setClaimUploading] = useState(false);
+  const [claimSubmitting, setClaimSubmitting] = useState(false);
+  const [payingBalanceRef, setPayingBalanceRef] = useState('');
+  const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [checkinStatus, setCheckinStatus] = useState<CheckinStatus | null>(null);
+  const [checkinBusy, setCheckinBusy] = useState(false);
+  const [myRoles, setMyRoles] = useState<UserRoleGrant[]>([]);
+  const [restockAlertIds, setRestockAlertIds] = useState<string[]>([]);
+  const [restockBusyId, setRestockBusyId] = useState('');
+  const [myOrderStatusFilter, setMyOrderStatusFilter] = useState<'all' | 'active' | 'done'>('all');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const fetchCatalog = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/stock');
+      const data = await res.json();
+      if (data?.ok) {
+        setProducts(Array.isArray(data.products) ? data.products : []);
+        if (data.walletPhone) setStorePhone(String(data.walletPhone));
+        if (data.stats) {
+          setStats({
+            completedOrders: Number(data.stats.completedOrders || 0),
+            totalProducts: Number(data.stats.totalProducts || 0),
+            guildsConfigured: Number(data.stats.guildsConfigured || 0)
+          });
+        }
+      }
+    } catch {
+      showToast('โหลดรายการสินค้าไม่สำเร็จ', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  const fetchDecosCatalog = useCallback(async (searchQuery = '') => {
+    setDecosLoading(true);
+    setDecosError('');
+    try {
+      const q = searchQuery.trim();
+      const url = q ? `/api/xm/products?q=${encodeURIComponent(q)}&limit=24` : '/api/xm/catalog';
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!data?.ok) {
+        setDecosProducts([]);
+        setDecosError(data?.message || 'คลังกรอบโปรไฟล์ยังไม่พร้อมเชื่อมต่อในขณะนี้');
+        return;
+      }
+      const list: XmDecosProduct[] = q
+        ? Array.isArray(data.products)
+          ? data.products
+          : []
+        : Array.isArray(data.newProducts) && data.newProducts.length > 0
+          ? data.newProducts
+          : Array.isArray(data.popularProducts)
+            ? data.popularProducts
+            : [];
+      setDecosProducts(list);
+    } catch {
+      setDecosProducts([]);
+      setDecosError('ไม่สามารถโหลดรายการกรอบโปรไฟล์ได้ในขณะนี้');
+    } finally {
+      setDecosLoading(false);
+    }
+  }, []);
+
+  const fetchMyOrders = useCallback(async () => {
+    if (!auth?.authenticated) {
+      setMyOrders([]);
+      setLoyaltyProfile(null);
+      setReferralProfile(null);
+      setMyClaims([]);
+      setCheckinStatus(null);
+      setMyRoles([]);
+      return;
+    }
+    try {
+      const [ordRes, loyRes, refRes, clRes, chkRes, roleRes] = await Promise.all([
+        fetch('/api/store/my-orders', { credentials: 'include' }),
+        fetch('/api/store/loyalty', { credentials: 'include' }),
+        fetch('/api/store/referral', { credentials: 'include' }),
+        fetch('/api/store/warranty-claims', { credentials: 'include' }),
+        fetch('/api/store/checkin', { credentials: 'include' }),
+        fetch('/api/store/my-roles', { credentials: 'include' })
+      ]);
+      const data = await ordRes.json();
+      const loyData = await loyRes.json();
+      const refData = await refRes.json();
+      const clData = await clRes.json();
+      const chkData = await chkRes.json();
+      const roleData = await roleRes.json();
+      if (data?.ok) setMyOrders(Array.isArray(data.orders) ? data.orders : []);
+      if (loyData?.ok) setLoyaltyProfile(loyData as LoyaltyProfile);
+      if (refData?.ok && refData.profile) setReferralProfile(refData.profile as ReferralProfile);
+      if (clData?.ok && Array.isArray(clData.claims)) setMyClaims(clData.claims);
+      if (chkData?.ok) setCheckinStatus(chkData as CheckinStatus);
+      if (roleData?.ok && Array.isArray(roleData.roles)) setMyRoles(roleData.roles);
+    } catch {}
+  }, [auth?.authenticated]);
+
+  const fetchSiteAndAlerts = useCallback(async () => {
+    try {
+      const [siteRes, alertRes] = await Promise.all([
+        fetch('/api/store/site-config'),
+        fetch('/api/store/restock-alerts', { credentials: 'include' })
+      ]);
+      const siteData = await siteRes.json();
+      const alertData = await alertRes.json();
+      if (siteData?.ok && siteData.config) setSiteConfig(siteData.config as SiteConfig);
+      if (alertData?.ok && Array.isArray(alertData.productIds)) setRestockAlertIds(alertData.productIds);
+    } catch {}
+  }, []);
+
+  const fetchReviews = useCallback(async () => {
+    try {
+      const res = await fetch('/api/store/reviews?limit=9');
+      const data = await res.json();
+      if (data?.ok) {
+        setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+        setReviewStats({
+          totalReviews: Number(data.totalReviews || 0),
+          averageRating: Number(data.averageRating || 0)
+        });
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const refCode = String(params.get('ref') || '').trim().toUpperCase();
+      if (refCode && /^[A-Z0-9-]{4,20}$/.test(refCode)) {
+        localStorage.setItem('meovv_ref_code', refCode);
+      }
+    } catch {}
+    fetchCatalog();
+    fetchReviews();
+    fetchSiteAndAlerts();
+  }, [fetchCatalog, fetchReviews, fetchSiteAndAlerts]);
+
+  useEffect(() => {
+    const hasActiveTimer = products.some(p => p.flashSaleActive && Boolean(p.flashSaleEndsAt));
+    if (!hasActiveTimer) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [products]);
+
+  useEffect(() => {
+    const unsub = subscribeCloudAuth(st => {
+      setCloudUser(st.user);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'catalog' && category === 'decos' && siteConfig?.showDecos) {
+      const timer = window.setTimeout(() => {
+        fetchDecosCatalog(query);
+      }, query ? 260 : 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [tab, category, query, fetchDecosCatalog, siteConfig?.showDecos]);
+
+  useEffect(() => {
+    if (tab === 'orders') {
+      fetchMyOrders();
+      refreshWallet();
+      setRecentOrders(loadRecentOrderRefs());
+    }
+  }, [tab, fetchMyOrders, refreshWallet]);
+
+  useEffect(() => {
+    if (!lookupResult?.ref) return;
+    if (lookupResult.status === 'delivered' || lookupResult.status === 'cancelled') return;
+    const qs = lookupSecret.trim() ? `?secret=${encodeURIComponent(lookupSecret.trim())}` : '';
+    const es = new EventSource(`/api/store/orders/${encodeURIComponent(lookupResult.ref)}/stream${qs}`, {
+      withCredentials: true
+    });
+    const onOrderUpdate = (ev: MessageEvent) => {
+      try {
+        const nextOrder = JSON.parse(ev.data) as WebOrder;
+        setLookupResult(prev => {
+          if (prev && prev.status !== nextOrder.status && (nextOrder.status === 'delivered' || nextOrder.status === 'paid')) {
+            showToast(`ออเดอร์ ${nextOrder.ref} อัปเดตสถานะแล้ว!`, 'success');
+            fetchMyOrders();
+          }
+          return prev ? { ...prev, ...nextOrder } : nextOrder;
+        });
+      } catch {}
+    };
+    es.addEventListener('order:update', onOrderUpdate as EventListener);
+    return () => {
+      es.removeEventListener('order:update', onOrderUpdate as EventListener);
+      es.close();
+    };
+  }, [lookupResult?.ref, lookupResult?.status, lookupSecret, showToast, fetchMyOrders]);
+
+  useEffect(() => {
+    if (!pendingCartCheckout || !pendingCartCheckout.items.length) return;
+    setCheckoutItems(pendingCartCheckout.items);
+    setCheckoutCoupon(pendingCartCheckout.couponCode || savedGameCoupon);
+    setCheckoutFromCart(true);
+    setCheckoutOpen(true);
+    clearPendingCartCheckout();
+  }, [pendingCartCheckout, savedGameCoupon, clearPendingCartCheckout]);
+
+  useEffect(() => {
+    if (!pendingSearchFocus) return;
+    setTab('catalog');
+    const rafId = window.requestAnimationFrame(() => {
+      const input = document.getElementById('store-search-input') as HTMLInputElement | null;
+      if (input) {
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        input.focus();
+      }
+      consumeSearchFocus();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pendingSearchFocus, consumeSearchFocus]);
+
+  const decosCollections = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of decosProducts) {
+      if (item.collection) set.add(item.collection);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [decosProducts]);
+
+  const filteredDecosProducts = useMemo(() => {
+    return decosProducts.filter(item => {
+      if (decosTypeFilter !== 'all' && item.type !== decosTypeFilter) return false;
+      if (decosCollectionFilter !== 'all' && item.collection !== decosCollectionFilter) return false;
+      return true;
+    });
+  }, [decosProducts, decosTypeFilter, decosCollectionFilter]);
+
+  const filteredProducts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return products.filter(p => {
+      if (category !== 'all' && p.category !== category) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.badge.toLowerCase().includes(q)
+      );
+    });
+  }, [products, category, query]);
+
+  const favoriteProducts = useMemo(
+    () => products.filter(p => favorites.includes(p.id)),
+    [products, favorites]
+  );
+
+  const handleSubmitReview = async () => {
+    if (!revOrderRef.trim() || !revComment.trim()) {
+      showToast('กรุณากรอกเลขออเดอร์และข้อความรีวิว', 'warn');
+      return;
+    }
+    setRevSubmitting(true);
+    try {
+      const res = await fetch('/api/store/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          orderRef: revOrderRef.trim(),
+          receiptSecret: revSecret.trim(),
+          authorName: revAuthor.trim(),
+          rating: revRating,
+          comment: revComment.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ส่งรีวิวไม่สำเร็จ', 'error');
+        return;
+      }
+      if (cloudUser?.uid && cloudUser.emailVerified && data.review) {
+        void syncStoreReviewToCloud(cloudUser.uid, {
+          orderRef: data.review.orderRef,
+          authorName: data.review.authorName,
+          productTitle: data.review.productTitle,
+          rating: data.review.rating,
+          comment: data.review.comment
+        }).catch(() => {});
+      }
+      showToast('ขอบคุณสำหรับรีวิวของคุณ!', 'success');
+      setReviewModalOpen(false);
+      setRevOrderRef('');
+      setRevSecret('');
+      setRevComment('');
+      await fetchReviews();
+    } catch {
+      showToast('ส่งรีวิวไม่สำเร็จ', 'error');
+    } finally {
+      setRevSubmitting(false);
+    }
+  };
+
+  const handleCloudConnect = async () => {
+    setCloudSyncing(true);
+    try {
+      const user = await signInWithGoogleCloud();
+      showToast(`เชื่อมต่อ Cloud Sync (${user.email}) แล้ว`, 'success');
+    } catch {
+      showToast('เข้าสู่ระบบ Cloud Sync ไม่สำเร็จ', 'error');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleCloudBackupOrders = async () => {
+    if (!cloudUser?.uid) return;
+    setCloudSyncing(true);
+    try {
+      const merged = [
+        ...myOrders.map(o => ({
+          orderRef: o.ref,
+          title: o.title,
+          category: (o.category || 'stock') as 'vip' | 'digital' | 'service' | 'decos' | 'stock',
+          price: Number(o.price || 0),
+          status: (['pending_payment', 'pending_review', 'paid', 'delivered', 'cancelled'].includes(o.status)
+            ? o.status
+            : 'pending_payment') as 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled',
+          receiptSecret: o.receiptSecret || 'CLOUDORDER1',
+          discordUserId: auth?.user?.id || ''
+        })),
+        ...recentOrders.map(r => ({
+          orderRef: r.ref,
+          title: r.title,
+          category: 'stock' as const,
+          price: Number(r.price || 0),
+          status: 'paid' as const,
+          receiptSecret: r.receiptSecret || 'CLOUDORDER1',
+          discordUserId: auth?.user?.id || ''
+        }))
+      ].filter(x => x.receiptSecret && x.receiptSecret.length >= 8);
+
+      const unique = new Map(merged.map(m => [m.orderRef, m]));
+      for (const item of unique.values()) {
+        await syncSavedOrderToCloud(cloudUser.uid, item);
+      }
+      showToast(`สำรองใบเสร็จ ${unique.size} รายการขึ้นคลาวด์แล้ว`, 'success');
+    } catch {
+      showToast('สำรองใบเสร็จขึ้นคลาวด์ไม่สำเร็จ', 'error');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleCloudRestoreOrders = async () => {
+    if (!cloudUser?.uid) return;
+    setCloudSyncing(true);
+    try {
+      const cloudList = await fetchCloudSavedOrders(cloudUser.uid);
+      for (const item of cloudList) {
+        saveRecentOrderRef({
+          ref: item.orderRef,
+          receiptSecret: item.receiptSecret,
+          title: item.title,
+          price: item.price,
+          createdAt: new Date().toISOString()
+        });
+      }
+      setRecentOrders(loadRecentOrderRefs());
+      showToast(`ดึงใบเสร็จจากคลาวด์ ${cloudList.length} รายการแล้ว`, 'success');
+    } catch {
+      showToast('ดึงใบเสร็จจากคลาวด์ไม่สำเร็จ', 'error');
+    } finally {
+      setCloudSyncing(false);
+    }
+  };
+
+  const handleInstantBuy = (p: StockProduct) => {
+    setDetailProduct(null);
+    const activePrice = Number(p.effectivePrice ?? p.price ?? 0);
+    setCheckoutItems([
+      {
+        productId: p.id,
+        title: p.title,
+        category: p.category,
+        price: activePrice,
+        image: resolveProductImage(p.id, p.image, p.category),
+        qty: 1
+      }
+    ]);
+    setCheckoutCoupon(savedGameCoupon);
+    setCheckoutFromCart(false);
+    setCheckoutOpen(true);
+  };
+
+  const resolveDecosPrice = (item: XmDecosProduct): number =>
+    Number(item.salePrice ?? item.price ?? 0);
+
+  const resolveDecosImage = (item: XmDecosProduct): string =>
+    item.image || item.motionUrl || item.thumbUrl || item.assetUrl || '/banner/cosmos.png';
+
+  const handleInstantBuyDecos = (item: XmDecosProduct) => {
+    setCheckoutItems([
+      {
+        productId: item.id,
+        source: 'decos',
+        title: item.nameTh || item.name,
+        category: 'decos',
+        price: resolveDecosPrice(item),
+        image: resolveDecosImage(item),
+        qty: 1
+      }
+    ]);
+    setCheckoutCoupon(savedGameCoupon);
+    setCheckoutFromCart(false);
+    setCheckoutOpen(true);
+  };
+
+  const handleAddDecosToCart = (item: XmDecosProduct) => {
+    addCustomToCart({
+      productId: item.id,
+      source: 'decos',
+      title: item.nameTh || item.name,
+      category: 'decos',
+      price: resolveDecosPrice(item),
+      image: resolveDecosImage(item)
+    });
+  };
+
+  const handlePayDepositBalance = async (orderRef: string) => {
+    setPayingBalanceRef(orderRef);
+    try {
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(orderRef)}/pay-balance`, {
+        method: 'POST',
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+        return;
+      }
+      await Promise.all([fetchMyOrders(), refreshWallet()]);
+      showToast(`ชำระงวดสุดท้ายออเดอร์ ${orderRef} เรียบร้อย`, 'success');
+    } catch {
+      showToast('ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+    } finally {
+      setPayingBalanceRef('');
+    }
+  };
+
+  const handleUploadClaimProof = async (file: File | null) => {
+    if (!file) return;
+    setClaimUploading(true);
+    const out = await uploadImageFile(file);
+    setClaimUploading(false);
+    if (!out.ok || !out.url) {
+      showToast(out.error || 'อัปโหลดรูปไม่สำเร็จ', 'error');
+      return;
+    }
+    setClaimProofUrl(out.url);
+    showToast('แนบภาพหลักฐานเรียบร้อย', 'success');
+  };
+
+  const handleSubmitWarrantyClaim = async () => {
+    if (!claimOrder || claimReason.trim().length < 4) {
+      showToast('กรุณาระบุสาเหตุที่ต้องการเคลมอย่างน้อย 4 ตัวอักษร', 'warn');
+      return;
+    }
+    setClaimSubmitting(true);
+    try {
+      const res = await fetch('/api/store/warranty-claims', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          orderRef: claimOrder.ref,
+          receiptSecret: claimOrder.receiptSecret || '',
+          reason: claimReason.trim(),
+          proofUrl: claimProofUrl.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ส่งคำขอเคลมไม่สำเร็จ', 'error');
+        return;
+      }
+      showToast('ส่งคำขอเคลมสินค้าเรียบร้อยแล้ว', 'success');
+      setClaimOrder(null);
+      setClaimReason('');
+      setClaimProofUrl('');
+      await fetchMyOrders();
+    } catch {
+      showToast('ส่งคำขอเคลมไม่สำเร็จ', 'error');
+    } finally {
+      setClaimSubmitting(false);
+    }
+  };
+
+  const handleCopyPhone = async () => {
+    try {
+      await navigator.clipboard.writeText(storePhone);
+      showToast(`คัดลอกเบอร์ ${formatPhoneDisplay(storePhone)} แล้ว`, 'success');
+    } catch {
+      showToast('คัดลอกไม่สำเร็จ', 'warn');
+    }
+  };
+
+  const performLookupOrder = async (refInput: string, secretInput: string) => {
+    if (!refInput.trim()) return;
+    try {
+      const qs = secretInput.trim() ? `?secret=${encodeURIComponent(secretInput.trim())}` : '';
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(refInput.trim().toUpperCase())}${qs}`, {
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setLookupResult(null);
+        showToast(data?.error || 'ไม่พบออเดอร์หรือรหัสใบเสร็จไม่ถูกต้อง', 'warn');
+      } else {
+        setLookupResult(data.order);
+      }
+    } catch {
+      showToast('ค้นหาออเดอร์ไม่สำเร็จ', 'error');
+    }
+  };
+
+  const handleLookupOrder = async () => {
+    await performLookupOrder(lookupRef, lookupSecret);
+  };
+
+  const handleTopupWallet = async () => {
+    if (!auth?.authenticated) {
+      openAuthModal('เข้าสู่ระบบ Discord ก่อนเติมเงินเข้ากระเป๋า');
+      return;
+    }
+    if (!topupVoucher.trim()) return;
+    setTopupBusy(true);
+    try {
+      const res = await fetch('/api/store/wallet/topup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ voucherUrl: topupVoucher.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'เติมเงินไม่สำเร็จ', 'error');
+      } else {
+        setTopupVoucher('');
+        await refreshWallet();
+        showToast(`เติมเงิน ฿${data.amountReceived} เข้ากระเป๋าสำเร็จ`, 'success');
+      }
+    } catch {
+      showToast('เติมเงินไม่สำเร็จ', 'error');
+    } finally {
+      setTopupBusy(false);
+    }
+  };
+
+  const handleClaimCheckin = async () => {
+    if (!auth?.authenticated) {
+      openAuthModal('เข้าสู่ระบบ Discord เพื่อรับโบนัสเช็คอินรายวัน');
+      return;
+    }
+    setCheckinBusy(true);
+    try {
+      const res = await fetch('/api/store/checkin', {
+        method: 'POST',
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'เช็คอินไม่สำเร็จ', 'warn');
+        return;
+      }
+      setCheckinStatus(data as CheckinStatus);
+      await refreshWallet();
+      showToast(
+        `เช็คอินวันที่ ${data.streak} สำเร็จ! รับโบนัส +฿${data.rewardAmount} เข้ากระเป๋าแล้ว`,
+        'success'
+      );
+    } catch {
+      showToast('เช็คอินไม่สำเร็จ', 'error');
+    } finally {
+      setCheckinBusy(false);
+    }
+  };
+
+  const handleToggleRestockAlert = async (product: StockProduct) => {
+    if (!auth?.authenticated) {
+      openAuthModal(`เข้าสู่ระบบ Discord เพื่อรับแจ้งเตือน DM ทันทีที่ "${product.title}" เติมสต็อก`);
+      return;
+    }
+    setRestockBusyId(product.id);
+    try {
+      const res = await fetch('/api/store/restock-alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ productId: product.id })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ตั้งแจ้งเตือนไม่สำเร็จ', 'error');
+        return;
+      }
+      setRestockAlertIds(Array.isArray(data.productIds) ? data.productIds : []);
+      showToast(
+        data.subscribed
+          ? `เปิดแจ้งเตือน DM เมื่อ "${product.title}" เติมสต็อกแล้ว`
+          : `ปิดการแจ้งเตือน "${product.title}" แล้ว`,
+        'success'
+      );
+    } catch {
+      showToast('ตั้งแจ้งเตือนไม่สำเร็จ', 'error');
+    } finally {
+      setRestockBusyId('');
+    }
+  };
+
+  const scrollToCatalog = () => {
+    const el = document.getElementById('store-catalog-section');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 pt-4 md:pt-7 pb-24 md:pb-16 space-y-5 md:space-y-7">
+      {siteConfig?.announcement && !announcementDismissed && (
+        <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-4 py-2 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Megaphone className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+            <span className="text-zinc-100 truncate">{siteConfig.announcement}</span>
+            {siteConfig.promoCouponCode && (
+              <button
+                type="button"
+                onClick={async () => {
+                  addSavedCoupon({
+                    code: siteConfig.promoCouponCode,
+                    label: 'โค้ดโปรโมชั่นหน้าร้าน',
+                    source: 'promo'
+                  });
+                  try {
+                    await navigator.clipboard.writeText(siteConfig.promoCouponCode);
+                    showToast(`คัดลอกและบันทึกโค้ด ${siteConfig.promoCouponCode} ลงกระเป๋าคูปองแล้ว`, 'success');
+                  } catch {
+                    showToast(`บันทึกโค้ด ${siteConfig.promoCouponCode} ลงกระเป๋าคูปองแล้ว`, 'success');
+                  }
+                }}
+                className="btn-glass px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold text-emerald-200 shrink-0 cursor-pointer"
+              >
+                โค้ด {siteConfig.promoCouponCode}
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setAnnouncementDismissed(true)}
+            aria-label="ปิดประกาศหน้าร้าน"
+            className="text-zinc-400 hover:text-white p-1 cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {siteConfig?.maintenanceMode && (
+        <div className="rounded-2xl bg-amber-500/12 border border-amber-400/30 px-4 py-3 flex items-center gap-2.5 text-xs text-amber-100">
+          <AlertCircle className="w-4 h-4 text-amber-300 shrink-0" />
+          <span>{siteConfig.maintenanceMessage}</span>
+        </div>
+      )}
+
+      {/* Liquid-Glass Hero Cover featuring Animated White Kitten Mascot */}
+      <section className="glass-panel rounded-[28px] p-5 sm:p-8 lg:p-9 overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* Left: Headline, Live Search & Actions */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="space-y-2.5">
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] text-white [text-wrap:balance]">
+                ร้าน meovv
+                <br />
+                บริการเซิร์ฟเวอร์ Discord
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-lg">
+                เลือกซื้อคีย์พร้อมใช้ จ้างจัดหมวดหมู่ห้อง แต่งการ์ดประกาศร้าน หรือตั้งระบบขายยศประจำเซิร์ฟได้ในที่เดียว
+              </p>
+            </div>
+
+            {/* Frosted Glass Search Pill */}
+            <div className="flex items-center glass-input rounded-full p-1.5 pl-4 max-w-xl">
+              <Search className="w-4 h-4 text-zinc-400 shrink-0 mr-2.5" />
+              <input
+                id="store-search-input"
+                type="search"
+                value={query}
+                onChange={e => {
+                  setQuery(e.target.value);
+                  if (tab !== 'catalog') setTab('catalog');
+                }}
+                placeholder="ค้นหาคีย์ แพ็กเกจ หรือบริการจัดเซิร์ฟ..."
+                className="w-full min-w-0 bg-transparent border-0 outline-none text-xs sm:text-sm text-white placeholder:text-zinc-500 py-1.5 pr-2"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (query) {
+                    setQuery('');
+                  } else {
+                    setTab('catalog');
+                    scrollToCatalog();
+                  }
+                }}
+                className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold shrink-0 cursor-pointer whitespace-nowrap"
+              >
+                {query ? 'ล้าง' : 'ค้นหา'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate('bot')}
+                className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>ตั้งค่าบอทเซิร์ฟ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <HelpCircle className="w-3.5 h-3.5 text-zinc-200" />
+                <span>วิธีใช้งานและตั้งค่า</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Animated White Persian Kitten Website Cover */}
+          <div className="lg:col-span-5">
+            <div className="relative rounded-[24px] overflow-hidden bg-black/90 border border-white/[0.12] aspect-[4/3] lg:aspect-[5/4] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+              <img
+                src={BRAND_COVER_GIF_URL}
+                alt="ปกเว็บไซต์ meovv"
+                className="w-full h-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15"
+              />
+              <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-black/55 backdrop-blur-md border border-white/12">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img
+                    src={BRAND_AVATAR_URL}
+                    alt="meovv"
+                    className="w-7 h-7 rounded-full object-cover border border-white/25 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white truncate">meovv studio</div>
+                    <div className="text-[10px] text-zinc-300 truncate">ตกแต่งร้านและเซิร์ฟในแบบของคุณ</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('studio')}
+                  className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
+                >
+                  แต่งการ์ด
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Clean Real-Usage Store Stats Row */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5 mt-6 border-t border-white/[0.09] items-center">
+          <div>
+            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+              {stats.totalProducts || products.length || 3}
+            </div>
+            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">สินค้าพร้อมขาย</div>
+          </div>
+
+          <div>
+            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+              {stats.completedOrders}
+            </div>
+            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">คำสั่งซื้อสำเร็จ</div>
+          </div>
+
+          <div className="hidden sm:block">
+            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+              {stats.guildsConfigured}
+            </div>
+            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">เซิร์ฟเวอร์ที่ใช้บอท</div>
+          </div>
+
+          <div className="col-span-2 sm:col-span-1 flex flex-wrap sm:flex-col sm:items-end justify-between gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.06]">
+            <button
+              type="button"
+              onClick={handleCopyPhone}
+              className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2 cursor-pointer"
+            >
+              <span className="font-mono tabular-nums font-bold text-white">{formatPhoneDisplay(storePhone)}</span>
+              <Copy className="w-3.5 h-3.5 text-zinc-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('orders')}
+              className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 text-emerald-200 border-emerald-400/25 cursor-pointer"
+            >
+              <Wallet className="w-3.5 h-3.5 text-emerald-300" />
+              <span className="font-mono tabular-nums font-semibold">
+                กระเป๋า ฿{walletBalance.toLocaleString('th-TH')}
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Official Store Quick-Tools Glass Strip */}
+      <section className="glass-panel rounded-[24px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <img
+            src={BRAND_AVATAR_URL}
+            alt="ร้านค้าทางการ meovv"
+            className="w-11 h-11 rounded-full object-cover border border-white/25 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-extrabold text-white truncate">meovv Official</span>
+              <BadgeCheck className="w-4 h-4 text-[#5865F2] shrink-0" />
+            </div>
+            <p className="text-xs text-zinc-400 truncate">
+              ทดลองจัดหมวดหมู่ห้อง สร้างการ์ดประกาศ และเชิญบอทเข้าเซิร์ฟของคุณได้ฟรี
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMemberCardOpen(true)}
+            className="btn-glass px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border-amber-400/30 text-amber-200 cursor-pointer"
+          >
+            <CreditCard className="w-3.5 h-3.5 text-amber-300" />
+            <span>บัตรสมาชิก</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBundleOpen(true)}
+            className="btn-glass px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border-sky-400/30 text-sky-200 cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-sky-300" />
+            <span>จัดเซ็ตสินค้า</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setArcadeOpen(true)}
+            className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            <span>มินิเกม</span>
+          </button>
+        </div>
+      </section>
+
+      <LiveEventBanner siteConfig={siteConfig} />
+
+      {/* Detached Floating Category Pills (NO connected rail, expand on click/active) */}
+      <div id="store-catalog-section" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20">
+        <div className="tactile-group">
+          <button
+            type="button"
+            data-active={tab === 'catalog' && category === 'all'}
+            onClick={() => {
+              setTab('catalog');
+              setCategory('all');
+            }}
+            className="tactile-btn px-4 py-2 text-xs font-bold"
+          >
+            ทั้งหมด ({products.length})
+          </button>
+          <button
+            type="button"
+            data-active={tab === 'catalog' && category === 'digital'}
+            onClick={() => {
+              setTab('catalog');
+              setCategory('digital');
+            }}
+            className="tactile-btn px-4 py-2 text-xs font-bold"
+          >
+            คีย์ดิจิทัล
+          </button>
+          <button
+            type="button"
+            data-active={tab === 'catalog' && category === 'service'}
+            onClick={() => {
+              setTab('catalog');
+              setCategory('service');
+            }}
+            className="tactile-btn px-4 py-2 text-xs font-bold"
+          >
+            บริการ Discord
+          </button>
+          {siteConfig?.showDecos && (
+            <button
+              type="button"
+              data-active={tab === 'catalog' && category === 'decos'}
+              onClick={() => {
+                setTab('catalog');
+                setCategory('decos');
+              }}
+              className="tactile-btn px-4 py-2 text-xs font-bold"
+            >
+              กรอบโปรไฟล์
+            </button>
+          )}
+        </div>
+
+        <div className="tactile-group">
+          <button
+            type="button"
+            data-active={tab === 'orders'}
+            onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
+            className="tactile-btn px-4 py-2 text-xs font-bold"
+          >
+            ออเดอร์และกระเป๋าเงิน
+          </button>
+        </div>
+      </div>
+
+      {tab === 'catalog' ? (
+        category === 'decos' ? (
+          !siteConfig?.showDecos ? (
+            <div className="glass-panel rounded-[26px] p-10 text-center space-y-4">
+              <p className="text-sm font-bold text-white">หมวดกรอบโปรไฟล์ปิดให้บริการชั่วคราว</p>
+              <p className="text-xs text-zinc-400">
+                สามารถเลือกซื้อคีย์ดิจิทัล บริการจัดเซิร์ฟ หรือสินค้าหลักของทางร้านได้ตามปกติครับ
+              </p>
+              <button
+                type="button"
+                onClick={() => setCategory('all')}
+                className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+              >
+                กลับไปดูสินค้าทั้งหมด
+              </button>
+            </div>
+          ) : (
+          <div className="space-y-4">
+            {/* DeCoS Sub-Filters */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="tactile-group">
+                {DECOS_TYPE_FILTERS.map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    data-active={decosTypeFilter === f.id}
+                    onClick={() => setDecosTypeFilter(f.id)}
+                    className="tactile-btn px-3.5 py-1.5 text-xs font-bold"
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              {decosCollections.length > 0 && (
+                <select
+                  value={decosCollectionFilter}
+                  onChange={e => setDecosCollectionFilter(e.target.value)}
+                  aria-label="กรองคอลเลกชันกรอบโปรไฟล์"
+                  className="glass-input rounded-full px-4 py-1.5 text-xs"
+                >
+                  <option value="all">ทุกคอลเลกชัน ({decosProducts.length})</option>
+                  {decosCollections.map(col => (
+                    <option key={col} value={col}>
+                      {col}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {decosLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[1, 2, 3].map(n => (
+                  <div key={n} className="glass-panel rounded-[26px] h-80 animate-pulse" />
+                ))}
+              </div>
+            ) : filteredDecosProducts.length === 0 ? (
+              <div className="glass-panel rounded-[26px] p-10 text-center space-y-4">
+                <p className="text-sm text-zinc-300">
+                  {decosError || 'ไม่พบกรอบโปรไฟล์ที่ตรงกับหมวดหมู่หรือคำค้นหา'}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDecosTypeFilter('all');
+                      setDecosCollectionFilter('all');
+                      fetchDecosCatalog(query);
+                    }}
+                    className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>รีเซ็ตตัวกรองและโหลดใหม่</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('');
+                      setCategory('all');
+                    }}
+                    className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer"
+                  >
+                    กลับไปดูสินค้าหลัก
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredDecosProducts.map(item => {
+                  const displayTitle = item.nameTh || item.name;
+                  const imgSrc = resolveDecosImage(item);
+                  const price = resolveDecosPrice(item);
+                  return (
+                    <article
+                      key={item.id}
+                      className="glass-panel tactile-card rounded-[26px] p-3.5 flex flex-col gap-4"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewAnimated(true);
+                          setPreviewDecos(item);
+                        }}
+                        className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-gradient-to-b from-white/[0.05] to-black/75 border border-white/[0.09] flex items-center justify-center cursor-pointer group w-full text-left"
+                      >
+                        <img
+                          src={imgSrc}
+                          alt={displayTitle}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.04]"
+                        />
+                        {item.isNew && (
+                          <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[10px] font-bold">
+                            มาใหม่
+                          </span>
+                        )}
+                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/20 text-[10px] font-semibold text-white inline-flex items-center gap-1">
+                          <Eye className="w-3 h-3" />
+                          <span>ลองสวมตัวอย่าง</span>
+                        </span>
+                      </button>
+                      <div className="px-1.5 pb-1 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="text-xs text-zinc-400">
+                            {item.typeLabel || 'กรอบโปรไฟล์ Discord'}
+                            {item.collection ? ` · ${item.collection}` : ''}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewAnimated(true);
+                              setPreviewDecos(item);
+                            }}
+                            className="text-left block w-full cursor-pointer hover:underline"
+                          >
+                            <h3 className="text-base font-bold text-white leading-snug truncate">
+                              {displayTitle}
+                            </h3>
+                          </button>
+                          {item.description && (
+                            <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+                          <div className="text-xl font-extrabold font-mono tabular-nums text-white">
+                            ฿{price.toLocaleString('th-TH')}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleAddDecosToCart(item)}
+                              aria-label={`เพิ่ม ${displayTitle} ลงตะกร้า`}
+                              className="btn-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+                            >
+                              <ShoppingBag className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleInstantBuyDecos(item)}
+                              className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                            >
+                              สั่งซื้อ
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          )
+        ) : loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map(n => (
+              <div key={n} className="glass-panel rounded-[26px] h-96 animate-pulse" />
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="glass-panel rounded-[26px] p-12 text-center space-y-4">
+            <p className="text-sm text-zinc-300">ไม่พบสินค้าที่ตรงกับคำค้นหา</p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setCategory('all');
+              }}
+              className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+            >
+              แสดงสินค้าทั้งหมด
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredProducts.map(product => {
+              const isFav = favorites.includes(product.id);
+              const stockText = product.unlimited
+                ? 'พร้อมบริการ'
+                : `เหลือ ${product.availableCount ?? 0} ชิ้น`;
+              const imgSrc = resolveProductImage(product.id, product.image, product.category);
+              const hasFlash = Boolean(product.flashSaleActive && Number(product.originalPrice || product.price) > Number(product.price));
+              const flashCountdown = hasFlash && product.flashSaleEndsAt
+                ? formatFlashCountdownText(product.flashSaleEndsAt, nowMs)
+                : '';
+              const isOutOfStock = !product.unlimited && Number(product.availableCount ?? 0) <= 0;
+              const isAlertSubscribed = restockAlertIds.includes(product.id);
+
+              return (
+                <article
+                  key={product.id}
+                  className="glass-panel tactile-card rounded-[26px] p-3.5 flex flex-col gap-4"
+                >
+                  {/* Clickable Stage -> opens full Product Detail Modal */}
+                  <div className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-gradient-to-b from-white/[0.04] to-black/75 border border-white/[0.09]">
+                    <button
+                      type="button"
+                      onClick={() => setDetailProduct(product)}
+                      aria-label={`ดูรายละเอียด ${product.title}`}
+                      className="w-full h-full block text-left cursor-pointer group"
+                    >
+                      <img
+                        src={imgSrc}
+                        alt={product.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    </button>
+                    {hasFlash && (
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-rose-500/90 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shadow-lg">
+                        <Flame className="w-3 h-3" />
+                        <span>Flash Sale -{product.discountPercent}%</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(product.id)}
+                      aria-label={`บันทึก ${product.title} ในรายการโปรด`}
+                      className={`absolute top-3 right-3 w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-transform active:scale-110 cursor-pointer ${
+                        isFav
+                          ? 'bg-rose-500/85 border-rose-300/60 text-white'
+                          : 'bg-black/45 border-white/20 text-zinc-200 hover:bg-black/70'
+                      }`}
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
+                    </button>
+                    {(product.warrantyDays ?? 0) > 0 && (
+                      <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/70 border border-emerald-400/35 text-[10px] font-semibold text-emerald-200 inline-flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-emerald-300" />
+                        <span>ประกัน {product.warrantyDays} วัน</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Clean Metadata & Product Info */}
+                  <div className="px-1.5 pb-1 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="text-xs text-zinc-400 tabular-nums">
+                        <span>{product.category === 'service' ? 'บริการ Discord' : 'คีย์ดิจิทัล'}</span>
+                        <span aria-hidden="true"> · </span>
+                        <span className={isOutOfStock ? 'text-amber-300 font-semibold' : ''}>
+                          {isOutOfStock ? 'สินค้าหมดชั่วคราว' : stockText}
+                        </span>
+                        {flashCountdown && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="text-rose-300 font-semibold">{flashCountdown}</span>
+                          </>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailProduct(product)}
+                        className="text-left block w-full cursor-pointer hover:underline"
+                      >
+                        <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                          {product.title}
+                        </h3>
+                      </button>
+                      <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed line-clamp-2">
+                        {product.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+                      <div className="flex items-baseline gap-2">
+                        <div className="text-xl font-extrabold font-mono tabular-nums text-white">
+                          ฿{Number(product.price).toLocaleString('th-TH')}
+                        </div>
+                        {hasFlash && (
+                          <span className="text-xs font-mono tabular-nums text-zinc-500 line-through">
+                            ฿{Number(product.originalPrice).toLocaleString('th-TH')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isOutOfStock ? (
+                          <button
+                            type="button"
+                            disabled={restockBusyId === product.id}
+                            onClick={() => handleToggleRestockAlert(product)}
+                            className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                              isAlertSubscribed
+                                ? 'bg-emerald-500/20 border border-emerald-400/35 text-emerald-200'
+                                : 'btn-glass text-amber-200'
+                            }`}
+                          >
+                            {isAlertSubscribed ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                            <span>{isAlertSubscribed ? 'เปิดแจ้งเตือนแล้ว' : 'แจ้งเตือนเมื่อมีของ'}</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => addToCart(product)}
+                              aria-label={`เพิ่ม ${product.title} ลงตะกร้า`}
+                              className="btn-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
+                            >
+                              <ShoppingBag className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleInstantBuy(product)}
+                              className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                            >
+                              สั่งซื้อ
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* Orders, Wallet Top-up & Favorites View */
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="glass-panel rounded-[26px] p-6 space-y-5">
+            {loyaltyProfile && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-500/12 via-white/[0.04] to-transparent border border-rose-300/20 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="font-bold text-white">
+                    ระดับสมาชิก · <span className="text-rose-200">{loyaltyProfile.label}</span>
+                  </div>
+                  <div className="font-mono tabular-nums text-emerald-300 font-bold">
+                    {loyaltyProfile.discountPercent > 0
+                      ? `ลดอัตโนมัติ ${loyaltyProfile.discountPercent}%`
+                      : 'สะสมยอดเพื่อรับส่วนลดถาวร'}
+                  </div>
+                </div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-300 transition-all"
+                    style={{ width: `${loyaltyProfile.progressPercent}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300 font-mono tabular-nums">
+                  <span>ยอดซื้อสะสม ฿{loyaltyProfile.totalSpent.toLocaleString('th-TH')}</span>
+                  <span>
+                    {loyaltyProfile.nextTier
+                      ? `อีก ฿${loyaltyProfile.remainingToNext.toLocaleString('th-TH')} ถึง ${loyaltyProfile.nextTier}`
+                      : 'ระดับสูงสุดแล้ว'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Daily Check-in Card */}
+            <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold text-white inline-flex items-center gap-1.5">
+                  <CalendarCheck className="w-4 h-4 text-emerald-300" />
+                  <span>เช็คอินรายวันรับโบนัส Wallet</span>
+                </div>
+                {checkinStatus?.authenticated && (
+                  <span className="text-[11px] font-mono tabular-nums text-amber-200 font-semibold">
+                    ต่อเนื่อง {checkinStatus.streak} วัน
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-7 gap-1.5 text-center">
+                {(checkinStatus?.schedule || [2, 2, 3, 3, 4, 5, 10]).map((amt, idx) => {
+                  const dayNum = idx + 1;
+                  const activeDay = checkinStatus?.claimedToday
+                    ? dayNum <= checkinStatus.nextCycleDay
+                    : dayNum === (checkinStatus?.nextCycleDay || 1);
+                  const pastDay = checkinStatus?.claimedToday
+                    ? dayNum <= checkinStatus.nextCycleDay
+                    : dayNum < (checkinStatus?.nextCycleDay || 1);
+                  return (
+                    <div
+                      key={dayNum}
+                      className={`rounded-xl py-1.5 px-1 border text-[10px] font-mono tabular-nums ${
+                        pastDay
+                          ? 'bg-emerald-500/20 border-emerald-400/35 text-emerald-200 font-bold'
+                          : activeDay
+                            ? 'bg-white/15 border-white/35 text-white font-bold'
+                            : 'bg-white/[0.03] border-white/[0.08] text-zinc-400'
+                      }`}
+                    >
+                      <div>D{dayNum}</div>
+                      <div>+฿{amt}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                disabled={checkinBusy || Boolean(checkinStatus?.claimedToday)}
+                onClick={handleClaimCheckin}
+                className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {!auth?.authenticated
+                  ? 'เข้าสู่ระบบ Discord เพื่อเช็คอินรับเงินฟรี'
+                  : checkinStatus?.claimedToday
+                    ? 'เช็คอินวันนี้เรียบร้อยแล้ว · กลับมาใหม่พรุ่งนี้'
+                    : checkinBusy
+                      ? 'กำลังรับโบนัส...'
+                      : `กดเช็คอินวันนี้ (+฿${checkinStatus?.nextReward || 2} เข้ากระเป๋า)`}
+              </button>
+            </div>
+
+            {savedCoupons.length > 0 && (
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-white">
+                  <span>
+                    กระเป๋าคูปองของฉัน ({savedCoupons.length})
+                    {auth?.authenticated && (
+                      <span className="ml-2 text-[10px] font-normal text-emerald-300">ซิงก์กับบัญชี Discord แล้ว</span>
+                    )}
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    {savedCoupons.some(c => c.valid === false || (c.status && c.status !== 'active')) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const removed = await cleanupDeadSavedCoupons();
+                          if (removed > 0) {
+                            showToast(`ล้างคูปองที่ใช้ไม่ได้ออก ${removed} ใบแล้ว`, 'success');
+                          }
+                        }}
+                        className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                      >
+                        ล้างใบที่ใช้ไม่ได้ ({savedCoupons.filter(c => c.valid === false || (c.status && c.status !== 'active')).length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setArcadeOpen(true)}
+                      className="text-[11px] text-rose-300 hover:underline cursor-pointer"
+                    >
+                      + เล่นเกมหาเพิ่ม
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  {savedCoupons.slice(0, 8).map(c => {
+                    const unusable = c.valid === false || (c.status && c.status !== 'active');
+                    return (
+                      <div
+                        key={c.code}
+                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${
+                          unusable
+                            ? 'bg-black/25 border-white/[0.05] opacity-65'
+                            : 'bg-black/40 border-white/[0.08]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className={`font-mono font-bold ${unusable ? 'line-through text-zinc-400' : 'text-emerald-300'}`}>
+                              {c.code}
+                            </span>
+                            {unusable ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 font-semibold">
+                                {c.statusReason || 'ใช้ไม่ได้แล้ว'}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">
+                                พร้อมใช้
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 truncate mt-0.5">
+                            {c.label}
+                            {c.minSpend ? ` · ขั้นต่ำ ฿${c.minSpend}` : ''}
+                            {c.maxDiscount ? ` · ลดสูงสุด ฿${c.maxDiscount}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {!unusable && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(c.code);
+                                  showToast(`คัดลอกโค้ด ${c.code} แล้ว`, 'success');
+                                } catch {}
+                              }}
+                              className="btn-glass px-2.5 py-1 rounded-full text-[11px] cursor-pointer"
+                            >
+                              คัดลอก
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeSavedCoupon(c.code)}
+                            aria-label={`ลบคูปอง ${c.code}`}
+                            className="text-zinc-500 hover:text-rose-300 px-1.5 py-1 text-[11px] cursor-pointer"
+                          >
+                            ลบ
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-rose-400" />
+                  <span>เติมเงินเข้ากระเป๋าด้วยซองอั่งเปา</span>
+                </h2>
+                <span className="font-mono tabular-nums text-sm font-extrabold text-emerald-300">
+                  ฿{walletBalance.toLocaleString('th-TH')}
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={topupVoucher}
+                  onChange={e => setTopupVoucher(e.target.value)}
+                  placeholder="วางลิงก์ซอง TrueMoney..."
+                  className="glass-input flex-1 rounded-full px-4 py-2.5 text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={topupBusy}
+                  onClick={handleTopupWallet}
+                  className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {topupBusy ? 'กำลังเติม...' : 'เติมเงิน'}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-5 border-t border-white/[0.08] space-y-3">
+              <h3 className="text-sm font-bold text-white">เช็กสถานะออเดอร์ด้วยรหัสใบเสร็จ</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={lookupRef}
+                  onChange={e => setLookupRef(e.target.value)}
+                  placeholder="เลขออเดอร์ เช่น MV-..."
+                  className="glass-input rounded-full px-4 py-2.5 text-xs font-mono"
+                />
+                <input
+                  type="text"
+                  value={lookupSecret}
+                  onChange={e => setLookupSecret(e.target.value)}
+                  placeholder="รหัสใบเสร็จ (Receipt Secret)"
+                  className="glass-input rounded-full px-4 py-2.5 text-xs font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleLookupOrder}
+                className="btn-glass px-5 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                ค้นหาออเดอร์
+              </button>
+              {lookupResult && (
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-white">
+                    <span className="font-mono">{lookupResult.ref}</span>
+                    <div className="flex items-center gap-1.5">
+                      {lookupResult.category === 'service' && lookupResult.serviceStatus && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                            SERVICE_STATUS_THAI[lookupResult.serviceStatus]?.cls ||
+                            'bg-white/10 text-zinc-200 border-white/15'
+                          }`}
+                        >
+                          {SERVICE_STATUS_THAI[lookupResult.serviceStatus]?.label || lookupResult.serviceStatus}
+                        </span>
+                      )}
+                      <span>{ORDER_STATUS_THAI[lookupResult.status] || lookupResult.status}</span>
+                    </div>
+                  </div>
+                  <div className="text-zinc-300">{lookupResult.title}</div>
+                  {lookupResult.deliveredItem && (
+                    <pre className="mt-2 p-3 rounded-xl bg-black/50 font-mono text-emerald-200 whitespace-pre-wrap break-all">
+                      {lookupResult.deliveredItem}
+                    </pre>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => downloadReceiptImage(lookupResult, lookupResult.deliveredItem || '')}
+                    className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>บันทึกใบเสร็จ (.png)</span>
+                  </button>
+                </div>
+              )}
+
+              {recentOrders.length > 0 && (
+                <div className="pt-3 border-t border-white/[0.06] space-y-2">
+                  <div className="text-[11px] font-semibold text-zinc-400">
+                    เลขออเดอร์ล่าสุดที่บันทึกไว้ในเครื่อง ({recentOrders.length})
+                  </div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {recentOrders.map(item => (
+                      <div
+                        key={item.ref}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLookupRef(item.ref);
+                            setLookupSecret(item.receiptSecret);
+                            performLookupOrder(item.ref, item.receiptSecret);
+                          }}
+                          className="min-w-0 flex-1 text-left cursor-pointer hover:underline"
+                        >
+                          <span className="font-mono text-white font-semibold">{item.ref}</span>
+                          <span className="text-zinc-400 ml-2 truncate">
+                            {item.title} · ฿{item.price}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`ลบเลขออเดอร์ ${item.ref}`}
+                          onClick={() => setRecentOrders(removeRecentOrderRef(item.ref))}
+                          className="text-zinc-500 hover:text-rose-300 p-1 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="glass-panel rounded-[26px] p-6 space-y-5">
+            {referralProfile && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/12 via-white/[0.03] to-transparent border border-sky-400/25 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-white inline-flex items-center gap-1.5">
+                    <Share2 className="w-3.5 h-3.5 text-sky-300" />
+                    <span>ชวนเพื่อนซื้อรับโบนัสคืน 5% เข้ากระเป๋า</span>
+                  </span>
+                  <span className="font-mono text-emerald-300 font-bold">
+                    {referralProfile.totalInvites} คำสั่งซื้อ · +฿{referralProfile.totalEarned.toLocaleString('th-TH')}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={`${typeof window !== 'undefined' ? window.location.origin : ''}/store?ref=${referralProfile.code}`}
+                    className="glass-input flex-1 min-w-[180px] rounded-full px-3.5 py-1.5 text-[11px] font-mono text-sky-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = `${window.location.origin}/store?ref=${referralProfile.code}`;
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        showToast(`คัดลอกลิงก์แนะนำ (${referralProfile.code}) แล้ว`, 'success');
+                      } catch {}
+                    }}
+                    className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer"
+                  >
+                    คัดลอกลิงก์เชิญ
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-white">ประวัติคำสั่งซื้อและรายการโปรด</h2>
+                {myOrders.length > 0 && (
+                  <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px]">
+                    {(
+                      [
+                        { id: 'all', label: 'ทั้งหมด' },
+                        { id: 'active', label: 'รอดำเนินการ' },
+                        { id: 'done', label: 'สำเร็จ' }
+                      ] as const
+                    ).map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setMyOrderStatusFilter(f.id)}
+                        className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer ${
+                          myOrderStatusFilter === f.id ? 'bg-white text-zinc-950' : 'text-zinc-300 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {!auth?.authenticated ? (
+                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3">
+                  <span className="text-xs text-zinc-300">เข้าสู่ระบบ Discord เพื่อดูประวัติออเดอร์ของคุณ</span>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal()}
+                    className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold shrink-0 cursor-pointer"
+                  >
+                    เข้าสู่ระบบ
+                  </button>
+                </div>
+              ) : myOrders.length === 0 ? (
+                <p className="text-xs text-zinc-400">ยังไม่มีประวัติคำสั่งซื้อในบัญชีนี้</p>
+              ) : (
+                <div className="space-y-2.5 max-h-72 overflow-y-auto">
+                  {myOrders
+                    .filter(o => {
+                      if (myOrderStatusFilter === 'active') {
+                        return o.status === 'pending_payment' || o.status === 'pending_review' || o.status === 'paid';
+                      }
+                      if (myOrderStatusFilter === 'done') {
+                        return o.status === 'delivered';
+                      }
+                      return true;
+                    })
+                    .map(o => {
+                    const balanceDue =
+                      o.paymentPlan === 'deposit_50' &&
+                      o.depositPaid &&
+                      o.status === 'paid' &&
+                      Number(o.price - (o.paidAmount || 0)) > 0
+                        ? Math.round((o.price - (o.paidAmount || 0)) * 100) / 100
+                        : 0;
+                    return (
+                      <div key={o.ref} className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-white">
+                          <span className="font-mono">{o.ref}</span>
+                          <div className="flex items-center gap-1.5">
+                            {o.category === 'service' && o.serviceStatus && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                                  SERVICE_STATUS_THAI[o.serviceStatus]?.cls ||
+                                  'bg-white/10 text-zinc-200 border-white/15'
+                                }`}
+                              >
+                                {SERVICE_STATUS_THAI[o.serviceStatus]?.label || o.serviceStatus}
+                              </span>
+                            )}
+                            <span className="font-mono tabular-nums">
+                              ฿{o.price} · {ORDER_STATUS_THAI[o.status] || o.status}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-zinc-300">{o.title}</div>
+                        {o.deliveredItem && (
+                          <pre className="mt-1.5 p-2.5 rounded-xl bg-black/45 font-mono text-emerald-200 whitespace-pre-wrap break-all">
+                            {o.deliveredItem}
+                          </pre>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {balanceDue > 0 && (
+                            <button
+                              type="button"
+                              disabled={payingBalanceRef === o.ref}
+                              onClick={() => handlePayDepositBalance(o.ref)}
+                              className="btn-glow-white px-3.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                            >
+                              {payingBalanceRef === o.ref
+                                ? 'กำลังชำระ...'
+                                : `ชำระงวดสุดท้ายด้วยกระเป๋า (฿${balanceDue})`}
+                            </button>
+                          )}
+                          {o.status === 'delivered' && !o.refundedAt && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setClaimOrder(o);
+                                setClaimReason('');
+                                setClaimProofUrl('');
+                              }}
+                              className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>แจ้งเคลมสินค้า</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {myClaims.length > 0 && (
+                <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                  <div className="text-xs font-semibold text-zinc-300">สถานะการแจ้งเคลมของฉัน ({myClaims.length})</div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {myClaims.map(c => (
+                      <div key={c.id} className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-white">{c.orderRef}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            c.status === 'replaced'
+                              ? 'bg-emerald-500/20 text-emerald-200'
+                              : c.status === 'rejected'
+                                ? 'bg-rose-500/20 text-rose-200'
+                                : 'bg-amber-500/20 text-amber-200'
+                          }`}>
+                            {c.status === 'replaced' ? 'ส่งทดแทนแล้ว' : c.status === 'rejected' ? 'ไม่เข้าเงื่อนไข' : 'รอแอดมินตรวจ'}
+                          </span>
+                        </div>
+                        <div className="text-zinc-400">{c.reason}</div>
+                        {c.replacementKey && (
+                          <pre className="p-2 rounded-lg bg-black/50 font-mono text-emerald-200 whitespace-pre-wrap break-all">
+                            {c.replacementKey}
+                          </pre>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {auth?.authenticated && myRoles.length > 0 && (
+                <div className="pt-3 border-t border-white/[0.08] space-y-2">
+                  <div className="text-xs font-semibold text-zinc-300 inline-flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-amber-300" />
+                    <span>ยศ VIP ของฉันในเซิร์ฟเวอร์ ({myRoles.length})</span>
+                  </div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {myRoles.map(r => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">
+                            {r.roleTitle || 'VIP Role'} · <span className="text-zinc-400">{r.guildName}</span>
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-zinc-400">
+                            {r.daysLeft != null ? `เหลือเวลา ${r.daysLeft} วัน` : 'อายุการใช้งานถาวร'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openGuildShop(r.guildId)}
+                          className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
+                        >
+                          ต่ออายุยศ
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Wallet Ledger Transactions */}
+            {auth?.authenticated && (
+              <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-zinc-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>ความเคลื่อนไหวกระเป๋าเงินล่าสุด</span>
+                  </span>
+                  <span className="font-mono text-zinc-400">{walletTransactions.length} รายการ</span>
+                </div>
+                {walletTransactions.length === 0 ? (
+                  <p className="text-xs text-zinc-400">ยังไม่มีรายการเติมหรือใช้เงินผ่านกระเป๋า</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                    {walletTransactions.map(tx => {
+                      const isCredit = Number(tx.amount) >= 0;
+                      return (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.07] text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-white font-medium truncate">
+                              {tx.note || (tx.kind === 'topup' ? 'เติมเงินด้วยอั่งเปา' : 'ชำระคำสั่งซื้อ')}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-mono">
+                              {tx.ref ? `${tx.ref} · ` : ''}คงเหลือ ฿{Number(tx.balanceAfter || 0).toLocaleString('th-TH')}
+                            </div>
+                          </div>
+                          <span
+                            className={`font-mono font-bold tabular-nums shrink-0 ${
+                              isCredit ? 'text-emerald-300' : 'text-rose-300'
+                            }`}
+                          >
+                            {isCredit ? '+' : ''}฿{Number(tx.amount).toLocaleString('th-TH')}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {favoriteProducts.length > 0 && (
+              <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+                <div className="text-xs font-semibold text-zinc-300">รายการโปรด ({favoriteProducts.length})</div>
+                <div className="space-y-2">
+                  {favoriteProducts.map(fp => (
+                    <div key={fp.id} className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.04]">
+                      <span className="text-xs text-white truncate pr-2">{fp.title}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleInstantBuy(fp)}
+                        className="btn-glow-white px-3.5 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer"
+                      >
+                        ฿{fp.price}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Google Cloud Sync for Receipts & Backups */}
+            <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                  <Cloud className="w-4 h-4 text-sky-300" />
+                  <span>ซิงก์ใบเสร็จข้ามอุปกรณ์ (Cloud Sync)</span>
+                </div>
+                {cloudUser && (
+                  <button
+                    type="button"
+                    onClick={() => signOutGoogleCloud()}
+                    className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    ออกจากคลาวด์
+                  </button>
+                )}
+              </div>
+              {!cloudUser ? (
+                <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="text-[11px] text-zinc-300">
+                    เชื่อมต่อ Google เพื่อสำรองเลขออเดอร์และรหัสใบเสร็จไว้เปิดบนมือถือหรือคอมเครื่องอื่น
+                  </span>
+                  <button
+                    type="button"
+                    disabled={cloudSyncing}
+                    onClick={handleCloudConnect}
+                    className="btn-glass px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {cloudSyncing ? 'กำลังเชื่อมต่อ...' : 'เชื่อมต่อ Cloud Sync'}
+                  </button>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-400/25 space-y-2.5">
+                  <div className="text-[11px] text-sky-200 truncate">
+                    ซิงก์กับบัญชี {cloudUser.email}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={cloudSyncing}
+                      onClick={handleCloudBackupOrders}
+                      className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      สำรองใบเสร็จขึ้นคลาวด์
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cloudSyncing}
+                      onClick={handleCloudRestoreOrders}
+                      className="btn-glow-white px-3.5 py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                    >
+                      ดึงใบเสร็จจากคลาวด์
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Showcase Templates, Verified Reviews & Quick Support */}
+      <section className="space-y-5 pt-2">
+        {/* Real Showcase Templates */}
+        <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-white">ตัวอย่างโครงสร้างเซิร์ฟพร้อมใช้งานจริง</h2>
+              <p className="text-xs text-zinc-400">กดเลือกเทมเพลตเพื่อลองปรับชื่อห้องและสีธีมในหน้าจัดเซิร์ฟเวอร์ได้ทันที</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('builder')}
+              className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <span>เปิดสตูดิโอจัดเซิร์ฟ</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {SHOWCASE_TEMPLATES.map(tpl => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() =>
+                  setDiscordPreviewId(
+                    tpl.id === 'shop'
+                      ? 'luxury_shop'
+                      : tpl.id === 'community'
+                        ? 'cozy_cafe'
+                        : 'esports_clan'
+                  )
+                }
+                className="text-left rounded-2xl bg-white/[0.035] hover:bg-white/[0.07] border border-white/10 p-4 space-y-2 transition-colors cursor-pointer"
+              >
+                <div className="text-[11px] font-mono text-rose-300 flex items-center justify-between gap-2">
+                  <span>{tpl.badge}</span>
+                  <span className="text-[10px] text-sky-300">กดลองดูตัวอย่าง →</span>
+                </div>
+                <div className="text-sm font-bold text-white">{tpl.title}</div>
+                <p className="text-xs text-zinc-400 leading-relaxed">{tpl.detail}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Verified Buyer Reviews & Quick Support */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-8 glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <MessageSquareHeart className="w-4 h-4 text-rose-400" />
+                  <span>รีวิวจากผู้ซื้อที่ยืนยันเลขออเดอร์จริง</span>
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {reviewStats.totalReviews > 0
+                    ? `คะแนนเฉลี่ย ${reviewStats.averageRating}/5 จาก ${reviewStats.totalReviews} คำสั่งซื้อที่ชำระสำเร็จ`
+                    : 'เฉพาะออเดอร์ที่ชำระเงินหรือรับสินค้าเรียบร้อยแล้วเท่านั้นจึงจะเขียนรีวิวได้'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewModalOpen(true)}
+                className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                เขียนรีวิวจากออเดอร์ของคุณ
+              </button>
+            </div>
+
+            {reviews.length === 0 ? (
+              <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-6 text-center text-xs text-zinc-400">
+                ยังไม่มีรีวิวในระบบ — เมื่อคุณสั่งซื้อและรับสินค้าแล้วสามารถกด "เขียนรีวิวจากออเดอร์ของคุณ" ด้านบนได้ทันที
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {reviews.map(rv => (
+                  <article key={rv.id} className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-white truncate">{rv.authorName}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-300 font-mono">
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        <span>{rv.rating}/5</span>
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-zinc-400 truncate">
+                      {rv.productTitle} · <span className="font-mono">{rv.orderRef}</span>
+                    </div>
+                    <p className="text-zinc-200 leading-relaxed">{rv.comment}</p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 glass-panel rounded-[26px] p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="space-y-2.5">
+              <div className="inline-flex items-center gap-2 text-sm font-extrabold text-white">
+                <Headphones className="w-4 h-4 text-sky-300" />
+                <span>ต้องการความช่วยเหลือด่วน</span>
+              </div>
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                พบปัญหาสลิปค้างตรวจ อยากสอบถามคิวงานจัดเซิร์ฟ หรือขอรับลิงก์เชิญเข้าห้องบริการของเรา ติดต่อทีมงานได้ทันที
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => setSupportOpen(true)}
+                className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+              >
+                ช่องทางติดต่อแอดมินและช่วยเหลือ
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('orders');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="btn-glass w-full py-2 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                เช็กสถานะออเดอร์และใบเสร็จ
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Translucent Product Quick-Detail Modal */}
+      {detailProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setDetailProduct(null);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-lg rounded-3xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs text-zinc-400">
+                  {detailProduct.category === 'service' ? 'บริการ Discord' : 'คีย์ดิจิทัล'} ·{' '}
+                  {detailProduct.unlimited ? 'พร้อมบริการ' : `เหลือ ${detailProduct.availableCount ?? 0} ชิ้น`}
+                </div>
+                <h2 className="text-lg font-extrabold text-white mt-0.5">{detailProduct.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailProduct(null)}
+                aria-label="ปิดรายละเอียดสินค้า"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="aspect-[16/9] rounded-2xl overflow-hidden border border-white/10 bg-black/50">
+              <img
+                src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
+                alt={detailProduct.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+            </div>
+
+            <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">{detailProduct.description}</p>
+
+            <ul className="space-y-2 rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-200">
+              {(PRODUCT_INCLUDES[detailProduct.id] || [
+                'รับข้อมูลสินค้าและใบเสร็จทันทีเมื่อยอดชำระเข้าเรียบร้อย',
+                'ปรับแต่งชื่อเล่นบอท สียศ และเบอร์รับเงินเฉพาะเซิร์ฟได้ตลอดในหน้าตั้งค่าบอท'
+              ]).map((line, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0 mt-0.5" />
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+              <div className="text-2xl font-extrabold font-mono tabular-nums text-white">
+                ฿{Number(detailProduct.price).toLocaleString('th-TH')}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    addToCart(detailProduct);
+                    setDetailProduct(null);
+                  }}
+                  className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>ลงตะกร้า</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleInstantBuy(detailProduct)}
+                  className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+                >
+                  สั่งซื้อทันที
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Frosted Guide Modal */}
+      {guideOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setGuideOpen(false);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-lg rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-white">วิธีใช้งานและตั้งค่าบอทหลังซื้อ</h2>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(false)}
+                aria-label="ปิดหน้าต่าง"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
+                <strong className="text-white block mb-1">ทำเองฟรี (฿0) vs แพ็กเกจร้าน (฿39–฿99)</strong>
+                คุณสามารถใช้งานเครื่องมือจัดโครงห้อง สร้างการ์ด Embed และตั้งค่าบอทพื้นฐานเฉพาะเซิร์ฟของคุณเองได้ฟรี ส่วนแพ็กเกจร้านจะได้คีย์พร้อมใช้ทันที หรือทีมงานจัดเซ็ตการ์ด/เซิร์ฟเวอร์ครบชุดพร้อมส่งเข้าห้องจริง
+              </div>
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
+                <strong className="text-white block mb-1">เปลี่ยนชื่อบอท สียศ และเบอร์รับเงินทีหลังได้ตลอด</strong>
+                หลังเชิญบอทเข้าเซิร์ฟของคุณแล้ว สามารถเข้ามาที่แท็บ <strong className="text-white">ตั้งค่าบอท</strong> เพื่อแก้ชื่อเล่นบอท, สีบทบาท meovv Theme, เบอร์ TrueMoney รับเงินของเซิร์ฟคุณเอง และตั้งร้านขายยศ <code className="font-mono text-zinc-100">/setup_shop</code> ได้ทุกเมื่อ
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setGuideOpen(false);
+                  navigate('bot');
+                }}
+                className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>ไปหน้าตั้งค่าบอท</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DeCoS Live Profile Preview Modal */}
+      {previewDecos && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setPreviewDecos(null);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-5 sm:p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs text-zinc-400">
+                  {previewDecos.typeLabel || 'ของตกแต่งโปรไฟล์'}
+                  {previewDecos.collection ? ` · ${previewDecos.collection}` : ''}
+                </div>
+                <h2 className="text-lg font-extrabold text-white mt-0.5">
+                  {previewDecos.nameTh || previewDecos.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDecos(null)}
+                aria-label="ปิดตัวอย่างกรอบโปรไฟล์"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Discord Profile Card Preview Mockup */}
+            <div className="rounded-3xl overflow-hidden bg-[#1e1f22] border border-white/15 shadow-2xl">
+              <div
+                className="h-24 relative bg-gradient-to-r from-rose-500/35 via-indigo-500/30 to-sky-500/30"
+                style={
+                  previewDecos.type === 'profile_effect'
+                    ? {
+                        backgroundImage: `url(${(previewAnimated && previewDecos.motionUrl) || previewDecos.image || ''})`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center'
+                      }
+                    : undefined
+                }
+              >
+                {previewDecos.motionUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAnimated(v => !v)}
+                    className="absolute top-3 right-3 px-3 py-1 rounded-full bg-black/65 border border-white/20 text-[10px] font-semibold text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {previewAnimated ? <Play className="w-3 h-3" /> : <ImageIcon className="w-3 h-3" />}
+                    <span>{previewAnimated ? 'กำลังเล่นแบบเคลื่อนไหว' : 'ภาพนิ่ง'}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="px-5 pb-5 -mt-12 relative space-y-3">
+                <div className="relative w-24 h-24">
+                  <img
+                    src={auth?.user?.avatarUrl || BRAND_AVATAR_URL}
+                    alt="ตัวอย่างโปรไฟล์"
+                    className="w-20 h-20 rounded-full object-cover border-4 border-[#1e1f22] absolute left-2 top-2 bg-black"
+                  />
+                  {previewDecos.type !== 'nameplate' && (
+                    <img
+                      src={
+                        (previewAnimated && previewDecos.motionUrl) ||
+                        previewDecos.image ||
+                        previewDecos.thumbUrl ||
+                        ''
+                      }
+                      alt={previewDecos.nameTh || previewDecos.name}
+                      referrerPolicy="no-referrer"
+                      className="w-24 h-24 object-contain relative z-10 pointer-events-none"
+                    />
+                  )}
+                </div>
+
+                <div
+                  className="rounded-2xl p-3 border border-white/10"
+                  style={
+                    previewDecos.type === 'nameplate'
+                      ? {
+                          backgroundImage: `linear-gradient(90deg, rgba(16,17,22,0.8), rgba(16,17,22,0.35)), url(${
+                            (previewAnimated && previewDecos.motionUrl) || previewDecos.image || ''
+                          })`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center'
+                        }
+                      : { backgroundColor: 'rgba(255,255,255,0.04)' }
+                  }
+                >
+                  <div className="text-sm font-extrabold text-white">
+                    {auth?.user?.globalName || auth?.user?.username || 'สมาชิก meovv'}
+                  </div>
+                  <div className="text-xs text-zinc-300">
+                    @{auth?.user?.username || 'meovv_user'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {previewDecos.description && (
+              <p className="text-xs text-zinc-300 leading-relaxed">{previewDecos.description}</p>
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+              <div className="text-2xl font-extrabold font-mono tabular-nums text-white">
+                ฿{resolveDecosPrice(previewDecos).toLocaleString('th-TH')}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAddDecosToCart(previewDecos);
+                    setPreviewDecos(null);
+                  }}
+                  className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>ลงตะกร้า</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const item = previewDecos;
+                    setPreviewDecos(null);
+                    handleInstantBuyDecos(item);
+                  }}
+                  className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+                >
+                  สั่งซื้อทันที
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Verified Review Modal */}
+      {reviewModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setReviewModalOpen(false);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-white">เขียนรีวิวจากออเดอร์ของคุณ</h2>
+              <button
+                type="button"
+                onClick={() => setReviewModalOpen(false)}
+                aria-label="ปิดหน้าต่างรีวิว"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <input
+                type="text"
+                value={revOrderRef}
+                onChange={e => setRevOrderRef(e.target.value.toUpperCase())}
+                placeholder="เลขออเดอร์ที่ชำระแล้ว เช่น MV-A1B2C3"
+                className="glass-input w-full rounded-full px-4 py-2.5 font-mono uppercase"
+              />
+              <input
+                type="text"
+                value={revSecret}
+                onChange={e => setRevSecret(e.target.value)}
+                placeholder="รหัสใบเสร็จ (Receipt Secret)"
+                className="glass-input w-full rounded-full px-4 py-2.5 font-mono"
+              />
+              <input
+                type="text"
+                value={revAuthor}
+                onChange={e => setRevAuthor(e.target.value)}
+                placeholder="ชื่อที่จะแสดงในรีวิว (เว้นว่างได้)"
+                className="glass-input w-full rounded-full px-4 py-2.5"
+              />
+              <div className="flex items-center justify-between px-2">
+                <span className="text-zinc-300">ความพึงพอใจ</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map(n => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setRevRating(n)}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                        revRating >= n ? 'text-amber-300' : 'text-zinc-600'
+                      }`}
+                    >
+                      <Star className={`w-4 h-4 ${revRating >= n ? 'fill-current' : ''}`} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                value={revComment}
+                onChange={e => setRevComment(e.target.value)}
+                placeholder="บอกเล่าประสบการณ์หลังใช้งานสินค้าหรือบริการ..."
+                className="glass-input w-full rounded-2xl p-3.5"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={revSubmitting}
+              onClick={handleSubmitReview}
+              className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+            >
+              {revSubmitting ? 'กำลังส่งรีวิว...' : 'ยืนยันส่งรีวิว'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Support Contact Modal */}
+      {supportOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setSupportOpen(false);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-white">ช่องทางติดต่อทีมงานและช่วยเหลือด่วน</h2>
+              <button
+                type="button"
+                onClick={() => setSupportOpen(false)}
+                aria-label="ปิดหน้าต่างติดต่อทีมงาน"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+                <div className="font-bold text-white">1. แจ้งสลิปค้างตรวจ หรือคีย์มีปัญหา</div>
+                <p>เตรียมเลขออเดอร์ (ขึ้นต้นด้วย <span className="font-mono text-white">MV-...</span>) และภาพใบเสร็จ แล้วเปิด Ticket ในเซิร์ฟเวอร์ Discord ของร้านเพื่อรับการดูแลทันที</p>
+              </div>
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
+                <div className="font-bold text-white">2. เช็กเบอร์รับชำระทางการ</div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
+                  <button
+                    type="button"
+                    onClick={handleCopyPhone}
+                    className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                  >
+                    คัดลอกเบอร์
+                  </button>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSupportOpen(false)}
+              className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+            >
+              รับทราบ
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Warranty Claim Modal */}
+      {claimOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={e => {
+            if (e.target === e.currentTarget) setClaimOrder(null);
+          }}
+        >
+          <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-white">แจ้งเคลมสินค้า ({claimOrder.ref})</h2>
+              <button
+                type="button"
+                onClick={() => setClaimOrder(null)}
+                aria-label="ปิดหน้าต่างแจ้งเคลม"
+                className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-2xl bg-white/[0.04] border border-white/10 text-zinc-300">
+                สินค้า: <strong className="text-white">{claimOrder.title}</strong>
+              </div>
+              <textarea
+                rows={3}
+                value={claimReason}
+                onChange={e => setClaimReason(e.target.value)}
+                placeholder="อธิบายปัญหาที่พบ เช่น คีย์ใช้งานไม่ได้ / ยศหลุดก่อนกำหนด..."
+                className="glass-input w-full rounded-2xl p-3.5"
+              />
+              <label className="btn-glass w-full py-2.5 px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{claimUploading ? 'กำลังอัปโหลด...' : claimProofUrl ? 'เปลี่ยนภาพหลักฐานแล้ว ✓' : 'แนบภาพหลักฐาน (ถ้ามี)'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={e => {
+                    handleUploadClaimProof(e.target.files?.[0] || null);
+                    e.currentTarget.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              disabled={claimSubmitting}
+              onClick={handleSubmitWarrantyClaim}
+              className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+            >
+              {claimSubmitting ? 'กำลังส่งคำขอ...' : 'ยืนยันส่งคำขอเคลม'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ArcadeHubModal
+        open={arcadeOpen}
+        onClose={() => setArcadeOpen(false)}
+        onApplyCoupon={code => {
+          setSavedGameCoupon(code);
+          addSavedCoupon({ code, label: 'โค้ดส่วนลดที่เลือกใช้ล่าสุด', source: 'arcade' });
+          showToast(`บันทึกโค้ด ${code} ไว้ใช้ในการสั่งซื้อแล้ว!`, 'success');
+        }}
+      />
+
+      <MemberCardModal
+        open={memberCardOpen}
+        onClose={() => setMemberCardOpen(false)}
+        loyaltyProfile={loyaltyProfile}
+        checkinStatus={checkinStatus}
+        referralProfile={referralProfile}
+      />
+
+      <BundleBuilderModal
+        open={bundleOpen}
+        onClose={() => setBundleOpen(false)}
+        products={products}
+      />
+
+      <DiscordPreviewModal
+        open={Boolean(discordPreviewId)}
+        onClose={() => setDiscordPreviewId(null)}
+        initialPresetId={discordPreviewId || undefined}
+      />
+
+      <CheckoutModal
+        open={checkoutOpen}
+        items={checkoutItems}
+        couponCode={checkoutCoupon}
+        onClose={() => {
+          setCheckoutOpen(false);
+          fetchCatalog();
+          fetchMyOrders();
+          setRecentOrders(loadRecentOrderRefs());
+        }}
+        onSuccessClearCart={() => {
+          if (checkoutFromCart) clearCart();
+          if (checkoutCoupon) removeSavedCoupon(checkoutCoupon);
+          setSavedGameCoupon('');
+        }}
+      />
+    </div>
+  );
+}

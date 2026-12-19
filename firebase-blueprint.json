@@ -56,7 +56,7 @@
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "category": { "type": "string", "enum": ["vip", "digital", "service", "decos", "stock"] },
         "price": { "type": "number" },
-        "status": { "type": "string", "enum": ["pending_payment", "paid", "delivered", "cancelled"] },
+        "status": { "type": "string", "enum": ["pending_payment", "pending_review", "paid", "delivered", "cancelled"] },
         "receiptSecret": { "type": "string", "minLength": 8, "maxLength": 64 },
         "discordUserId": { "type": "string", "minLength": 0, "maxLength": 24 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -80,6 +80,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "itemId", "source", "title", "price", "createdAt", "updatedAt"]
+    },
+    "StoreReview": {
+      "title": "StoreReview",
+      "description": "Verified customer review synced for storefront social proof",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderRef": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "productTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "orderRef", "authorName", "productTitle", "rating", "comment", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -102,6 +118,10 @@
     "/users/{userId}/favorites/{favId}": {
       "schema": { "$ref": "#/entities/UserFavorite" },
       "description": "Cloud-synced favorite store products owned by user"
+    },
+    "/storeReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/StoreReview" },
+      "description": "Public storefront reviews linked to order references"
     }
   }
 }

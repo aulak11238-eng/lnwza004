@@ -1,0 +1,345 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, ShieldCheck, Copy, Sparkles, LogIn, ShoppingBag, Search, Clock, CheckCircle2 } from 'lucide-react';
+import { formatPhoneDisplay, useApp } from '../context/AppContext';
+import { BRAND_AVATAR_URL } from '../components/AuthModal';
+import { CheckoutModal } from '../components/CheckoutModal';
+import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
+import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
+
+export function GuildShopPage() {
+  const { guildShopId, navigate, auth, openAuthModal, showToast } = useApp();
+  const [shop, setShop] = useState<GuildShopInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutItems, setCheckoutItems] = useState<CartItem[]>([]);
+
+  const [recentRefs, setRecentRefs] = useState<SavedRecentOrder[]>([]);
+  const [lookupRef, setLookupRef] = useState('');
+  const [lookupSecret, setLookupSecret] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookedOrder, setLookedOrder] = useState<WebOrder | null>(null);
+
+  useEffect(() => {
+    setRecentRefs(loadRecentOrderRefs());
+  }, [checkoutOpen]);
+
+  useEffect(() => {
+    if (!guildShopId) {
+      setLoading(false);
+      setErrorMsg('ไม่พบรหัสเซิร์ฟเวอร์');
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setErrorMsg('');
+    fetch(`/api/public/guild-shop/${encodeURIComponent(guildShopId)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (!active) return;
+        if (!data?.ok) {
+          setErrorMsg(data?.error || 'โหลดข้อมูลร้านประจำเซิร์ฟเวอร์ไม่สำเร็จ');
+          setShop(null);
+        } else {
+          setShop(data);
+        }
+      })
+      .catch(() => {
+        if (active) setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ร้านค้าได้');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [guildShopId]);
+
+  const handleBuyRole = (item: RoleShopItem) => {
+    if (!shop) return;
+    setCheckoutItems([
+      {
+        productId: item.roleId,
+        title: `ยศ ${item.title}`,
+        category: 'vip',
+        price: Number(item.price || 0),
+        image: shop.iconUrl || BRAND_AVATAR_URL,
+        qty: 1
+      }
+    ]);
+    setCheckoutOpen(true);
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showToast('คัดลอกลิงก์หน้าร้านขายยศแล้ว', 'success');
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!lookedOrder?.ref) return;
+    if (lookedOrder.status === 'delivered' || lookedOrder.status === 'cancelled') return;
+    const qs = lookupSecret.trim() ? `?secret=${encodeURIComponent(lookupSecret.trim())}` : '';
+    const es = new EventSource(`/api/store/orders/${encodeURIComponent(lookedOrder.ref)}/stream${qs}`, {
+      withCredentials: true
+    });
+    const onUpdate = (ev: MessageEvent) => {
+      try {
+        const nextOrder = JSON.parse(ev.data) as WebOrder;
+        setLookedOrder(prev => {
+          if (prev && prev.status !== nextOrder.status && nextOrder.status === 'delivered') {
+            showToast(`ออเดอร์ ${nextOrder.ref} อนุมัติและมอบยศแล้ว!`, 'success');
+          }
+          return prev ? { ...prev, ...nextOrder } : nextOrder;
+        });
+      } catch {}
+    };
+    es.addEventListener('order:update', onUpdate as EventListener);
+    return () => {
+      es.removeEventListener('order:update', onUpdate as EventListener);
+      es.close();
+    };
+  }, [lookedOrder?.ref, lookedOrder?.status, lookupSecret, showToast]);
+
+  const handleLookupOrder = async (refOverride?: string, secretOverride?: string) => {
+    const cleanRef = (refOverride ?? lookupRef).trim().toUpperCase();
+    const cleanSecret = (secretOverride ?? lookupSecret).trim();
+    if (!cleanRef) {
+      showToast('กรุณาระบุเลขออเดอร์', 'warn');
+      return;
+    }
+    setLookupLoading(true);
+    try {
+      const qs = cleanSecret ? `?secret=${encodeURIComponent(cleanSecret)}` : '';
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(cleanRef)}${qs}`, { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setLookedOrder(null);
+        showToast(data?.error || 'ไม่พบคำสั่งซื้อนี้', 'warn');
+        return;
+      }
+      setLookedOrder(data.order);
+    } catch {
+      showToast('ตรวจสอบคำสั่งซื้อไม่สำเร็จ', 'error');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => navigate('store')}
+          className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>กลับหน้าร้านหลัก</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Copy className="w-3.5 h-3.5" />
+          <span>คัดลอกลิงก์ร้านนี้</span>
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="glass-panel rounded-[28px] p-10 text-center text-xs text-zinc-400">
+          กำลังโหลดหน้าร้านประจำเซิร์ฟเวอร์...
+        </div>
+      ) : errorMsg || !shop ? (
+        <div className="glass-panel rounded-[28px] p-8 text-center space-y-4">
+          <p className="text-sm text-zinc-300">{errorMsg || 'ไม่พบร้านค้าของเซิร์ฟเวอร์นี้'}</p>
+          <button
+            type="button"
+            onClick={() => navigate('store')}
+            className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+          >
+            กลับไปหน้าร้านหลัก
+          </button>
+        </div>
+      ) : (
+        <>
+          <section
+            className="glass-panel rounded-[28px] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+            style={{
+              backgroundImage: `radial-gradient(480px circle at 85% 15%, ${shop.embedColor || '#e12d84'}22, transparent 70%)`
+            }}
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <img
+                src={shop.iconUrl || BRAND_AVATAR_URL}
+                alt={shop.guildName}
+                referrerPolicy="no-referrer"
+                className="w-16 h-16 rounded-2xl object-cover border border-white/20 shrink-0"
+              />
+              <div className="min-w-0 space-y-1">
+                <h1 className="text-xl sm:text-3xl font-extrabold text-white truncate">{shop.guildName}</h1>
+                <p className="text-xs text-zinc-300">
+                  ร้านขายยศประจำเซิร์ฟเวอร์ · รับชำระเข้าเบอร์{' '}
+                  <span className="font-mono text-white">{formatPhoneDisplay(shop.walletPhone)}</span>
+                </p>
+              </div>
+            </div>
+
+            {!auth?.authenticated ? (
+              <button
+                type="button"
+                onClick={() => openAuthModal('ล็อกอิน Discord ก่อนซื้อเพื่อให้ระบบมอบยศเข้าตัวคุณได้ทันที')}
+                className="px-5 py-2.5 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>เข้าสู่ระบบ Discord เพื่อรับยศไว</span>
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-xs text-emerald-200 shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+                <span>เชื่อมต่อบัญชี @{auth.user?.username} แล้ว</span>
+              </div>
+            )}
+          </section>
+
+          {shop.roleShopItems.length === 0 ? (
+            <div className="glass-panel rounded-[26px] p-10 text-center space-y-3">
+              <Sparkles className="w-7 h-7 text-zinc-400 mx-auto" />
+              <h2 className="text-sm font-bold text-white">เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งรายการยศสำหรับขาย</h2>
+              <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
+                แอดมินเซิร์ฟเวอร์สามารถเพิ่มรายการยศ ราคา และเบอร์รับเงินได้ที่หน้า{' '}
+                <strong className="text-white">ตั้งค่าบอทเซิร์ฟ</strong> แล้วลิงก์นี้จะอัปเดตสินค้าให้อัตโนมัติ
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {shop.roleShopItems.map((item, idx) => (
+                <article key={item.id || idx} className="glass-panel tactile-card rounded-[24px] p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <div className="text-xs text-zinc-400">
+                      ยศ Discord · มอบเข้าตัวละคร ·{' '}
+                      {Number(item.durationDays || 0) > 0 ? `อายุ ${item.durationDays} วัน` : 'ถาวร'}
+                    </div>
+                    <h2 className="text-lg font-extrabold text-white">{item.title}</h2>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      {item.description || 'รับยศพิเศษประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอดชำระ'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+                    <div className="text-2xl font-extrabold font-mono tabular-nums text-white">
+                      ฿{Number(item.price).toLocaleString('th-TH')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleBuyRole(item)}
+                      className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>ซื้อยศนี้</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <section className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-white">เช็กสถานะคำสั่งซื้อยศในร้านนี้</h2>
+                <p className="text-xs text-zinc-400">ดูว่าสลิปได้รับการอนุมัติและมอบยศเข้าตัวแล้วหรือยัง</p>
+              </div>
+              {recentRefs.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {recentRefs.slice(0, 3).map(r => (
+                    <button
+                      key={r.ref}
+                      type="button"
+                      onClick={() => {
+                        setLookupRef(r.ref);
+                        setLookupSecret(r.receiptSecret || '');
+                        void handleLookupOrder(r.ref, r.receiptSecret || '');
+                      }}
+                      className="btn-glass px-3 py-1 rounded-full text-[11px] font-mono cursor-pointer"
+                    >
+                      {r.ref}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input
+                type="text"
+                value={lookupRef}
+                onChange={e => setLookupRef(e.target.value.toUpperCase())}
+                placeholder="เลขออเดอร์ เช่น MV-A1B2C3"
+                className="glass-input sm:col-span-5 rounded-full px-4 py-2 text-xs font-mono uppercase"
+              />
+              <input
+                type="text"
+                value={lookupSecret}
+                onChange={e => setLookupSecret(e.target.value)}
+                placeholder="รหัสใบเสร็จ (ถ้ามี)"
+                className="glass-input sm:col-span-4 rounded-full px-4 py-2 text-xs font-mono"
+              />
+              <button
+                type="button"
+                disabled={lookupLoading}
+                onClick={() => void handleLookupOrder()}
+                className="btn-glow-white sm:col-span-3 px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{lookupLoading ? 'กำลังค้น...' : 'เช็กสถานะ'}</span>
+              </button>
+            </div>
+
+            {lookedOrder && (
+              <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-white">
+                    {lookedOrder.ref} · {lookedOrder.title}
+                  </div>
+                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
+                    {lookedOrder.status === 'delivered' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5 text-amber-300" />}
+                    <span>
+                      {lookedOrder.status === 'delivered'
+                        ? 'มอบยศแล้ว'
+                        : lookedOrder.status === 'pending_review'
+                          ? 'รอแอดมินตรวจสลิป'
+                          : lookedOrder.status === 'paid'
+                            ? 'ชำระแล้ว'
+                            : lookedOrder.status === 'cancelled'
+                              ? 'ยกเลิกแล้ว'
+                              : 'รอชำระเงิน'}
+                    </span>
+                  </span>
+                </div>
+                {lookedOrder.deliveredItem && (
+                  <p className="text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 rounded-xl px-3 py-2">
+                    {lookedOrder.deliveredItem}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
+
+          <CheckoutModal
+            open={checkoutOpen}
+            items={checkoutItems}
+            couponCode=""
+            guildShopId={shop.guildId}
+            guildWalletPhone={shop.walletPhone}
+            onClose={() => setCheckoutOpen(false)}
+          />
+        </>
+      )}
+    </div>
+  );
+}

@@ -92,7 +92,7 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
         && data.category in ['vip', 'digital', 'service', 'decos', 'stock']
         && data.price is number && data.price >= 0 && data.price <= 100000
-        && data.status in ['pending_payment', 'paid', 'delivered', 'cancelled']
+        && data.status in ['pending_payment', 'pending_review', 'paid', 'delivered', 'cancelled']
         && data.receiptSecret is string && data.receiptSecret.size() >= 8 && data.receiptSecret.size() <= 64
         && validDiscordIdOpt(data)
         && data.createdAt is timestamp
@@ -113,6 +113,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStoreReview(data) {
+      return data.keys().hasAll(['ownerId', 'orderRef', 'authorName', 'productTitle', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'orderRef', 'authorName', 'productTitle', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.orderRef is string && data.orderRef.size() >= 4 && data.orderRef.size() <= 32 && data.orderRef.matches('^[A-Z0-9\\-]+$')
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 120
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Admins collection (read by owner or admin only; managed via admin/console)
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
@@ -123,6 +136,29 @@ service cloud.firestore {
     match /test/connection {
       allow get: if isSignedIn();
       allow list, create, update, delete: if false;
+    }
+
+    // Verified public storefront reviews (no PII; owner-bound writes)
+    match /storeReviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.rating >= 1 && resource.data.rating <= 5;
+      allow create: if isValidId(reviewId)
+        && isSignedIn()
+        && isValidStoreReview(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isSignedIn()
+        && isValidStoreReview(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().orderRef == existing().orderRef
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt']))
+        );
+      allow delete: if isValidId(reviewId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
     // Users private root & subcollections

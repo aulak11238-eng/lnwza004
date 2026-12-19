@@ -23,23 +23,38 @@ function writeStock(list) {
     fs.renameSync(STOCK_FILE + '.tmp', STOCK_FILE);
 }
 
-function StockPanel() {
+function stockStatusBadge(p) {
+    if (p.unlimited) return '🟢 พร้อมบริการ';
+    const count = Array.isArray(p.items) ? p.items.length : 0;
+    if (count <= 0) return '🔴 หมดชั่วคราว';
+    if (count <= 3) return `🟡 ใกล้หมด (${count})`;
+    return `🟢 พร้อมส่ง (${count})`;
+}
+
+function StockPanel(customColor) {
     const items = readStock();
+    const available = items.filter(p => p.unlimited || (Array.isArray(p.items) && p.items.length > 0)).length;
     const embed = new EmbedBuilder()
-        .setColor(config.Color || '#e12d84')
-        .setTitle('📦 ร้านค้าสต็อกดิจิทัล & ยศ VIP (อัตโนมัติ 24 ชม.)')
+        .setColor(/^#[0-9a-fA-F]{6}$/.test(String(customColor || '')) ? customColor : (config.Color || '#e12d84'))
+        .setAuthor({ name: 'meovv STORE · AUTOMATIC DELIVERY' })
+        .setTitle('📦 คลังสต็อกดิจิทัล & บริการ Discord')
         .setDescription(items.length
-            ? items.map(p => `• **${p.title}** — \`${p.price}฿\` (${p.unlimited ? 'พร้อมส่ง' : `เหลือ ${Array.isArray(p.items) ? p.items.length : 0} ชิ้น`})`).join('\n')
-            : 'ยังไม่มีสินค้าในสต็อก กรุณาเพิ่มผ่านหน้า Studio');
+            ? items.map((p, idx) => {
+                const badge = stockStatusBadge(p);
+                const warranty = Number(p.warrantyDays || 0) > 0 ? ` · 🛡️ ประกัน ${p.warrantyDays} วัน` : '';
+                return `**${idx + 1}. ${p.title}**\n　\`฿${Number(p.price || 0).toLocaleString('th-TH')}\` · ${badge}${warranty}`;
+            }).join('\n')
+            : 'ยังไม่มีสินค้าในสต็อก กรุณาเพิ่มผ่านหน้า Studio')
+        .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งมอบอัตโนมัติ 24 ชม.` });
 
     const row = items.length ? new ActionRowBuilder().addComponents(
         new StringSelectMenuBuilder()
             .setCustomId('xm_stock_pick')
-            .setPlaceholder('เลือกสินค้าที่ต้องการสั่งซื้อ')
+            .setPlaceholder('เลือกสินค้าเพื่อดูรายละเอียดและสั่งซื้อ...')
             .addOptions(items.slice(0, 25).map(p => ({
-                label: `${p.title} (${p.price}฿)`.slice(0, 100),
+                label: `${p.title} — ฿${Number(p.price || 0).toLocaleString('th-TH')}`.slice(0, 100),
                 value: p.id,
-                description: (p.unlimited ? 'พร้อมบริการ' : `คงเหลือ ${Array.isArray(p.items) ? p.items.length : 0} ชิ้น`).slice(0, 100)
+                description: `${stockStatusBadge(p)}${Number(p.warrantyDays || 0) > 0 ? ` · ประกัน ${p.warrantyDays} วัน` : ''}`.slice(0, 100)
             })))
     ) : null;
 
@@ -51,13 +66,26 @@ async function Handle(interaction) {
     if (interaction.isStringSelectMenu() && id === 'xm_stock_pick') {
         const prod = readStock().find(x => x.id === interaction.values[0]);
         if (!prod) return interaction.reply({ content: '❌ ไม่พบสินค้านี้แล้ว', flags: MessageFlags.Ephemeral });
-        const count = prod.unlimited ? 'พร้อมให้บริการ' : `${Array.isArray(prod.items) ? prod.items.length : 0} ชิ้น`;
+        const badge = stockStatusBadge(prod);
+        const outOfStock = !prod.unlimited && (!Array.isArray(prod.items) || prod.items.length === 0);
+        const fields = [
+            { name: 'ราคา', value: `\`฿${Number(prod.price || 0).toLocaleString('th-TH')}\``, inline: true },
+            { name: 'สถานะสต็อก', value: badge, inline: true }
+        ];
+        if (Number(prod.warrantyDays || 0) > 0) {
+            fields.push({ name: 'การรับประกัน', value: `🛡️ ${prod.warrantyDays} วัน`, inline: true });
+        }
         const embed = new EmbedBuilder()
-            .setColor(config.Color || '#e12d84')
+            .setColor(outOfStock ? '#ef4444' : (config.Color || '#e12d84'))
             .setTitle(prod.title)
-            .setDescription(`${prod.description || '-'}\n\n**ราคา:** \`${prod.price} บาท\`\n**สถานะ:** \`${count}\``);
+            .setDescription(prod.description || 'ส่งมอบอัตโนมัติทันทีหลังยืนยันยอด')
+            .addFields(fields);
         const btn = new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId(`xm_stock_buy:${prod.id}`).setLabel(`ซื้อทันที (${prod.price}฿)`).setStyle(ButtonStyle.Success)
+            new ButtonBuilder()
+                .setCustomId(`xm_stock_buy:${prod.id}`)
+                .setLabel(outOfStock ? 'สินค้าหมดชั่วคราว' : `ซื้อทันที (฿${Number(prod.price || 0).toLocaleString('th-TH')})`)
+                .setStyle(outOfStock ? ButtonStyle.Secondary : ButtonStyle.Success)
+                .setDisabled(outOfStock)
         );
         return interaction.reply({ embeds: [embed], components: [btn], flags: MessageFlags.Ephemeral });
     }
@@ -103,7 +131,18 @@ async function Handle(interaction) {
             await interaction.editReply(`✅ สั่งซื้อ **${prod.title}** สำเร็จ!\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท)`);
             await interaction.user.send(`🎁 **${prod.title}** (Ref: ${ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
             await send(interaction.client, config.Channel_Order_Admin, {
-                embeds: [new EmbedBuilder().setColor(0x22c55e).setTitle('🛒 ขายสินค้าสต็อกสำเร็จ').setDescription(`ลูกค้า: <@${userId}>\nสินค้า: **${prod.title}**\nราคา: \`${prod.price}฿\`\nRef: \`${ref}\``).setTimestamp()]
+                embeds: [new EmbedBuilder()
+                    .setColor(0x22c55e)
+                    .setAuthor({ name: 'ADMIN ORDER LOG' })
+                    .setTitle('🛒 ขายสินค้าสต็อกสำเร็จ')
+                    .addFields(
+                        { name: 'ลูกค้า', value: `<@${userId}>`, inline: true },
+                        { name: 'ราคา', value: `\`฿${Number(prod.price || 0).toLocaleString('th-TH')}\``, inline: true },
+                        { name: 'อ้างอิง', value: `\`${ref}\``, inline: true },
+                        { name: 'สินค้า', value: `**${prod.title}**`, inline: false }
+                    )
+                    .setFooter({ text: `คงเหลือในสต็อก: ${prod.unlimited ? 'ไม่จำกัด' : `${Array.isArray(prod.items) ? prod.items.length : 0} ชิ้น`}` })
+                    .setTimestamp()]
             });
         } finally {
             buying.delete(userId);
