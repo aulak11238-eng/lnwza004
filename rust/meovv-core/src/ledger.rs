@@ -45,6 +45,16 @@ impl AccountKind {
             _ => None,
         }
     }
+
+    /// ชื่อมาตรฐานสำหรับเก็บลงฐานข้อมูล/ส่งออก API
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::UserWallet => "user_wallet",
+            Self::Revenue => "revenue",
+            Self::Clearing => "clearing",
+            Self::System => "system",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +76,13 @@ impl Side {
             "debit" | "dr" => Some(Self::Debit),
             "credit" | "cr" => Some(Self::Credit),
             _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Debit => "debit",
+            Self::Credit => "credit",
         }
     }
 }
@@ -173,7 +190,7 @@ fn validate_account_id(id: &str) -> Result<String, LedgerError> {
 
 /// ลายนิ้วมือของ payload สำหรับเทียบการส่งซ้ำ (ไม่รวม created_at_ms
 /// เพราะ retry จาก Node อาจประทับเวลาใหม่แต่เป็นธุรกรรมเดิม)
-fn fingerprint(req: &TransactionRequest) -> String {
+pub(crate) fn fingerprint(req: &TransactionRequest) -> String {
     let mut parts: Vec<String> = req
         .postings
         .iter()
@@ -190,7 +207,7 @@ fn fingerprint(req: &TransactionRequest) -> String {
     format!("{}|{}", req.memo.trim(), parts.join(","))
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Ledger {
     accounts: HashMap<String, Account>,
     journal: Vec<JournalEntry>,
@@ -244,6 +261,33 @@ impl Ledger {
 
     pub fn journal(&self) -> &[JournalEntry] {
         &self.journal
+    }
+
+    /// ยอดคงเหลือทุกบัญชี (เรียงตามรหัสบัญชี) ใช้เทียบยอด shadow/ส่งออก
+    pub fn balances(&self) -> BTreeMap<String, Satang> {
+        self.accounts
+            .values()
+            .map(|a| (a.id.clone(), a.balance_satang))
+            .collect()
+    }
+
+    /// ประกอบ ledger กลับจากข้อมูลที่ชั้นถาวร (store) โหลดมา
+    /// ผู้เรียกต้องรับประกันว่าข้อมูลสอดคล้องกัน (มาจากฐานข้อมูลของเราเอง)
+    pub(crate) fn from_parts(
+        accounts: Vec<Account>,
+        journal: Vec<JournalEntry>,
+        seen: Vec<(String, String, Receipt)>,
+        next_tx_id: u64,
+    ) -> Self {
+        Self {
+            accounts: accounts.into_iter().map(|a| (a.id.clone(), a)).collect(),
+            journal,
+            seen: seen
+                .into_iter()
+                .map(|(key, print, receipt)| (key, (print, receipt)))
+                .collect(),
+            next_tx_id: next_tx_id.max(1),
+        }
     }
 
     /// ผลรวมยอดทุกบัญชี ต้องเป็น 0 เสมอในระบบ double-entry ที่ลงถูก

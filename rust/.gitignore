@@ -1,1 +1,5 @@
 /target/
+# ฐานข้อมูล ledger จริงห้ามเข้า repo เด็ดขาด
+*.db
+*.db-wal
+*.db-shm

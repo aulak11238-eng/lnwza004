@@ -64,7 +64,7 @@ export function PricingCompare({
   onChoosePaid
 }: {
   onStartFree: () => void;
-  onChoosePaid: () => void;
+  onChoosePaid: (tier: 'pro' | 'studio') => void;
 }) {
   return (
     <section aria-label="ตารางราคาแพ็กเกจ" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
@@ -112,7 +112,7 @@ export function PricingCompare({
 
             <button
               type="button"
-              onClick={tier.id === 'free' ? onStartFree : onChoosePaid}
+              onClick={tier.id === 'free' ? onStartFree : () => onChoosePaid(tier.id as 'pro' | 'studio')}
               className={`w-full py-2.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                 tier.highlighted ? 'btn-glow-white' : 'btn-glass'
               }`}

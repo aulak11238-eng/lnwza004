@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Bot, Check, Copy, Gift, Image as ImageIcon, Layers, LayoutGrid, Lock, Smile, Sparkles } from 'lucide-react';
 import type { AppRoute } from '../types';
 import { CURATED_SERVER_BLUEPRINTS } from '../utils/serverDecor';
@@ -85,11 +85,20 @@ export function FreeLibrary({
   const [usage, setUsage] = useState<UsageState>(() => loadUsage());
   const [kindFilter, setKindFilter] = useState<'all' | FreeItem['kind']>('all');
   const [copiedId, setCopiedId] = useState('');
+  const [serverCounts, setServerCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    fetch('/api/free-library/usage').then(r => r.json()).then(data => {
+      const counts: Record<string, number> = {};
+      for (const item of data.items || []) counts[item.itemId] = item.uses;
+      setServerCounts(counts);
+    }).catch(() => {});
+  }, []);
 
   const items = useMemo(
     () => freeLibrary.FREE_LIBRARY_ITEMS.filter(item => kindFilter === 'all' || item.kind === kindFilter),
     [kindFilter]
   );
+  const totalServerUses = useMemo(() => Object.values(serverCounts).reduce((sum, n) => sum + n, 0), [serverCounts]);
   const totalLocalUses = useMemo(
     () => Object.values(usage.counts).reduce((sum, n) => sum + n, 0),
     [usage]
@@ -125,6 +134,16 @@ export function FreeLibrary({
     }
 
     countUse(item);
+    try {
+      let deviceId = localStorage.getItem('meovv_device_id') || '';
+      if (!deviceId) { deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('meovv_device_id', deviceId); }
+      fetch('/api/free-library/use', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: item.id, deviceId }) })
+        .then(r => r.json()).then(data => {
+          const counts: Record<string, number> = {};
+          for (const row of data.summary || []) counts[row.itemId] = row.uses;
+          if (Object.keys(counts).length) setServerCounts(counts);
+        }).catch(() => {});
+    } catch {}
 
     if (item.action === 'copy') {
       const text = freeLibrary.CAT_EMOJI_PACK.map(e => e.text).join('\n');
@@ -170,9 +189,9 @@ export function FreeLibrary({
           </p>
         </div>
         <div className="text-[11px] text-zinc-400 shrink-0 sm:text-right">
-          <div className="text-base font-extrabold font-mono tabular-nums text-white">{totalLocalUses}</div>
-          <div>ครั้งที่คุณใช้ของฟรีในเครื่องนี้</div>
-          <div className="text-zinc-500">(ยอดรวมทุกผู้ใช้จะเปิดเมื่อ backend พร้อม)</div>
+          <div className="text-base font-extrabold font-mono tabular-nums text-white">{totalServerUses || totalLocalUses}</div>
+          <div>ครั้งที่ผู้ใช้ทั้งหมดใช้ของฟรี</div>
+          <div className="text-zinc-500">นับรวมศูนย์ กันนับซ้ำรายวัน</div>
         </div>
       </div>
 

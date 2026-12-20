@@ -54,3 +54,4 @@ Thumbs.db
 .vscode/
 *.swp
 bot/XM_DATA/cat_cards.json
+*.pre-sqlite.bak

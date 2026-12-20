@@ -2344,9 +2344,16 @@ export function StorePage() {
       {/* Pricing comparison + safety proof */}
       <PricingCompare
         onStartFree={() => navigate('builder')}
-        onChoosePaid={() => {
-          setTab('catalog');
-          scrollToCatalog();
+        onChoosePaid={tier => {
+          const product = products.find(item => item.id === `plan_${tier}_30d`);
+          if (product) {
+            addToCart(product);
+            showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ระบุ Guild ID ในหมายเหตุตอนสั่งซื้อ`, 'success');
+          } else {
+            setTab('catalog');
+            scrollToCatalog();
+            showToast('กำลังโหลดสินค้าแพ็กเกจ ลองกดอีกครั้งในอีกสักครู่', 'info');
+          }
         }}
       />
       <SafetyProof />

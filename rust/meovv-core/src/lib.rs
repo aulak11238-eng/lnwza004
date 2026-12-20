@@ -1,14 +1,19 @@
-//! meovv-core — แกน Rust เฟสแรกของ meovvverse (strangler fig)
+//! meovv-core — แกน Rust ของ meovvverse (strangler fig)
 //!
-//! สองโมดูล pure ไม่มี I/O ไม่มี dependency ใน library:
+//! โมดูลหลัก:
 //! - [`ledger`]: บัญชี double-entry อย่างง่าย (หน่วยสตางค์, idempotency key,
 //!   กระเป๋าผู้ใช้ห้ามติดลบ) แทนการแก้ยอดตรง ๆ แบบ `balance.json` ใน Node เดิม
+//! - [`store`]: ชั้นถาวร SQLite ของ ledger (ยอด/journal/idempotency ข้าม restart)
+//! - [`auth`]: auth token จาก env เก็บเฉพาะ hash เทียบแบบคงที่เวลา
+//! - [`shadow`]: โหมดเงาเทียบยอดกับระบบเดิม รายงานส่วนต่างโดยไม่แตะเงินจริง
 //! - [`ai_router`]: policy การเรียงเจ้า AI + circuit breaker + งบโทเคน
 //!   (ตัวเรียก HTTP จริงยังอยู่ฝั่ง Node `lib/aiRouter.js` ในเฟสนี้)
 //!
 //! เวลาทุกจุดรับเป็น `now_ms` จากผู้เรียก เพื่อให้เทสต์ deterministic
-//! และไม่ผูกกับนาฬิกาจริง การเก็บข้อมูลถาวร (SQLite/Postgres) เป็นชั้นถัดไป
 //! ดูแผนทั้งหมดที่ `docs/RUST-MIGRATION.md`
 
 pub mod ai_router;
+pub mod auth;
 pub mod ledger;
+pub mod shadow;
+pub mod store;

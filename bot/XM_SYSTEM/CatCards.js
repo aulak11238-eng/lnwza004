@@ -1,8 +1,10 @@
 // Meow Claw Cards — เกมการ์ดแมวต้นฉบับในบอท Discord (เฟส 3)
-// ตรรกะหลักทั้งหมดอยู่ใน lib/catCards.js (ESM, pure/testable) ไฟล์นี้เป็นชั้น Discord + เก็บข้อมูล
+// ตรรกะหลักทั้งหมดอยู่ใน lib/catCards.js (ESM, pure/testable) ไฟล์นี้เป็นชั้น Discord
+// ข้อมูลเก็บใน SQLite ผ่าน createCatCardStore (bot/XM_DATA/cat_cards.db)
+// ไฟล์ JSON เดิม (cat_cards.json) ถูก migrate ให้อัตโนมัติครั้งเดียวตอนเปิด store
 // เหรียญอุ้งเท้าเป็นเหรียญเกมล้วน แยกจากเงินจริง/Wallet ร้านค้า ซื้อซองด้วยเหรียญเกมเท่านั้น
 // แลก/ถอนเป็นเงินจริงไม่ได้ และไม่มีการโอนเหรียญระหว่างผู้เล่น
-const fs = require('fs');
+// (store.transferCoins เป็นการโอนภายในระบบเท่านั้น ห้ามเปิดเป็นคำสั่งผู้เล่นเด็ดขาด)
 const path = require('path');
 const crypto = require('crypto');
 const {
@@ -10,8 +12,10 @@ const {
     ButtonBuilder, ButtonStyle, MessageFlags
 } = require('discord.js');
 
-const DB_PATH = path.join(__dirname, '../XM_DATA', 'cat_cards.json');
+const DB_PATH = path.join(__dirname, '../XM_DATA', 'cat_cards.db');
+const JSON_PATH = path.join(__dirname, '../XM_DATA', 'cat_cards.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
+const DISABLED_MESSAGE = '🐾 ระบบการ์ดแมวปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
 
 // โหลด lib (ESM) แบบเดียวกับที่ bot/index.js โหลด lib อื่น ๆ
 let libPromise = null;
@@ -20,44 +24,31 @@ const loadLib = () => {
     return libPromise;
 };
 
-// ---------- ที่เก็บข้อมูล: JSON ไฟล์เดียว เขียนแบบ atomic (tmp + rename) ตามแบบ XM_Store ----------
-// ทุกการแก้ข้อมูลวิ่งผ่าน mutex ตัวเดียว (อ่าน-แก้-เขียนจบในคิว) เทรด/เปิดซองจึงไม่ชนกัน
-// ไม่มีการ์ดหายหรือซ้ำจากคำสั่งที่กดพร้อมกัน (บอทรันโปรเซสเดียว)
-let queue = Promise.resolve();
-function withLock(fn) {
-    const run = queue.then(fn, fn);
-    queue = run.catch(() => {});
-    return run;
-}
-function loadDb() {
+// ---------- ที่เก็บข้อมูล: SQLite store จาก lib/catCards.js ----------
+// ทุกเมธอดของ store เป็น synchronous และวิ่งใน BEGIN IMMEDIATE transaction
+// เปิดซอง/เทรด/รับเหรียญรายวันจึง atomic ข้ามโปรเซส ไม่ต้องมี mutex/JSON ในชั้นบอทอีก
+// ถ้าเปิด store ไม่สำเร็จ (เช่น ไฟล์ JSON เดิมเสียจน migrate ไม่ได้) จะ log error ชัด ๆ
+// แล้วปิดเฉพาะระบบการ์ด (คำสั่งการ์ดตอบว่าปิดชั่วคราว) บอททั้งตัวและระบบอื่นไม่พังตาม
+// ไม่ลองเปิดซ้ำทุกคำสั่งเพื่อกัน log ท่วม — แก้ไฟล์แล้วรีสตาร์ทบอทเพื่อเปิดระบบการ์ดอีกครั้ง
+let store = null;
+let storeError = null;
+function getStore(lib) {
+    if (store || storeError) return store;
     try {
-        const parsed = JSON.parse(fs.readFileSync(DB_PATH, 'utf8'));
-        if (parsed && typeof parsed === 'object') {
-            return {
-                players: parsed.players && typeof parsed.players === 'object' ? parsed.players : {},
-                trades: parsed.trades && typeof parsed.trades === 'object' ? parsed.trades : {},
-                pulls: parsed.pulls && typeof parsed.pulls === 'object' ? parsed.pulls : {}
-            };
+        store = lib.createCatCardStore({ dbPath: DB_PATH, jsonPath: JSON_PATH });
+        const report = store.migrationReport;
+        if (report?.migrated) {
+            console.log(`[CatCards] ✅ Migrate ข้อมูลการ์ดจาก JSON เข้า SQLite แล้ว: ผู้เล่น ${report.players} คน, เทรด ${report.trades} รายการ, ผลเปิดซอง ${report.pulls} รายการ (สำรองไฟล์เดิมไว้ที่ cat_cards.json.pre-sqlite.bak)`);
+        } else if (report?.changed) {
+            console.warn('[CatCards] ⚠️ ไฟล์ cat_cards.json เปลี่ยนหลัง migrate ไปแล้ว จะไม่นำเข้าทับ — SQLite (cat_cards.db) คือข้อมูลตัวจริง');
         }
-    } catch {}
-    return { players: {}, trades: {}, pulls: {} };
-}
-function saveDb(db) {
-    fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-    fs.writeFileSync(DB_PATH + '.tmp', JSON.stringify(db, null, 2));
-    fs.renameSync(DB_PATH + '.tmp', DB_PATH);
-}
-function pruneDb(db, nowMs) {
-    for (const [id, offer] of Object.entries(db.trades)) {
-        const age = nowMs - Date.parse(offer.createdAt || 0);
-        if (offer.status !== 'pending' && age > 86400000) delete db.trades[id];
-        else if (offer.status === 'pending' && Date.parse(offer.expiresAt || 0) <= nowMs) offer.status = 'expired';
+    } catch (err) {
+        storeError = err;
+        store = null;
+        console.error(`[CatCards] ❌ ปิดระบบการ์ดแมวชั่วคราว: เปิดฐานข้อมูล/migrate จาก JSON ไม่สำเร็จ — ${err.message}`);
+        console.error('[CatCards] ระบบอื่นของบอทยังทำงานปกติ ตรวจไฟล์ bot/XM_DATA/cat_cards.json และ cat_cards.db แล้วรีสตาร์ทบอทเพื่อลองเปิดระบบการ์ดอีกครั้ง (ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ)');
     }
-    const pullIds = Object.keys(db.pulls);
-    if (pullIds.length > 200) {
-        pullIds.sort((a, b) => Date.parse(db.pulls[a].at || 0) - Date.parse(db.pulls[b].at || 0));
-        for (const id of pullIds.slice(0, pullIds.length - 200)) delete db.pulls[id];
-    }
+    return store;
 }
 
 // ---------- คำสั่ง ----------
@@ -180,60 +171,33 @@ const tradeButtons = offerId => [new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`cc_trade_cancel:${offerId}`).setLabel('ยกเลิก').setEmoji('✖️').setStyle(ButtonStyle.Danger)
 )];
 
-// ---------- การกระทำหลัก (ทุกตัวแก้ข้อมูลใต้ lock เดียวกัน) ----------
+// ---------- การกระทำหลัก (ทุกตัววิ่งผ่าน store transaction เดียว) ----------
 const openCooldown = new Map();
 
-async function doOpenPack(lib, user) {
+function doOpenPack(store, user) {
     const nowMs = Date.now();
     const last = openCooldown.get(user.id) || 0;
     if (nowMs - last < 2000) return { error: 'เปิดซองเร็วเกินไป รอ 2 วินาทีนะ 🐾' };
     openCooldown.set(user.id, nowMs);
-    return withLock(() => {
-        const db = loadDb();
-        pruneDb(db, nowMs);
-        const state = lib.normalizePlayerState(db.players[user.id]);
-        const result = lib.openPack(state, { nowMs });
-        if (!result.ok) {
-            return { error: `❌ ${result.reason}\nกดปุ่มด้านล่างเพื่อรับเหรียญฟรีประจำวัน หรือเช็คเหรียญก่อน`, state };
-        }
-        db.players[user.id] = result.state;
-        const pullId = crypto.randomBytes(6).toString('hex');
-        db.pulls[pullId] = {
-            userId: user.id,
-            cardIds: result.cards.map(c => c.id),
-            bestRarity: result.bestRarity,
-            at: new Date(nowMs).toISOString()
-        };
-        saveDb(db);
-        return { result, pullId };
-    });
+    const result = store.openPack(user.id, { nowMs });
+    if (!result.ok) {
+        return { error: `❌ ${result.reason}\nกดปุ่มด้านล่างเพื่อรับเหรียญฟรีประจำวัน หรือเช็คเหรียญก่อน`, state: result.state };
+    }
+    return { result, pullId: result.pullId };
 }
 
-async function doClaimDaily(lib, user) {
-    const nowMs = Date.now();
-    return withLock(() => {
-        const db = loadDb();
-        pruneDb(db, nowMs);
-        const state = lib.normalizePlayerState(db.players[user.id]);
-        const result = lib.claimDaily(state, { nowMs, accountCreatedAtMs: user.createdTimestamp });
-        if (result.ok) {
-            db.players[user.id] = result.state;
-            saveDb(db);
-        }
-        return result;
-    });
+function doClaimDaily(store, user) {
+    return store.claimDaily(user.id, { nowMs: Date.now(), accountCreatedAtMs: user.createdTimestamp });
 }
 
-async function readPlayer(lib, userId) {
-    return withLock(() => {
-        const db = loadDb();
-        return lib.normalizePlayerState(db.players[userId]);
-    });
+function readPlayer(store, userId) {
+    return store.getPlayer(userId);
 }
 
-// ยืนยันเทรด: ถ้าครบสองฝ่ายจะแลกทันทีใต้ lock เดียว ตรวจเจ้าของการ์ดซ้ำ ณ วินาทีแลก
-async function doConfirmTrade(lib, client, actor, tradeId) {
-    const peek = await withLock(() => loadDb().trades[tradeId] || null);
+// ยืนยันเทรด: ถ้าครบสองฝ่าย store จะแลกทันทีใน transaction เดียว
+// ตรวจเจ้าของการ์ด/โควตา/อายุบัญชีซ้ำ ณ วินาทีแลก
+async function doConfirmTrade(store, client, actor, tradeId) {
+    const peek = store.getTrade(tradeId);
     if (!peek) return { error: 'ไม่พบรายการเทรดนี้ (อาจหมดอายุหรือถูกปิดไปแล้ว)' };
     if (actor.id !== peek.fromId && actor.id !== peek.toId) {
         return { error: 'เฉพาะคู่เทรดเท่านั้นที่ยืนยันได้', notParty: true };
@@ -242,65 +206,45 @@ async function doConfirmTrade(lib, client, actor, tradeId) {
         client.users.fetch(peek.fromId).catch(() => null),
         client.users.fetch(peek.toId).catch(() => null)
     ]);
-    const nowMs = Date.now();
-    return withLock(() => {
-        const db = loadDb();
-        pruneDb(db, nowMs);
-        const offer = db.trades[tradeId];
-        if (!offer) return { error: 'ไม่พบรายการเทรดนี้แล้ว' };
-        const confirmed = lib.confirmTradeOffer(offer, actor.id, nowMs);
-        if (!confirmed.ok) {
-            if (confirmed.offer) { db.trades[tradeId] = confirmed.offer; saveDb(db); }
-            return { error: `❌ ${confirmed.reason}`, offer: confirmed.offer || offer };
-        }
-        if (!confirmed.bothConfirmed) {
-            db.trades[tradeId] = confirmed.offer;
-            saveDb(db);
-            return { offer: confirmed.offer, waiting: true };
-        }
-        const executed = lib.executeTrade(
-            lib.normalizePlayerState(db.players[offer.fromId]),
-            lib.normalizePlayerState(db.players[offer.toId]),
-            confirmed.offer,
-            {
-                nowMs,
-                fromAccountCreatedAtMs: fromUser?.createdTimestamp ?? null,
-                toAccountCreatedAtMs: toUser?.createdTimestamp ?? null
-            }
-        );
-        db.trades[tradeId] = executed.offer;
-        if (executed.ok) {
-            db.players[offer.fromId] = executed.fromState;
-            db.players[offer.toId] = executed.toState;
-        }
-        saveDb(db);
-        return executed.ok
-            ? { offer: executed.offer, executed: true }
-            : { error: `❌ เทรดไม่สำเร็จ: ${executed.reason}`, offer: executed.offer };
+    const outcome = store.confirmTrade(tradeId, actor.id, {
+        nowMs: Date.now(),
+        fromAccountCreatedAtMs: fromUser?.createdTimestamp ?? null,
+        toAccountCreatedAtMs: toUser?.createdTimestamp ?? null
     });
+    if (outcome.ok && outcome.executed) return { offer: outcome.offer, executed: true };
+    if (outcome.ok && outcome.waiting) return { offer: outcome.offer, waiting: true };
+    if (!outcome.offer) return { error: outcome.reason || 'ไม่พบรายการเทรดนี้แล้ว' };
+    // ยืนยันครบสองฝ่ายแล้วแต่แลกไม่ได้ (การ์ดหาย/โควตาเต็ม/บัญชีใหม่) = เทรดไม่สำเร็จ
+    const bothConfirmed = outcome.offer.confirmations?.from && outcome.offer.confirmations?.to;
+    return {
+        error: bothConfirmed && outcome.offer.status === 'pending'
+            ? `❌ เทรดไม่สำเร็จ: ${outcome.reason}`
+            : `❌ ${outcome.reason}`,
+        offer: outcome.offer
+    };
 }
 
-async function doCancelTrade(lib, actor, tradeId) {
-    const nowMs = Date.now();
-    return withLock(() => {
-        const db = loadDb();
-        pruneDb(db, nowMs);
-        const offer = db.trades[tradeId];
-        if (!offer) return { error: 'ไม่พบรายการเทรดนี้แล้ว' };
-        const cancelled = lib.cancelTradeOffer(offer, actor.id);
-        if (!cancelled.ok) return { error: `❌ ${cancelled.reason}`, offer, notParty: actor.id !== offer.fromId && actor.id !== offer.toId };
-        db.trades[tradeId] = cancelled.offer;
-        saveDb(db);
-        return { offer: cancelled.offer, cancelled: true };
-    });
+function doCancelTrade(store, actor, tradeId) {
+    const outcome = store.cancelTrade(tradeId, actor.id, { nowMs: Date.now() });
+    if (!outcome.offer) return { error: outcome.reason || 'ไม่พบรายการเทรดนี้แล้ว' };
+    if (!outcome.ok) {
+        return {
+            error: `❌ ${outcome.reason}`,
+            offer: outcome.offer,
+            notParty: actor.id !== outcome.offer.fromId && actor.id !== outcome.offer.toId
+        };
+    }
+    return { offer: outcome.offer, cancelled: true };
 }
 
 // ---------- Handle ----------
-async function Handle(interaction) {
+async function handleInteraction(interaction) {
     const isCommand = interaction.isChatInputCommand() && COMMAND_NAMES.has(interaction.commandName);
     const isButton = interaction.isButton() && String(interaction.customId || '').startsWith('cc_');
     if (!isCommand && !isButton) return;
     const lib = await loadLib();
+    const store = getStore(lib);
+    if (!store) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL });
     const user = interaction.user;
 
     // ----- ปุ่ม -----
@@ -311,8 +255,8 @@ async function Handle(interaction) {
         if (action === 'cc_trade_confirm' || action === 'cc_trade_cancel') {
             const tradeId = parts[1] || '';
             const outcome = action === 'cc_trade_confirm'
-                ? await doConfirmTrade(lib, interaction.client, user, tradeId)
-                : await doCancelTrade(lib, user, tradeId);
+                ? await doConfirmTrade(store, interaction.client, user, tradeId)
+                : doCancelTrade(store, user, tradeId);
             if (outcome.notParty || !outcome.offer) {
                 return interaction.reply({ content: outcome.error || 'ทำรายการไม่ได้', ...EPHEMERAL });
             }
@@ -341,7 +285,7 @@ async function Handle(interaction) {
             return interaction.reply({ content: 'ปุ่มนี้เป็นของเจ้าของซองเท่านั้น ใช้คำสั่ง `/cat_pack` เปิดของตัวเองได้เลย 🐾', ...EPHEMERAL });
         }
         if (action === 'cc_open') {
-            const outcome = await doOpenPack(lib, user);
+            const outcome = doOpenPack(store, user);
             if (outcome.error) {
                 const payload = outcome.state
                     ? coinsPayload(lib, user.id, outcome.state, outcome.error)
@@ -357,11 +301,11 @@ async function Handle(interaction) {
             }));
         }
         if (action === 'cc_coins') {
-            const state = await readPlayer(lib, user.id);
+            const state = readPlayer(store, user.id);
             return interaction.reply({ ...coinsPayload(lib, user.id, state), ...EPHEMERAL });
         }
         if (action === 'cc_daily') {
-            const result = await doClaimDaily(lib, user);
+            const result = doClaimDaily(store, user);
             const note = result.ok
                 ? `🎁 รับเหรียญฟรีวันนี้แล้ว **+${result.granted}** เหรียญอุ้งเท้า!`
                 : `❌ ${result.reason}`;
@@ -370,7 +314,7 @@ async function Handle(interaction) {
         }
         if (action === 'cc_share') {
             const pullId = parts[2] || '';
-            const pull = await withLock(() => loadDb().pulls[pullId] || null);
+            const pull = store.getPull(pullId);
             if (!pull || pull.userId !== user.id) {
                 return interaction.reply({ content: 'ไม่พบผลการเปิดซองนี้แล้ว (อาจเก่าเกินไป) เปิดซองใหม่แล้วแชร์อีกครั้งนะ', ...EPHEMERAL });
             }
@@ -381,7 +325,7 @@ async function Handle(interaction) {
             const embed = new EmbedBuilder()
                 .setColor(best.color)
                 .setTitle(`📣 <@${user.id}> เปิดซอง Meow Claw Cards ได้ ${best.emoji} ${best.label}!`)
-                .setDescription(pull.cardIds.map(id => cardLine(lib, lib.CARD_BY_ID[id])).join('\n'))
+                .setDescription(pull.cardIds.filter(id => lib.CARD_BY_ID[id]).map(id => cardLine(lib, lib.CARD_BY_ID[id])).join('\n'))
                 .setFooter({ text: 'เปิดซองของคุณด้วย /cat_pack · เหรียญอุ้งเท้าเป็นเหรียญในเกม แลกเงินจริงไม่ได้' })
                 .setTimestamp();
             if (user.displayAvatarURL) embed.setThumbnail(user.displayAvatarURL());
@@ -395,7 +339,7 @@ async function Handle(interaction) {
     const name = interaction.commandName;
 
     if (name === 'cat_pack') {
-        const outcome = await doOpenPack(lib, user);
+        const outcome = doOpenPack(store, user);
         if (outcome.error) {
             const payload = outcome.state
                 ? coinsPayload(lib, user.id, outcome.state, outcome.error)
@@ -409,7 +353,7 @@ async function Handle(interaction) {
     }
 
     if (name === 'cat_daily') {
-        const result = await doClaimDaily(lib, user);
+        const result = doClaimDaily(store, user);
         const note = result.ok
             ? `🎁 รับเหรียญฟรีวันนี้แล้ว **+${result.granted}** เหรียญอุ้งเท้า!`
             : `❌ ${result.reason}`;
@@ -417,13 +361,13 @@ async function Handle(interaction) {
     }
 
     if (name === 'cat_coins') {
-        const state = await readPlayer(lib, user.id);
+        const state = readPlayer(store, user.id);
         return interaction.reply({ ...coinsPayload(lib, user.id, state), ...EPHEMERAL });
     }
 
     if (name === 'cat_collection') {
         const target = interaction.options.getUser('สมาชิก') || user;
-        const state = await readPlayer(lib, target.id);
+        const state = readPlayer(store, target.id);
         const summary = lib.collectionSummary(state);
         const owned = Object.entries(state.collection)
             .map(([id, n]) => ({ card: lib.CARD_BY_ID[id], n }))
@@ -455,7 +399,7 @@ async function Handle(interaction) {
     if (name === 'cat_wishlist') {
         const sub = interaction.options.getSubcommand();
         if (sub === 'list') {
-            const state = await readPlayer(lib, user.id);
+            const state = readPlayer(store, user.id);
             const lines = state.wishlist.length
                 ? state.wishlist.map(id => {
                     const c = lib.CARD_BY_ID[id];
@@ -472,19 +416,17 @@ async function Handle(interaction) {
         if (!found) {
             return interaction.reply({ content: '❌ ไม่พบการ์ดนี้ ลองพิมพ์ชื่อไทยหรือรหัสการ์ดจาก `/cat_collection`', ...EPHEMERAL });
         }
-        const outcome = await withLock(() => {
-            const db = loadDb();
-            const state = lib.normalizePlayerState(db.players[user.id]);
-            const has = state.wishlist.includes(found.id);
+        // เช็กก่อนสลับแบบ synchronous ติดกัน ไม่มี await คั่น จึงไม่มีคำสั่งอื่นแทรกกลาง
+        // store.toggleWishlist เองก็ atomic ใน transaction เดียว
+        const outcome = (() => {
+            const has = readPlayer(store, user.id).wishlist.includes(found.id);
             if ((sub === 'add' && has) || (sub === 'remove' && !has)) {
                 return { error: sub === 'add' ? 'การ์ดนี้อยู่ใน wishlist แล้ว' : 'การ์ดนี้ไม่ได้อยู่ใน wishlist' };
             }
-            const result = lib.toggleWishlist(state, found.id);
+            const result = store.toggleWishlist(user.id, found.id);
             if (!result.ok) return { error: `❌ ${result.reason}` };
-            db.players[user.id] = result.state;
-            saveDb(db);
             return { added: result.added, wishlist: result.wishlist };
-        });
+        })();
         if (outcome.error) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
         return interaction.reply({
             content: outcome.added
@@ -497,13 +439,7 @@ async function Handle(interaction) {
     if (name === 'cat_trade') {
         const sub = interaction.options.getSubcommand();
         if (sub === 'list') {
-            const mine = await withLock(() => {
-                const db = loadDb();
-                pruneDb(db, Date.now());
-                saveDb(db);
-                return Object.values(db.trades)
-                    .filter(o => o.status === 'pending' && (o.fromId === user.id || o.toId === user.id));
-            });
+            const mine = store.listTradesForUser(user.id);
             const lines = mine.length
                 ? mine.map(o => `\`${o.id}\` <@${o.fromId}> ⇄ <@${o.toId}>: **${lib.CARD_BY_ID[o.giveCardId].name}** ⇄ **${lib.CARD_BY_ID[o.wantCardId].name}** (ยืนยัน: ${o.confirmations.from ? '✅' : '⏳'}/${o.confirmations.to ? '✅' : '⏳'})`).join('\n')
                 : 'ไม่มีรายการเทรดที่รออยู่ เสนอเทรดด้วย `/cat_trade propose` 🔄';
@@ -516,8 +452,8 @@ async function Handle(interaction) {
         if (sub === 'confirm' || sub === 'cancel') {
             const tradeId = interaction.options.getString('รหัสเทรด', true).trim();
             const outcome = sub === 'confirm'
-                ? await doConfirmTrade(lib, interaction.client, user, tradeId)
-                : await doCancelTrade(lib, user, tradeId);
+                ? await doConfirmTrade(store, interaction.client, user, tradeId)
+                : doCancelTrade(store, user, tradeId);
             if (!outcome.offer) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
             const statusLine = outcome.executed
                 ? '🎉 เทรดสำเร็จ! การ์ดสลับมือเรียบร้อยแล้ว'
@@ -539,24 +475,19 @@ async function Handle(interaction) {
         if (!give || !want) {
             return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองพิมพ์ชื่อไทยหรือรหัสการ์ดจาก `/cat_collection`', ...EPHEMERAL });
         }
-        const nowMs = Date.now();
-        const outcome = await withLock(() => {
-            const db = loadDb();
-            pruneDb(db, nowMs);
-            const fromState = lib.normalizePlayerState(db.players[user.id]);
-            const toState = lib.normalizePlayerState(db.players[target.id]);
-            if (!fromState.collection[give.id]) return { error: `❌ คุณไม่มีการ์ด **${give.name}**` };
-            if (!toState.collection[want.id]) return { error: `❌ <@${target.id}> ไม่มีการ์ด **${want.name}**` };
-            const created = lib.createTradeOffer({
+        // เช็กเจ้าของการ์ดเพื่อข้อความเดิม แล้วสร้างเทรดผ่าน store แบบ synchronous ติดกัน
+        // store.createTrade ตรวจซ้ำใน transaction เดียว ข้ามโปรเซสก็ปลอดภัย
+        const outcome = (() => {
+            if (!readPlayer(store, user.id).collection[give.id]) return { error: `❌ คุณไม่มีการ์ด **${give.name}**` };
+            if (!readPlayer(store, target.id).collection[want.id]) return { error: `❌ <@${target.id}> ไม่มีการ์ด **${want.name}**` };
+            const created = store.createTrade({
                 id: crypto.randomBytes(4).toString('hex'),
                 fromId: user.id, toId: target.id,
-                giveCardId: give.id, wantCardId: want.id, nowMs
+                giveCardId: give.id, wantCardId: want.id, nowMs: Date.now()
             });
             if (!created.ok) return { error: `❌ ${created.reason}` };
-            db.trades[created.offer.id] = created.offer;
-            saveDb(db);
             return { offer: created.offer };
-        });
+        })();
         if (outcome.error) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
         // โพสต์สาธารณะให้คู่เทรดเห็นและกดยืนยัน ทั้งสองฝ่ายต้องกดเอง
         let posted = false;
@@ -576,7 +507,7 @@ async function Handle(interaction) {
     }
 
     if (name === 'cat_top') {
-        const ranked = await withLock(() => lib.rankCollectors(loadDb().players, 10));
+        const ranked = store.rankCollectors(10);
         const medals = ['🥇', '🥈', '🥉'];
         const lines = ranked.length
             ? ranked.map((r, i) => `${medals[i] || `**#${i + 1}**`} <@${r.userId}> — **${r.score}** คะแนน · ${r.unique} แบบ · ${r.total} ใบ · ครบ ${r.setsComplete} ชุด`).join('\n')
@@ -589,6 +520,26 @@ async function Handle(interaction) {
                 .setFooter({ text: 'คะแนนจากความหายากของการ์ดและชุดที่เก็บครบ · /cat_pack เปิดซองของคุณ' })
                 .setTimestamp()]
         });
+    }
+}
+
+// ตัวห่อชั้นนอก: error ใด ๆ ในระบบการ์ด (โหลด lib ไม่ได้, store พังกลางทาง)
+// ต้องไม่ทำให้บอททั้งตัวหรือ handler ระบบอื่นพังตาม — log ชัด ๆ แล้วตอบผู้ใช้แบบ ephemeral
+async function Handle(interaction) {
+    const isCommand = interaction.isChatInputCommand() && COMMAND_NAMES.has(interaction.commandName);
+    const isButton = interaction.isButton() && String(interaction.customId || '').startsWith('cc_');
+    if (!isCommand && !isButton) return;
+    try {
+        return await handleInteraction(interaction);
+    } catch (err) {
+        console.error(`[CatCards] ❌ ระบบการ์ดแมวทำงานผิดพลาด (${interaction.commandName || interaction.customId || 'button'}): ${err.message}`);
+        const payload = { content: DISABLED_MESSAGE, ...EPHEMERAL };
+        try {
+            if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
+            return await interaction.reply(payload);
+        } catch {
+            return undefined; // ตอบกลับไม่ได้ก็ไม่ให้ล้มบอท
+        }
     }
 }
 

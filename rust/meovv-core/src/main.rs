@@ -1,11 +1,15 @@
 //! Binary ของ meovv-core
 //!
 //! - ไม่เปิด feature `http`: พิมพ์สถานะ/สาธิตแกน ledger + AI router แล้วจบ
-//! - เปิด feature `http`: HTTP service ภายในด้วย axum (bind 127.0.0.1 เป็นค่าเริ่มต้น)
+//! - เปิด feature `http`: HTTP service ภายในด้วย axum
 //!
-//! ⚠️ HTTP service เฟสนี้ยังไม่มี auth และเก็บข้อมูลในหน่วยความจำเท่านั้น
-//! ห้ามเปิดออกอินเทอร์เน็ต ก่อนใช้จริงต้องเพิ่ม shared secret/mTLS + ฐานข้อมูลถาวร
-//! ตามแผนใน `docs/RUST-MIGRATION.md`
+//! การตั้งค่าผ่าน env (ห้าม hardcode secret ในโค้ด):
+//! - `MEOVV_CORE_BIND` ที่อยู่ฟัง ค่าเริ่มต้น `127.0.0.1:8787`
+//! - `MEOVV_CORE_DB` ไฟล์ SQLite ค่าเริ่มต้น `meovv-core.db` (`:memory:` = ชั่วคราว)
+//! - `MEOVV_CORE_AUTH_TOKEN` shared secret ระหว่าง Node กับบริการนี้
+//!   ถ้าตั้งไว้ ทุก endpoint `/v1/*` ต้องส่ง `Authorization: Bearer <token>`
+//!   ถ้าไม่ตั้ง อนุญาตเฉพาะ bind loopback เท่านั้น และ endpoint เทียบยอด
+//!   (shadow) จะปิดตาย (503) เพราะเปิดให้เฉพาะผู้มี auth เท่านั้น
 
 #[cfg(not(feature = "http"))]
 fn main() {
@@ -41,22 +45,26 @@ async fn main() {
 
 #[cfg(feature = "http")]
 mod http {
-    use axum::extract::{Path, State};
-    use axum::http::StatusCode;
+    use axum::extract::{Path, Request, State};
+    use axum::http::{header, StatusCode};
+    use axum::middleware::{self, Next};
+    use axum::response::Response;
     use axum::routing::{get, post};
     use axum::{Json, Router};
     use meovv_core::ai_router::{is_money_decision_purpose, AiRouterPolicy};
-    use meovv_core::ledger::{
-        AccountKind, Ledger, LedgerError, Posting, Side, TransactionRequest,
-    };
+    use meovv_core::auth::{AuthToken, AUTH_TOKEN_ENV};
+    use meovv_core::ledger::{AccountKind, LedgerError, Posting, Side, TransactionRequest};
+    use meovv_core::shadow::{LegacyBalance, ShadowReport};
+    use meovv_core::store::{SqliteLedger, StoreError};
     use serde::Deserialize;
     use serde_json::{json, Value};
+    use std::net::SocketAddr;
     use std::sync::{Arc, Mutex};
 
-    #[derive(Default)]
     struct Core {
-        ledger: Ledger,
+        store: SqliteLedger,
         router: Option<AiRouterPolicy>,
+        auth: Option<AuthToken>,
     }
 
     type Shared = Arc<Mutex<Core>>;
@@ -72,16 +80,73 @@ mod http {
         (status, Json(json!({ "ok": false, "error": message })))
     }
 
-    fn ledger_err(e: LedgerError) -> (StatusCode, Json<Value>) {
-        let status = match e {
-            LedgerError::UnknownAccount(_) => StatusCode::NOT_FOUND,
-            LedgerError::IdempotencyConflict(_) | LedgerError::AccountAlreadyExists(_) => {
-                StatusCode::CONFLICT
+    fn store_err(e: StoreError) -> (StatusCode, Json<Value>) {
+        match e {
+            StoreError::Ledger(le) => {
+                let status = match le {
+                    LedgerError::UnknownAccount(_) => StatusCode::NOT_FOUND,
+                    LedgerError::IdempotencyConflict(_)
+                    | LedgerError::AccountAlreadyExists(_) => StatusCode::CONFLICT,
+                    LedgerError::InsufficientFunds { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+                    _ => StatusCode::BAD_REQUEST,
+                };
+                err(status, le.to_string())
             }
-            LedgerError::InsufficientFunds { .. } => StatusCode::UNPROCESSABLE_ENTITY,
-            _ => StatusCode::BAD_REQUEST,
+            StoreError::Db(_) => err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "ฐานข้อมูลผิดพลาด".to_string(),
+            ),
+        }
+    }
+
+    /// ตรวจ auth ทุก request ยกเว้น /health
+    /// - ตั้ง token ไว้: ทุก /v1/* ต้องมี Bearer token ที่ถูกต้อง ไม่งั้น 401
+    /// - ไม่ได้ตั้ง token (loopback เท่านั้น): endpoint เดิมใช้ได้
+    ///   แต่ shadow compare ปิดตาย 503 เพราะเฉพาะผู้มี auth เท่านั้น
+    async fn require_auth(
+        State(state): State<Shared>,
+        request: Request,
+        next: Next,
+    ) -> Result<Response, (StatusCode, Json<Value>)> {
+        let path = request.uri().path().to_string();
+        if path == "/health" {
+            return Ok(next.run(request).await);
+        }
+        let auth = {
+            let core = state.lock().unwrap();
+            core.auth.clone()
         };
-        err(status, e.to_string())
+        match auth {
+            Some(auth) => {
+                let presented = request
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        request
+                            .headers()
+                            .get("x-meovv-token")
+                            .and_then(|v| v.to_str().ok())
+                            .map(str::to_string)
+                    });
+                if auth.verify_authorization(presented.as_deref()) {
+                    Ok(next.run(request).await)
+                } else {
+                    Err(err(StatusCode::UNAUTHORIZED, "auth token ไม่ถูกต้อง".to_string()))
+                }
+            }
+            None => {
+                if path.starts_with("/v1/shadow") {
+                    Err(err(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        format!("ยังไม่ได้ตั้ง {AUTH_TOKEN_ENV} — endpoint เทียบยอดเปิดเฉพาะผู้มี auth"),
+                    ))
+                } else {
+                    Ok(next.run(request).await)
+                }
+            }
+        }
     }
 
     async fn health() -> Json<Value> {
@@ -101,8 +166,8 @@ mod http {
         let kind = AccountKind::parse(&body.kind)
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, format!("kind ไม่รู้จัก: {}", body.kind)))?;
         let mut core = state.lock().unwrap();
-        let created = core.ledger.ensure_account(&body.id, kind).map_err(ledger_err)?;
-        let balance = core.ledger.balance_satang(&body.id).unwrap_or(0);
+        let created = core.store.ensure_account(&body.id, kind).map_err(store_err)?;
+        let balance = core.store.balance_satang(&body.id).unwrap_or(0);
         Ok(Json(json!({ "ok": true, "id": body.id, "created": created, "balanceSatang": balance })))
     }
 
@@ -111,7 +176,7 @@ mod http {
         Path(id): Path<String>,
     ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
         let core = state.lock().unwrap();
-        match core.ledger.balance_satang(&id) {
+        match core.store.balance_satang(&id) {
             Some(balance) => Ok(Json(json!({ "ok": true, "id": id, "balanceSatang": balance }))),
             None => Err(err(StatusCode::NOT_FOUND, format!("ไม่พบบัญชี: {id}"))),
         }
@@ -147,14 +212,14 @@ mod http {
         }
         let mut core = state.lock().unwrap();
         let receipt = core
-            .ledger
+            .store
             .post(TransactionRequest {
                 idempotency_key: body.idempotency_key,
                 memo: body.memo,
                 postings,
                 created_at_ms: body.created_at_ms,
             })
-            .map_err(ledger_err)?;
+            .map_err(store_err)?;
         Ok(Json(json!({
             "ok": true,
             "txId": receipt.tx_id,
@@ -162,6 +227,74 @@ mod http {
             "duplicate": receipt.duplicate,
             "balancesAfterSatang": receipt.balances_after,
         })))
+    }
+
+    #[derive(Deserialize)]
+    struct LegacyBalanceIn {
+        account_id: String,
+        balance_satang: i64,
+    }
+
+    #[derive(Deserialize)]
+    struct ShadowCompareIn {
+        #[serde(default)]
+        source: String,
+        #[serde(default)]
+        now_ms: i64,
+        #[serde(default)]
+        include_ledger_only: bool,
+        balances: Vec<LegacyBalanceIn>,
+    }
+
+    fn shadow_json(report: &ShadowReport) -> Value {
+        json!({
+            "ok": true,
+            "mode": "shadow",
+            "note": "เทียบยอดอย่างเดียว ไม่แตะเงินจริง",
+            "runId": report.run_id,
+            "source": report.source,
+            "createdAtMs": report.created_at_ms,
+            "matched": report.matched,
+            "mismatched": report.mismatched,
+            "clean": report.is_clean(),
+            "totalAbsDiffSatang": report.total_abs_diff_satang,
+            "diffs": report.diffs.iter().map(|d| json!({
+                "accountId": d.account_id,
+                "status": d.status.as_str(),
+                "legacySatang": d.legacy_satang,
+                "ledgerSatang": d.ledger_satang,
+                "diffSatang": d.diff_satang,
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// โหมดเงาเทียบยอด — เฉพาะผู้มี auth (middleware กันไว้) ไม่แตะเงินจริง
+    async fn shadow_compare(
+        State(state): State<Shared>,
+        Json(body): Json<ShadowCompareIn>,
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        let legacy: Vec<LegacyBalance> = body
+            .balances
+            .into_iter()
+            .map(|b| LegacyBalance { account_id: b.account_id, balance_satang: b.balance_satang })
+            .collect();
+        let mut core = state.lock().unwrap();
+        let report = core
+            .store
+            .shadow_compare(&legacy, body.include_ledger_only, &body.source, body.now_ms)
+            .map_err(store_err)?;
+        Ok(Json(shadow_json(&report)))
+    }
+
+    async fn shadow_run(
+        State(state): State<Shared>,
+        Path(run_id): Path<u64>,
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        let core = state.lock().unwrap();
+        match core.store.shadow_run(run_id).map_err(store_err)? {
+            Some(report) => Ok(Json(shadow_json(&report))),
+            None => Err(err(StatusCode::NOT_FOUND, format!("ไม่พบรอบเทียบยอด: {run_id}"))),
+        }
     }
 
     #[derive(Deserialize)]
@@ -218,23 +351,182 @@ mod http {
         Ok(Json(json!({ "ok": true, "provider": name, "circuit": format!("{circuit:?}").to_lowercase() })))
     }
 
-    pub async fn run() {
-        let state: Shared = Arc::new(Mutex::new(Core::default()));
-        let app = Router::new()
+    fn build_app(store: SqliteLedger, auth: Option<AuthToken>) -> Router {
+        let state: Shared = Arc::new(Mutex::new(Core { store, router: None, auth }));
+        Router::new()
             .route("/health", get(health))
             .route("/v1/accounts", post(open_account))
             .route("/v1/accounts/{id}/balance", get(balance))
             .route("/v1/ledger/transactions", post(post_transaction))
+            .route("/v1/shadow/compare", post(shadow_compare))
+            .route("/v1/shadow/runs/{run_id}", get(shadow_run))
             .route("/v1/ai/route", post(ai_route))
             .route("/v1/ai/providers/{name}/success", post(ai_success))
             .route("/v1/ai/providers/{name}/failure", post(ai_failure))
-            .with_state(state);
+            .layer(middleware::from_fn_with_state(state.clone(), require_auth))
+            .with_state(state)
+    }
 
+    pub async fn run() {
         let bind = std::env::var("MEOVV_CORE_BIND").unwrap_or_else(|_| "127.0.0.1:8787".to_string());
+        let db_path = std::env::var("MEOVV_CORE_DB").unwrap_or_else(|_| "meovv-core.db".to_string());
+        let auth = AuthToken::from_env(AUTH_TOKEN_ENV)
+            .unwrap_or_else(|e| panic!("ตั้งค่า {AUTH_TOKEN_ENV} ไม่ถูกต้อง: {e}"));
+
+        // ไม่มี auth = ฟังเฉพาะ loopback เท่านั้น ห้ามเปิดออกเครือข่าย
+        if auth.is_none() {
+            let addr: SocketAddr = bind
+                .parse()
+                .unwrap_or_else(|_| panic!("MEOVV_CORE_BIND ไม่ถูกต้อง: {bind}"));
+            if !addr.ip().is_loopback() {
+                panic!(
+                    "ปฏิเสธ bind {bind} โดยไม่มี {AUTH_TOKEN_ENV} — ตั้ง token ก่อนเปิดออกเครือข่าย"
+                );
+            }
+        }
+
+        let store = if db_path == ":memory:" {
+            SqliteLedger::open_in_memory()
+        } else {
+            SqliteLedger::open(&db_path)
+        }
+        .unwrap_or_else(|e| panic!("เปิดฐานข้อมูล {db_path} ไม่ได้: {e}"));
+
+        let app = build_app(store, auth.clone());
         let listener = tokio::net::TcpListener::bind(&bind)
             .await
             .unwrap_or_else(|e| panic!("bind {bind} ไม่ได้: {e}"));
-        println!("meovv-core http ฟังที่ http://{bind} (ภายในเท่านั้น ยังไม่มี auth)");
+        // ห้ามพิมพ์ token — บอกแค่สถานะว่าเปิด auth หรือไม่
+        println!(
+            "meovv-core http ฟังที่ http://{bind} db={db_path} auth={}",
+            if auth.is_some() { "on" } else { "off (loopback only, shadow ปิด)" }
+        );
         axum::serve(listener, app).await.expect("axum serve ล้มเหลว");
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use axum::body::Body;
+        use axum::http::Request as HttpRequest;
+        use tower::ServiceExt;
+
+        // token สำหรับเทสต์เท่านั้น ไม่ใช่ secret จริง
+        const TEST_TOKEN: &str = "test-only-token-0123456789abcdef";
+
+        async fn call(
+            app: &Router,
+            method: &str,
+            uri: &str,
+            token: Option<&str>,
+            body: Option<Value>,
+        ) -> (StatusCode, Value) {
+            let mut builder = HttpRequest::builder().method(method).uri(uri);
+            if let Some(token) = token {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            let request = match body {
+                Some(value) => builder
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(value.to_string()))
+                    .unwrap(),
+                None => builder.body(Body::empty()).unwrap(),
+            };
+            let response = app.clone().oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let json: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (status, json)
+        }
+
+        #[tokio::test]
+        async fn auth_required_when_token_configured() {
+            let app = build_app(
+                SqliteLedger::open_in_memory().unwrap(),
+                Some(AuthToken::from_token(TEST_TOKEN).unwrap()),
+            );
+            // /health เปิดเสมอ
+            let (status, _) = call(&app, "GET", "/health", None, None).await;
+            assert_eq!(status, StatusCode::OK);
+            // ไม่มี token / token ผิด -> 401 ทั้ง endpoint เดิมและ shadow
+            let (status, _) = call(
+                &app, "POST", "/v1/accounts", None,
+                Some(json!({"id": "wallet:1", "kind": "user_wallet"})),
+            ).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            let (status, _) = call(
+                &app, "POST", "/v1/shadow/compare", Some("wrong-token-0123456789"),
+                Some(json!({"balances": []})),
+            ).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            // token ถูก -> endpoint เดิมทำงาน
+            let (status, body) = call(
+                &app, "POST", "/v1/accounts", Some(TEST_TOKEN),
+                Some(json!({"id": "wallet:1", "kind": "user_wallet"})),
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["created"], json!(true));
+        }
+
+        #[tokio::test]
+        async fn shadow_compare_reports_diff_without_touching_money() {
+            let app = build_app(
+                SqliteLedger::open_in_memory().unwrap(),
+                Some(AuthToken::from_token(TEST_TOKEN).unwrap()),
+            );
+            for (id, kind) in [("clearing:topup", "clearing"), ("wallet:111", "user_wallet")] {
+                let (status, _) = call(
+                    &app, "POST", "/v1/accounts", Some(TEST_TOKEN),
+                    Some(json!({"id": id, "kind": kind})),
+                ).await;
+                assert_eq!(status, StatusCode::OK);
+            }
+            let (status, _) = call(
+                &app, "POST", "/v1/ledger/transactions", Some(TEST_TOKEN),
+                Some(json!({
+                    "idempotency_key": "topup-1",
+                    "memo": "เติมเงิน",
+                    "postings": [
+                        {"account_id": "clearing:topup", "side": "debit", "amount_satang": 10000},
+                        {"account_id": "wallet:111", "side": "credit", "amount_satang": 10000}
+                    ]
+                })),
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+
+            // ระบบเดิมบอก 9,500 แต่ ledger มี 10,000 -> diff +500 ไม่แตะเงินจริง
+            let (status, body) = call(
+                &app, "POST", "/v1/shadow/compare", Some(TEST_TOKEN),
+                Some(json!({
+                    "source": "node",
+                    "balances": [{"account_id": "wallet:111", "balance_satang": 9500}]
+                })),
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["mode"], json!("shadow"));
+            assert_eq!(body["clean"], json!(false));
+            assert_eq!(body["diffs"][0]["diffSatang"], json!(500));
+
+            let (status, body) = call(
+                &app, "GET", "/v1/accounts/wallet:111/balance", Some(TEST_TOKEN), None,
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["balanceSatang"], json!(10000)); // ยอดเดิมเป๊ะ
+        }
+
+        #[tokio::test]
+        async fn without_token_old_endpoints_work_but_shadow_is_closed() {
+            let app = build_app(SqliteLedger::open_in_memory().unwrap(), None);
+            let (status, _) = call(
+                &app, "POST", "/v1/accounts", None,
+                Some(json!({"id": "wallet:1", "kind": "user_wallet"})),
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+            let (status, _) = call(
+                &app, "POST", "/v1/shadow/compare", None,
+                Some(json!({"balances": []})),
+            ).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        }
     }
 }
