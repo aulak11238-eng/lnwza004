@@ -263,7 +263,7 @@ function normalizeModel(raw: unknown, groupHint = ''): AiModel | null {
   };
 }
 
-function parseCatalog(json: unknown): { models: AiModel[]; personas: AiPersona[]; defaultModelId: string; defaultPersonaId: string; imageReady: boolean | null } {
+function parseCatalog(json: unknown): { models: AiModel[]; personas: AiPersona[]; defaultModelId: string; defaultPersonaId: string; imageReady: boolean | null; appVersion: string } {
   const root = unwrap(json);
   const models: AiModel[] = [];
   const seen = new Set<string>();
@@ -308,7 +308,8 @@ function parseCatalog(json: unknown): { models: AiModel[]; personas: AiPersona[]
     personas,
     defaultModelId: pickStr(root, ['defaultModelId', 'defaultModel']),
     defaultPersonaId: pickStr(root, ['defaultPersonaId', 'defaultPersona']),
-    imageReady: pickBool(asRec(root.image), ['ready', 'available', 'enabled'])
+    imageReady: pickBool(asRec(root.image), ['ready', 'available', 'enabled']),
+    appVersion: pickStr(root, ['appVersion', 'version'])
   };
 }
 
@@ -478,9 +479,31 @@ function imageFromResponse(root: Rec): string {
 
 function errorMessage(json: unknown, status: number): string {
   const root = unwrap(json);
-  const msg =
+  const base =
     pickStr(root, ['error', 'message', 'detail', 'reason']) ||
     pickStr(asRec(root.error), ['message', 'detail']);
+  // แนบรหัสสาเหตุและเจ้าที่ลองไว้ท้ายข้อความ จะได้รู้ว่าล้มเพราะอะไร
+  // และเว็บที่เปิดอยู่เป็นโค้ดรุ่นไหน ไม่ต้องเดาจากข้อความรวม ๆ
+  const code = pickStr(root, ['code']);
+  const firstResult = asRec(pickArr(root, ['results'])[0]);
+  const attemptRows = [
+    ...pickArr(root, ['attempts']),
+    ...(firstResult ? pickArr(firstResult, ['attempts']) : [])
+  ]
+    .map(item => asRec(item))
+    .filter((r): r is Rec => r !== null)
+    .map(r => {
+      const provider = pickStr(r, ['provider']);
+      const why = pickStr(r, ['code', 'skipped']) || (pickNum(r, ['status']) ? `HTTP ${pickNum(r, ['status'])}` : '');
+      return provider ? `${provider}${why ? `:${why}` : ''}` : '';
+    })
+    .filter(Boolean);
+  const tried = [...new Set(attemptRows)];
+  const suffix = [
+    code ? `รหัสสาเหตุ: ${code}` : '',
+    tried.length ? `ลองแล้ว: ${tried.join(', ')}` : ''
+  ].filter(Boolean).join(' · ');
+  const msg = base && suffix ? `${base} (${suffix})` : base || suffix;
   if (status === 429) return msg || 'โควตา AI วันนี้หมดแล้ว ลองใหม่หลังรีเซ็ต หรือเข้าสู่ระบบเพื่อรับโควตามากขึ้น';
   if (status === 401 || status === 403) return msg || 'เซิร์ฟเวอร์ปฏิเสธคำขอ อาจต้องเข้าสู่ระบบก่อน';
   if (status === 404) return msg || 'ยังไม่พบ endpoint meovv AI บนเซิร์ฟเวอร์ (404) — ทีมหลังบ้านอาจยังเปิดระบบไม่เสร็จ';
@@ -1136,6 +1159,7 @@ export function AiPage() {
   const [models, setModels] = useState<AiModel[]>(FALLBACK_MODELS);
   const [personas, setPersonas] = useState<AiPersona[]>(FALLBACK_PERSONAS);
   const [catalogLive, setCatalogLive] = useState<boolean | null>(null);
+  const [appVersion, setAppVersion] = useState('');
   const [meLive, setMeLive] = useState<boolean | null>(null);
   const [quota, setQuota] = useState<AiQuota | null>(null);
   const [serverMemories, setServerMemories] = useState<AiMemory[]>([]);
@@ -1267,6 +1291,7 @@ export function AiPage() {
       if (!res.ok || !json) throw new Error('catalog failed');
       const parsed = parseCatalog(json);
       if (parsed.imageReady !== null) setImageReady(parsed.imageReady);
+      if (parsed.appVersion) setAppVersion(parsed.appVersion);
       if (parsed.models.length) {
         setModels(parsed.models);
         setSettings(prev => {
@@ -2262,6 +2287,11 @@ export function AiPage() {
                   <span className="rounded-full bg-gradient-to-r from-pink-500 to-violet-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
                     {models.length} โมเดลใช้ได้จริง · {personas.length} บุคลิก
                   </span>
+                  {appVersion && (
+                    <span className="rounded-full bg-white/[0.07] border border-white/12 px-2 py-0.5 text-[10px] font-bold text-zinc-300" title="เลขรุ่นโค้ดบนเซิร์ฟเวอร์ เทียบกับหน้า /status ได้">
+                      รุ่น {appVersion}
+                    </span>
+                  )}
                 </h1>
                 <p className="truncate text-xs text-zinc-400">
                   {catalogLive === false || meLive === false
