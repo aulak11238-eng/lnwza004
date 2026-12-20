@@ -483,7 +483,7 @@ function errorMessage(json: unknown, status: number): string {
     pickStr(asRec(root.error), ['message', 'detail']);
   if (status === 429) return msg || 'โควตา AI วันนี้หมดแล้ว ลองใหม่หลังรีเซ็ต หรือเข้าสู่ระบบเพื่อรับโควตามากขึ้น';
   if (status === 401 || status === 403) return msg || 'เซิร์ฟเวอร์ปฏิเสธคำขอ อาจต้องเข้าสู่ระบบก่อน';
-  if (status === 404) return 'ยังไม่พบ endpoint meovv AI บนเซิร์ฟเวอร์ (404) — ทีมหลังบ้านอาจยังเปิดระบบไม่เสร็จ';
+  if (status === 404) return msg || 'ยังไม่พบ endpoint meovv AI บนเซิร์ฟเวอร์ (404) — ทีมหลังบ้านอาจยังเปิดระบบไม่เสร็จ';
   return msg || `เซิร์ฟเวอร์ตอบกลับผิดพลาด (${status})`;
 }
 

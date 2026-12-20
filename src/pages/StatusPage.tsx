@@ -8,11 +8,17 @@ interface StatusComponent {
   noteTh: string;
 }
 
+interface ChangelogEntry {
+  date?: string;
+  titleTh?: string;
+  itemsTh?: string[];
+}
+
 interface PublicStatus {
   overall: string;
   overallTh: string;
   components: StatusComponent[];
-  changelog: string[];
+  changelog: Array<string | ChangelogEntry>;
   updatedAt: string;
 }
 
@@ -39,7 +45,11 @@ export function StatusPage() {
       const statusJson = await statusRes.json().catch(() => null);
       const versionJson = await versionRes.json().catch(() => null);
       if (!statusRes.ok || !statusJson?.status) throw new Error('โหลดสถานะไม่สำเร็จ');
-      setStatus(statusJson.status);
+      setStatus({
+        ...statusJson.status,
+        components: Array.isArray(statusJson.status.components) ? statusJson.status.components : [],
+        changelog: Array.isArray(statusJson.status.changelog) ? statusJson.status.changelog : []
+      });
       setVersion(String(versionJson?.appVersion || ''));
     } catch {
       setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่อีกครั้ง');
@@ -113,11 +123,27 @@ export function StatusPage() {
           {status.changelog.length > 0 && (
             <section className="mt-6">
               <h2 className="text-base font-bold text-white">อัปเดตล่าสุด</h2>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
-                {status.changelog.map((line, index) => (
-                  <li key={index}>{line}</li>
-                ))}
-              </ul>
+              <div className="mt-2 space-y-4">
+                {status.changelog.map((entry, index) =>
+                  typeof entry === 'string' ? (
+                    <p key={index} className="text-sm leading-relaxed text-zinc-300">{entry}</p>
+                  ) : (
+                    <div key={index}>
+                      <p className="text-sm font-semibold text-white">
+                        {entry.titleTh || 'อัปเดต'}
+                        {entry.date ? <span className="ml-2 text-xs font-normal text-zinc-500">{entry.date}</span> : null}
+                      </p>
+                      {Array.isArray(entry.itemsTh) && entry.itemsTh.length > 0 && (
+                        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
+                          {entry.itemsTh.map((item, itemIndex) => (
+                            <li key={itemIndex}>{item}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )
+                )}
+              </div>
             </section>
           )}
         </>
