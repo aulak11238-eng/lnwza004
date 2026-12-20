@@ -18,6 +18,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { DiscordUserPicker } from './DiscordUserPicker';
+import { AdminConfirmModal, type AdminConfirmRequest } from './AdminConfirm';
 
 interface ActionQueue {
   pendingSlips: number;
@@ -75,6 +76,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
   const [queue, setQueue] = useState<ActionQueue | null>(null);
   const [queueLoading, setQueueLoading] = useState(false);
   const [busyAction, setBusyAction] = useState('');
+  const [confirmReq, setConfirmReq] = useState<AdminConfirmRequest | null>(null);
 
   const [lookupId, setLookupId] = useState('');
   const [profileLoading, setProfileLoading] = useState(false);
@@ -151,7 +153,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
     }
     setBusyAction('ai_quota');
     try {
-      const res = await fetch('/api/admin/ai-quota', {
+      const res = await fetch('/api/admin/ai-quota/upgrade', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...adminHeaders() },
@@ -459,7 +461,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'uploads'}
-                    onClick={() => void handleCleanupUploads()}
+                    onClick={() => setConfirmReq({ title: 'ล้างรูปเก่า 30 วัน?', description: 'ไฟล์อัปโหลดเก่ากว่า 30 วันจะถูกลบถาวร เลิกทำไม่ได้', confirmLabel: 'ล้างรูปเก่า', tone: 'danger', requireText: 'ล้างรูปเก่า', onConfirm: handleCleanupUploads })}
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-zinc-300" />
@@ -761,10 +763,10 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
               <button
                 type="button"
                 disabled={busyAction === 'ai_quota'}
-                onClick={() => void handleSetAiQuota()}
+                onClick={() => setConfirmReq({ title: 'อัปเกรดแพ็ก AI?', description: 'เปลี่ยนแพ็กโควตาโดยไม่ล้างยอดใช้ไปเดิมและไม่เลื่อนวันรีเซ็ต', confirmLabel: 'อัปเกรดแพ็ก', tone: 'warning', onConfirm: handleSetAiQuota })}
                 className="rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 px-4 py-2 text-xs font-semibold text-cyan-100 cursor-pointer disabled:opacity-50"
               >
-                {busyAction === 'ai_quota' ? 'กำลังบันทึก...' : 'อัปเกรด/รีเซ็ตโควตา'}
+                {busyAction === 'ai_quota' ? 'กำลังบันทึก...' : 'อัปเกรดแพ็ก'}
               </button>
             </div>
             {aiQuotas.length > 0 && (
@@ -787,6 +789,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
           </div>
         </div>
       )}
+      <AdminConfirmModal request={confirmReq} onClose={() => setConfirmReq(null)} />
     </div>
   );
 };

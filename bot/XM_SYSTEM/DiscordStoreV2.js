@@ -1,0 +1,497 @@
+// DiscordStoreV2 — ร้านค้าในแชท Discord ด้วย Components V2 (เฟส 3 ส่วน C)
+// คำสั่ง /store เปิดแคตตาล็อก (ephemeral เห็นเฉพาะผู้กด) ตะกร้า/ของขวัญ/รหัสแนะนำ
+// จ่าย PromptPay (QR + ส่งสลิป) หรือซองอั่งเปา TrueMoney แล้วส่งของ/ให้ยศอัตโนมัติ
+//
+// ตรรกะ/payload อยู่ใน lib/discordStoreV2.js (ESM) ไฟล์นี้เป็นชั้น Discord (CJS)
+// ข้อมูลร้าน/ออเดอร์/การตัดสินเงินใช้ระบบเดิมทั้งหมดแบบไม่แก้ไฟล์เดิม:
+//   lib/store.js      createStoreManager (DB SQLite ตัวเดียวกับเว็บ, WAL)
+//   lib/payments.js   buildPromptPayPayload / verifySlipViaApi
+//   lib/voucher.js    redeemTrueMoneyVoucher (รับซองเข้าบัญชีร้านจริง)
+//   lib/roleGuard.js  บล็อกยศสิทธิ์ผู้ดูแล (ผ่าน fulfillPaidOrder ใน lib)
+//   lib/affiliate.js  กฎรหัสแนะนำ (ผ่าน checkReferralCode ใน lib)
+// บอทไม่ตัดสินยอดเงินเอง: ส่งของเฉพาะเมื่อระบบเดิมยืนยันออเดอร์ paid/delivered แล้ว
+// กันส่งซ้ำด้วย ledger ใน bot/XM_DATA/discord_store_v2.db (ไฟล์ *.db อยู่ใน .gitignore)
+const fs = require('fs');
+const path = require('path');
+const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
+const config = require('../config.json');
+
+const ROOT_DIR = path.join(__dirname, '..', '..');
+const BOT_DIR = path.join(__dirname, '..');
+const BOT_DATA_DIR = path.join(BOT_DIR, 'XM_DATA');
+const LEDGER_DB_PATH = path.join(BOT_DATA_DIR, 'discord_store_v2.db');
+const EPHEMERAL = { flags: MessageFlags.Ephemeral };
+const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
+
+// โหลด lib (ESM) แบบเดียวกับ CatCards / bot/index.js
+let libsPromise = null;
+let libsError = null;
+function loadLibs() {
+    if (!libsPromise) {
+        libsPromise = (async () => {
+            const [v2, storeLib, payments, voucher, adminUpgrade] = await Promise.all([
+                import('../../lib/discordStoreV2.js'),
+                import('../../lib/store.js'),
+                import('../../lib/payments.js'),
+                import('../../lib/voucher.js'),
+                import('../../lib/adminUpgrade.js')
+            ]);
+            const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR);
+            return {
+                v2,
+                store,
+                payments,
+                voucher,
+                bans: adminUpgrade.createAdminUpgradeManager(store.db),
+                carts: v2.createCartStore(),
+                ledger: createLedger(v2)
+            };
+        })().catch(err => {
+            libsError = err;
+            console.error(`[DiscordStoreV2] ❌ ปิดร้านค้าในแชทชั่วคราว: โหลดระบบร้านไม่สำเร็จ — ${err.message}`);
+            return null;
+        });
+    }
+    return libsPromise;
+}
+
+// ledger กันส่งของ/ให้ยศซ้ำ เก็บลง SQLite แยกไฟล์ (gitignore *.db) ข้ามการรีสตาร์ทบอทได้
+// ถ้าเปิด DB ไม่ได้ ใช้หน่วยความจำแทนและเตือนใน log (กันซ้ำได้เฉพาะรอบการรันนี้)
+function createLedger(v2) {
+    try {
+        fs.mkdirSync(BOT_DATA_DIR, { recursive: true });
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(LEDGER_DB_PATH);
+        db.exec(`PRAGMA journal_mode = WAL;
+            CREATE TABLE IF NOT EXISTS fulfillment_ledger (
+                key TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL
+            );`);
+        const hasStmt = db.prepare('SELECT key FROM fulfillment_ledger WHERE key = ?');
+        const putStmt = db.prepare('INSERT OR IGNORE INTO fulfillment_ledger (key, created_at) VALUES (?, ?)');
+        return {
+            has: key => Boolean(hasStmt.get(String(key))),
+            record: key => { putStmt.run(String(key), new Date().toISOString()); }
+        };
+    } catch (err) {
+        console.error(`[DiscordStoreV2] ⚠️ เปิด ledger DB ไม่สำเร็จ ใช้หน่วยความจำแทน: ${err.message}`);
+        return v2.createMemoryLedger();
+    }
+}
+
+// ---------- คำสั่ง ----------
+const commands = [
+    new SlashCommandBuilder().setName('store')
+        .setDescription('🛍️ เปิดร้านค้าในแชท เลือกสินค้าใส่ตะกร้า จ่าย PromptPay/TrueMoney')
+        .addUserOption(o => o.setName('ของขวัญให้').setDescription('ซื้อเป็นของขวัญให้เพื่อน (ของ/ยศเข้าบัญชีเพื่อน)').setRequired(false))
+        .addStringOption(o => o.setName('รหัสแนะนำ').setDescription('รหัสแนะนำของเพื่อน (ใช้รหัสตัวเองไม่ได้)').setRequired(false))
+];
+
+// ---------- ตัวช่วย ----------
+const inFlightOrders = new Set(); // กันกดจ่ายออเดอร์เดิมซ้ำพร้อมกัน
+const paymentCooldown = new Map(); // userId -> เวลาส่งสลิป/ซองครั้งล่าสุด
+
+function accentColor() {
+    const hex = /^#[0-9a-fA-F]{6}$/.test(String(config.Color || '')) ? config.Color : '#e12d84';
+    return parseInt(hex.slice(1), 16);
+}
+
+function webBaseUrl() {
+    return (process.env.WEB_URL || '').trim().replace(/\/+$/, '');
+}
+
+function bannerUrl() {
+    const img = String(config.HomeImage || '').trim();
+    if (/^https:\/\//i.test(img)) return img;
+    const base = webBaseUrl();
+    if (base && img.startsWith('/')) return `${base}${img}`;
+    return '';
+}
+
+function catalogProducts(libs) {
+    return libs.v2.sellableProducts(libs.store.listPublicStock());
+}
+
+function catalogPayload(libs, interaction) {
+    const session = libs.carts.get(interaction.guildId, interaction.user.id);
+    return libs.v2.buildCatalogPayload({
+        products: catalogProducts(libs),
+        page: session.page,
+        ownerId: interaction.user.id,
+        cartCount: libs.carts.totalQty(session),
+        bannerUrl: bannerUrl(),
+        accentColor: accentColor()
+    });
+}
+
+function cartPayload(libs, interaction) {
+    return libs.v2.buildCartPayload({
+        session: libs.carts.get(interaction.guildId, interaction.user.id),
+        products: catalogProducts(libs),
+        ownerId: interaction.user.id,
+        accentColor: accentColor()
+    });
+}
+
+function banMessage(libs, userId) {
+    try {
+        const ban = libs.bans.getStoreBan(userId);
+        return ban ? `บัญชีนี้ถูกระงับการใช้งานร้านค้าชั่วคราว${ban.reason ? `: ${ban.reason}` : ''}` : '';
+    } catch {
+        return '';
+    }
+}
+
+function walletPhone(libs) {
+    return libs.store.sanitizeBotConfig(libs.store.readBotConfigRaw()).WalletPhone;
+}
+
+async function replyError(interaction, message) {
+    const payload = { content: `❌ ${message}`, ...EPHEMERAL };
+    if (interaction.deferred || interaction.replied) return interaction.followUp(payload).catch(() => null);
+    return interaction.reply(payload).catch(() => null);
+}
+
+// แจ้งห้องแอดมินแบบ best-effort (ไม่ใส่ของที่ส่งมอบ/ข้อมูลลับ)
+async function notifyAdmin(interaction, order, headline) {
+    try {
+        const channelId = String(
+            libsCache?.store.sanitizeBotConfig(libsCache.store.readBotConfigRaw()).Channel_Order_Admin
+            || config.Channel_Order_Admin || ''
+        ).replace(/[^0-9]/g, '');
+        if (!/^\d{15,22}$/.test(channelId)) return;
+        const channel = interaction.client.channels.cache.get(channelId)
+            || await interaction.client.channels.fetch(channelId).catch(() => null);
+        if (channel?.isTextBased()) {
+            await channel.send(`🛍️ **${headline}**\nออเดอร์ \`${order.ref}\` · ${order.title}\nยอด ฿${order.price} · จ่ายแล้ว ฿${order.paidAmount} · สถานะ ${order.status}\nผู้ซื้อ <@${order.discordUserId}>${order.giftDiscordId ? ` · ของขวัญให้ <@${order.giftDiscordId}>` : ''}`);
+        }
+    } catch {}
+}
+let libsCache = null;
+
+// ส่งของ/ให้ยศหลังระบบเดิมยืนยันชำระแล้ว — hook ที่ระบบเดิมเรียกซ้ำได้ (idempotent)
+// ใช้ทั้งหลังจ่ายในแชท และตอนผู้ใช้กดเช็กสถานะ (ลองให้ยศ/ส่ง DM ที่ค้างซ้ำให้เอง)
+async function onOrderPaid(libs, interaction, order) {
+    const guild = interaction.guild || null;
+    const result = await libs.v2.fulfillPaidOrder({
+        order,
+        ledger: libs.ledger,
+        guildId: guild?.id || '',
+        getRole: async roleId => {
+            if (!guild) return null;
+            return guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
+        },
+        grantRole: async (role, recipientId) => {
+            const member = guild.members.cache.get(recipientId)
+                || await guild.members.fetch(recipientId).catch(() => null);
+            if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟเวอร์นี้ จึงให้ยศไม่ได้');
+            if (!member.roles.cache.has(role.id)) {
+                await member.roles.add(role, `meovv Discord Store ${order.ref}`);
+            }
+        },
+        deliver: async ({ recipientId, deliveredItem, isGift }) => {
+            const user = await interaction.client.users.fetch(recipientId);
+            const giftLine = isGift
+                ? `\n🎁 คุณได้รับของขวัญจากร้าน meovv${order.giftMessage ? `: “${order.giftMessage}”` : ''}`
+                : '';
+            await user.send(`🎉 **ส่งมอบออเดอร์ \`${order.ref}\` เรียบร้อย**${giftLine}\n**${order.title}**\n\`\`\`\n${String(deliveredItem).slice(0, 1500)}\n\`\`\`\nขอบคุณที่อุดหนุนร้าน meovv ครับ`);
+        }
+    });
+    if (result.blockedRoles.length) {
+        console.warn(`[DiscordStoreV2] ⛔ บล็อกยศสิทธิ์สูงออเดอร์ ${order.ref}: ${result.blockedRoles.map(r => r.reason).join(' | ')}`);
+    }
+    return result;
+}
+
+function fulfillmentNote(result) {
+    const notes = [];
+    if (result?.grantedRoles?.length) notes.push('👑 ให้ยศผู้รับเรียบร้อยแล้ว');
+    for (const blocked of result?.blockedRoles || []) notes.push(`⛔ ไม่ได้ให้ยศ: ${blocked.reason}`);
+    for (const pending of result?.pendingRoles || []) notes.push(`⏳ ยศยังให้ไม่ได้: ${pending.reason} (กดเช็กสถานะเพื่อลองใหม่)`);
+    if (result?.deliveryError) notes.push('📩 ส่ง DM ของให้ผู้รับไม่ได้ (อาจปิด DM) ผู้รับกดเช็กสถานะออเดอร์เพื่อดูของได้');
+    return notes.join('\n');
+}
+
+async function sendCheckout(interaction, libs, order) {
+    const plan = libs.v2.planCheckout({ order, walletPhone: walletPhone(libs) });
+    let promptPayPayload = '';
+    let qrFile = null;
+    if (plan.configured && plan.amountDue > 0) {
+        try {
+            promptPayPayload = libs.payments.buildPromptPayPayload(walletPhone(libs), plan.amountDue);
+            const QRCode = require('qrcode');
+            const buffer = await QRCode.toBuffer(promptPayPayload, { width: 320, margin: 2 });
+            qrFile = new AttachmentBuilder(buffer, { name: 'promptpay-qr.png' });
+        } catch (err) {
+            console.error(`[DiscordStoreV2] สร้าง QR ไม่สำเร็จ: ${err.message}`);
+        }
+    }
+    const base = webBaseUrl();
+    const payload = libs.v2.buildCheckoutPayload({
+        order,
+        plan,
+        ownerId: interaction.user.id,
+        promptPayPayload,
+        qrImageUrl: qrFile ? 'attachment://promptpay-qr.png' : '',
+        webOrderUrl: base ? `${base}/store` : '',
+        accentColor: accentColor()
+    });
+    const message = { ...payload, ...(qrFile ? { files: [qrFile] } : {}) };
+    if (interaction.deferred || interaction.replied) return interaction.followUp(message);
+    return interaction.reply(message);
+}
+
+// จ่ายเงินหนึ่งครั้ง: ตรวจเจ้าของ/แบน/สต็อกก่อนแตะเงินเสมอ แล้วให้ระบบเดิมตัดสิน
+async function handlePaymentSubmit(interaction, libs, ref, kind) {
+    const userId = interaction.user.id;
+    const now = Date.now();
+    if (now - (paymentCooldown.get(userId) || 0) < 5000) {
+        return replyError(interaction, 'ส่งถี่เกินไป รอ 5 วินาทีแล้วลองใหม่');
+    }
+    paymentCooldown.set(userId, now);
+    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการชำระอยู่ รอสักครู่');
+    inFlightOrders.add(ref);
+    try {
+        await interaction.deferReply(EPHEMERAL);
+        const check = libs.store.canAutoDeliverOrder(ref);
+        if (!check.ok) return interaction.editReply(`❌ ${check.error}`);
+        const order = check.order;
+        if (String(order.discordUserId) !== userId) {
+            return interaction.editReply('❌ ออเดอร์นี้ไม่ใช่ของคุณ จ่ายแทนกันไม่ได้');
+        }
+        const banned = banMessage(libs, userId);
+        if (banned) return interaction.editReply(`❌ ${banned}`);
+        const remaining = Math.max(0, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
+
+        let paidOrder = null;
+        let pendingReview = false;
+        if (kind === 'slip') {
+            const rawQr = String(interaction.fields.getTextInputValue('slip_qr') || '').trim();
+            if (!rawQr) return interaction.editReply('❌ กรุณาวางข้อความ QR บนสลิป หรือแนบรูปสลิปบนเว็บร้านแทน');
+            const apiCheck = await libs.payments.verifySlipViaApi(rawQr, remaining);
+            const result = libs.store.payOrderWithSlip(ref, rawQr, apiCheck, '', false);
+            paidOrder = result.order;
+            pendingReview = Boolean(result.pendingReview);
+        } else {
+            const voucherUrl = String(interaction.fields.getTextInputValue('voucher_url') || '').trim();
+            const redeemed = await libs.voucher.redeemTrueMoneyVoucher(
+                BOT_DATA_DIR, voucherUrl, walletPhone(libs),
+                { source: 'discord_store_v2', orderRef: ref }
+            );
+            if (!redeemed.ok) return interaction.editReply(`❌ ${redeemed.error}`);
+            paidOrder = libs.store.recordVoucherOrderPayment(ref, redeemed.amount, redeemed.code, 'voucher');
+        }
+
+        if (pendingReview) {
+            await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
+            return interaction.editReply(libs.v2.buildOrderStatusPayload({
+                order: paidOrder, viewerId: userId, accentColor: accentColor(),
+                deliveryNote: '🧾 รับสลิปแล้ว ระบบยังยืนยันยอดกับธนาคารอัตโนมัติไม่ได้ จึงรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
+            }));
+        }
+        const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
+        if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
+            await notifyAdmin(interaction, paidOrder, 'รับชำระบางส่วนจากร้านในแชท');
+            await interaction.editReply(libs.v2.buildOrderStatusPayload({
+                order: paidOrder, viewerId: userId, accentColor: accentColor(),
+                deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
+            }));
+            return sendCheckout(interaction, libs, paidOrder);
+        }
+        const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
+        await notifyAdmin(interaction, paidOrder, 'ชำระสำเร็จจากร้านในแชท');
+        return interaction.editReply(libs.v2.buildOrderStatusPayload({
+            order: paidOrder, viewerId: userId, accentColor: accentColor(),
+            deliveryNote: fulfillmentNote(fulfillment)
+        }));
+    } catch (err) {
+        const message = `❌ ${err.message || 'ชำระเงินไม่สำเร็จ กรุณาลองใหม่'}`;
+        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => null);
+        return replyError(interaction, err.message || 'ชำระเงินไม่สำเร็จ');
+    } finally {
+        inFlightOrders.delete(ref);
+    }
+}
+
+// ---------- Handle ----------
+async function Handle(interaction) {
+    const isStoreCommand = interaction.isChatInputCommand?.() && interaction.commandName === 'store';
+    const customId = interaction.customId || '';
+    const isStoreComponent = customId.startsWith('dsv2:');
+    if (!isStoreCommand && !isStoreComponent) return;
+
+    const libs = await loadLibs();
+    libsCache = libs;
+    if (!libs) {
+        if (interaction.isModalSubmit?.()) return replyError(interaction, DISABLED_MESSAGE);
+        return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
+    }
+    const { v2, carts } = libs;
+    const userId = interaction.user.id;
+    const guildId = interaction.guildId || '';
+
+    try {
+        if (isStoreCommand) {
+            const banned = banMessage(libs, userId);
+            if (banned) return replyError(interaction, banned);
+            const giftUser = interaction.options.getUser('ของขวัญให้');
+            if (giftUser) {
+                const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: giftUser.id, giftIsBot: giftUser.bot });
+                if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
+                carts.setGift(guildId, userId, giftUser.id);
+            }
+            const referral = interaction.options.getString('รหัสแนะนำ');
+            if (referral) {
+                const refCheck = v2.checkReferralCode({
+                    code: referral, buyerId: userId,
+                    resolveReferrer: (code, buyer) => libs.store.resolveReferrerByCode(code, buyer)
+                });
+                if (!refCheck.ok) return replyError(interaction, refCheck.error);
+                carts.setReferral(guildId, userId, refCheck.code);
+            }
+            return interaction.reply(catalogPayload(libs, interaction));
+        }
+
+        // ปุ่ม/เมนู/modal ทุกอันผูกเจ้าของไว้ใน custom_id คนอื่นกดแทนไม่ได้
+        const parsed = v2.parseCustomId(customId);
+        if (!parsed) return;
+        if (parsed.ownerId !== userId) {
+            return replyError(interaction, 'ปุ่มนี้เป็นตะกร้า/ออเดอร์ของคนอื่น กดแทนกันไม่ได้ พิมพ์ /store เพื่อเปิดร้านของคุณเอง');
+        }
+        const { action, arg } = parsed;
+
+        if (interaction.isModalSubmit()) {
+            if (action === 'slip_submit') return handlePaymentSubmit(interaction, libs, arg, 'slip');
+            if (action === 'voucher_submit') return handlePaymentSubmit(interaction, libs, arg, 'voucher');
+            if (action === 'ref_submit') {
+                const code = String(interaction.fields.getTextInputValue('referral_code') || '').trim();
+                const refCheck = v2.checkReferralCode({
+                    code, buyerId: userId,
+                    resolveReferrer: (c, buyer) => libs.store.resolveReferrerByCode(c, buyer)
+                });
+                if (!refCheck.ok) return replyError(interaction, refCheck.error);
+                carts.setReferral(guildId, userId, refCheck.code);
+                return interaction.reply(cartPayload(libs, interaction));
+            }
+            return;
+        }
+
+        if (interaction.isUserSelectMenu() && action === 'gift') {
+            const giftId = interaction.values?.[0] || '';
+            const giftUser = await interaction.client.users.fetch(giftId).catch(() => null);
+            const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: giftId, giftIsBot: Boolean(giftUser?.bot) });
+            if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
+            carts.setGift(guildId, userId, giftCheck.giftUserId);
+            return interaction.update(cartPayload(libs, interaction));
+        }
+
+        if (interaction.isStringSelectMenu() && action === 'pick') {
+            const productId = interaction.values?.[0] || '';
+            return addToCart(interaction, libs, productId);
+        }
+
+        if (!interaction.isButton()) return;
+
+        switch (action) {
+            case 'page':
+                carts.setPage(guildId, userId, Number(arg) || 0);
+                return interaction.update(catalogPayload(libs, interaction));
+            case 'add':
+                return addToCart(interaction, libs, arg);
+            case 'cart':
+                return interaction.update(cartPayload(libs, interaction));
+            case 'back':
+                return interaction.update(catalogPayload(libs, interaction));
+            case 'remove':
+                carts.remove(guildId, userId, arg);
+                return interaction.update(cartPayload(libs, interaction));
+            case 'clear':
+                carts.clear(guildId, userId);
+                return interaction.update(cartPayload(libs, interaction));
+            case 'gift_clear':
+                carts.setGift(guildId, userId, '');
+                return interaction.update(cartPayload(libs, interaction));
+            case 'ref':
+                return interaction.showModal(v2.buildReferralModal({ ownerId: userId }));
+            case 'slip':
+                return interaction.showModal(v2.buildSlipModal({ ownerId: userId, ref: arg }));
+            case 'voucher':
+                return interaction.showModal(v2.buildVoucherModal({ ownerId: userId, ref: arg }));
+            case 'myref': {
+                const profile = libs.store.getOrCreateReferralProfile(userId);
+                const base = webBaseUrl();
+                const link = base ? `${base}${profile.link}` : profile.link;
+                return interaction.reply(v2.buildNoticePayload({
+                    title: '🤝 รหัสแนะนำของคุณ',
+                    body: `รหัสของคุณคือ \`${profile.code}\`\nลิงก์ชวนเพื่อน: ${link}\nเพื่อนใส่รหัสนี้ตอนซื้อ (ใน /store หรือบนเว็บ) คุณได้ค่าคอมมิชชันเป็นเครดิตกระเป๋าเว็บหลังออเดอร์ชำระสำเร็จ\n-# ใช้รหัสตัวเอง/วงจรแนะนำกันเองไม่ได้ · ชวนแล้ว ${profile.totalInvites} คน · ได้สะสม ฿${profile.totalEarned}`,
+                    ownerId: userId,
+                    accentColor: accentColor()
+                }));
+            }
+            case 'checkout': {
+                const banned = banMessage(libs, userId);
+                if (banned) return replyError(interaction, banned);
+                const session = carts.get(guildId, userId);
+                const { lines, missing } = v2.resolveCartLines(session, catalogProducts(libs));
+                if (!lines.length) return replyError(interaction, 'ตะกร้าว่างอยู่ เลือกสินค้าก่อนสร้างออเดอร์');
+                if (missing.length) return replyError(interaction, 'มีสินค้าที่ร้านถอดออกแล้วในตะกร้า กรุณาล้างตะกร้าแล้วเลือกใหม่');
+                const outOfStock = lines.find(line => !line.product.inStock);
+                if (outOfStock) return replyError(interaction, `สินค้า “${outOfStock.product.title}” หมดสต็อกแล้ว กรุณานำออกจากตะกร้า`);
+                const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: session.giftUserId });
+                if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
+                if (session.referralCode) {
+                    const refCheck = v2.checkReferralCode({
+                        code: session.referralCode, buyerId: userId,
+                        resolveReferrer: (c, buyer) => libs.store.resolveReferrerByCode(c, buyer)
+                    });
+                    if (!refCheck.ok) {
+                        carts.setReferral(guildId, userId, '');
+                        return replyError(interaction, `${refCheck.error} (เอารหัสออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
+                    }
+                }
+                const order = libs.store.createWebOrder(v2.buildOrderInputFromCart({
+                    session,
+                    buyerId: userId,
+                    buyerName: interaction.user.username,
+                    guildId
+                }));
+                carts.clear(guildId, userId);
+                void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอชำระ)');
+                return sendCheckout(interaction, libs, order);
+            }
+            case 'status': {
+                const order = libs.store.getOrderRaw(arg);
+                if (!order) return replyError(interaction, 'ไม่พบออเดอร์นี้');
+                const recipientId = v2.recipientIdForOrder(order);
+                if (userId !== String(order.discordUserId) && userId !== recipientId) {
+                    return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ ดูสถานะแทนกันไม่ได้');
+                }
+                let note = '';
+                if (v2.isPaymentConfirmed(order)) {
+                    // ลองส่งของ/ให้ยศที่ค้างซ้ำ (idempotent ไม่ส่งซ้ำของที่สำเร็จแล้ว)
+                    note = fulfillmentNote(await onOrderPaid(libs, interaction, order));
+                }
+                const payload = v2.buildOrderStatusPayload({
+                    order, viewerId: userId, accentColor: accentColor(), deliveryNote: note
+                });
+                return interaction.update(payload).catch(() => interaction.reply(payload));
+            }
+            default:
+                return;
+        }
+    } catch (err) {
+        console.error(`[DiscordStoreV2] ${err.message}`);
+        return replyError(interaction, err.message || 'เกิดข้อผิดพลาด กรุณาลองใหม่');
+    }
+}
+
+async function addToCart(interaction, libs, productId) {
+    const product = catalogProducts(libs).find(p => p.id === productId);
+    if (!product) return replyError(interaction, 'ไม่พบสินค้านี้แล้ว (ร้านอาจถอดออก)');
+    if (!product.inStock) return replyError(interaction, `สินค้า “${product.title}” หมดสต็อกชั่วคราว`);
+    const added = libs.carts.add(interaction.guildId || '', interaction.user.id, product.id);
+    if (!added.ok) return replyError(interaction, added.error);
+    return interaction.update(catalogPayload(libs, interaction));
+}
+
+module.exports = { Handle, commands, onOrderPaid, loadLibs };

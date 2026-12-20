@@ -21,6 +21,7 @@ import {
   PackagePlus,
   BarChart3,
   Eye,
+  EyeOff,
   X,
   Receipt,
   Shield,
@@ -46,6 +47,15 @@ import { mergeBulkStockText } from '../utils/bulkStock';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
+import {
+  AdminConfirmModal,
+  AdminEmptyState,
+  AdminPagination,
+  AdminUndoToast,
+  MaskedValue,
+  type AdminConfirmRequest,
+  type AdminUndoToastState
+} from '../components/AdminConfirm';
 import type {
   AdminAnalytics,
   AdminArcadeOverview,
@@ -192,6 +202,42 @@ const STAFF_PERM_LABELS: { id: string; label: string }[] = [
   { id: 'refunds', label: 'คืนเงินเข้า Wallet' }
 ];
 
+// เกณฑ์สต็อกใกล้หมดใช้ค่าเดียวทั้งหน้า (ตรงกับป้าย "ใกล้หมด (≤2)" ในแถบงานด่วน)
+const LOW_STOCK_THRESHOLD = 2;
+const ADMIN_PAGE_SIZE = 10;
+
+const AI_PLAN_OPTIONS: { code: string; label: string }[] = [
+  { code: 'free', label: 'Free (5K/เดือน)' },
+  { code: 'ai_starter_50k', label: 'Starter (50K/เดือน)' },
+  { code: 'ai_pro_250k', label: 'Pro (250K/เดือน)' },
+  { code: 'ai_ultra_1m', label: 'Ultra Flagship (1M/เดือน)' }
+];
+
+interface AiQuotaRow {
+  guildId: string;
+  guildName?: string;
+  planCode: string;
+  planName: string;
+  monthlyTokenLimit: number;
+  usedTokens: number;
+  remainingTokens: number;
+  resetAt?: string;
+}
+
+interface StoreBanRow {
+  discordUserId: string;
+  reason: string;
+  bannedBy: string;
+  createdAt: string;
+}
+
+interface AdminNavItem {
+  id: string;
+  label: string;
+  keywords: string;
+  tab: AdminSubTab;
+}
+
 const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
   pending_payment: { label: 'รอชำระเงิน', cls: 'text-zinc-300' },
   pending_review: { label: 'สลิปรอตรวจสอบ', cls: 'text-amber-300 font-bold' },
@@ -242,7 +288,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [botRunning, setBotRunning] = useState(false);
   const [botTag, setBotTag] = useState('');
   const [shopConfig, setShopConfig] = useState<{ WalletPhone: string; ProfitPercent: number }>({
-    WalletPhone: '0969732390',
+    WalletPhone: '',
     ProfitPercent: 50
   });
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
@@ -337,8 +383,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
   const [walletAdjustUserId, setWalletAdjustUserId] = useState('');
   const [walletAdjustUserLabel, setWalletAdjustUserLabel] = useState('');
-  const [confirmBotPower, setConfirmBotPower] = useState<null | 'stop' | 'restart'>(null);
-  const [walletAdjustDelta, setWalletAdjustDelta] = useState('50');
+  const [walletAdjustDelta, setWalletAdjustDelta] = useState('0');
   const [walletAdjustReason, setWalletAdjustReason] = useState('แอดมินปรับยอดเครดิตหน้าร้าน');
   const [savingWalletAdjust, setSavingWalletAdjust] = useState(false);
   const [walletAdjustResult, setWalletAdjustResult] = useState<{
@@ -350,7 +395,35 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [customerRefreshKey, setCustomerRefreshKey] = useState(0);
 
   const [adminOrderQuery, setAdminOrderQuery] = useState('');
-  const [adminOrderFilter, setAdminOrderFilter] = useState<'all' | 'pending_review' | 'service' | 'delivered'>('all');
+  const [adminOrderFilter, setAdminOrderFilter] = useState<
+    'all' | 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled' | 'service'
+  >('all');
+  const [adminOrderPage, setAdminOrderPage] = useState(1);
+
+  // ยืนยันก่อนทำ + เลิกทำ (modal/toast ของเราเอง ไม่ใช้ window.confirm)
+  const [confirmRequest, setConfirmRequest] = useState<AdminConfirmRequest | null>(null);
+  const [undoToast, setUndoToast] = useState<AdminUndoToastState | null>(null);
+  // ค้นหากลาง + เมนูส่วนต่าง ๆ
+  const [navQuery, setNavQuery] = useState('');
+  const [activeSection, setActiveSection] = useState('');
+  // ปิดบังข้อมูลอ่อนไหวบนหน้าจอ (แสดงชั่วคราวเมื่อกด)
+  const [showGuildPhone, setShowGuildPhone] = useState(false);
+  const [showShopPhone, setShowShopPhone] = useState(false);
+  const [showStockKeys, setShowStockKeys] = useState(false);
+  const [cleaningUploads, setCleaningUploads] = useState(false);
+  // โควตา AI + รายชื่อแบนร้านค้า (อ่านจาก API ที่มีอยู่)
+  const [aiQuotas, setAiQuotas] = useState<AiQuotaRow[]>([]);
+  const [aiQuotaGuilds, setAiQuotaGuilds] = useState<{ id: string; name: string; memberCount?: number }[]>([]);
+  const [quotaGuildId, setQuotaGuildId] = useState('');
+  const [quotaPlanCode, setQuotaPlanCode] = useState('ai_starter_50k');
+  const [quotaLoaded, setQuotaLoaded] = useState(false);
+  const [storeBans, setStoreBans] = useState<StoreBanRow[]>([]);
+  // ลูกค้า (สรุปจากออเดอร์ล่าสุดที่โหลดมา) ค้นหา/กรอง/แบ่งหน้า
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerStatusFilter, setCustomerStatusFilter] = useState<
+    'all' | 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled' | 'banned'
+  >('all');
+  const [customerPage, setCustomerPage] = useState(1);
 
   useEffect(() => {
     setSubTab(initialTab);
@@ -374,6 +447,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     if (adminToken) h['Authorization'] = `Bearer ${adminToken}`;
     return h;
   }, [adminToken]);
+
+  const askConfirm = useCallback((request: AdminConfirmRequest) => {
+    setConfirmRequest(request);
+  }, []);
+
+  const showUndo = useCallback(
+    (message: string, onUndo: () => void | Promise<void>, undoLabel = 'เลิกทำ') => {
+      setUndoToast({ id: Date.now(), message, undoLabel, onUndo });
+    },
+    []
+  );
 
   const loadGuildData = useCallback(async () => {
     if (!auth?.authenticated || !selectedGuildId) return;
@@ -475,7 +559,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               .catch(() => null)
           : Promise.resolve(null);
 
-      const [bj, cj, oj, sj, aj, cpj, arcJ, econJ, seaJ, clj, stfJ, audJ, scJson] = await Promise.all([
+      const [bj, cj, oj, sj, aj, cpj, arcJ, econJ, seaJ, clj, stfJ, audJ, scJson, quotaJ, banJ] = await Promise.all([
         safeJson('/api/bot/status', isOwner),
         safeJson('/api/bot/config', isOwner),
         safeJson('/api/admin/orders', can('orders')),
@@ -488,7 +572,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         safeJson('/api/admin/warranty-claims', can('claims')),
         safeJson('/api/admin/staff', isOwner),
         safeJson('/api/admin/audit-logs?limit=60', isOwner),
-        safeJson('/api/admin/site-config', isOwner)
+        safeJson('/api/admin/site-config', isOwner),
+        safeJson('/api/admin/ai-quotas', isOwner),
+        safeJson('/api/admin/store-bans', isOwner)
       ]);
 
       if (bj) {
@@ -497,11 +583,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       }
       if (cj?.ok && cj.config) {
         setShopConfig({
-          WalletPhone: String(cj.config.WalletPhone || '0969732390'),
+          WalletPhone: String(cj.config.WalletPhone || ''),
           ProfitPercent: Number(cj.config.ProfitPercent || 50)
         });
       }
-      if (oj?.ok && Array.isArray(oj.orders)) setAdminOrders(oj.orders.slice(0, 80));
+      if (oj?.ok && Array.isArray(oj.orders)) setAdminOrders(oj.orders);
       if (sj?.ok && Array.isArray(sj.products)) setAdminStock(sj.products);
       if (aj?.ok && aj.analytics) setAnalytics(aj.analytics);
       if (cpj?.ok && Array.isArray(cpj.coupons)) setAdminCoupons(cpj.coupons);
@@ -519,6 +605,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (stfJ?.ok && Array.isArray(stfJ.staff)) setStaffMembers(stfJ.staff);
       if (audJ?.ok && Array.isArray(audJ.logs)) setAuditLogs(audJ.logs);
       if (scJson?.ok && scJson.config) setSiteConfig(scJson.config);
+      if (quotaJ?.ok) {
+        setQuotaLoaded(true);
+        if (Array.isArray(quotaJ.quotas)) setAiQuotas(quotaJ.quotas);
+        if (Array.isArray(quotaJ.guilds)) {
+          setAiQuotaGuilds(quotaJ.guilds);
+          setQuotaGuildId(prev => prev || quotaJ.guilds[0]?.id || '');
+        }
+      }
+      if (banJ?.ok && Array.isArray(banJ.bans)) setStoreBans(banJ.bans);
     } catch {}
   }, [adminToken, adminHeaders]);
 
@@ -574,7 +669,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (!res.ok || !data.ok) {
         showToast(data?.error || 'บันทึกตั้งค่าไม่สำเร็จ', 'error');
       } else {
-        setSettings({ ...DEFAULT_SETTINGS, ...data.settings, guildId: selectedGuildId });
+        setSettings({
+          ...DEFAULT_SETTINGS,
+          ...data.settings,
+          guildId: selectedGuildId,
+          automod: { ...DEFAULT_AUTOMOD, ...(data.settings.automod || {}) },
+          leveling: { ...DEFAULT_LEVELING, ...(data.settings.leveling || {}) }
+        });
         showToast('บันทึกการตั้งค่าเซิร์ฟเวอร์เรียบร้อย', 'success');
       }
     } catch {
@@ -647,28 +748,42 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleCloseTicket = async (channelId: string) => {
-    try {
-      const res = await fetch(`/api/bot/tickets/${encodeURIComponent(channelId)}/close`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ guildId: selectedGuildId })
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        setTickets(data.tickets || []);
-        if (data.deleted) {
-          showToast('ปิด Ticket และลบห้องใน Discord พร้อมบันทึกแชทแล้ว!', 'success');
-        } else if (data.localOnly) {
-          showToast('บันทึกปิด Ticket แล้ว (บอทออฟไลน์ จึงยังไม่ได้ลบห้องบน Discord)', 'info');
-        } else {
-          showToast(data.deleteError || 'ปิด Ticket แล้ว (ไม่สามารถลบห้องใน Discord อัตโนมัติ)', 'warn');
+  const handleCloseTicket = (channelId: string, openerTag?: string) => {
+    const snapshot = tickets;
+    askConfirm({
+      title: 'ปิด Ticket และลบห้องแชท?',
+      description: `Ticket ของ ${openerTag || channelId} จะถูกปิดและห้องใน Discord จะถูกลบ (บันทึกแชทยังเปิดดูย้อนหลังได้)`,
+      confirmLabel: 'ยืนยันปิด Ticket',
+      tone: 'danger',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/bot/tickets/${encodeURIComponent(channelId)}/close`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ guildId: selectedGuildId })
+          });
+          const data = await res.json();
+          if (data?.ok) {
+            setTickets(Array.isArray(data.tickets) ? data.tickets : snapshot.filter(t => t.channelId !== channelId));
+            if (data.deleted) {
+              showToast('ปิด Ticket และลบห้องใน Discord พร้อมบันทึกแชทแล้ว!', 'success');
+            } else if (data.localOnly) {
+              showToast('บันทึกปิด Ticket แล้ว (บอทออฟไลน์ จึงยังไม่ได้ลบห้องบน Discord)', 'info');
+            } else {
+              showToast(data.deleteError || 'ปิด Ticket แล้ว (ไม่สามารถลบห้องใน Discord อัตโนมัติ)', 'warn');
+            }
+            showUndo('ปิด Ticket แล้ว หากกดเลิกทำจะคืนรายการบนหน้าจอชั่วคราว (ห้อง Discord ที่ลบแล้วสร้างกลับไม่ได้)', () => {
+              setTickets(snapshot);
+            });
+          } else {
+            showToast(data?.error || 'ปิด Ticket ไม่สำเร็จ', 'warn');
+          }
+        } catch {
+          showToast('ปิด Ticket ไม่สำเร็จ', 'error');
         }
-      } else {
-        showToast(data?.error || 'ปิด Ticket ไม่สำเร็จ', 'warn');
       }
-    } catch {}
+    });
   };
 
   const handleOpenTranscript = async (channelId: string) => {
@@ -736,8 +851,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       const data = await res.json();
       if (data?.ok) {
         setNewGuildCouponCode('');
-        setGuildCoupons(Array.isArray(data.coupons) ? data.coupons : []);
+        if (Array.isArray(data.coupons)) {
+          setGuildCoupons(data.coupons);
+        } else if (data.coupon) {
+          setGuildCoupons(prev => [data.coupon, ...prev.filter(c => c.code !== data.coupon.code)]);
+        }
         showToast(`สร้างโค้ดร้านยศ ${data.coupon?.code || ''} แล้ว`, 'success');
+        void loadGuildData();
       } else {
         showToast(data?.error || 'สร้างโค้ดส่วนลดไม่สำเร็จ', 'warn');
       }
@@ -746,22 +866,54 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleDeleteGuildCoupon = async (code: string) => {
+  const handleDeleteGuildCoupon = (coupon: CouponRecord) => {
     if (!selectedGuildId) return;
-    try {
-      const res = await fetch(
-        `/api/bot/guild-coupons/${encodeURIComponent(code)}?guildId=${encodeURIComponent(selectedGuildId)}`,
-        {
-          method: 'DELETE',
-          credentials: 'include'
+    askConfirm({
+      title: `ลบโค้ดส่วนลด ${coupon.code}?`,
+      description: 'ลูกค้าจะใช้โค้ดนี้กับร้านยศของเซิร์ฟนี้ไม่ได้อีก กดเลิกทำหลังลบเพื่อสร้างโค้ดเดิมกลับได้',
+      confirmLabel: 'ยืนยันลบโค้ด',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(
+          `/api/bot/guild-coupons/${encodeURIComponent(coupon.code)}?guildId=${encodeURIComponent(selectedGuildId)}`,
+          { method: 'DELETE', credentials: 'include' }
+        );
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) {
+          showToast(data?.error || 'ลบโค้ดไม่สำเร็จ', 'warn');
+          return;
         }
-      );
-      const data = await res.json();
-      if (data?.ok) {
-        setGuildCoupons(Array.isArray(data.coupons) ? data.coupons : []);
-        showToast(`ลบโค้ด ${code} แล้ว`, 'info');
+        setGuildCoupons(prev =>
+          Array.isArray(data.coupons) ? data.coupons : prev.filter(c => c.code !== coupon.code)
+        );
+        showToast(`ลบโค้ด ${coupon.code} แล้ว`, 'info');
+        showUndo(`ลบโค้ด ${coupon.code} แล้ว`, async () => {
+          const undoRes = await fetch('/api/bot/guild-coupons', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              guildId: selectedGuildId,
+              code: coupon.code,
+              discountType: coupon.discountType,
+              discountValue: coupon.discountValue,
+              maxUses: coupon.maxUses || 100
+            })
+          });
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoData?.ok) {
+            setGuildCoupons(prev =>
+              Array.isArray(undoData.coupons)
+                ? undoData.coupons
+                : [coupon, ...prev.filter(c => c.code !== coupon.code)]
+            );
+            showToast(`สร้างโค้ด ${coupon.code} กลับแล้ว`, 'success');
+          } else {
+            showToast(undoData?.error || 'สร้างโค้ดกลับไม่สำเร็จ', 'error');
+          }
+        }, 'สร้างโค้ดกลับ');
       }
-    } catch {}
+    });
   };
 
   const handleAdminUnlock = async (viaDiscord: boolean) => {
@@ -792,7 +944,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleBotPower = async (action: 'start' | 'restart' | 'stop') => {
+  const doBotPower = async (action: 'start' | 'restart' | 'stop') => {
     try {
       const res = await fetch('/api/bot/control', {
         method: 'POST',
@@ -803,11 +955,47 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       const data = await res.json();
       if (!res.ok || !data.ok) {
         showToast(data?.error || 'สั่งงานบอทไม่สำเร็จ', 'error');
-      } else {
-        showToast(`สั่ง ${action} บอทแล้ว`, 'success');
-        loadOwnerConsole();
+        return false;
       }
-    } catch {}
+      setBotRunning(action !== 'stop');
+      showToast(
+        action === 'start' ? 'เปิดบอทแล้ว' : action === 'restart' ? 'รีสตาร์ตบอทแล้ว' : 'ปิดบอทแล้ว',
+        'success'
+      );
+      void loadOwnerConsole();
+      return true;
+    } catch {
+      showToast('สั่งงานบอทไม่สำเร็จ', 'error');
+      return false;
+    }
+  };
+
+  const handleBotPower = (action: 'start' | 'restart' | 'stop') => {
+    if (action === 'start') {
+      void doBotPower('start');
+      return;
+    }
+    askConfirm({
+      title: action === 'stop' ? 'ปิดบอทหลัก?' : 'รีสตาร์ตบอทหลัก?',
+      description:
+        action === 'stop'
+          ? 'บอทจะหยุดตอบคำสั่งและหยุดมอบยศอัตโนมัติทุกเซิร์ฟจนกว่าจะเปิดอีกครั้ง กดเลิกทำหลังปิดเพื่อเปิดบอทกลับได้ทันที'
+          : 'บอทจะตัดการเชื่อมต่อและเชื่อมใหม่ ระหว่างนี้คำสั่งอาจไม่ตอบชั่วครู่',
+      confirmLabel: action === 'stop' ? 'ยืนยันปิดบอท' : 'ยืนยันรีสตาร์ต',
+      tone: action === 'stop' ? 'danger' : 'warning',
+      onConfirm: async () => {
+        const ok = await doBotPower(action);
+        if (ok) {
+          showUndo(
+            action === 'stop' ? 'ปิดบอทแล้ว' : 'รีสตาร์ตบอทแล้ว',
+            async () => {
+              await doBotPower('start');
+            },
+            'เปิดบอทอีกครั้ง'
+          );
+        }
+      }
+    });
   };
 
   const handleSaveShopConfig = async () => {
@@ -819,50 +1007,129 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         body: JSON.stringify(shopConfig)
       });
       const data = await res.json();
+      if (data?.ok && data.config) {
+        setShopConfig({
+          WalletPhone: String(data.config.WalletPhone || ''),
+          ProfitPercent: Number(data.config.ProfitPercent || shopConfig.ProfitPercent)
+        });
+      }
       showToast(data?.ok ? 'บันทึกการตั้งค่าร้านแล้ว' : data?.error || 'บันทึกไม่สำเร็จ', data?.ok ? 'success' : 'error');
-    } catch {}
+      if (data?.ok) void loadOwnerConsole();
+    } catch {
+      showToast('บันทึกการตั้งค่าร้านไม่สำเร็จ', 'error');
+    }
   };
 
-  const handleGuildOrderStatus = async (ref: string, status: 'delivered' | 'cancelled') => {
-    if (!selectedGuildId) return;
+  const doGuildOrderStatus = async (order: WebOrder, status: string) => {
+    if (!selectedGuildId) return false;
     try {
-      const res = await fetch(`/api/bot/guild-orders/${encodeURIComponent(ref)}/status`, {
+      const res = await fetch(`/api/bot/guild-orders/${encodeURIComponent(order.ref)}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ guildId: selectedGuildId, status })
       });
       const data = await res.json();
-      if (data?.ok) {
-        showToast(
-          status === 'delivered' ? `อนุมัติและมอบยศให้ออเดอร์ ${ref} แล้ว` : `ยกเลิกออเดอร์ ${ref} แล้ว`,
-          status === 'delivered' ? 'success' : 'info'
-        );
-        loadGuildData();
-      } else {
+      if (!data?.ok) {
         showToast(data?.error || 'อัปเดตออเดอร์ไม่สำเร็จ', 'error');
+        return false;
       }
+      setGuildOrders(prev => prev.map(o => (o.ref === order.ref ? { ...o, status } : o)));
+      showToast(
+        status === 'delivered'
+          ? `อนุมัติและมอบยศให้ออเดอร์ ${order.ref} แล้ว`
+          : status === 'cancelled'
+            ? `ยกเลิกออเดอร์ ${order.ref} แล้ว`
+            : `คืนสถานะออเดอร์ ${order.ref} แล้ว`,
+        status === 'cancelled' ? 'info' : 'success'
+      );
+      void loadGuildData();
+      return true;
     } catch {
       showToast('อัปเดตออเดอร์ไม่สำเร็จ', 'error');
+      return false;
     }
   };
 
-  const handleOrderStatus = async (ref: string, status: string) => {
+  const handleGuildOrderStatus = (order: WebOrder, status: 'delivered' | 'cancelled') => {
+    const previousStatus = order.status;
+    askConfirm({
+      title:
+        status === 'cancelled'
+          ? `ยกเลิกออเดอร์ ${order.ref}?`
+          : `อนุมัติสลิปและมอบยศออเดอร์ ${order.ref}?`,
+      description:
+        status === 'cancelled'
+          ? `"${order.title}" ฿${order.price} จะถูกยกเลิกและไม่มอบยศ กดเลิกทำหลังยกเลิกเพื่อคืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
+          : `ตรวจสลิปของ "${order.title}" ฿${order.price} แล้วใช่ไหม ระบบจะมอบยศให้ผู้ซื้อทันที`,
+      confirmLabel: status === 'cancelled' ? 'ยืนยันยกเลิกออเดอร์' : 'ยืนยันอนุมัติและมอบยศ',
+      tone: status === 'cancelled' ? 'danger' : 'warning',
+      onConfirm: async () => {
+        const ok = await doGuildOrderStatus(order, status);
+        if (ok && status === 'cancelled') {
+          showUndo(`ยกเลิกออเดอร์ ${order.ref} แล้ว`, async () => {
+            await doGuildOrderStatus({ ...order, status }, previousStatus);
+          });
+        }
+      }
+    });
+  };
+
+  const doOrderStatus = async (order: WebOrder, status: string) => {
     try {
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(ref)}/status`, {
+      const res = await fetch(`/api/admin/orders/${encodeURIComponent(order.ref)}/status`, {
         method: 'POST',
         headers: adminHeaders(),
         credentials: 'include',
         body: JSON.stringify({ status })
       });
       const data = await res.json();
-      if (data?.ok) {
-        showToast(`อัปเดตออเดอร์ ${ref} เรียบร้อย`, 'success');
-        loadOwnerConsole();
-      } else {
+      if (!data?.ok) {
         showToast(data?.error || 'อัปเดตไม่สำเร็จ', 'error');
+        return false;
       }
-    } catch {}
+      setAdminOrders(prev => prev.map(o => (o.ref === order.ref ? { ...o, status } : o)));
+      showToast(
+        status === 'cancelled'
+          ? `ยกเลิกออเดอร์ ${order.ref} แล้ว`
+          : status === 'delivered'
+            ? `ส่งมอบออเดอร์ ${order.ref} แล้ว`
+            : `คืนสถานะออเดอร์ ${order.ref} แล้ว`,
+        'success'
+      );
+      setCustomerRefreshKey(k => k + 1);
+      void loadOwnerConsole();
+      return true;
+    } catch {
+      showToast('อัปเดตไม่สำเร็จ', 'error');
+      return false;
+    }
+  };
+
+  const handleOrderStatus = (order: WebOrder, status: 'delivered' | 'cancelled') => {
+    const previousStatus = order.status;
+    askConfirm({
+      title:
+        status === 'cancelled'
+          ? `ยกเลิกออเดอร์ ${order.ref}?`
+          : order.status === 'pending_review'
+            ? `อนุมัติสลิปและส่งมอบออเดอร์ ${order.ref}?`
+            : `ส่งมอบออเดอร์ ${order.ref}?`,
+      description:
+        status === 'cancelled'
+          ? `"${order.title}" ฿${order.price} จะถูกยกเลิก กดเลิกทำหลังยกเลิกเพื่อคืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
+          : `"${order.title}" ฿${order.price} จะถูกทำเครื่องหมายว่าส่งมอบแล้ว${order.status === 'pending_review' ? ' และถือว่าสลิปผ่านการตรวจสอบ' : ''}`,
+      confirmLabel: status === 'cancelled' ? 'ยืนยันยกเลิกออเดอร์' : 'ยืนยันส่งมอบ',
+      tone: status === 'cancelled' ? 'danger' : 'warning',
+      onConfirm: async () => {
+        const ok = await doOrderStatus(order, status);
+        if (ok && status === 'cancelled') {
+          showUndo(`ยกเลิกออเดอร์ ${order.ref} แล้ว`, async () => {
+            await doOrderStatus({ ...order, status }, previousStatus);
+          });
+        }
+      }
+    });
   };
 
   const handleServiceStatus = async (ref: string, serviceStatus: string) => {
@@ -875,8 +1142,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       });
       const data = await res.json();
       if (data?.ok) {
+        setAdminOrders(prev => prev.map(o => (o.ref === ref ? { ...o, serviceStatus } : o)));
         showToast(`อัปเดตคิวงาน ${ref} แล้ว`, 'success');
-        loadOwnerConsole();
+        void loadOwnerConsole();
       } else {
         showToast(data?.error || 'อัปเดตคิวงานไม่สำเร็จ', 'warn');
       }
@@ -901,8 +1169,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       const data = await res.json();
       if (data?.ok) {
         setNewCouponCode('');
-        showToast(`สร้างคูปอง ${data.coupon.code} แล้ว`, 'success');
-        loadOwnerConsole();
+        if (data.coupon) {
+          setAdminCoupons(prev => [data.coupon, ...prev.filter(c => c.code !== data.coupon.code)]);
+          setCouponViewFilter(data.coupon.code.startsWith('GAME-') ? 'game' : 'store');
+        }
+        showToast(`สร้างคูปอง ${data.coupon?.code || ''} แล้ว`, 'success');
+        void loadOwnerConsole();
       } else {
         showToast(data?.error || 'สร้างคูปองไม่สำเร็จ', 'warn');
       }
@@ -933,79 +1205,167 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleCleanupGameCoupons = async () => {
-    setCleaningGameCoupons(true);
-    try {
-      const res = await fetch('/api/admin/arcade/cleanup-coupons', {
-        method: 'POST',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        if (Array.isArray(data.coupons)) setAdminCoupons(data.coupons);
-        if (data.overview) setArcadeOverview(data.overview);
-        showToast(`ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว ${data.deletedCount || 0} ใบเรียบร้อย`, 'success');
-      } else {
-        showToast(data?.error || 'ล้างโค้ดเกมไม่สำเร็จ', 'warn');
+  const handleCleanupGameCoupons = () => {
+    const snapshot = adminCoupons.filter(c => c.code.startsWith('GAME-'));
+    askConfirm({
+      title: 'ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว?',
+      description: `ระบบจะลบคูปองเกม (GAME-*) ที่หมดอายุหรือใช้ครบแล้วออกจากรายการ (ตอนนี้มีคูปองเกม ${snapshot.length} ใบ) กดเลิกทำหลังล้างเพื่อสร้างใบที่ถูกลบกลับได้`,
+      confirmLabel: 'ยืนยันล้างโค้ดเกม',
+      tone: 'warning',
+      onConfirm: async () => {
+        setCleaningGameCoupons(true);
+        try {
+          const res = await fetch('/api/admin/arcade/cleanup-coupons', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include'
+          });
+          const data = await res.json();
+          if (!data?.ok) {
+            showToast(data?.error || 'ล้างโค้ดเกมไม่สำเร็จ', 'warn');
+            return;
+          }
+          const nextCoupons: CouponRecord[] = Array.isArray(data.coupons) ? data.coupons : adminCoupons;
+          setAdminCoupons(nextCoupons);
+          if (data.overview) setArcadeOverview(data.overview);
+          showToast(`ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว ${data.deletedCount || 0} ใบเรียบร้อย`, 'success');
+          const removed = snapshot.filter(c => !nextCoupons.some(n => n.code === c.code));
+          if (removed.length > 0) {
+            showUndo(`ล้างโค้ดเกมไป ${removed.length} ใบ`, async () => {
+              for (const c of removed) {
+                await fetch('/api/admin/coupons', {
+                  method: 'POST',
+                  headers: adminHeaders(),
+                  credentials: 'include',
+                  body: JSON.stringify({
+                    code: c.code,
+                    discountType: c.discountType,
+                    discountValue: c.discountValue,
+                    maxDiscount: c.maxDiscount || 0,
+                    maxUses: c.maxUses || 100
+                  })
+                }).catch(() => null);
+              }
+              setAdminCoupons(prev => [
+                ...removed.filter(c => !prev.some(x => x.code === c.code)),
+                ...prev
+              ]);
+              showToast(`สร้างโค้ดเกมกลับ ${removed.length} ใบแล้ว`, 'success');
+              void loadOwnerConsole();
+            }, 'สร้างโค้ดกลับ');
+          }
+        } catch {
+          showToast('เชื่อมต่อไม่สำเร็จ', 'error');
+        } finally {
+          setCleaningGameCoupons(false);
+        }
       }
-    } catch {
-      showToast('เชื่อมต่อไม่สำเร็จ', 'error');
-    } finally {
-      setCleaningGameCoupons(false);
-    }
+    });
   };
 
-  const handleDeleteArcadePlay = async (playId: number) => {
-    try {
-      const res = await fetch(`/api/admin/arcade/plays/${playId}`, {
-        method: 'DELETE',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data?.ok) {
+  const handleDeleteArcadePlay = (playId: number) => {
+    const snapshot = arcadeOverview;
+    askConfirm({
+      title: `ลบรายการคะแนน #${playId}?`,
+      description: 'รายการนี้จะหายจากตารางอันดับและประวัติรอบเล่น กดเลิกทำหลังลบเพื่อคืนรายการบนหน้าจอชั่วคราวได้ (เซิร์ฟเวอร์ไม่มี API สร้างคะแนนกลับ)',
+      confirmLabel: 'ยืนยันลบคะแนน',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/arcade/plays/${playId}`, {
+          method: 'DELETE',
+          headers: adminHeaders(),
+          credentials: 'include'
+        });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) {
+          showToast(data?.error || 'ลบคะแนนไม่สำเร็จ', 'warn');
+          return;
+        }
         if (data.overview) setArcadeOverview(data.overview);
         showToast('ลบรายการคะแนนออกจากตารางอันดับแล้ว', 'success');
+        if (snapshot) {
+          showUndo('ลบรายการคะแนนแล้ว', () => {
+            setArcadeOverview(snapshot);
+            showToast('คืนรายการคะแนนบนหน้าจอชั่วคราวแล้ว (โหลดหน้าใหม่รายการจะหายตามเซิร์ฟเวอร์)', 'info');
+          });
+        }
       }
-    } catch {}
+    });
   };
 
-  const handleBanArcadeUser = async () => {
+  const doBanArcadeUser = async (uid: string, reason: string) => {
+    const res = await fetch('/api/admin/arcade/bans', {
+      method: 'POST',
+      headers: adminHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ discordUserId: uid, reason })
+    });
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) {
+      showToast(data?.error || 'ระงับบัญชีไม่สำเร็จ', 'warn');
+      return false;
+    }
+    if (data.overview) setArcadeOverview(data.overview);
+    showToast(`ระงับสิทธิ์รับรางวัลบัญชี ${uid} แล้ว`, 'success');
+    return true;
+  };
+
+  const doUnbanArcadeUser = async (uid: string) => {
+    const res = await fetch(`/api/admin/arcade/bans/${encodeURIComponent(uid)}`, {
+      method: 'DELETE',
+      headers: adminHeaders(),
+      credentials: 'include'
+    });
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) {
+      showToast(data?.error || 'ปลดระงับไม่สำเร็จ', 'warn');
+      return false;
+    }
+    if (data.overview) setArcadeOverview(data.overview);
+    showToast(`ปลดระงับสิทธิ์บัญชี ${uid} แล้ว`, 'success');
+    return true;
+  };
+
+  const handleBanArcadeUser = () => {
     const uid = banUidInput.trim();
-    if (!uid) return;
-    try {
-      const res = await fetch('/api/admin/arcade/bans', {
-        method: 'POST',
-        headers: adminHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ discordUserId: uid, reason: banReasonInput.trim() })
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        if (data.overview) setArcadeOverview(data.overview);
-        setBanUidInput('');
-        setBanReasonInput('');
-        showToast(`ระงับสิทธิ์รับรางวัลบัญชี ${uid} แล้ว`, 'success');
-      } else {
-        showToast(data?.error || 'ระงับบัญชีไม่สำเร็จ', 'warn');
+    if (!uid) {
+      showToast('เลือกลูกค้าที่ต้องการระงับสิทธิ์ก่อน', 'warn');
+      return;
+    }
+    const reason = banReasonInput.trim();
+    askConfirm({
+      title: 'ระงับสิทธิ์รับรางวัล Arcade?',
+      description: `บัญชี ${uid}${reason ? ` เหตุผล: ${reason}` : ''} จะรับรางวัลจากมินิเกมไม่ได้จนกว่าจะปลดระงับ กดเลิกทำหลังระงับเพื่อปลดกลับได้ทันที`,
+      confirmLabel: 'ยืนยันระงับสิทธิ์',
+      tone: 'danger',
+      onConfirm: async () => {
+        const ok = await doBanArcadeUser(uid, reason);
+        if (ok) {
+          setBanUidInput('');
+          setBanReasonInput('');
+          showUndo(`ระงับสิทธิ์บัญชี ${uid} แล้ว`, async () => {
+            await doUnbanArcadeUser(uid);
+          }, 'ปลดระงับ');
+        }
       }
-    } catch {}
+    });
   };
 
-  const handleUnbanArcadeUser = async (uid: string) => {
-    try {
-      const res = await fetch(`/api/admin/arcade/bans/${encodeURIComponent(uid)}`, {
-        method: 'DELETE',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        if (data.overview) setArcadeOverview(data.overview);
-        showToast(`ปลดระงับสิทธิ์บัญชี ${uid} แล้ว`, 'success');
+  const handleUnbanArcadeUser = (ban: { discordUserId: string; reason?: string }) => {
+    askConfirm({
+      title: 'ปลดระงับสิทธิ์รับรางวัล?',
+      description: `บัญชี ${ban.discordUserId} จะกลับมารับรางวัลจากมินิเกมได้อีกครั้ง`,
+      confirmLabel: 'ยืนยันปลดระงับ',
+      tone: 'warning',
+      onConfirm: async () => {
+        const ok = await doUnbanArcadeUser(ban.discordUserId);
+        if (ok) {
+          showUndo(`ปลดระงับบัญชี ${ban.discordUserId} แล้ว`, async () => {
+            await doBanArcadeUser(ban.discordUserId, ban.reason || '');
+          }, 'ระงับอีกครั้ง');
+        }
       }
-    } catch {}
+    });
   };
 
   const handleExportArcadeCsv = async () => {
@@ -1080,21 +1440,52 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleDeleteCoupon = async (code: string) => {
-    try {
-      const res = await fetch(`/api/admin/coupons/${encodeURIComponent(code)}`, {
-        method: 'DELETE',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        showToast(`ลบคูปอง ${code} แล้ว`, 'info');
-        loadOwnerConsole();
-      } else {
-        showToast(data?.error || 'ลบคูปองไม่สำเร็จ', 'warn');
+  const handleDeleteCoupon = (coupon: CouponRecord) => {
+    askConfirm({
+      title: `ลบคูปอง ${coupon.code}?`,
+      description: `ส่วนลด ${coupon.discountValue}${coupon.discountType === 'percent' ? '%' : '฿'} ใช้ไปแล้ว ${coupon.usedCount}/${coupon.maxUses} ครั้ง ลบแล้วลูกค้าใช้โค้ดนี้ไม่ได้อีก กดเลิกทำหลังลบเพื่อสร้างโค้ดเดิมกลับได้`,
+      confirmLabel: 'ยืนยันลบคูปอง',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/coupons/${encodeURIComponent(coupon.code)}`, {
+          method: 'DELETE',
+          headers: adminHeaders(),
+          credentials: 'include'
+        });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) {
+          showToast(data?.error || 'ลบคูปองไม่สำเร็จ', 'warn');
+          return;
+        }
+        setAdminCoupons(prev => prev.filter(c => c.code !== coupon.code));
+        showToast(`ลบคูปอง ${coupon.code} แล้ว`, 'info');
+        showUndo(`ลบคูปอง ${coupon.code} แล้ว`, async () => {
+          const undoRes = await fetch('/api/admin/coupons', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify({
+              code: coupon.code,
+              discountType: coupon.discountType,
+              discountValue: coupon.discountValue,
+              maxDiscount: coupon.maxDiscount || 0,
+              maxUses: coupon.maxUses || 100
+            })
+          });
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoData?.ok) {
+            setAdminCoupons(prev => [
+              undoData.coupon || coupon,
+              ...prev.filter(c => c.code !== coupon.code)
+            ]);
+            showToast(`สร้างคูปอง ${coupon.code} กลับแล้ว`, 'success');
+            void loadOwnerConsole();
+          } else {
+            showToast(undoData?.error || 'สร้างคูปองกลับไม่สำเร็จ', 'error');
+          }
+        }, 'สร้างคูปองกลับ');
       }
-    } catch {}
+    });
   };
 
   const handleSaveStockProduct = async () => {
@@ -1136,8 +1527,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         return;
       }
       setStockForm(EMPTY_STOCK_FORM);
+      setShowStockKeys(false);
+      if (data.product) {
+        setAdminStock(prev => {
+          const exists = prev.some(x => x.id === data.product.id);
+          return exists
+            ? prev.map(x => (x.id === data.product.id ? data.product : x))
+            : [data.product, ...prev];
+        });
+      }
       showToast(`บันทึกสินค้า "${data.product.title}" แล้ว`, 'success');
-      loadOwnerConsole();
+      void loadOwnerConsole();
     } catch {
       showToast('บันทึกสินค้าไม่สำเร็จ', 'error');
     } finally {
@@ -1164,22 +1564,58 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     });
   };
 
-  const handleDeleteStockProduct = async (id: string, title: string) => {
-    try {
-      const res = await fetch(`/api/admin/stock/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (res.ok && data.ok) {
-        showToast(`ลบสินค้า "${title}" แล้ว`, 'info');
-        if (stockForm.id === id) setStockForm(EMPTY_STOCK_FORM);
-        loadOwnerConsole();
-      } else {
-        showToast(data?.error || 'ลบสินค้าไม่สำเร็จ', 'error');
+  const handleDeleteStockProduct = (product: StockProduct) => {
+    askConfirm({
+      title: `ลบสินค้า "${product.title}"?`,
+      description: `สินค้าราคา ฿${product.price} ${product.unlimited ? '(ไม่จำกัดจำนวน)' : `คงเหลือ ${product.items?.length ?? product.availableCount ?? 0} ชิ้น`} จะหายจากหน้าร้านทันที กดเลิกทำหลังลบเพื่อสร้างสินค้าเดิมพร้อมคีย์คงเหลือกลับได้`,
+      confirmLabel: 'ยืนยันลบสินค้า',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/stock/${encodeURIComponent(product.id)}`, {
+          method: 'DELETE',
+          headers: adminHeaders(),
+          credentials: 'include'
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          showToast(data?.error || 'ลบสินค้าไม่สำเร็จ', 'error');
+          return;
+        }
+        setAdminStock(prev => prev.filter(x => x.id !== product.id));
+        if (stockForm.id === product.id) setStockForm(EMPTY_STOCK_FORM);
+        showToast(`ลบสินค้า "${product.title}" แล้ว`, 'info');
+        showUndo(`ลบสินค้า "${product.title}" แล้ว`, async () => {
+          const undoRes = await fetch('/api/admin/stock', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify({
+              id: product.id,
+              title: product.title,
+              category: product.category,
+              price: product.price,
+              flashSalePrice: product.flashSalePrice || 0,
+              flashSaleEndsAt: product.flashSaleEndsAt || '',
+              warrantyDays: product.warrantyDays || 0,
+              badge: product.badge,
+              description: product.description,
+              image: product.image,
+              roleId: product.roleId || '',
+              unlimited: product.unlimited,
+              items: Array.isArray(product.items) ? product.items : []
+            })
+          });
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoData?.ok && undoData.product) {
+            setAdminStock(prev => [undoData.product, ...prev.filter(x => x.id !== product.id)]);
+            showToast(`สร้างสินค้า "${product.title}" กลับแล้ว`, 'success');
+            void loadOwnerConsole();
+          } else {
+            showToast(undoData?.error || 'สร้างสินค้ากลับไม่สำเร็จ', 'error');
+          }
+        }, 'สร้างสินค้ากลับ');
       }
-    } catch {}
+    });
   };
 
   const handleDownloadBackup = async () => {
@@ -1230,29 +1666,66 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleApplyBackupRestore = async () => {
+  const handleApplyBackupRestore = () => {
     if (!backupPreview) return;
-    setRestoringBackup(true);
-    try {
-      const res = await fetch('/api/admin/restore-db', {
-        method: 'POST',
-        headers: adminHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({ snapshot: backupPreview.snapshot, apply: true })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showToast(data?.error || 'กู้คืนข้อมูลไม่สำเร็จ', 'error');
-        return;
+    const snapshotToRestore = backupPreview.snapshot;
+    askConfirm({
+      title: 'กู้คืนฐานข้อมูลจากไฟล์สำรอง?',
+      description: `ข้อมูลปัจจุบันจะถูกเขียนทับด้วยไฟล์สำรอง (สินค้า ${backupPreview.summary.stockCount} รายการ · คูปอง ${backupPreview.summary.couponCount} รายการ · ตั้งค่าเซิร์ฟ ${backupPreview.summary.guildSettingsCount} เซิร์ฟ) ระบบจะเก็บภาพข้อมูลปัจจุบันไว้ก่อน กดเลิกทำหลังกู้คืนเพื่อย้อนกลับได้`,
+      confirmLabel: 'ยืนยันกู้คืนฐานข้อมูล',
+      tone: 'danger',
+      requireText: 'กู้คืน',
+      requireTextHint: 'งานนี้เขียนทับข้อมูลทั้งร้าน พิมพ์คำว่า',
+      onConfirm: async () => {
+        setRestoringBackup(true);
+        try {
+          // เก็บ snapshot ปัจจุบันไว้ก่อน เพื่อให้ปุ่มเลิกทำย้อนกลับได้จริง
+          let previousSnapshot: Record<string, unknown> | null = null;
+          try {
+            const backupRes = await fetch('/api/admin/backup-db', {
+              headers: adminHeaders(),
+              credentials: 'include'
+            });
+            if (backupRes.ok) previousSnapshot = await backupRes.json().catch(() => null);
+          } catch {}
+          const res = await fetch('/api/admin/restore-db', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify({ snapshot: snapshotToRestore, apply: true })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            showToast(data?.error || 'กู้คืนข้อมูลไม่สำเร็จ', 'error');
+            return;
+          }
+          setBackupPreview(null);
+          showToast('กู้คืนข้อมูลจากไฟล์สำรองเรียบร้อยแล้ว!', 'success');
+          void loadOwnerConsole();
+          if (previousSnapshot) {
+            showUndo('กู้คืนฐานข้อมูลแล้ว', async () => {
+              const undoRes = await fetch('/api/admin/restore-db', {
+                method: 'POST',
+                headers: adminHeaders(),
+                credentials: 'include',
+                body: JSON.stringify({ snapshot: previousSnapshot, apply: true })
+              });
+              const undoData = await undoRes.json().catch(() => null);
+              if (undoData?.ok) {
+                showToast('ย้อนกลับไปข้อมูลก่อนกู้คืนแล้ว', 'success');
+                void loadOwnerConsole();
+              } else {
+                showToast(undoData?.error || 'ย้อนกลับข้อมูลไม่สำเร็จ', 'error');
+              }
+            }, 'ย้อนกลับข้อมูลเดิม');
+          }
+        } catch {
+          showToast('กู้คืนข้อมูลไม่สำเร็จ', 'error');
+        } finally {
+          setRestoringBackup(false);
+        }
       }
-      setBackupPreview(null);
-      showToast('กู้คืนข้อมูลจากไฟล์สำรองเรียบร้อยแล้ว!', 'success');
-      loadOwnerConsole();
-    } catch {
-      showToast('กู้คืนข้อมูลไม่สำเร็จ', 'error');
-    } finally {
-      setRestoringBackup(false);
-    }
+    });
   };
 
   const handleConfirmRefundOrder = async () => {
@@ -1270,40 +1743,73 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         return;
       }
       showToast(`คืนเงิน ฿${data.refundAmount} เข้ากระเป๋าลูกค้าแล้ว`, 'success');
+      setAdminOrders(prev =>
+        prev.map(o =>
+          o.ref === refundTargetOrder.ref ? { ...o, refundedAt: new Date().toISOString() } : o
+        )
+      );
       setRefundTargetOrder(null);
       await refreshWallet();
       setCustomerRefreshKey(k => k + 1);
-      loadOwnerConsole();
+      void loadOwnerConsole();
     } catch {
       showToast('คืนเงินไม่สำเร็จ', 'error');
     }
   };
 
-  const handleResolveClaim = async (claimId: number, action: 'approve_auto' | 'approve_manual' | 'reject') => {
-    try {
-      const res = await fetch(`/api/admin/warranty-claims/${claimId}/resolve`, {
-        method: 'POST',
-        headers: adminHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({
-          action: action === 'reject' ? 'reject' : 'approve',
-          replacementKey: action === 'approve_manual' ? claimManualKey.trim() : '',
-          adminNote: claimAdminNote.trim()
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showToast(data?.error || 'จัดการคำขอเคลมไม่สำเร็จ', 'error');
-        return;
+  const handleResolveClaim = (claimId: number, action: 'approve_auto' | 'approve_manual' | 'reject') => {
+    const snapshot = warrantyClaims;
+    askConfirm({
+      title:
+        action === 'reject'
+          ? `ปฏิเสธคำขอเคลม #${claimId}?`
+          : `อนุมัติเคลม #${claimId} และส่งคีย์ทดแทน?`,
+      description:
+        action === 'reject'
+          ? 'ลูกค้าจะไม่ได้รับคีย์ทดแทนจากคำขอนี้ กดเลิกทำหลังปฏิเสธเพื่อคืนรายการบนหน้าจอชั่วคราวได้'
+          : action === 'approve_auto'
+            ? 'ระบบจะดึงคีย์จากสต็อกสินค้าเดิมส่งให้ลูกค้าทันที'
+            : 'ระบบจะส่งคีย์/ไอดีทดแทนที่กรอกไว้ให้ลูกค้าทันที',
+      confirmLabel: action === 'reject' ? 'ยืนยันปฏิเสธเคลม' : 'ยืนยันส่งคีย์ทดแทน',
+      tone: action === 'reject' ? 'danger' : 'warning',
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/admin/warranty-claims/${claimId}/resolve`, {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify({
+              action: action === 'reject' ? 'reject' : 'approve',
+              replacementKey: action === 'approve_manual' ? claimManualKey.trim() : '',
+              adminNote: claimAdminNote.trim()
+            })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            showToast(data?.error || 'จัดการคำขอเคลมไม่สำเร็จ', 'error');
+            return;
+          }
+          setWarrantyClaims(prev =>
+            prev.map(c =>
+              c.id === claimId ? { ...c, status: action === 'reject' ? 'rejected' : 'replaced' } : c
+            )
+          );
+          showToast(action === 'reject' ? 'ปฏิเสธคำขอเคลมแล้ว' : 'เปลี่ยนคีย์ทดแทนให้ลูกค้าแล้ว!', 'success');
+          setResolvingClaim(null);
+          setClaimManualKey('');
+          setClaimAdminNote('');
+          void loadOwnerConsole();
+          if (action === 'reject') {
+            showUndo('ปฏิเสธคำขอเคลมแล้ว', () => {
+              setWarrantyClaims(snapshot);
+              showToast('คืนคำขอเคลมบนหน้าจอชั่วคราวแล้ว (โหลดหน้าใหม่จะตรงตามเซิร์ฟเวอร์)', 'info');
+            });
+          }
+        } catch {
+          showToast('จัดการคำขอเคลมไม่สำเร็จ', 'error');
+        }
       }
-      showToast(action === 'reject' ? 'ปฏิเสธคำขอเคลมแล้ว' : 'เปลี่ยนคีย์ทดแทนให้ลูกค้าแล้ว!', 'success');
-      setResolvingClaim(null);
-      setClaimManualKey('');
-      setClaimAdminNote('');
-      loadOwnerConsole();
-    } catch {
-      showToast('จัดการคำขอเคลมไม่สำเร็จ', 'error');
-    }
+    });
   };
 
   const handleSaveStaffMember = async () => {
@@ -1329,7 +1835,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         showToast(data?.error || 'บันทึกสิทธิ์ทีมงานไม่สำเร็จ', 'error');
         return;
       }
-      setStaffMembers(Array.isArray(data.staff) ? data.staff : []);
+      if (Array.isArray(data.staff)) {
+        setStaffMembers(data.staff);
+      } else if (data.member) {
+        setStaffMembers(prev => [
+          data.member,
+          ...prev.filter(m => m.discordUserId !== data.member.discordUserId)
+        ]);
+      }
       setStaffIdInput('');
       setStaffNameInput('');
       showToast(`บันทึกสิทธิ์ทีมงาน ${data.member?.displayName || cleanId} แล้ว`, 'success');
@@ -1339,20 +1852,54 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleDeleteStaffMember = async (discordUserId: string) => {
-    try {
-      const res = await fetch(`/api/admin/staff/${encodeURIComponent(discordUserId)}`, {
-        method: 'DELETE',
-        headers: adminHeaders(),
-        credentials: 'include'
-      });
-      const data = await res.json();
-      if (data?.ok) {
-        setStaffMembers(Array.isArray(data.staff) ? data.staff : []);
+  const handleDeleteStaffMember = (member: StaffMember) => {
+    askConfirm({
+      title: `ถอดสิทธิ์ทีมงาน ${member.displayName}?`,
+      description: `บทบาท ${member.role} จะเข้าหลังบ้านไม่ได้อีก กดเลิกทำหลังถอดเพื่อคืนสิทธิ์เดิมได้`,
+      confirmLabel: 'ยืนยันถอดสิทธิ์',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(`/api/admin/staff/${encodeURIComponent(member.discordUserId)}`, {
+          method: 'DELETE',
+          headers: adminHeaders(),
+          credentials: 'include'
+        });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) {
+          showToast(data?.error || 'ถอดสิทธิ์ทีมงานไม่สำเร็จ', 'warn');
+          return;
+        }
+        setStaffMembers(prev =>
+          Array.isArray(data.staff) ? data.staff : prev.filter(m => m.discordUserId !== member.discordUserId)
+        );
         showToast('ถอดสิทธิ์ทีมงานเรียบร้อย', 'info');
-        loadOwnerConsole();
+        showUndo(`ถอดสิทธิ์ ${member.displayName} แล้ว`, async () => {
+          const undoRes = await fetch('/api/admin/staff', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify({
+              discordUserId: member.discordUserId,
+              displayName: member.displayName,
+              role: member.role,
+              permissions: member.permissions
+            })
+          });
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoData?.ok) {
+            setStaffMembers(prev =>
+              Array.isArray(undoData.staff)
+                ? undoData.staff
+                : [member, ...prev.filter(m => m.discordUserId !== member.discordUserId)]
+            );
+            showToast(`คืนสิทธิ์ทีมงาน ${member.displayName} แล้ว`, 'success');
+            void loadOwnerConsole();
+          } else {
+            showToast(undoData?.error || 'คืนสิทธิ์ทีมงานไม่สำเร็จ', 'error');
+          }
+        }, 'คืนสิทธิ์');
       }
-    } catch {}
+    });
   };
 
   const handleCreateAutoReply = async () => {
@@ -1380,7 +1927,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         showToast(data?.error || 'เพิ่มคำสั่งตอบกลับไม่สำเร็จ', 'warn');
         return;
       }
-      setGuildAutoReplies(Array.isArray(data.autoReplies) ? data.autoReplies : []);
+      if (Array.isArray(data.autoReplies)) {
+        setGuildAutoReplies(data.autoReplies);
+      } else if (data.autoReply) {
+        setGuildAutoReplies(prev => [data.autoReply, ...prev]);
+      }
       setReplyTrigger('');
       setReplyText('');
       setReplyUseEmbed(false);
@@ -1392,22 +1943,52 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleDeleteAutoReply = async (id: number) => {
+  const handleDeleteAutoReply = (rule: GuildAutoReply) => {
     if (!selectedGuildId) return;
-    try {
-      const res = await fetch(
-        `/api/bot/guild-auto-replies/${id}?guildId=${encodeURIComponent(selectedGuildId)}`,
-        {
-          method: 'DELETE',
-          credentials: 'include'
+    askConfirm({
+      title: `ลบคำสั่งตอบกลับ "${rule.triggerText}"?`,
+      description: 'บอทจะหยุดตอบกลับอัตโนมัติสำหรับคำนี้ทันที กดเลิกทำหลังลบเพื่อสร้างกฎเดิมกลับได้',
+      confirmLabel: 'ยืนยันลบคำสั่งตอบกลับ',
+      tone: 'danger',
+      onConfirm: async () => {
+        const res = await fetch(
+          `/api/bot/guild-auto-replies/${rule.id}?guildId=${encodeURIComponent(selectedGuildId)}`,
+          { method: 'DELETE', credentials: 'include' }
+        );
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) {
+          showToast(data?.error || 'ลบคำสั่งตอบกลับไม่สำเร็จ', 'warn');
+          return;
         }
-      );
-      const data = await res.json();
-      if (data?.ok) {
-        setGuildAutoReplies(Array.isArray(data.autoReplies) ? data.autoReplies : []);
+        setGuildAutoReplies(prev =>
+          Array.isArray(data.autoReplies) ? data.autoReplies : prev.filter(r => r.id !== rule.id)
+        );
         showToast('ลบคำสั่งตอบกลับแล้ว', 'info');
+        showUndo(`ลบคำสั่งตอบกลับ "${rule.triggerText}" แล้ว`, async () => {
+          const undoRes = await fetch('/api/bot/guild-auto-replies', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              guildId: selectedGuildId,
+              triggerText: rule.triggerText,
+              matchMode: rule.matchMode,
+              responseText: rule.responseText,
+              useEmbed: rule.useEmbed
+            })
+          });
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoData?.ok) {
+            setGuildAutoReplies(prev =>
+              Array.isArray(undoData.autoReplies) ? undoData.autoReplies : [rule, ...prev]
+            );
+            showToast('สร้างคำสั่งตอบกลับเดิมกลับแล้ว', 'success');
+          } else {
+            showToast(undoData?.error || 'สร้างคำสั่งตอบกลับไม่สำเร็จ', 'error');
+          }
+        }, 'สร้างกลับ');
       }
-    } catch {}
+    });
   };
 
   const handleExportGuildOrdersCsv = () => {
@@ -1453,7 +2034,18 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleAdjustCustomerWallet = async () => {
+  const postWalletAdjust = async (userId: string, delta: number, reason: string, username = '') => {
+    const res = await fetch('/api/bot/users/balance', {
+      method: 'POST',
+      headers: adminHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ userId, delta, amount: delta, reason, username: username || userId, confirmUsername: username || userId, confirmAmount: delta })
+    });
+    const data = await res.json().catch(() => null);
+    return { res, data };
+  };
+
+  const handleAdjustCustomerWallet = () => {
     const cleanId = walletAdjustUserId.trim();
     const delta = Number(walletAdjustDelta);
     if (!/^\d{15,22}$/.test(cleanId)) {
@@ -1461,53 +2053,259 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       return;
     }
     if (!Number.isFinite(delta) || delta === 0) {
-      showToast('กรุณาระบุจำนวนเงินที่ต้องการปรับ (ไม่เท่ากับ 0)', 'warn');
+      showToast('กรุณาระบุจำนวนเงินที่ต้องการปรับ (เริ่มที่ 0 ต้องใส่ยอดที่ไม่เท่ากับ 0)', 'warn');
       return;
     }
-    setSavingWalletAdjust(true);
-    try {
-      const res = await fetch('/api/bot/users/balance', {
-        method: 'POST',
-        headers: adminHeaders(),
-        credentials: 'include',
-        body: JSON.stringify({
-          userId: cleanId,
-          delta,
-          reason: walletAdjustReason.trim() || 'แอดมินปรับยอดเครดิต'
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        showToast(data?.error || 'ปรับยอด Wallet ไม่สำเร็จ', 'error');
-        return;
+    const label = walletAdjustUserLabel || `ลูกค้า #${cleanId.slice(-4)}`;
+    const reason = walletAdjustReason.trim() || 'แอดมินปรับยอดเครดิต';
+    askConfirm({
+      title: 'ยืนยันปรับยอด Wallet ลูกค้า?',
+      description: `ลูกค้า: ${label} · ${delta > 0 ? `เติมเครดิต +฿${delta.toLocaleString('th-TH')}` : `หักเครดิต -฿${Math.abs(delta).toLocaleString('th-TH')}`} · เหตุผล: ${reason} ตรวจชื่อและยอดให้ตรงก่อนยืนยัน กดเลิกทำหลังบันทึกเพื่อปรับยอดคืนได้`,
+      confirmLabel: delta > 0 ? `ยืนยันเติม ฿${delta.toLocaleString('th-TH')}` : `ยืนยันหัก ฿${Math.abs(delta).toLocaleString('th-TH')}`,
+      tone: delta > 0 ? 'warning' : 'danger',
+      onConfirm: async () => {
+        setSavingWalletAdjust(true);
+        try {
+          const { res, data } = await postWalletAdjust(cleanId, delta, reason, label);
+          if (!res.ok || !data?.ok) {
+            showToast(data?.error || 'ปรับยอด Wallet ไม่สำเร็จ', 'error');
+            return;
+          }
+          const nextBalance = Number(data.balance ?? 0);
+          const prevBalance = Number(data.previous ?? nextBalance - delta);
+          setWalletAdjustResult({ label, previous: prevBalance, balance: nextBalance, delta });
+          showToast(`ปรับยอด Wallet ของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
+          setWalletAdjustUserId('');
+          setWalletAdjustUserLabel('');
+          setWalletAdjustDelta('0');
+          await refreshWallet();
+          setCustomerRefreshKey(k => k + 1);
+          void loadOwnerConsole();
+          showUndo(`ปรับยอด Wallet ของ ${label} แล้ว`, async () => {
+            const undo = await postWalletAdjust(cleanId, -delta, `เลิกทำรายการปรับยอด: ${reason}`, label);
+            if (undo.res.ok && undo.data?.ok) {
+              setWalletAdjustResult({
+                label,
+                previous: nextBalance,
+                balance: Number(undo.data.balance ?? prevBalance),
+                delta: -delta
+              });
+              showToast(`ปรับยอด Wallet ของ ${label} คืนแล้ว`, 'success');
+              await refreshWallet();
+              setCustomerRefreshKey(k => k + 1);
+              void loadOwnerConsole();
+            } else {
+              showToast(undo.data?.error || 'เลิกทำรายการปรับยอดไม่สำเร็จ', 'error');
+            }
+          }, 'ปรับยอดคืน');
+        } catch {
+          showToast('ปรับยอด Wallet ไม่สำเร็จ', 'error');
+        } finally {
+          setSavingWalletAdjust(false);
+        }
       }
-      const label = walletAdjustUserLabel || `ลูกค้า #${cleanId.slice(-4)}`;
-      const nextBalance = Number(data.balance ?? 0);
-      const prevBalance = Number(data.previous ?? (nextBalance - delta));
-      setWalletAdjustResult({ label, previous: prevBalance, balance: nextBalance, delta });
-      showToast(`ปรับยอด Wallet ของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
-      setWalletAdjustUserId('');
-      setWalletAdjustUserLabel('');
-      await refreshWallet();
-      setCustomerRefreshKey(k => k + 1);
-      loadOwnerConsole();
-    } catch {
-      showToast('ปรับยอด Wallet ไม่สำเร็จ', 'error');
-    } finally {
-      setSavingWalletAdjust(false);
+    });
+  };
+
+  // ล้างรูปอัปโหลดเก่า 30 วัน (ไฟล์ที่ลบแล้วกู้กลับไม่ได้ จึงยืนยันชัดและไม่หลอกว่ามีเลิกทำ)
+  const handleCleanupUploads = () => {
+    askConfirm({
+      title: 'ล้างรูปอัปโหลดเก่ากว่า 30 วัน?',
+      description:
+        'ไฟล์รูปที่อัปโหลดไว้เกิน 30 วันจะถูกลบถาวรและกู้กลับไม่ได้ หากรูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด',
+      confirmLabel: 'ยืนยันล้างรูปเก่า',
+      tone: 'danger',
+      requireText: 'ล้างรูปเก่า',
+      requireTextHint: 'พิมพ์คำว่า',
+      onConfirm: async () => {
+        setCleaningUploads(true);
+        try {
+          const res = await fetch('/api/admin/uploads/cleanup', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include'
+          });
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.ok) {
+            showToast(`ลบไฟล์อัปโหลดเก่ากว่า 30 วันแล้ว ${data.removed || 0} ไฟล์`, 'success');
+          } else {
+            showToast(data?.error || 'ล้างรูปเก่าไม่สำเร็จ', 'error');
+          }
+        } catch {
+          showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
+        } finally {
+          setCleaningUploads(false);
+        }
+      }
+    });
+  };
+
+  // โควตา AI: แยกปุ่มอัปเกรดแพ็ก ออกจากรีเซ็ตโควตาแพ็กเดิม ทั้งคู่ยืนยัน+เลิกทำคืนแพ็กเดิม
+  const doSetAiQuota = async (guildId: string, planCode: string) => {
+    const res = await fetch('/api/admin/ai-quota', {
+      method: 'POST',
+      headers: adminHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ guildId, planCode })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      showToast(data?.error || 'ตั้งค่าโควตา AI ไม่สำเร็จ', 'error');
+      return false;
     }
+    if (data.quota) {
+      setAiQuotas(prev => {
+        const row: AiQuotaRow = {
+          ...data.quota,
+          guildName: prev.find(q => q.guildId === guildId)?.guildName || data.quota.guildName || ''
+        };
+        return prev.some(q => q.guildId === guildId)
+          ? prev.map(q => (q.guildId === guildId ? row : q))
+          : [row, ...prev];
+      });
+    }
+    void loadOwnerConsole();
+    return true;
+  };
+
+  const handleAiQuotaAction = (mode: 'upgrade' | 'reset') => {
+    const guildId = quotaGuildId.trim();
+    if (!/^\d{15,22}$/.test(guildId)) {
+      showToast('เลือกเซิร์ฟเวอร์หรือกรอก Guild ID ตัวเลข 15–22 หลักก่อน', 'warn');
+      return;
+    }
+    const current = aiQuotas.find(q => q.guildId === guildId) || null;
+    const guildLabel =
+      current?.guildName || aiQuotaGuilds.find(g => g.id === guildId)?.name || `เซิร์ฟเวอร์ #${guildId.slice(-4)}`;
+    if (mode === 'reset' && !current) {
+      showToast('เซิร์ฟนี้ยังไม่มีโควตาเดิมให้รีเซ็ต กรุณาใช้ปุ่มอัปเกรด/ตั้งแพ็กก่อน', 'warn');
+      return;
+    }
+    const targetPlan = mode === 'reset' ? current!.planCode : quotaPlanCode;
+    const targetLabel = AI_PLAN_OPTIONS.find(o => o.code === targetPlan)?.label || targetPlan;
+    askConfirm({
+      title: mode === 'reset' ? 'รีเซ็ตโควตา AI เป็นแพ็กเดิม?' : 'อัปเกรด/ตั้งแพ็กโควตา AI?',
+      description:
+        mode === 'reset'
+          ? `${guildLabel} จะเริ่มนับโควตาใหม่เต็มจำนวนของแพ็กเดิม (${current!.planName} ใช้ไปแล้ว ${current!.usedTokens.toLocaleString('th-TH')}/${current!.monthlyTokenLimit.toLocaleString('th-TH')} โทเคน) โดยไม่เปลี่ยนแพ็ก`
+          : `${guildLabel} จะเปลี่ยนเป็นแพ็ก ${targetLabel} และเริ่มนับโควตาใหม่เต็มจำนวน${current ? ` (เดิม ${current.planName} ใช้ไป ${current.usedTokens.toLocaleString('th-TH')}/${current.monthlyTokenLimit.toLocaleString('th-TH')} โทเคน)` : ''}`,
+      confirmLabel: mode === 'reset' ? 'ยืนยันรีเซ็ตโควตา' : 'ยืนยันอัปเกรดแพ็ก',
+      tone: 'warning',
+      onConfirm: async () => {
+        const ok = await doSetAiQuota(guildId, targetPlan);
+        if (!ok) return;
+        showToast(
+          mode === 'reset' ? `รีเซ็ตโควตา AI ของ ${guildLabel} แล้ว` : `ตั้งแพ็ก AI ${targetLabel} ให้ ${guildLabel} แล้ว`,
+          'success'
+        );
+        if (current && current.planCode !== targetPlan) {
+          showUndo('เปลี่ยนแพ็กโควตา AI แล้ว', async () => {
+            const undone = await doSetAiQuota(guildId, current.planCode);
+            if (undone) showToast(`คืนแพ็กเดิม ${current.planName} แล้ว (โควตาเริ่มนับใหม่)`, 'success');
+          }, 'คืนแพ็กเดิม');
+        }
+      }
+    });
+  };
+
+  // แบน/ปลดแบนลูกค้าจากร้านค้า: ยืนยัน + เลิกทำสลับกลับ + อัปเดตรายชื่อทันที
+  const doStoreBan = async (uid: string, reason: string) => {
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(uid)}/ban`, {
+      method: 'POST',
+      headers: adminHeaders(),
+      credentials: 'include',
+      body: JSON.stringify({ reason })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      showToast(data?.error || 'แบนลูกค้าไม่สำเร็จ', 'error');
+      return false;
+    }
+    setStoreBans(prev => [
+      { discordUserId: uid, reason, bannedBy: 'แอดมิน', createdAt: new Date().toISOString() },
+      ...prev.filter(b => b.discordUserId !== uid)
+    ]);
+    setCustomerRefreshKey(k => k + 1);
+    void loadOwnerConsole();
+    return true;
+  };
+
+  const doStoreUnban = async (uid: string) => {
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(uid)}/ban`, {
+      method: 'DELETE',
+      headers: adminHeaders(),
+      credentials: 'include'
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      showToast(data?.error || 'ปลดแบนลูกค้าไม่สำเร็จ', 'error');
+      return false;
+    }
+    setStoreBans(prev => prev.filter(b => b.discordUserId !== uid));
+    setCustomerRefreshKey(k => k + 1);
+    void loadOwnerConsole();
+    return true;
+  };
+
+  const handleStoreBanCustomer = (uid: string, label: string) => {
+    if (!/^\d{15,22}$/.test(uid)) {
+      showToast('ลูกค้ารายนี้ไม่มี Discord ID ที่ใช้แบนได้', 'warn');
+      return;
+    }
+    askConfirm({
+      title: `แบนลูกค้า ${label} จากร้านค้า?`,
+      description: 'ลูกค้าจะซื้อสินค้าและใช้ Wallet ในร้านไม่ได้จนกว่าจะปลดแบน กดเลิกทำหลังแบนเพื่อปลดกลับได้ทันที',
+      confirmLabel: 'ยืนยันแบนลูกค้า',
+      tone: 'danger',
+      onConfirm: async () => {
+        const ok = await doStoreBan(uid, 'ระงับการใช้งานร้านค้าชั่วคราวโดยแอดมิน');
+        if (ok) {
+          showToast(`แบนลูกค้า ${label} แล้ว`, 'success');
+          showUndo(`แบนลูกค้า ${label} แล้ว`, async () => {
+            if (await doStoreUnban(uid)) showToast(`ปลดแบนลูกค้า ${label} แล้ว`, 'success');
+          }, 'ปลดแบน');
+        }
+      }
+    });
+  };
+
+  const handleStoreUnbanCustomer = (uid: string, label: string) => {
+    const previous = storeBans.find(b => b.discordUserId === uid);
+    askConfirm({
+      title: `ปลดแบนลูกค้า ${label}?`,
+      description: 'ลูกค้าจะกลับมาซื้อสินค้าและใช้ Wallet ในร้านได้อีกครั้ง',
+      confirmLabel: 'ยืนยันปลดแบน',
+      tone: 'warning',
+      onConfirm: async () => {
+        const ok = await doStoreUnban(uid);
+        if (ok) {
+          showToast(`ปลดแบนลูกค้า ${label} แล้ว`, 'success');
+          showUndo(`ปลดแบนลูกค้า ${label} แล้ว`, async () => {
+            if (await doStoreBan(uid, previous?.reason || 'ระงับการใช้งานร้านค้าชั่วคราวโดยแอดมิน')) {
+              showToast(`แบนลูกค้า ${label} อีกครั้งแล้ว`, 'success');
+            }
+          }, 'แบนอีกครั้ง');
+        }
+      }
+    });
   };
 
   const filteredAdminOrders = adminOrders.filter(o => {
-    if (adminOrderFilter === 'pending_review' && o.status !== 'pending_review') return false;
     if (adminOrderFilter === 'service' && o.category !== 'service') return false;
-    if (adminOrderFilter === 'delivered' && o.status !== 'delivered') return false;
+    if (adminOrderFilter !== 'all' && adminOrderFilter !== 'service' && o.status !== adminOrderFilter) return false;
     const q = adminOrderQuery.trim().toLowerCase();
     if (!q) return true;
     return [o.ref, o.title, o.contact, o.discordUserId, o.slipRef, o.giftDiscordId]
       .filter(Boolean)
       .some(val => String(val).toLowerCase().includes(q));
   });
+
+  const adminOrderTotalPages = Math.max(1, Math.ceil(filteredAdminOrders.length / ADMIN_PAGE_SIZE));
+  const safeAdminOrderPage = Math.min(adminOrderPage, adminOrderTotalPages);
+  const pagedAdminOrders = filteredAdminOrders.slice(
+    (safeAdminOrderPage - 1) * ADMIN_PAGE_SIZE,
+    safeAdminOrderPage * ADMIN_PAGE_SIZE
+  );
 
   const handleExportAdminOrdersCsv = () => {
     downloadCsvFile(
@@ -1548,11 +2346,148 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     ...(analytics?.dailySeries || []).map(d => Number(d.revenue || 0))
   );
 
+  // ยอดขายวันนี้จาก dailySeries (จับคู่ด้วยวันที่จริง ไม่เดาว่าตัวสุดท้ายคือวันนี้)
+  const todayKey = new Date().toLocaleDateString('en-CA');
+  const todaySales = (analytics?.dailySeries || []).find(d => String(d.date).slice(0, 10) === todayKey) || null;
+
+  // สรุปลูกค้าจากออเดอร์ที่โหลดมาแล้ว (อัปเดตทันทีเมื่อออเดอร์เปลี่ยน ไม่ต้องค้นซ้ำ)
+  const bannedCustomerIds = new Set(storeBans.map(b => b.discordUserId));
+  const customerRows = (() => {
+    const map = new Map<
+      string,
+      {
+        id: string;
+        label: string;
+        contact: string;
+        orders: number;
+        spent: number;
+        statuses: string[];
+        lastStatus: string;
+        lastRef: string;
+        lastAt: string;
+        banned: boolean;
+      }
+    >();
+    for (const o of adminOrders) {
+      const id = String(o.discordUserId || o.contact || '').trim();
+      if (!id) continue;
+      const row =
+        map.get(id) ||
+        {
+          id,
+          label: o.contact || `ลูกค้า #${id.slice(-4)}`,
+          contact: o.contact || '',
+          orders: 0,
+          spent: 0,
+          statuses: [],
+          lastStatus: o.status,
+          lastRef: o.ref,
+          lastAt: o.createdAt || '',
+          banned: bannedCustomerIds.has(id)
+        };
+      row.orders += 1;
+      if (o.status === 'paid' || o.status === 'delivered') row.spent += Number(o.paidAmount || o.price || 0);
+      if (!row.statuses.includes(o.status)) row.statuses.push(o.status);
+      if ((o.createdAt || '') >= row.lastAt) {
+        row.lastAt = o.createdAt || '';
+        row.lastStatus = o.status;
+        row.lastRef = o.ref;
+      }
+      row.banned = bannedCustomerIds.has(id);
+      map.set(id, row);
+    }
+    return [...map.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  })();
+  const filteredCustomers = customerRows.filter(c => {
+    if (customerStatusFilter === 'banned' && !c.banned) return false;
+    if (
+      customerStatusFilter !== 'all' &&
+      customerStatusFilter !== 'banned' &&
+      !c.statuses.includes(customerStatusFilter)
+    )
+      return false;
+    const q = customerQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [c.id, c.label, c.contact, c.lastRef].some(v => String(v).toLowerCase().includes(q));
+  });
+  const customerTotalPages = Math.max(1, Math.ceil(filteredCustomers.length / ADMIN_PAGE_SIZE));
+  const safeCustomerPage = Math.min(customerPage, customerTotalPages);
+  const pagedCustomers = filteredCustomers.slice(
+    (safeCustomerPage - 1) * ADMIN_PAGE_SIZE,
+    safeCustomerPage * ADMIN_PAGE_SIZE
+  );
+
+  const adminNavItems: AdminNavItem[] =
+    subTab === 'owner'
+      ? [
+          { id: 'admin-owner-analytics', label: 'สรุปยอดขาย', keywords: 'ยอดขาย กราฟ วันนี้ analytics', tab: 'owner' },
+          { id: 'admin-owner-hub', label: 'งานด่วนและลูกค้า 360', keywords: 'คิวงาน ลูกค้า แบน ค้นหา customer', tab: 'owner' },
+          { id: 'admin-owner-customers', label: 'รายชื่อลูกค้า', keywords: 'ลูกค้า ค้นหา แบน wallet customer', tab: 'owner' },
+          { id: 'admin-owner-quota', label: 'โควตา AI', keywords: 'โควตา ai quota อัปเกรด รีเซ็ต', tab: 'owner' },
+          { id: 'admin-owner-bot', label: 'สถานะบอทหลัก', keywords: 'บอท ปิด รีสตาร์ต bot', tab: 'owner' },
+          { id: 'admin-owner-coupons', label: 'เบอร์รับเงินและคูปอง', keywords: 'คูปอง coupon เบอร์รับเงิน', tab: 'owner' },
+          { id: 'admin-owner-arcade', label: 'meovv Arcade', keywords: 'อาร์เคด เกม รางวัล แบน arcade', tab: 'owner' },
+          { id: 'admin-owner-economy', label: 'เช็คอินและแนะนำเพื่อน', keywords: 'เช็คอิน โบนัส แนะนำเพื่อน economy', tab: 'owner' },
+          { id: 'admin-owner-season', label: 'รางวัลซีซัน', keywords: 'ซีซัน รางวัล season', tab: 'owner' },
+          { id: 'admin-owner-site', label: 'ประกาศหน้าร้าน', keywords: 'ประกาศ ปรับปรุง maintenance', tab: 'owner' },
+          { id: 'admin-owner-wallet', label: 'ปรับเครดิต Wallet', keywords: 'wallet เติมเครดิต ปรับยอด ลูกค้า', tab: 'owner' },
+          { id: 'admin-owner-stock', label: 'สินค้าและสต็อกคีย์', keywords: 'สินค้า สต็อก คีย์ stock', tab: 'owner' },
+          { id: 'admin-owner-claims', label: 'เคลมประกัน', keywords: 'เคลม ประกัน คีย์ทดแทน claim', tab: 'owner' },
+          { id: 'admin-owner-orders', label: 'คำสั่งซื้อ', keywords: 'ออเดอร์ สลิป ส่งมอบ คืนเงิน order', tab: 'owner' },
+          { id: 'admin-owner-staff', label: 'ทีมงานและสิทธิ์', keywords: 'ทีมงาน สิทธิ์ rbac staff', tab: 'owner' },
+          { id: 'admin-owner-audit', label: 'บันทึกการทำงาน', keywords: 'audit log ประวัติ', tab: 'owner' },
+          { id: 'admin-guild-server', label: 'ตั้งค่าเฉพาะเซิร์ฟ', keywords: 'เซิร์ฟเวอร์ guild ตั้งค่า', tab: 'guild' },
+          { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง invite', tab: 'invite' }
+        ]
+      : subTab === 'guild'
+        ? [
+            { id: 'admin-guild-server', label: 'เลือกเซิร์ฟเวอร์', keywords: 'เซิร์ฟเวอร์ สิทธิ์ บันทึก', tab: 'guild' },
+            { id: 'admin-guild-identity', label: 'ชื่อบอทและร้านขายยศ', keywords: 'ชื่อบอท เบอร์รับเงิน ยศที่ขาย wallet', tab: 'guild' },
+            { id: 'admin-guild-welcome', label: 'ต้อนรับและ Ticket', keywords: 'ต้อนรับ welcome ticket ตั๋ว', tab: 'guild' },
+            { id: 'admin-guild-analytics', label: 'สถิติประจำเซิร์ฟ', keywords: 'สถิติ รายได้ analytics', tab: 'guild' },
+            { id: 'admin-guild-automod', label: 'Auto-Mod และ XP', keywords: 'automod xp เลเวล เชิญเพื่อน', tab: 'guild' },
+            { id: 'admin-guild-orders', label: 'คำสั่งซื้อยศ', keywords: 'ออเดอร์ยศ สลิป อนุมัติ', tab: 'guild' },
+            { id: 'admin-guild-coupons', label: 'คูปองประจำเซิร์ฟ', keywords: 'คูปอง coupon ส่วนลด', tab: 'guild' },
+            { id: 'admin-guild-grants', label: 'สิทธิ์ยศมีกำหนดเวลา', keywords: 'ยศ หมดอายุ grant', tab: 'guild' },
+            { id: 'admin-guild-autoreply', label: 'ตอบกลับอัตโนมัติ', keywords: 'ตอบกลับ auto reply คำสั่ง', tab: 'guild' },
+            { id: 'admin-owner-analytics', label: 'หลังบ้านร้าน', keywords: 'เจ้าของร้าน ออเดอร์ สต็อก owner', tab: 'owner' },
+            { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง invite', tab: 'invite' }
+          ]
+        : [
+            { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง invite', tab: 'invite' },
+            { id: 'admin-guild-server', label: 'ตั้งค่าเฉพาะเซิร์ฟ', keywords: 'เซิร์ฟเวอร์ guild ตั้งค่า', tab: 'guild' },
+            { id: 'admin-owner-analytics', label: 'หลังบ้านร้าน', keywords: 'เจ้าของร้าน ออเดอร์ สต็อก owner', tab: 'owner' }
+          ];
+  const filteredNavItems = adminNavItems.filter(item => {
+    const q = navQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${item.label} ${item.keywords}`.toLowerCase().includes(q);
+  });
+  const goToAdminSection = (item: AdminNavItem) => {
+    setActiveSection(item.id);
+    if (item.tab !== subTab) setSubTab(item.tab);
+    const scroll = () => {
+      const el = document.getElementById(item.id);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+      return false;
+    };
+    window.setTimeout(() => {
+      if (!scroll()) {
+        window.setTimeout(() => {
+          if (!scroll()) showToast('ส่วนนี้ยังไม่พร้อมแสดง (อาจต้องปลดล็อกสิทธิ์หรือรอโหลดข้อมูลก่อน)', 'info');
+        }, 450);
+      }
+    }, 90);
+  };
+
   return (
-    <div className="max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
-      <section className="glass-panel rounded-[28px] p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-5 md:pt-8 pb-36 md:pb-20 space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
+      <section className="glass-panel rounded-[28px] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
         <div className="space-y-2 max-w-2xl">
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance] break-words">
             จัดการบอทและร้านขายยศประจำเซิร์ฟ
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
@@ -1560,7 +2495,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           </p>
         </div>
 
-        <div className="tactile-group self-start lg:self-auto">
+        <div className="tactile-group self-start lg:self-auto flex flex-wrap max-w-full">
           <button
             type="button"
             data-active={subTab === 'guild'}
@@ -1592,11 +2527,52 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         </div>
       </section>
 
+      <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-6 lg:items-start">
+        <aside className="glass-panel rounded-[26px] p-3 sm:p-4 mb-6 lg:mb-0 lg:sticky lg:top-24 space-y-3 min-w-0">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={navQuery}
+              onChange={e => setNavQuery(e.target.value)}
+              placeholder="ค้นหาเมนู / ส่วนงาน..."
+              aria-label="ค้นหาเมนูและส่วนงานแอดมิน"
+              className="glass-input w-full rounded-full pl-8 pr-3.5 py-2 text-xs"
+            />
+          </div>
+          <nav
+            aria-label="เมนูส่วนงานแอดมิน"
+            className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1.5 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0"
+          >
+            {filteredNavItems.map(item => (
+              <button
+                key={`${item.tab}-${item.id}-${item.label}`}
+                type="button"
+                onClick={() => goToAdminSection(item)}
+                className={`shrink-0 lg:shrink whitespace-nowrap lg:whitespace-normal text-left px-3.5 py-2 rounded-full lg:rounded-2xl text-xs font-semibold cursor-pointer transition-colors ${
+                  activeSection === item.id && item.tab === subTab
+                    ? 'bg-white text-zinc-950'
+                    : 'bg-white/[0.04] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1]'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            {filteredNavItems.length === 0 && (
+              <p className="text-[11px] text-zinc-400 px-2 py-1.5 whitespace-nowrap">
+                ไม่พบเมนูที่ตรงกับ "{navQuery}" ลองคำอื่น เช่น ออเดอร์ คูปอง สต็อก
+              </p>
+            )}
+          </nav>
+        </aside>
+        <div className="min-w-0 space-y-6">
       {subTab === 'invite' ? (
-        <InvitePage embedded />
+        <div id="admin-invite" className="scroll-mt-24 min-w-0">
+          <InvitePage embedded />
+        </div>
       ) : subTab === 'guild' ? (
         !auth?.authenticated ? (
-          <div className="glass-panel rounded-[26px] p-6 sm:p-10 text-center space-y-4">
+          <div className="glass-panel rounded-[26px] p-4 sm:p-6 sm:p-10 text-center space-y-4">
             <h2 className="text-lg font-extrabold text-white">เข้าสู่ระบบ Discord เพื่อตั้งค่าบอทในเซิร์ฟของคุณ</h2>
             <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
               บัญชีที่มีสิทธิ์ Admin / Manage Server ของเซิร์ฟไหน สามารถปรับชื่อเล่นบอท สียศ เบอร์รับเงิน และเปิดหน้าร้านขายยศของเซิร์ฟนั้นได้ทันที
@@ -1619,7 +2595,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
           </div>
         ) : (auth.managedGuilds || []).length === 0 ? (
-          <div className="glass-panel rounded-[26px] p-6 sm:p-10 text-center space-y-4">
+          <div className="glass-panel rounded-[26px] p-4 sm:p-6 sm:p-10 text-center space-y-4">
             <h2 className="text-lg font-extrabold text-white">บัญชีนี้ยังไม่มีเซิร์ฟเวอร์ที่มีสิทธิ์ตั้งค่าบอท</h2>
             <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
               ต้องเป็นบัญชีที่มีสิทธิ์ <strong className="text-white">Administrator</strong> หรือ{' '}
@@ -1645,7 +2621,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         ) : (
           <div className="space-y-6">
             {/* Server Selector Bar + Permission Check */}
-            <div className="glass-panel rounded-[26px] p-5 space-y-4">
+            <div id="admin-guild-server" className="glass-panel rounded-[26px] p-4 sm:p-5 space-y-4 scroll-mt-24">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                 <div className="flex-1 min-w-0">
                   <label className="block text-[11px] text-zinc-400 mb-1.5">เลือกเซิร์ฟเวอร์ที่ต้องการตั้งค่า</label>
@@ -1735,7 +2711,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Identity + Wallet Phone */}
-              <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+              <div id="admin-guild-identity" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24 min-w-0">
                 <h2 className="text-sm font-bold text-white">ชื่อบอท สียศ และเบอร์รับเงินประจำเซิร์ฟ</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1771,13 +2747,29 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs text-zinc-300 mb-1.5">เบอร์ TrueMoney รับเงิน (แยกต่อเซิร์ฟ)</label>
-                    <input
-                      type="tel"
-                      value={settings.walletPhone}
-                      onChange={e => setSettings(prev => ({ ...prev, walletPhone: e.target.value }))}
-                      placeholder="09xxxxxxxx"
-                      className="glass-input w-full rounded-full px-4 py-2 text-xs font-mono"
-                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type={showGuildPhone ? 'tel' : 'password'}
+                        value={settings.walletPhone}
+                        onChange={e => setSettings(prev => ({ ...prev, walletPhone: e.target.value }))}
+                        placeholder="09xxxxxxxx"
+                        autoComplete="off"
+                        className="glass-input flex-1 min-w-0 rounded-full px-4 py-2 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowGuildPhone(v => !v)}
+                        className="btn-glass px-3 py-2 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {showGuildPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span>{showGuildPhone ? 'ซ่อนเบอร์' : 'แสดงเบอร์'}</span>
+                      </button>
+                    </div>
+                    {settings.walletPhone && !showGuildPhone && (
+                      <p className="text-[11px] text-zinc-500 mt-1">
+                        เบอร์ที่บันทึก: <MaskedValue value={settings.walletPhone} kind="phone" label="เบอร์รับเงิน" />
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs text-zinc-300 mb-1.5">ห้องแจ้งเตือนสลิป/อั่งเปา</label>
@@ -1809,6 +2801,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </button>
                   </div>
 
+                  {settings.roleShopItems.length === 0 && (
+                    <AdminEmptyState
+                      title="ยังไม่มียศที่เปิดขาย"
+                      description="กดปุ่มเพิ่มยศที่ขาย แล้วเลือกยศสมาชิกธรรมดา ตั้งราคา และกดบันทึกการตั้งค่าเซิร์ฟนี้"
+                    />
+                  )}
                   {settings.roleShopItems.map((item, idx) => (
                     <div
                       key={idx}
@@ -1832,10 +2830,25 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         <button
                           type="button"
                           onClick={() =>
-                            setSettings(prev => ({
-                              ...prev,
-                              roleShopItems: prev.roleShopItems.filter((_, i) => i !== idx)
-                            }))
+                            askConfirm({
+                              title: `ลบยศที่ขาย "${item.title}"?`,
+                              description: 'รายการนี้จะหายจากแบบฟอร์ม กดเลิกทำหลังลบเพื่อคืนรายการเดิมได้ (ยังไม่บันทึกจนกว่าจะกดบันทึกการตั้งค่าเซิร์ฟ)',
+                              confirmLabel: 'ยืนยันลบยศที่ขาย',
+                              tone: 'danger',
+                              onConfirm: () => {
+                                setSettings(prev => ({
+                                  ...prev,
+                                  roleShopItems: prev.roleShopItems.filter((_, i) => i !== idx)
+                                }));
+                                showUndo(`ลบยศที่ขาย "${item.title}" แล้ว`, () => {
+                                  setSettings(prev => {
+                                    const next = [...prev.roleShopItems];
+                                    next.splice(Math.min(idx, next.length), 0, item);
+                                    return { ...prev, roleShopItems: next };
+                                  });
+                                });
+                              }
+                            })
                           }
                           aria-label="ลบยศ"
                           className="w-8 h-8 rounded-full text-rose-400 hover:bg-rose-500/15 flex justify-center items-center shrink-0 cursor-pointer"
@@ -1944,7 +2957,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
 
               {/* Welcome & Tickets */}
-              <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+              <div id="admin-guild-welcome" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24 min-w-0">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-white">ข้อความต้อนรับและห้อง Ticket</h2>
                   <label className="inline-flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
@@ -2062,7 +3075,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </p>
                   </div>
                   {tickets.length === 0 ? (
-                    <p className="text-xs text-zinc-400">ยังไม่มี Ticket ในเซิร์ฟเวอร์นี้</p>
+                    <AdminEmptyState title="ยังไม่มี Ticket ในเซิร์ฟเวอร์นี้" description="เมื่อสมาชิกเปิด Ticket รายการและบันทึกแชทจะแสดงที่นี่" />
                   ) : (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
                       {tickets.slice(0, 12).map(t => (
@@ -2092,7 +3105,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                             {t.status === 'open' && (
                               <button
                                 type="button"
-                                onClick={() => handleCloseTicket(t.channelId)}
+                                onClick={() => handleCloseTicket(t.channelId, t.openerTag)}
                                 className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 text-[11px] font-semibold cursor-pointer"
                               >
                                 ปิด & ลบห้อง
@@ -2109,7 +3122,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
             {/* Guild Analytics Summary */}
             {guildAnalytics && (
-              <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+              <div id="admin-guild-analytics" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
                     <BarChart3 className="w-4 h-4 text-rose-300" />
@@ -2149,7 +3162,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             )}
 
             {/* Auto-Mod, Anti-Raid & XP Leveling + Invite Tracker */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div id="admin-guild-automod" className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-mt-24">
               <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
@@ -2428,7 +3441,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       + เพิ่มรางวัล
                     </button>
                   </div>
-                  {(settings.leveling?.roleRewards || []).length > 0 && (
+                  {(settings.leveling?.roleRewards || []).length === 0 ? (
+                    <AdminEmptyState
+                      title="ยังไม่มีรางวัลยศตามเลเวล"
+                      description="เลือกเลเวลและยศรางวัลด้านบน แล้วกดเพิ่มรางวัล จากนั้นบันทึกการตั้งค่าเซิร์ฟ"
+                    />
+                  ) : (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {(settings.leveling?.roleRewards || []).map(rw => {
                         const roleName = resources.roles.find(r => r.id === rw.roleId)?.name || rw.roleId;
@@ -2443,13 +3461,38 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               type="button"
                               aria-label={`ลบรางวัลเลเวล ${rw.level}`}
                               onClick={() =>
-                                setSettings(prev => ({
-                                  ...prev,
-                                  leveling: {
-                                    ...(prev.leveling || DEFAULT_LEVELING),
-                                    roleRewards: (prev.leveling?.roleRewards || []).filter(x => x.level !== rw.level)
+                                askConfirm({
+                                  title: `ลบรางวัลยศเลเวล ${rw.level}?`,
+                                  description: `สมาชิกที่ถึงเลเวล ${rw.level} จะไม่ได้รับยศ @${roleName} อัตโนมัติอีก กดเลิกทำหลังลบเพื่อคืนรางวัลเดิมได้ (ยังไม่บันทึกจนกว่าจะกดบันทึกการตั้งค่าเซิร์ฟ)`,
+                                  confirmLabel: 'ยืนยันลบรางวัล',
+                                  tone: 'danger',
+                                  onConfirm: () => {
+                                    setSettings(prev => ({
+                                      ...prev,
+                                      leveling: {
+                                        ...(prev.leveling || DEFAULT_LEVELING),
+                                        roleRewards: (prev.leveling?.roleRewards || []).filter(
+                                          x => x.level !== rw.level
+                                        )
+                                      }
+                                    }));
+                                    showUndo(`ลบรางวัลยศเลเวล ${rw.level} แล้ว`, () => {
+                                      setSettings(prev => {
+                                        const cur = prev.leveling || DEFAULT_LEVELING;
+                                        return {
+                                          ...prev,
+                                          leveling: {
+                                            ...cur,
+                                            roleRewards: [
+                                              ...cur.roleRewards.filter(x => x.level !== rw.level),
+                                              rw
+                                            ].sort((a, b) => a.level - b.level)
+                                          }
+                                        };
+                                      });
+                                    });
                                   }
-                                }))
+                                })
                               }
                               className="text-zinc-400 hover:text-rose-300 cursor-pointer"
                             >
@@ -2485,7 +3528,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                   {guildBoardView === 'xp' ? (
                     guildXp.length === 0 ? (
-                      <p className="text-xs text-zinc-400">ยังไม่มีสถิติ XP ในเซิร์ฟเวอร์นี้</p>
+                      <AdminEmptyState title="ยังไม่มีสถิติ XP ในเซิร์ฟเวอร์นี้" description="เปิดระบบ XP และให้สมาชิกเริ่มแชท อันดับจะแสดงที่นี่" />
                     ) : (
                       <div className="space-y-1 max-h-36 overflow-y-auto">
                         {guildXp.slice(0, 8).map(u => (
@@ -2504,7 +3547,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       </div>
                     )
                   ) : guildInvites.length === 0 ? (
-                    <p className="text-xs text-zinc-400">ยังไม่มีสถิติ Invite Tracker</p>
+                    <AdminEmptyState title="ยังไม่มีสถิติ Invite Tracker" description="เมื่อมีสมาชิกเชิญเพื่อนเข้าเซิร์ฟ อันดับผู้เชิญจะแสดงที่นี่" />
                   ) : (
                     <div className="space-y-1 max-h-36 overflow-y-auto">
                       {guildInvites.slice(0, 8).map(inv => (
@@ -2527,7 +3570,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
 
             {/* Guild Role Shop Orders Verification Panel */}
-            <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+            <div id="admin-guild-orders" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
@@ -2551,11 +3594,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
 
               {guildOrders.length === 0 ? (
-                <p className="text-xs text-zinc-400">ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้</p>
+                <AdminEmptyState title="ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้" description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟ ออเดอร์และสลิปจะแสดงที่นี่" />
               ) : (
                 <div className="space-y-2.5">
                   {guildOrders.map(o => {
                     const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
+                    const deliverBlockReason =
+                      o.status === 'pending_payment'
+                        ? 'ยังไม่ชำระเงิน ส่งมอบไม่ได้'
+                        : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
+                          ? 'ไม่พบหลักฐานสลิป อนุมัติไม่ได้'
+                          : '';
                     return (
                       <div
                         key={o.ref}
@@ -2604,20 +3653,29 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           )}
                           {o.status !== 'delivered' && o.status !== 'cancelled' && (
                             <>
+                              <span className="inline-flex flex-col items-start gap-1">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(deliverBlockReason)}
+                                  title={deliverBlockReason || undefined}
+                                  onClick={() => handleGuildOrderStatus(o, 'delivered')}
+                                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold ${
+                                    deliverBlockReason
+                                      ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
+                                      : o.status === 'pending_review'
+                                        ? 'bg-amber-400 text-zinc-950 cursor-pointer'
+                                        : 'bg-emerald-500/20 text-emerald-200 cursor-pointer'
+                                  }`}
+                                >
+                                  อนุมัติและมอบยศ
+                                </button>
+                                {deliverBlockReason && (
+                                  <span className="text-[10px] text-amber-300">{deliverBlockReason}</span>
+                                )}
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => handleGuildOrderStatus(o.ref, 'delivered')}
-                                className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
-                                  o.status === 'pending_review'
-                                    ? 'bg-amber-400 text-zinc-950'
-                                    : 'bg-emerald-500/20 text-emerald-200'
-                                }`}
-                              >
-                                อนุมัติและมอบยศ
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleGuildOrderStatus(o.ref, 'cancelled')}
+                                onClick={() => handleGuildOrderStatus(o, 'cancelled')}
                                 className="px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-200 text-[11px] font-semibold cursor-pointer"
                               >
                                 ยกเลิก
@@ -2633,7 +3691,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
             {/* Guild Coupons & Expiring Role Grants */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-3">
+              <div id="admin-guild-coupons" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <div>
                   <h2 className="text-sm font-bold text-white">คูปองส่วนลดประจำร้านเซิร์ฟนี้ ({guildCoupons.length})</h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
@@ -2664,7 +3722,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </button>
                 </div>
                 {guildCoupons.length === 0 ? (
-                  <p className="text-xs text-zinc-400">ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้</p>
+                  <AdminEmptyState title="ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้" description="สร้างโค้ดด้านบนเพื่อใช้กับลิงก์ร้านขายยศของเซิร์ฟนี้เท่านั้น" />
                 ) : (
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {guildCoupons.map(c => (
@@ -2685,7 +3743,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         <button
                           type="button"
                           aria-label={`ลบโค้ด ${c.code}`}
-                          onClick={() => handleDeleteGuildCoupon(c.code)}
+                          onClick={() => handleDeleteGuildCoupon(c)}
                           className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2696,7 +3754,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 )}
               </div>
 
-              <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-3">
+              <div id="admin-guild-grants" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <div>
                   <h2 className="text-sm font-bold text-white">สิทธิ์ยศแบบมีกำหนดเวลา ({guildRoleGrants.length})</h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
@@ -2704,7 +3762,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </p>
                 </div>
                 {guildRoleGrants.length === 0 ? (
-                  <p className="text-xs text-zinc-400">ยังไม่มียศแบบกำหนดเวลาที่มอบในเซิร์ฟนี้</p>
+                  <AdminEmptyState title="ยังไม่มียศแบบกำหนดเวลาที่มอบในเซิร์ฟนี้" description="เมื่อมอบยศแบบมีวันหมดอายุ รายการและวันถอดยศจะแสดงที่นี่" />
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto">
                     {guildRoleGrants.map(gr => (
@@ -2735,7 +3793,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
 
             {/* Guild Custom Auto-Replies Panel */}
-            <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+            <div id="admin-guild-autoreply" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
@@ -2797,9 +3855,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                 <div className="lg:col-span-7 space-y-1.5 max-h-48 overflow-y-auto">
                   {guildAutoReplies.length === 0 ? (
-                    <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 text-xs text-zinc-400">
-                      ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้
-                    </div>
+<AdminEmptyState title="ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้" description="เพิ่มคำทริกเกอร์ด้านซ้ายเพื่อให้บอทตอบกลับสมาชิกทันที" />
                   ) : (
                     guildAutoReplies.map(rule => (
                       <div
@@ -2819,7 +3875,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         <button
                           type="button"
                           aria-label={`ลบคำสั่งตอบกลับ ${rule.triggerText}`}
-                          onClick={() => handleDeleteAutoReply(rule.id)}
+                          onClick={() => handleDeleteAutoReply(rule)}
                           className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2833,7 +3889,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           </div>
         )
       ) : !adminUnlocked ? (
-        <div className="glass-panel rounded-[26px] p-6 sm:p-8 max-w-md mx-auto space-y-4">
+        <div className="glass-panel rounded-[26px] p-4 sm:p-8 max-w-md mx-auto space-y-4">
           <div className="flex items-center gap-2 text-white font-extrabold text-base">
             <Lock className="w-4 h-4 text-amber-300" />
             <span>ปลดล็อกสิทธิ์เจ้าของร้าน</span>
@@ -2880,7 +3936,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </span>
             </div>
             {ownerAuthInfo.isOwner && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <button
                   type="button"
                   onClick={handleDownloadBackup}
@@ -2889,7 +3945,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <Download className="w-3.5 h-3.5" />
                   <span>สำรองข้อมูล (.json)</span>
                 </button>
-                <label className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
+                <label
+                  title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
+                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer bg-rose-500/10 border border-rose-400/30 text-rose-100 hover:bg-rose-500/20"
+                >
                   <Upload className="w-3.5 h-3.5" />
                   <span>กู้คืนจากไฟล์สำรอง</span>
                   <input
@@ -2902,13 +3962,23 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     }}
                   />
                 </label>
+                <button
+                  type="button"
+                  disabled={cleaningUploads}
+                  onClick={handleCleanupUploads}
+                  title="ลบไฟล์รูปอัปโหลดเก่ากว่า 30 วันถาวร ต้องพิมพ์คำยืนยัน"
+                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer bg-rose-500/10 border border-rose-400/30 text-rose-100 hover:bg-rose-500/20 disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{cleaningUploads ? 'กำลังล้างรูปเก่า...' : 'ล้างรูปเก่า 30 วัน'}</span>
+                </button>
               </div>
             )}
           </div>
 
           {/* Owner Analytics KPIs & 7-Day Chart */}
           {ownerAuthInfo.isOwner && analytics && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-5">
+            <div id="admin-owner-analytics" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-5 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-rose-400" />
@@ -2916,9 +3986,18 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-400/25">
+                  <div className="text-[11px] text-rose-200">ยอดขายรวมวันนี้</div>
+                  <div className="text-2xl font-extrabold font-mono tabular-nums text-white mt-1">
+                    ฿{Number(todaySales?.revenue || 0).toLocaleString('th-TH')}
+                  </div>
+                  <div className="text-[11px] text-zinc-400 mt-0.5">
+                    {todaySales ? `${todaySales.orders} ออเดอร์ที่ชำระแล้ววันนี้` : 'ยังไม่มียอดขายที่ชำระแล้ววันนี้'}
+                  </div>
+                </div>
                 <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <div className="text-[11px] text-zinc-400">ยอดขายรวม</div>
+                  <div className="text-[11px] text-zinc-400">ยอดขายรวมทั้งหมด</div>
                   <div className="text-2xl font-extrabold font-mono tabular-nums text-white mt-1">
                     ฿{Number(analytics.webRevenue || 0).toLocaleString('th-TH')}
                   </div>
@@ -2943,33 +4022,60 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
               </div>
 
-              {analytics.dailySeries && analytics.dailySeries.length > 0 && (
+              {analytics.dailySeries && analytics.dailySeries.length > 0 ? (
                 <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-                  <div className="text-xs text-zinc-400">ยอดขายย้อนหลัง 7 วัน</div>
+                  <div className="text-xs text-zinc-400">
+                    กราฟยอดขายย้อนหลัง 7 วัน (แท่งสีชมพูเข้มคือวันนี้ ฿
+                    {Number(todaySales?.revenue || 0).toLocaleString('th-TH')})
+                  </div>
                   <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
                     {analytics.dailySeries.map(day => {
                       const pct = Math.max(8, Math.round((Number(day.revenue || 0) / maxDailyRevenue) * 100));
+                      const isToday = String(day.date).slice(0, 10) === todayKey;
                       return (
-                        <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1.5">
+                        <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1.5 min-w-0">
+                          <span
+                            className={`text-[10px] font-mono tabular-nums truncate max-w-full ${
+                              isToday ? 'text-rose-200 font-bold' : 'text-zinc-500'
+                            }`}
+                          >
+                            ฿{Number(day.revenue || 0).toLocaleString('th-TH')}
+                          </span>
                           <div className="w-full flex-1 flex items-end justify-center">
                             <div
-                              title={`${day.date}: ฿${day.revenue} (${day.orders} ออเดอร์)`}
+                              title={`${day.date}: ฿${day.revenue} (${day.orders} ออเดอร์)${isToday ? ' · วันนี้' : ''}`}
                               style={{ height: `${pct}%` }}
-                              className="w-full max-w-[34px] rounded-t-lg bg-gradient-to-t from-rose-500/60 to-white/85"
+                              className={`w-full max-w-[34px] rounded-t-lg ${
+                                isToday
+                                  ? 'bg-gradient-to-t from-rose-600 to-rose-300 ring-1 ring-rose-200/60'
+                                  : 'bg-gradient-to-t from-rose-500/40 to-white/70'
+                              }`}
                             />
                           </div>
-                          <span className="text-[10px] font-mono tabular-nums text-zinc-400">{day.label}</span>
+                          <span
+                            className={`text-[10px] font-mono tabular-nums ${
+                              isToday ? 'text-rose-200 font-bold' : 'text-zinc-400'
+                            }`}
+                          >
+                            {isToday ? 'วันนี้' : day.label}
+                          </span>
                         </div>
                       );
                     })}
                   </div>
                 </div>
+              ) : (
+                <AdminEmptyState
+                  title="ยังไม่มีข้อมูลกราฟยอดขายรายวัน"
+                  description="เมื่อมีออเดอร์ที่ชำระแล้ว กราฟยอดขายย้อนหลัง 7 วันและยอดวันนี้จะแสดงที่นี่"
+                />
               )}
             </div>
           )}
 
           {/* Action Queue & Customer 360 Hub */}
           {(ownerAuthInfo.isOwner || hasPerm('orders')) && (
+            <div id="admin-owner-hub" className="scroll-mt-24 min-w-0">
             <AdminUpgradeHub
               isOwner={ownerAuthInfo.isOwner}
               canOrders={hasPerm('orders')}
@@ -2980,15 +4086,272 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 showToast(msg, tone === 'warn' ? 'info' : (tone || 'info'))
               }
             />
+            </div>
+          )}
+
+
+          {/* รายชื่อลูกค้าจากออเดอร์ล่าสุด: ค้นหา/กรองสถานะ/แบ่งหน้า/แบน */}
+          {hasPerm('orders') && (
+            <div id="admin-owner-customers" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Users className="w-4 h-4 text-sky-300" />
+                    <span>รายชื่อลูกค้า ({filteredCustomers.length}/{customerRows.length})</span>
+                  </h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">
+                    สรุปจากออเดอร์ที่โหลดมา อัปเดตทันทีเมื่อออเดอร์หรือสถานะแบนเปลี่ยน ไม่ต้องค้นซ้ำ
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={customerQuery}
+                      onChange={e => {
+                        setCustomerQuery(e.target.value);
+                        setCustomerPage(1);
+                      }}
+                      placeholder="ค้นหาชื่อ, Discord ID, เลขออเดอร์..."
+                      aria-label="ค้นหาลูกค้า"
+                      className="glass-input rounded-full pl-8 pr-3.5 py-1.5 text-xs w-56 max-w-full"
+                    />
+                  </div>
+                  <select
+                    value={customerStatusFilter}
+                    onChange={e => {
+                      setCustomerStatusFilter(e.target.value as typeof customerStatusFilter);
+                      setCustomerPage(1);
+                    }}
+                    aria-label="กรองลูกค้าตามสถานะออเดอร์"
+                    className="glass-input rounded-full px-3 py-1.5 text-xs"
+                  >
+                    <option value="all">ทุกสถานะ</option>
+                    <option value="pending_payment">มีออเดอร์รอชำระเงิน</option>
+                    <option value="pending_review">มีสลิปรอตรวจสอบ</option>
+                    <option value="paid">ชำระแล้ว</option>
+                    <option value="delivered">ส่งมอบแล้ว</option>
+                    <option value="cancelled">เคยยกเลิก</option>
+                    <option value="banned">ถูกแบนจากร้านค้า</option>
+                  </select>
+                </div>
+              </div>
+              {pagedCustomers.length === 0 ? (
+                <AdminEmptyState
+                  title={customerRows.length === 0 ? 'ยังไม่มีลูกค้าจากออเดอร์' : 'ไม่พบลูกค้าที่ตรงกับตัวกรอง'}
+                  description={
+                    customerRows.length === 0
+                      ? 'เมื่อมีคำสั่งซื้อเข้ามา รายชื่อลูกค้าจะสรุปแสดงที่นี่อัตโนมัติ'
+                      : 'ลองล้างคำค้นหาหรือเปลี่ยนสถานะที่กรอง'
+                  }
+                />
+              ) : (
+                <div className="space-y-2">
+                  {pagedCustomers.map(c => (
+                    <div
+                      key={c.id}
+                      className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-white truncate">{c.label}</span>
+                          {c.banned && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-200 text-[10px] font-bold">
+                              แบนจากร้านค้าอยู่
+                            </span>
+                          )}
+                          <span className="text-zinc-400">
+                            ล่าสุด: {ORDER_STATUS_THAI[c.lastStatus]?.label || c.lastStatus} · {c.lastRef}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-zinc-400 font-mono tabular-nums truncate">
+                          {c.id} · {c.orders} ออเดอร์ · ยอดชำระรวม ฿{c.spent.toLocaleString('th-TH')}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {ownerAuthInfo.isOwner && /^\d{15,22}$/.test(c.id) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWalletAdjustUserId(c.id);
+                              setWalletAdjustUserLabel(c.label);
+                              setWalletAdjustDelta('0');
+                              goToAdminSection({
+                                id: 'admin-owner-wallet',
+                                label: 'ปรับเครดิต Wallet',
+                                keywords: 'wallet',
+                                tab: 'owner'
+                              });
+                            }}
+                            className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Wallet className="w-3 h-3" />
+                            <span>ปรับ Wallet</span>
+                          </button>
+                        )}
+                        {ownerAuthInfo.isOwner &&
+                          (c.banned ? (
+                            <button
+                              type="button"
+                              onClick={() => handleStoreUnbanCustomer(c.id, c.label)}
+                              className="px-3 py-1.5 rounded-full bg-emerald-500/20 text-emerald-200 text-[11px] font-semibold cursor-pointer"
+                            >
+                              ปลดแบน
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleStoreBanCustomer(c.id, c.label)}
+                              className="px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Ban className="w-3 h-3" />
+                              <span>แบนลูกค้า</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <AdminPagination
+                page={safeCustomerPage}
+                totalPages={customerTotalPages}
+                total={filteredCustomers.length}
+                onPage={setCustomerPage}
+              />
+            </div>
+          )}
+
+          {/* โควตา AI: ใช้ไป/คงเหลือ/ทั้งหมด แยกอัปเกรดออกจากรีเซ็ต */}
+          {ownerAuthInfo.isOwner && (
+            <div id="admin-owner-quota" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-cyan-300" />
+                  <span>โควตา AI ประจำเซิร์ฟเวอร์</span>
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  ปุ่มอัปเกรดใช้เปลี่ยนแพ็ก ส่วนปุ่มรีเซ็ตใช้เริ่มนับโควตาใหม่ของแพ็กเดิมโดยไม่เปลี่ยนแพ็ก
+                </p>
+              </div>
+              {!quotaLoaded ? (
+                <AdminEmptyState
+                  title="ยังโหลดข้อมูลโควตา AI ไม่ได้"
+                  description="รอข้อมูลจากระบบโควตา หากค้างนานให้กดโหลดหน้าใหม่หรือตรวจว่าเซิร์ฟเวอร์เชื่อมต่ออยู่"
+                />
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {aiQuotaGuilds.length > 0 ? (
+                      <select
+                        value={quotaGuildId}
+                        onChange={e => setQuotaGuildId(e.target.value)}
+                        aria-label="เลือกเซิร์ฟเวอร์สำหรับโควตา AI"
+                        className="glass-input flex-1 min-w-[200px] rounded-full px-3.5 py-2 text-xs"
+                      >
+                        {aiQuotaGuilds.map(g => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                            {g.memberCount ? ` (${g.memberCount} คน)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={quotaGuildId}
+                        onChange={e => setQuotaGuildId(e.target.value)}
+                        placeholder="วาง Guild ID ตัวเลข 15–22 หลัก"
+                        aria-label="Guild ID สำหรับโควตา AI"
+                        className="glass-input flex-1 min-w-[200px] rounded-full px-3.5 py-2 text-xs font-mono"
+                      />
+                    )}
+                    <select
+                      value={quotaPlanCode}
+                      onChange={e => setQuotaPlanCode(e.target.value)}
+                      aria-label="เลือกแพ็กโควตา AI ที่จะอัปเกรด"
+                      className="glass-input rounded-full px-3 py-2 text-xs"
+                    >
+                      {AI_PLAN_OPTIONS.map(o => (
+                        <option key={o.code} value={o.code}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleAiQuotaAction('upgrade')}
+                      className="rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 px-4 py-2 text-xs font-bold text-cyan-100 cursor-pointer"
+                    >
+                      อัปเกรดแพ็ก
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!aiQuotas.some(q => q.guildId === quotaGuildId.trim())}
+                      title={
+                        aiQuotas.some(q => q.guildId === quotaGuildId.trim())
+                          ? 'เริ่มนับโควตาใหม่ของแพ็กเดิม'
+                          : 'เซิร์ฟนี้ยังไม่มีโควตาเดิมให้รีเซ็ต'
+                      }
+                      onClick={() => handleAiQuotaAction('reset')}
+                      className="rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 px-4 py-2 text-xs font-bold text-amber-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      รีเซ็ตโควตาแพ็กเดิม
+                    </button>
+                  </div>
+                  {aiQuotas.length === 0 ? (
+                    <AdminEmptyState
+                      title="ยังไม่มีเซิร์ฟเวอร์ที่ตั้งโควตา AI"
+                      description="เลือกเซิร์ฟเวอร์และแพ็กด้านบน แล้วกดอัปเกรดแพ็กเพื่อเริ่มใช้งาน"
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {aiQuotas.map(q => {
+                        const pct =
+                          q.monthlyTokenLimit > 0
+                            ? Math.min(100, Math.round((q.usedTokens / q.monthlyTokenLimit) * 100))
+                            : 0;
+                        return (
+                          <div key={q.guildId} className="rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-3 text-xs space-y-1.5 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-white truncate">
+                                {q.guildName || `เซิร์ฟเวอร์ #${q.guildId.slice(-4)}`}
+                              </span>
+                              <span className="text-cyan-200 font-semibold shrink-0">{q.planName}</span>
+                            </div>
+                            <div className="text-zinc-300 tabular-nums">
+                              ใช้ไป {q.usedTokens.toLocaleString('th-TH')} · คงเหลือ{' '}
+                              {q.remainingTokens.toLocaleString('th-TH')} · ทั้งหมด{' '}
+                              {q.monthlyTokenLimit.toLocaleString('th-TH')} โทเคน
+                            </div>
+                            <div className="h-2 rounded-full bg-white/[0.07] overflow-hidden" aria-hidden="true">
+                              <div
+                                className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-400' : pct >= 70 ? 'bg-amber-300' : 'bg-cyan-300'}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="text-[11px] text-zinc-500 tabular-nums">
+                              ใช้แล้ว {pct}%
+                              {q.resetAt ? ` · รีเซ็ตรอบถัดไป ${new Date(q.resetAt).toLocaleDateString('th-TH')}` : ''}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           )}
 
           {/* Bot Power & Shop Config */}
           {(ownerAuthInfo.isOwner || hasPerm('coupons')) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {ownerAuthInfo.isOwner && (
-                <div className="glass-panel rounded-[26px] p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
+                <div id="admin-owner-bot" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
                       <h2 className="text-sm font-bold text-white">สถานะบอทหลัก</h2>
                       <p className="text-xs text-zinc-400">
                         {botRunning ? `ออนไลน์ (${botTag || 'meovv'})` : 'ปิดอยู่ / รอเปิดทำงาน'}
@@ -3014,68 +4377,49 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (confirmBotPower === 'restart') {
-                          setConfirmBotPower(null);
-                          void handleBotPower('restart');
-                        } else {
-                          setConfirmBotPower('restart');
-                        }
-                      }}
-                      className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                        confirmBotPower === 'restart'
-                          ? 'bg-amber-500/30 border border-amber-400/50 text-amber-100'
-                          : 'btn-glass'
-                      }`}
+                      onClick={() => handleBotPower('restart')}
+                      className="btn-glass px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
-                      <span>{confirmBotPower === 'restart' ? 'กดยืนยันรีสตาร์ต' : 'รีสตาร์ต'}</span>
+                      <span>รีสตาร์ต</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (confirmBotPower === 'stop') {
-                          setConfirmBotPower(null);
-                          void handleBotPower('stop');
-                        } else {
-                          setConfirmBotPower('stop');
-                        }
-                      }}
-                      className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
-                        confirmBotPower === 'stop'
-                          ? 'bg-rose-600/50 border border-rose-400 text-white'
-                          : 'bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/25 text-rose-100'
-                      }`}
+                      onClick={() => handleBotPower('stop')}
+                      className="px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/25 text-rose-100"
                     >
                       <Square className="w-3.5 h-3.5" />
-                      <span>{confirmBotPower === 'stop' ? 'กดยืนยันปิดบอท' : 'ปิดบอท'}</span>
+                      <span>ปิดบอท</span>
                     </button>
-                    {confirmBotPower && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmBotPower(null)}
-                        className="px-3 py-2 rounded-full border border-white/15 text-xs text-zinc-300 hover:bg-white/10 cursor-pointer"
-                      >
-                        ยกเลิก
-                      </button>
-                    )}
                   </div>
                 </div>
               )}
 
-              <div className="glass-panel rounded-[26px] p-6 space-y-3">
+              <div id="admin-owner-coupons" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <h2 className="text-sm font-bold text-white">
                   {ownerAuthInfo.isOwner ? 'เบอร์รับเงินและคูปองส่วนลด' : 'จัดการคูปองส่วนลดร้าน'}
                 </h2>
                 {ownerAuthInfo.isOwner && (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <input
-                      type="tel"
-                      value={shopConfig.WalletPhone}
-                      onChange={e => setShopConfig(prev => ({ ...prev, WalletPhone: e.target.value }))}
-                      placeholder="เบอร์รับเงินร้าน"
-                      className="glass-input rounded-full px-4 py-2 text-xs font-mono"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <input
+                        type={showShopPhone ? 'tel' : 'password'}
+                        value={shopConfig.WalletPhone}
+                        onChange={e => setShopConfig(prev => ({ ...prev, WalletPhone: e.target.value }))}
+                        placeholder="เบอร์รับเงินร้าน"
+                        autoComplete="off"
+                        className="glass-input flex-1 min-w-0 rounded-full px-4 py-2 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowShopPhone(v => !v)}
+                        aria-label={showShopPhone ? 'ซ่อนเบอร์รับเงินร้าน' : 'แสดงเบอร์รับเงินร้านชั่วคราว'}
+                        className="btn-glass px-3 py-2 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        {showShopPhone ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        <span className="hidden sm:inline">{showShopPhone ? 'ซ่อน' : 'แสดง'}</span>
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={handleSaveShopConfig}
@@ -3084,6 +4428,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       บันทึกเบอร์ร้าน
                     </button>
                   </div>
+                )}
+                {ownerAuthInfo.isOwner && shopConfig.WalletPhone && !showShopPhone && (
+                  <p className="text-[11px] text-zinc-500">
+                    เบอร์รับเงินที่บันทึก: <MaskedValue value={shopConfig.WalletPhone} kind="phone" label="เบอร์รับเงินร้าน" />
+                  </p>
                 )}
                 {hasPerm('coupons') && (() => {
                   const storeCoupons = adminCoupons.filter(c => !c.code.startsWith('GAME-'));
@@ -3162,9 +4511,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       </div>
 
                       {shownCoupons.length === 0 ? (
-                        <p className="text-[11px] text-zinc-500 py-2">
-                          {couponViewFilter === 'game' ? 'ยังไม่มีคูปองจากมินิเกม' : 'ยังไม่มีคูปองร้านหลัก'}
-                        </p>
+                        <AdminEmptyState
+                          title={couponViewFilter === 'game' ? 'ยังไม่มีคูปองจากมินิเกม' : 'ยังไม่มีคูปองร้านหลัก'}
+                          description={
+                            couponViewFilter === 'game'
+                              ? 'คูปองที่ผู้เล่นชนะจากมินิเกมจะแสดงที่นี่'
+                              : 'สร้างโค้ดด้านบน คูปองใหม่จะแสดงในรายการทันที'
+                          }
+                        />
                       ) : (
                         <div className="space-y-1.5 max-h-40 overflow-y-auto">
                           {shownCoupons.map(c => (
@@ -3188,7 +4542,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               </div>
                               <button
                                 type="button"
-                                onClick={() => handleDeleteCoupon(c.code)}
+                                onClick={() => handleDeleteCoupon(c)}
                                 aria-label={`ลบคูปอง ${c.code}`}
                                 className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer shrink-0"
                               >
@@ -3207,7 +4561,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Admin meovv Arcade Control & Daily Budget Panel */}
           {hasPerm('coupons') && arcadeOverview && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-4">
+            <div id="admin-owner-arcade" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Gamepad2 className="w-4 h-4 text-rose-300" />
@@ -3339,7 +4693,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </button>
               </div>
 
-              {arcadeOverview.recentPlays.length > 0 && (
+              {arcadeOverview.recentPlays.length === 0 ? (
+                <div className="pt-3 border-t border-white/[0.08]">
+                  <AdminEmptyState
+                    title="ยังไม่มีบันทึกรอบเล่น Arcade"
+                    description="เมื่อผู้เล่นเริ่มเล่นมินิเกม รอบเล่นและรางวัลจะแสดงที่นี่"
+                  />
+                </div>
+              ) : (
                 <div className="pt-3 border-t border-white/[0.08] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-bold text-zinc-200">บันทึกรอบเล่นล่าสุด (ลบคะแนนผิดปกติได้)</div>
@@ -3415,7 +4776,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     ระงับสิทธิ์
                   </button>
                 </div>
-                {arcadeOverview.bans && arcadeOverview.bans.length > 0 && (
+                {!arcadeOverview.bans || arcadeOverview.bans.length === 0 ? (
+                  <AdminEmptyState
+                    title="ยังไม่มีบัญชีที่ถูกระงับสิทธิ์รับรางวัล"
+                    description="บัญชีที่ระงับสิทธิ์จากฟอร์มด้านบนจะแสดงที่นี่และปลดระงับได้"
+                  />
+                ) : (
                   <div className="space-y-1">
                     {arcadeOverview.bans.map(b => (
                       <div
@@ -3428,7 +4794,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleUnbanArcadeUser(b.discordUserId)}
+                          onClick={() => handleUnbanArcadeUser(b)}
                           className="text-emerald-300 hover:underline text-[11px] font-semibold cursor-pointer"
                         >
                           ปลดระงับ
@@ -3443,7 +4809,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Owner: Live Daily Check-in & Referral Economy Config */}
           {ownerAuthInfo.isOwner && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-4">
+            <div id="admin-owner-economy" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Coins className="w-4 h-4 text-amber-300" />
@@ -3556,7 +4922,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
 
               {/* Weekly Season Prize Pool Editor */}
-              <div className="pt-3 border-t border-white/[0.08] space-y-2.5 text-xs">
+              <div id="admin-owner-season" className="pt-3 border-t border-white/[0.08] space-y-2.5 text-xs scroll-mt-24">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-amber-200">ของรางวัลซีซันมินิเกมประจำสัปดาห์ (Top 3)</span>
                   <button
@@ -3605,7 +4971,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           {/* Storefront Announcement, Promo Code, Maintenance Mode & Manual Customer Wallet Adjustment */}
           {ownerAuthInfo.isOwner && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="glass-panel rounded-[26px] p-6 space-y-3">
+              <div id="admin-owner-site" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
                     <Megaphone className="w-4 h-4 text-rose-300" />
@@ -3718,7 +5084,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </button>
               </div>
 
-              <div className="glass-panel rounded-[26px] p-6 space-y-3">
+              <div id="admin-owner-wallet" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Wallet className="w-4 h-4 text-emerald-300" />
                   <span>เติม / ปรับเครดิต Wallet ลูกค้า</span>
@@ -3740,7 +5106,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     type="number"
                     value={walletAdjustDelta}
                     onChange={e => setWalletAdjustDelta(e.target.value)}
-                    placeholder="จำนวนเงิน (+/- ฿)"
+                    placeholder="0 (ใส่ + เพื่อเติม / - เพื่อหัก)"
+                    aria-label="จำนวนเงินที่ต้องการปรับ Wallet เริ่มที่ 0"
                     className="glass-input rounded-xl px-4 py-2 text-xs font-mono"
                   />
                 </div>
@@ -3753,12 +5120,26 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 />
                 <button
                   type="button"
-                  disabled={savingWalletAdjust}
+                  disabled={savingWalletAdjust || !walletAdjustUserId || Number(walletAdjustDelta) === 0}
+                  title={
+                    !walletAdjustUserId
+                      ? 'เลือกลูกค้าก่อน'
+                      : Number(walletAdjustDelta) === 0
+                        ? 'ใส่ยอดที่ไม่เท่ากับ 0 ก่อน'
+                        : undefined
+                  }
                   onClick={handleAdjustCustomerWallet}
-                  className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
+                  className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {savingWalletAdjust ? 'กำลังปรับยอด...' : 'ยืนยันปรับยอด Wallet ลูกค้า'}
+                  {savingWalletAdjust ? 'กำลังปรับยอด...' : 'ตรวจชื่อและยอดก่อนบันทึก Wallet'}
                 </button>
+                {(!walletAdjustUserId || Number(walletAdjustDelta) === 0) && (
+                  <p className="text-[11px] text-zinc-500">
+                    {!walletAdjustUserId
+                      ? 'เลือกลูกค้าจากช่องค้นหาก่อน ระบบจะให้ยืนยันชื่อและยอดอีกครั้งก่อนบันทึก'
+                      : 'ยอดเริ่มที่ 0 กรุณาใส่จำนวนเงิน (+ เติม / - หัก) ก่อน ระบบจะให้ยืนยันชื่อและยอดอีกครั้ง'}
+                  </p>
+                )}
                 {walletAdjustResult && (
                   <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">
@@ -3775,7 +5156,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Full Stock Product CRUD Manager */}
           {hasPerm('stock') && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-5">
+            <div id="admin-owner-stock" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-5 scroll-mt-24">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <PackagePlus className="w-4 h-4 text-rose-400" />
@@ -3784,7 +5165,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 {stockForm.id && (
                   <button
                     type="button"
-                    onClick={() => setStockForm(EMPTY_STOCK_FORM)}
+                    onClick={() => { setStockForm(EMPTY_STOCK_FORM); setShowStockKeys(false); }}
                     className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                   >
                     + เพิ่มสินค้าใหม่
@@ -3794,14 +5175,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
               {(() => {
                 const lowItems = adminStock.filter(
-                  p => !p.unlimited && (p.items?.length ?? p.availableCount ?? 0) <= 3
+                  p => !p.unlimited && (p.items?.length ?? p.availableCount ?? 0) <= LOW_STOCK_THRESHOLD
                 );
                 if (!lowItems.length) return null;
                 return (
                   <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 px-4 py-3 text-xs text-amber-100 flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <div className="font-bold text-amber-200">แจ้งเตือนสินค้าสต็อกใกล้หมด ({lowItems.length} รายการ)</div>
+                      <div className="font-bold text-amber-200">แจ้งเตือนสินค้าสต็อกใกล้หมด เหลือไม่เกิน {LOW_STOCK_THRESHOLD} ชิ้น ({lowItems.length} รายการ)</div>
                       <div className="text-amber-100/85">
                         {lowItems
                           .map(p => `${p.title} (เหลือ ${p.items?.length ?? p.availableCount ?? 0} ชิ้น)`)
@@ -3814,10 +5195,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Product List */}
-                <div className="lg:col-span-6 space-y-2.5">
+                <div className="lg:col-span-6 space-y-2.5 min-w-0">
+                  {adminStock.length === 0 && (
+                    <AdminEmptyState
+                      title="ยังไม่มีสินค้าในร้าน"
+                      description="กรอกฟอร์มด้านขวาเพื่อเพิ่มสินค้าและคีย์ชุดแรกเข้าหน้าร้าน"
+                    />
+                  )}
                   {adminStock.map(p => {
                     const remain = p.items?.length ?? p.availableCount ?? 0;
-                    const isLow = !p.unlimited && remain <= 3;
+                    const isLow = !p.unlimited && remain <= LOW_STOCK_THRESHOLD;
                     return (
                       <div
                         key={p.id}
@@ -3852,6 +5239,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           >
                             ฿{p.price} · {p.unlimited ? 'ไม่จำกัดจำนวน' : `เหลือ ${remain} ชิ้น`}
                           </div>
+                          {Array.isArray(p.items) && p.items.length > 0 && (
+                            <div className="text-[11px] text-zinc-500 mt-0.5">
+                              คีย์คงเหลือตัวอย่าง: <MaskedValue value={p.items[0]} label="คีย์สต็อก" />
+                              {p.items.length > 1 ? ` และอีก ${p.items.length - 1} คีย์` : ''}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
@@ -3865,7 +5258,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteStockProduct(p.id, p.title)}
+                            onClick={() => handleDeleteStockProduct(p)}
                             aria-label={`ลบ ${p.title}`}
                             className="w-8 h-8 rounded-full bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center cursor-pointer"
                           >
@@ -4005,8 +5398,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                   {!stockForm.unlimited && (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-zinc-400">รายการคีย์ / รหัสพร้อมส่ง</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-zinc-400">
+                          รายการคีย์ / รหัสพร้อมส่ง ({stockForm.itemsText.split('\n').filter(x => x.trim()).length} คีย์
+                          {showStockKeys ? ' · กำลังแสดง' : ' · ปิดบังอยู่'})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowStockKeys(v => !v)}
+                          className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          {showStockKeys ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          <span>{showStockKeys ? 'ซ่อนคีย์' : 'แสดงคีย์ชั่วคราว'}</span>
+                        </button>
                         <label className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer">
                           <Upload className="w-3 h-3" />
                           <span>นำเข้าไฟล์ .txt / .csv</span>
@@ -4035,19 +5439,39 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         value={stockForm.itemsText}
                         onChange={e => setStockForm(prev => ({ ...prev, itemsText: e.target.value }))}
                         placeholder="วางคีย์สินค้าทีละบรรทัด หรือกดปุ่มนำเข้าไฟล์ .txt / .csv ด้านบน"
-                        className="glass-input w-full rounded-2xl px-3.5 py-2.5 text-xs font-mono"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className={`glass-input w-full rounded-2xl px-3.5 py-2.5 text-xs font-mono ${
+                          showStockKeys ? '' : '[-webkit-text-security:disc]'
+                        }`}
                       />
                     </div>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={savingStock}
-                    onClick={handleSaveStockProduct}
-                    className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                  >
-                    {savingStock ? 'กำลังบันทึก...' : stockForm.id ? 'บันทึกการแก้ไขสินค้า' : 'เพิ่มสินค้าเข้าหน้าร้าน'}
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    {stockForm.id && (
+                      <button
+                        type="button"
+                        disabled={savingStock}
+                        onClick={() => {
+                          setStockForm(EMPTY_STOCK_FORM);
+                          setShowStockKeys(false);
+                          showToast('ยกเลิกการแก้ไขสินค้าแล้ว ฟอร์มกลับเป็นเพิ่มสินค้าใหม่', 'info');
+                        }}
+                        className="btn-glass px-5 py-2.5 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        ยกเลิกการแก้ไข
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={savingStock}
+                      onClick={handleSaveStockProduct}
+                      className="btn-glow-white flex-1 py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                    >
+                      {savingStock ? 'กำลังบันทึก...' : stockForm.id ? 'บันทึกการแก้ไขสินค้า' : 'เพิ่มสินค้าเข้าหน้าร้าน'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -4055,7 +5479,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Warranty Claims Queue */}
           {hasPerm('claims') && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-3">
+            <div id="admin-owner-claims" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Shield className="w-4 h-4 text-sky-300" />
@@ -4063,7 +5487,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </h2>
               </div>
               {warrantyClaims.length === 0 ? (
-                <p className="text-xs text-zinc-400">ยังไม่มีคำขอเคลมสินค้าในระบบ</p>
+                <AdminEmptyState title="ยังไม่มีคำขอเคลมสินค้าในระบบ" description="เมื่อลูกค้าแจ้งเคลมประกัน คำขอและหลักฐานจะแสดงที่นี่" />
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
                   {warrantyClaims.map(cl => (
@@ -4088,8 +5512,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         </div>
                         <div className="text-zinc-200">{cl.reason}</div>
                         {cl.replacementKey && (
-                          <div className="text-[11px] font-mono text-emerald-300 truncate">
-                            คีย์ทดแทน: {cl.replacementKey}
+                          <div className="text-[11px] text-emerald-300">
+                            คีย์ทดแทน:{' '}
+                            <MaskedValue value={cl.replacementKey} label="คีย์ทดแทน" />
                           </div>
                         )}
                       </div>
@@ -4136,7 +5561,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Orders Management Table (including pending_review approval & 1-Click Refund) */}
           {hasPerm('orders') && (
-            <div className="glass-panel rounded-[26px] p-6 space-y-4">
+            <div id="admin-owner-orders" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-white">
                   คำสั่งซื้อล่าสุด ({filteredAdminOrders.length}/{adminOrders.length})
@@ -4147,25 +5572,35 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <input
                       type="text"
                       value={adminOrderQuery}
-                      onChange={e => setAdminOrderQuery(e.target.value)}
+                      onChange={e => {
+                        setAdminOrderQuery(e.target.value);
+                        setAdminOrderPage(1);
+                      }}
                       placeholder="ค้นหาเลขออเดอร์, สินค้า, ID..."
-                      className="glass-input rounded-full pl-8 pr-3.5 py-1.5 text-xs w-52"
+                      aria-label="ค้นหาออเดอร์"
+                      className="glass-input rounded-full pl-8 pr-3.5 py-1.5 text-xs w-52 max-w-full"
                     />
                   </div>
-                  <div className="tactile-group">
+                  <div className="tactile-group flex flex-wrap max-w-full">
                     {(
                       [
                         ['all', 'ทั้งหมด'],
+                        ['pending_payment', 'รอชำระเงิน'],
                         ['pending_review', 'รอตรวจสลิป'],
+                        ['paid', 'ชำระแล้ว'],
                         ['service', 'คิวบริการ'],
-                        ['delivered', 'ส่งแล้ว']
+                        ['delivered', 'ส่งแล้ว'],
+                        ['cancelled', 'ยกเลิกแล้ว']
                       ] as const
                     ).map(([id, label]) => (
                       <button
                         key={id}
                         type="button"
                         data-active={adminOrderFilter === id}
-                        onClick={() => setAdminOrderFilter(id)}
+                        onClick={() => {
+                          setAdminOrderFilter(id);
+                          setAdminOrderPage(1);
+                        }}
                         className="tactile-btn px-2.5 py-1 text-[11px] font-bold"
                       >
                         {label}
@@ -4183,7 +5618,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="text-zinc-400 border-b border-white/[0.08]">
                     <tr>
                       <th className="py-2.5 pr-3">เลขออเดอร์</th>
@@ -4194,8 +5629,32 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
-                    {filteredAdminOrders.map(o => {
+                    {pagedAdminOrders.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-4">
+                          <AdminEmptyState
+                            title={adminOrders.length === 0 ? 'ยังไม่มีคำสั่งซื้อ' : 'ไม่พบออเดอร์ที่ตรงกับตัวกรอง'}
+                            description={
+                              adminOrders.length === 0
+                                ? 'เมื่อลูกค้าสั่งซื้อ ออเดอร์จะแสดงที่นี่พร้อมสลิปให้ตรวจสอบ'
+                                : 'ลองล้างคำค้นหาหรือเลือกสถานะทั้งหมด'
+                            }
+                          />
+                        </td>
+                      </tr>
+                    )}
+                    {pagedAdminOrders.map(o => {
                       const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
+                      const deliverBlockReason =
+                        o.status === 'pending_payment'
+                          ? 'ยังไม่ชำระเงิน ส่งมอบไม่ได้'
+                          : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
+                            ? 'ไม่พบหลักฐานสลิป อนุมัติไม่ได้'
+                            : o.status === 'delivered'
+                              ? 'ส่งมอบแล้ว'
+                              : o.status === 'cancelled'
+                                ? 'ออเดอร์ถูกยกเลิกแล้ว'
+                                : '';
                       const canRefund =
                         hasPerm('refunds') &&
                         (o.status === 'paid' || o.status === 'delivered') &&
@@ -4256,18 +5715,29 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               </select>
                             )}
                           </td>
-                          <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap align-top">
-                            <button
-                              type="button"
-                              onClick={() => handleOrderStatus(o.ref, 'delivered')}
-                              className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                                o.status === 'pending_review'
-                                  ? 'bg-amber-400 text-zinc-950 font-bold'
-                                  : 'bg-emerald-500/20 text-emerald-200'
-                              }`}
-                            >
-                              {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งมอบแล้ว'}
-                            </button>
+                          <td className="py-2.5 text-right align-top">
+                            <span className="inline-flex flex-col items-end gap-1 mr-1.5">
+                              <button
+                                type="button"
+                                disabled={Boolean(deliverBlockReason)}
+                                title={deliverBlockReason || undefined}
+                                onClick={() => handleOrderStatus(o, 'delivered')}
+                                className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                                  deliverBlockReason
+                                    ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
+                                    : o.status === 'pending_review'
+                                      ? 'bg-amber-400 text-zinc-950 font-bold cursor-pointer'
+                                      : 'bg-emerald-500/20 text-emerald-200 cursor-pointer'
+                                }`}
+                              >
+                                {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งมอบ'}
+                              </button>
+                              {deliverBlockReason && (
+                                <span className="text-[10px] text-amber-300 whitespace-normal text-right">
+                                  {deliverBlockReason}
+                                </span>
+                              )}
+                            </span>
                             {canRefund && (
                               <button
                                 type="button"
@@ -4283,8 +5753,20 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                             )}
                             <button
                               type="button"
-                              onClick={() => handleOrderStatus(o.ref, 'cancelled')}
-                              className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-200 text-[11px] font-semibold cursor-pointer"
+                              disabled={o.status === 'cancelled' || o.status === 'delivered'}
+                              title={
+                                o.status === 'cancelled'
+                                  ? 'ยกเลิกไปแล้ว'
+                                  : o.status === 'delivered'
+                                    ? 'ส่งมอบแล้ว ยกเลิกไม่ได้'
+                                    : undefined
+                              }
+                              onClick={() => handleOrderStatus(o, 'cancelled')}
+                              className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                                o.status === 'cancelled' || o.status === 'delivered'
+                                  ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
+                                  : 'bg-rose-500/20 text-rose-200 cursor-pointer'
+                              }`}
                             >
                               ยกเลิก
                             </button>
@@ -4295,13 +5777,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </tbody>
                 </table>
               </div>
+              <AdminPagination
+                page={safeAdminOrderPage}
+                totalPages={adminOrderTotalPages}
+                total={filteredAdminOrders.length}
+                onPage={setAdminOrderPage}
+              />
             </div>
           )}
 
           {/* Owner-Only: Staff RBAC & Audit Logs */}
           {ownerAuthInfo.isOwner && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="glass-panel rounded-[26px] p-6 space-y-4">
+              <div id="admin-owner-staff" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-24 min-w-0">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Users className="w-4 h-4 text-sky-300" />
                   <span>ทีมงานและสิทธิ์หลังบ้าน (RBAC · {staffMembers.length})</span>
@@ -4369,7 +5857,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   + บันทึกสิทธิ์ทีมงาน
                 </button>
 
-                {staffMembers.length > 0 && (
+                {staffMembers.length === 0 ? (
+                  <AdminEmptyState
+                    title="ยังไม่มีทีมงานหลังบ้าน"
+                    description="ค้นหาบัญชี Discord ด้านบน เลือกบทบาทและสิทธิ์ แล้วกดบันทึกสิทธิ์ทีมงาน"
+                  />
+                ) : (
                   <div className="space-y-1.5 max-h-44 overflow-y-auto pt-2 border-t border-white/[0.08]">
                     {staffMembers.map(st => (
                       <div
@@ -4387,7 +5880,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         <button
                           type="button"
                           aria-label={`ลบทีมงาน ${st.displayName}`}
-                          onClick={() => handleDeleteStaffMember(st.discordUserId)}
+                          onClick={() => handleDeleteStaffMember(st)}
                           className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -4398,7 +5891,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 )}
               </div>
 
-              <div className="glass-panel rounded-[26px] p-6 space-y-3">
+              <div id="admin-owner-audit" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-3 scroll-mt-24 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-white flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-300" />
@@ -4416,7 +5909,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   )}
                 </div>
                 {auditLogs.length === 0 ? (
-                  <p className="text-xs text-zinc-400">ยังไม่มีประวัติการทำงาน</p>
+                  <AdminEmptyState title="ยังไม่มีประวัติการทำงาน" description="การกระทำของแอดมินและทีมงานจะถูกบันทึกและแสดงที่นี่" />
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto">
                     {auditLogs.map(lg => (
@@ -4439,6 +5932,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           )}
         </div>
       )}
+
+        </div>
+      </div>
+
+      <AdminConfirmModal request={confirmRequest} onClose={() => setConfirmRequest(null)} />
+      <AdminUndoToast toast={undoToast} onDismiss={() => setUndoToast(null)} />
 
       {/* Ticket Transcript Modal */}
       {transcriptModalTicket && (
@@ -4524,7 +6023,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
             <div className="text-xs text-zinc-300">สาเหตุ: {resolvingClaim.reason}</div>
             <input
-              type="text"
+              type="password" autoComplete="off"
               value={claimManualKey}
               onChange={e => setClaimManualKey(e.target.value)}
               placeholder="กรอกคีย์/ไอดีทดแทนใหม่ (ถ้าไม่ดึงสต็อกอัตโนมัติ)"
@@ -4642,6 +6141,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <strong className="font-mono text-white">{backupPreview.summary.guildSettingsCount} เซิร์ฟ</strong>
               </div>
             </div>
+            <p className="text-[11px] text-amber-200">
+              ขั้นต่อไปต้องพิมพ์คำว่า "กู้คืน" ให้ตรงก่อนจึงเขียนทับข้อมูลจริง และเลิกทำย้อนกลับได้หลังกู้คืน
+            </p>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -4656,7 +6158,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 onClick={handleApplyBackupRestore}
                 className="btn-glow-white flex-1 py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
-                {restoringBackup ? 'กำลังกู้คืน...' : 'ยืนยันกู้คืนข้อมูลทันที'}
+                {restoringBackup ? 'กำลังกู้คืน...' : 'ไปขั้นพิมพ์คำยืนยันกู้คืน'}
               </button>
             </div>
           </div>

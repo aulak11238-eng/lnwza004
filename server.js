@@ -28,6 +28,20 @@ import { createAiAgent } from './lib/aiAgent.js';
 import { createCommunity } from './lib/community.js';
 import { aiRouter } from './lib/aiRouter.js';
 import { createAdminGuard } from './lib/adminGuard.js';
+import {
+  LOW_STOCK_THRESHOLD,
+  actorAuditIdentity,
+  maskReceiverPhone,
+  maskStockKey,
+  maskStockProduct,
+  maskStockProducts,
+  normalizeAiQuotaRow,
+  receiverPhoneForViewer,
+  sessionFingerprint,
+  summarizeAiQuotas,
+  validateQuotaReset,
+  validateWalletAdjust
+} from './lib/adminSafety.js';
 import QRCode from 'qrcode';
 import {
   DISCORD_API_BASE,
@@ -107,16 +121,86 @@ bot.setAiQuotaManager(aiQuota);
 function auditFromReq(req, action, targetType, targetId, summary) {
   try {
     const actor = req.adminActor || auth.getActorInfo(req);
+    const sid = req.cookies?.[SESSION_COOKIE_NAME];
+    const sessionUser = getDiscordSession(sid)?.user || null;
+    const identity = actorAuditIdentity(actor, sessionUser);
     store.recordAuditLog({
-      actorId: actor.actorId || '',
-      actorTag: actor.actorTag || 'Admin',
-      actorRole: actor.role || 'owner',
+      ...identity,
       action,
       targetType,
       targetId: String(targetId || ''),
       summary
     });
   } catch {}
+}
+
+function auditEvent(identity, action, targetType, targetId, summary) {
+  try {
+    store.recordAuditLog({
+      actorId: String(identity?.actorId || ''),
+      actorTag: String(identity?.actorTag || identity?.actorUsername || identity?.actorId || 'unknown'),
+      actorRole: String(identity?.role || identity?.actorRole || 'owner'),
+      action,
+      targetType,
+      targetId: String(targetId || ''),
+      summary
+    });
+  } catch {}
+}
+
+function isShopOwner(req) {
+  const actor = auth.getActorInfo(req);
+  return Boolean(actor.authenticated && actor.isOwner);
+}
+
+// เบอร์รับเงิน: เจ้าของร้านที่ปลดล็อกแล้วเห็นเต็ม API อื่นเห็นแบบปิดบัง
+function walletPhoneForViewer(req, phone) {
+  return receiverPhoneForViewer(phone, { isOwner: isShopOwner(req) });
+}
+
+// เช็กออเดอร์รหัสสั้น: rate limit + ต้องมี receipt secret (หรือเจ้าของออเดอร์/
+// เจ้าของร้านที่ล็อกอินตรง) ไม่หลุดข้อมูลลูกค้า และไม่บอกว่าออเดอร์มีอยู่จริงไหม
+// เมื่อ secret ไม่ตรง/ไม่พบออเดอร์ (ตอบข้อความเดียวกัน)
+function guardOrderLookup(req, res, rawRef, secret, sessionUserId) {
+  const ref = String(rawRef || '').trim().toUpperCase();
+  const key = `order-lookup:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+  const actor = auth.getActorInfo(req);
+  const order = store.getOrderRaw ? store.getOrderRaw(ref) : null;
+  if (actor.authenticated && actor.isOwner) {
+    const rate = adminGuard.orderLookup.check(key);
+    if (rate.locked || rate.allowed === false) {
+      res.status(429).json({ ok: false, error: 'เช็กออเดอร์ถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', retryAfterMs: rate.retryAfterMs || 0 });
+      return null;
+    }
+    if (!order) {
+      res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ถูกต้อง' });
+      return null;
+    }
+    return order;
+  }
+  const decision = adminGuard.attemptOrderLookup(key, {
+    code: ref,
+    receiptSecret: secret || '',
+    order,
+    actorDiscordId: sessionUserId || '',
+    ownerDiscordId: order && sessionUserId && String(order.giftDiscordId || '') === String(sessionUserId)
+      ? String(sessionUserId)
+      : undefined
+  }, { ip: req.ip || '' });
+  if (!decision.ok) {
+    if (decision.code === 'rate_limited') {
+      res.status(429).json({ ok: false, error: decision.reason, retryAfterMs: decision.retryAfterMs || 0 });
+    } else if (decision.code === 'secret_required') {
+      res.status(401).json({ ok: false, error: 'กรุณากรอกรหัสลับใบเสร็จ (receipt secret) เพื่อเช็กออเดอร์นี้' });
+    } else if (decision.code === 'invalid_code') {
+      res.status(400).json({ ok: false, error: decision.reason });
+    } else {
+      // not_found / secret_mismatch ตอบเหมือนกันเป๊ะ กันไล่เดารหัสออเดอร์
+      res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ถูกต้อง' });
+    }
+    return null;
+  }
+  return order;
 }
 
 const app = express();
@@ -149,7 +233,7 @@ let lastLowStockAlertAt = 0;
 async function sendLowStockAlertIfNeeded(force = false) {
   const now = Date.now();
   if (!force && now - lastLowStockAlertAt < 6 * 60 * 60 * 1000) return { ok: true, skipped: true };
-  const q = adminUpgrade.buildActionQueue(store, 2);
+  const q = adminUpgrade.buildActionQueue(store, LOW_STOCK_THRESHOLD);
   if (!q.outOfStock && !q.lowStock) return { ok: true, skipped: true, outOfStock: 0, lowStock: 0 };
   const announceCh = String(store.sanitizeBotConfig(store.readBotConfigRaw())?.Channel_Order_Admin || '').replace(/[^0-9]/g, '');
   if (!isValidDiscordId(announceCh) || !bot.runtime.running) {
@@ -173,41 +257,25 @@ async function sendLowStockAlertIfNeeded(force = false) {
 }
 
 app.get('/api/store/orders/:ref/timeline', (req, res) => {
-  const ref = String(req.params.ref || '').trim().toUpperCase();
-  if (!/^MV-[A-Z0-9]{4,12}$/.test(ref)) {
-    return res.status(400).json({ ok: false, error: 'รูปแบบเลขออเดอร์ไม่ถูกต้อง' });
-  }
-  const order = store.getOrderRaw ? store.getOrderRaw(ref) : null;
-  if (!order) {
-    return res.status(404).json({ ok: false, error: 'ไม่พบคำสั่งซื้อนี้' });
-  }
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
-  const actor = auth.getActorInfo(req);
   const secret = String(req.query.secret || req.get('x-order-secret') || '');
-  const secA = Buffer.from(secret);
-  const secB = Buffer.from(String(order.receiptSecret || ''));
-  const secretMatch = secA.length > 0 && secA.length === secB.length && crypto.timingSafeEqual(secA, secB);
-  const ownerMatch = Boolean(session?.user?.id && (
-    (order.discordUserId && String(session.user.id) === String(order.discordUserId)) ||
-    (order.giftDiscordId && String(session.user.id) === String(order.giftDiscordId))
-  ));
-  const authorized = Boolean(secretMatch || ownerMatch || (actor?.authenticated && actor?.isOwner));
-  const timeline = buildOrderTimelineSteps(order);
+  const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
+  if (!order) return;
   res.json({
     ok: true,
-    authorized,
+    authorized: true,
     order: {
       ref: order.ref,
-      title: authorized ? order.title : 'คำสั่งซื้อส่วนตัว (ซ่อนรายละเอียด)',
-      category: authorized ? order.category : 'private',
-      price: authorized ? Number(order.price || 0) : 0,
-      paidAmount: authorized ? Number(order.paidAmount || 0) : 0,
+      title: order.title,
+      category: order.category,
+      price: Number(order.price || 0),
+      paidAmount: Number(order.paidAmount || 0),
       status: order.status,
       serviceStatus: order.serviceStatus || '',
       createdAt: order.createdAt
     },
-    timeline
+    timeline: buildOrderTimelineSteps(order)
   });
 });
 
@@ -542,6 +610,10 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       lastInstalledGuild
     });
 
+    auditEvent(
+      { actorId: String(user?.id || ''), actorTag: String(user?.username || user?.id || ''), role: 'user' },
+      'user_login', 'session', String(user?.id || ''), `เข้าสู่ระบบด้วย Discord (${user?.username || user?.id || ''})`
+    );
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
       ...BASE_COOKIE_OPTIONS,
       maxAge: 7 * 24 * 60 * 60 * 1000
@@ -635,7 +707,14 @@ app.post('/api/auth/logout', (req, res) => {
     return res.status(403).json({ ok: false, error: 'Forbidden origin' });
   }
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const sessionUser = getDiscordSession(sid)?.user || null;
   deleteDiscordSession(sid);
+  if (sessionUser?.id) {
+    auditEvent(
+      { actorId: String(sessionUser.id), actorTag: String(sessionUser.username || sessionUser.id), role: 'user' },
+      'user_logout', 'session', String(sessionUser.id), `ออกจากระบบ Discord (${sessionUser.username || sessionUser.id})`
+    );
+  }
   res.clearCookie(SESSION_COOKIE_NAME, BASE_COOKIE_OPTIONS);
   res.json({ ok: true });
 });
@@ -675,18 +754,18 @@ app.get('/api/invite-config', (req, res) => {
     color: cfg.Color,
     homeImage,
     profitPercent: cfg.ProfitPercent,
-    walletPhone: cfg.WalletPhone,
+    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
     commands: ['/meovv', '/stock', '/role_shop', '/setup_shop', '/ticket', '/ai', '/add_point', '/check'],
     inviteUrl: buildDirectBotInviteUrl(clientId),
     gifs
   });
 });
 
-app.get('/api/stock', (_req, res) => {
+app.get('/api/stock', (req, res) => {
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   res.json({
     ok: true,
-    walletPhone: cfg.WalletPhone,
+    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
     products: store.listPublicStock(),
     stats: store.getPublicStoreStats()
   });
@@ -748,7 +827,7 @@ app.get('/api/public/guild-shop/:guildId', async (req, res) => {
     guildName,
     iconUrl,
     embedColor: gs.embedColor || '#e12d84',
-    walletPhone: gs.walletPhone || cfg.WalletPhone,
+    walletPhone: walletPhoneForViewer(req, gs.walletPhone || cfg.WalletPhone),
     roleShopItems: Array.isArray(gs.roleShopItems) ? gs.roleShopItems : []
   });
 });
@@ -792,7 +871,7 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
         status: order.status,
         createdAt: order.createdAt
       },
-      walletPhone: gs.walletPhone || cfg.WalletPhone
+      walletPhone: walletPhoneForViewer(req, gs.walletPhone || cfg.WalletPhone)
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -832,14 +911,14 @@ app.get('/api/store/wallet', (req, res) => {
   const session = getDiscordSession(sid);
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   if (!session?.user?.id) {
-    return res.json({ ok: true, authenticated: false, balance: 0, walletPhone: cfg.WalletPhone, transactions: [] });
+    return res.json({ ok: true, authenticated: false, balance: 0, walletPhone: walletPhoneForViewer(req, cfg.WalletPhone), transactions: [] });
   }
   res.json({
     ok: true,
     authenticated: true,
     discordUserId: session.user.id,
     balance: store.getUserBalance(session.user.id),
-    walletPhone: cfg.WalletPhone,
+    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
     transactions: store.listWalletTransactions(session.user.id, 30)
   });
 });
@@ -896,22 +975,11 @@ function resolveOrderWalletPhone(order) {
 }
 
 app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
-  const order = store.getOrderRaw(req.params.ref);
-  if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
-  const actor = auth.getActorInfo(req);
   const secret = String(req.query.secret || req.get('x-order-secret') || '');
-  const secA = Buffer.from(secret);
-  const secB = Buffer.from(String(order.receiptSecret || ''));
-  const secretMatch = secA.length > 0 && secA.length === secB.length && crypto.timingSafeEqual(secA, secB);
-  const ownerMatch = Boolean(session?.user?.id && (
-    (order.discordUserId && String(session.user.id) === String(order.discordUserId)) ||
-    (order.giftDiscordId && String(session.user.id) === String(order.giftDiscordId))
-  ));
-  if (!secretMatch && !ownerMatch && !(actor?.authenticated && actor?.isOwner)) {
-    return res.status(403).json({ ok: false, error: 'ไม่มีสิทธิ์เข้าถึงคิวอาร์ชำระเงินของออเดอร์นี้' });
-  }
+  const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
+  if (!order) return;
   const targetPhone = resolveOrderWalletPhone(order);
   const remaining = Math.max(1, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
   try {
@@ -921,7 +989,8 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
       ok: true,
       ref: order.ref,
       amount: remaining,
-      walletPhone: targetPhone,
+      walletPhone: walletPhoneForViewer(req, targetPhone),
+      walletPhoneMasked: maskReceiverPhone(targetPhone),
       configured: targetPhone !== '0800000000',
       payload,
       qrDataUrl
@@ -1419,7 +1488,7 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
         status: order.status,
         createdAt: order.createdAt
       },
-      walletPhone: cfg.WalletPhone
+      walletPhone: walletPhoneForViewer(req, cfg.WalletPhone)
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -1849,13 +1918,15 @@ app.post('/api/store/reviews', reviewLimiter, (req, res) => {
   }
 });
 
-app.get('/api/store/orders/:ref', reviewLimiter, (req, res) => {
+app.get('/api/store/orders/:ref', (req, res) => {
   const secret = String(req.query.secret || req.get('x-order-secret') || '');
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
-  const order = store.getPublicOrderByRef(req.params.ref, secret, session?.user?.id || '');
-  if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบเลขที่ออเดอร์นี้' });
-  res.json({ ok: true, order });
+  const raw = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
+  if (!raw) return;
+  const order = store.getPublicOrderByRef(raw.ref, secret, session?.user?.id || '');
+  // เจ้าของร้านที่ปลดล็อกแล้วเช็กได้โดยไม่ต้องมี secret ของลูกค้า
+  res.json({ ok: true, order: order?.authorized ? order : { ...order, authorized: true } });
 });
 
 app.get('/api/store/orders/:ref/stream', (req, res) => {
@@ -1863,8 +1934,9 @@ app.get('/api/store/orders/:ref/stream', (req, res) => {
   const secret = String(req.query.secret || req.get('x-order-secret') || '');
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
+  const rawOrder = guardOrderLookup(req, res, cleanRef, secret, session?.user?.id || '');
+  if (!rawOrder) return;
   const initial = store.getPublicOrderByRef(cleanRef, secret, session?.user?.id || '');
-  if (!initial) return res.status(404).json({ ok: false, error: 'ไม่พบเลขที่ออเดอร์นี้' });
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -2177,13 +2249,21 @@ app.get('/api/admin/overview', (req, res) => {
   if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
   const orders = store.readWebOrders();
   const stock = store.listAdminStock ? store.listAdminStock() : [];
+  const guildMap = new Map(
+    (Array.isArray(bot.runtime?.guilds) ? bot.runtime.guilds : []).map(g => [String(g.id), g])
+  );
+  // โควตา AI จริงต่อเซิร์ฟเวอร์ (used/remaining/limit) จากตาราง guild_ai_quotas
+  const aiQuotas = aiQuota.listGuildQuotas(100).map(q =>
+    normalizeAiQuotaRow(q, guildMap.get(String(q.guildId))?.name || ''));
   const overview = adminGuard.overview({
     orders,
     products: stock,
+    aiQuota: aiQuotas,
     bot: { online: Boolean(bot.runtime?.running), heartbeatAt: bot.runtime?.lastHeartbeatAt || null },
     errors: []
-  });
-  res.json({ ok: true, overview, role: actor.isOwner ? 'owner' : 'staff' });
+  }, { lowStockThreshold: LOW_STOCK_THRESHOLD });
+  overview.aiQuotas = summarizeAiQuotas(aiQuotas);
+  res.json({ ok: true, overview, role: actor.isOwner ? 'owner' : 'staff', lowStockThreshold: LOW_STOCK_THRESHOLD });
 });
 app.get('/api/admin/export/orders.csv', (req, res) => {
   const actor = auth.getActorInfo(req);
@@ -2203,25 +2283,163 @@ app.post('/api/admin/discord-unlock', authLimiter, (req, res) => {
     return res.status(403).json({ ok: false, error: 'Forbidden origin' });
   }
   const out = auth.unlockViaDiscord(req);
-  if (out.error) return res.status(out.status).json({ ok: false, error: out.error });
+  if (out.error) {
+    const sid = req.cookies?.[SESSION_COOKIE_NAME];
+    const sessionUser = getDiscordSession(sid)?.user || null;
+    auditEvent(
+      { actorId: sessionUser?.id || '', actorTag: sessionUser?.username || 'unknown', role: 'guest' },
+      'admin_unlock_failed', 'session', sessionUser?.id || '', 'ปลดล็อกแอดมินด้วย Discord ไม่สำเร็จ (ไม่มีสิทธิ์)'
+    );
+    return res.status(out.status).json({ ok: false, error: out.error });
+  }
+  auditEvent(out.actor, 'admin_unlock', 'session', out.actor?.actorId || '', `ปลดล็อกแอดมินด้วย Discord (${out.actor?.actorTag || ''})`);
   res.json({ ok: true, token: out.token, discordUser: out.discordUser });
 });
 
 app.post('/api/admin/claim', authLimiter, (req, res) => {
   const out = auth.claimFirstRun(req.body?.passcode);
   if (out.error) return res.status(out.status).json({ ok: false, error: out.error });
+  auditEvent(out.actor, 'admin_claim', 'session', 'owner', 'ตั้งรหัสแอดมินครั้งแรกและเข้าสู่ระบบ');
   res.json({ ok: true, token: out.token });
 });
 
 app.post('/api/admin/login', authLimiter, (req, res) => {
   const out = auth.login(req.body?.passcode);
-  if (out.error) return res.status(out.status).json({ ok: false, error: out.error });
+  if (out.error) {
+    auditEvent({ actorId: '', actorTag: 'unknown', role: 'guest' }, 'admin_login_failed', 'session', '', 'เข้าสู่ระบบแอดมินด้วยรหัสผ่านไม่สำเร็จ');
+    return res.status(out.status).json({ ok: false, error: out.error });
+  }
+  auditEvent(out.actor, 'admin_login', 'session', 'owner', 'เข้าสู่ระบบแอดมินด้วยรหัสผ่าน');
   res.json({ ok: true, token: out.token });
 });
 
 app.post('/api/admin/logout', (req, res) => {
-  auth.logout(req);
+  const revoked = auth.logout(req);
+  if (revoked) {
+    auditEvent(revoked, 'admin_logout', 'session', revoked.actorId, `ออกจากระบบแอดมิน (${revoked.actorTag})`);
+  }
   res.json({ ok: true });
+});
+
+/* --- Admin / user sessions (ไม่โชว์ token เต็ม ใช้ fingerprint อ้างอิง) --- */
+function listUserDiscordSessions() {
+  let rows = [];
+  try {
+    rows = store.db.prepare(
+      'SELECT sid, payload_json, expires_at FROM discord_sessions WHERE expires_at > ? ORDER BY expires_at DESC LIMIT 200'
+    ).all(Date.now());
+  } catch {}
+  return rows.map(row => {
+    let payload = {};
+    try { payload = JSON.parse(row.payload_json || '{}'); } catch {}
+    const user = payload.user || {};
+    return {
+      id: sessionFingerprint(row.sid),
+      fingerprint: sessionFingerprint(row.sid),
+      type: 'user',
+      actorId: String(user.id || ''),
+      username: String(user.username || ''),
+      actorTag: String(user.global_name || user.username || user.id || ''),
+      guildCount: Array.isArray(payload.guilds) ? payload.guilds.length : 0,
+      expiresAt: new Date(Number(row.expires_at)).toISOString()
+    };
+  });
+}
+
+function revokeUserDiscordSessionByFingerprint(fingerprint) {
+  let rows = [];
+  try {
+    rows = store.db.prepare('SELECT sid, payload_json FROM discord_sessions').all();
+  } catch {}
+  for (const row of rows) {
+    if (sessionFingerprint(row.sid) !== String(fingerprint || '')) continue;
+    let payload = {};
+    try { payload = JSON.parse(row.payload_json || '{}'); } catch {}
+    deleteDiscordSession(row.sid);
+    return {
+      id: sessionFingerprint(row.sid),
+      actorId: String(payload.user?.id || ''),
+      username: String(payload.user?.username || '')
+    };
+  }
+  return null;
+}
+
+function revokeAllUserDiscordSessions({ exceptSid = '' } = {}) {
+  let rows = [];
+  try {
+    rows = store.db.prepare('SELECT sid FROM discord_sessions').all();
+  } catch {}
+  let revoked = 0;
+  for (const row of rows) {
+    if (exceptSid && row.sid === exceptSid) continue;
+    deleteDiscordSession(row.sid);
+    revoked += 1;
+  }
+  return revoked;
+}
+
+app.get('/api/admin/sessions', auth.requireAdmin, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const adminSessions = auth.listSessions(auth.extractBearer(req));
+  const userSessions = listUserDiscordSessions();
+  res.json({
+    ok: true,
+    adminSessions,
+    userSessions,
+    sessions: [...adminSessions, ...userSessions]
+  });
+});
+
+function handleRevokeSession(req, res, type, id) {
+  const cleanType = type === 'user' ? 'user' : 'admin';
+  const revoked = cleanType === 'user'
+    ? revokeUserDiscordSessionByFingerprint(id)
+    : auth.revokeSession(id);
+  if (!revoked) {
+    return res.status(404).json({ ok: false, error: 'ไม่พบเซสชันนี้ (อาจหมดอายุหรือถูกเพิกถอนไปแล้ว)' });
+  }
+  auditFromReq(
+    req, 'revoke_session', 'session', revoked.actorId || revoked.id,
+    `เพิกถอนเซสชัน${cleanType === 'user' ? 'ผู้ใช้' : 'แอดมิน'}ของ ${revoked.username || revoked.actorId || revoked.id}`
+  );
+  return res.json({ ok: true, revoked: { ...revoked, type: cleanType } });
+}
+
+app.post('/api/admin/sessions/revoke', auth.requireAdmin, (req, res) => {
+  // เพิกถอนทุกเซสชันของบัญชี Discord หนึ่งบัญชีได้ด้วย discordUserId
+  const discordUserId = String(req.body?.discordUserId || '').trim();
+  if (/^\d{15,22}$/.test(discordUserId)) {
+    const adminRevoked = auth.revokeSessionsByDiscordId(discordUserId);
+    let userRevoked = 0;
+    for (const session of listUserDiscordSessions().filter(x => x.actorId === discordUserId)) {
+      if (revokeUserDiscordSessionByFingerprint(session.id)) userRevoked += 1;
+    }
+    auditFromReq(req, 'revoke_user_sessions', 'session', discordUserId,
+      `เพิกถอนเซสชันทั้งหมดของบัญชี ${discordUserId} (แอดมิน ${adminRevoked}, ผู้ใช้ ${userRevoked})`);
+    return res.json({ ok: true, adminRevoked, userRevoked });
+  }
+  return handleRevokeSession(req, res, String(req.body?.type || 'admin'), String(req.body?.id || ''));
+});
+
+app.delete('/api/admin/sessions/:type/:id', auth.requireAdmin, (req, res) => {
+  return handleRevokeSession(req, res, String(req.params.type || 'admin'), String(req.params.id || ''));
+});
+
+app.post('/api/admin/sessions/revoke-all', auth.requireAdmin, (req, res) => {
+  const type = ['admin', 'user', 'all'].includes(String(req.body?.type || ''))
+    ? String(req.body.type)
+    : 'all';
+  // ค่าเริ่มต้นเก็บเซสชันปัจจุบันของเจ้าของไว้กันล็อกตัวเองออก
+  // ส่ง keepCurrent: false เพื่อเพิกถอนทั้งหมดจริงรวมถึงของตัวเอง
+  const keepCurrent = req.body?.keepCurrent !== false;
+  const currentToken = keepCurrent ? auth.extractBearer(req) : '';
+  const currentSid = keepCurrent ? String(req.cookies?.[SESSION_COOKIE_NAME] || '') : '';
+  const adminRevoked = type === 'user' ? 0 : auth.revokeAllSessions({ exceptToken: currentToken });
+  const userRevoked = type === 'admin' ? 0 : revokeAllUserDiscordSessions({ exceptSid: currentSid });
+  auditFromReq(req, 'revoke_all_sessions', 'session', type,
+    `เพิกถอนเซสชัน${type === 'all' ? 'ทั้งหมด' : type} (แอดมิน ${adminRevoked}, ผู้ใช้ ${userRevoked}${keepCurrent ? ', เก็บเซสชันปัจจุบัน' : ''})`);
+  res.json({ ok: true, type, adminRevoked, userRevoked, keptCurrent: keepCurrent });
 });
 
 /* --- Server Inspector, Deploy Blueprint, Guild Settings & Tickets --- */
@@ -2326,7 +2544,7 @@ app.post('/api/bot/deploy-blueprint', (req, res) => {
   }
   try {
     const bp = store.saveBlueprint(req.body?.blueprint || req.body || {});
-    const actorTag = gate.isShopAdmin ? (req.adminActor?.actorTag || 'Admin') : (gate.session?.user?.username || 'GuildManager');
+    const actorTag = gate.isShopAdmin ? (req.adminActor?.actorUsername || req.adminActor?.actorTag || req.adminActor?.actorId || 'unknown') : (gate.session?.user?.username || gate.session?.user?.id || 'unknown');
     const out = bot.startDeployBlueprintJob(guildId, bp, (deployRes) => {
       const createdItems = deployRes?.summary?.createdItems;
       if (Array.isArray(createdItems) && createdItems.length > 0) {
@@ -2466,7 +2684,15 @@ app.get('/api/bot/guild-orders', (req, res) => {
   const guildId = String(req.query.guildId || '').trim();
   const gate = requireAdminOrGuildManager(req, res, guildId);
   if (!gate.ok) return;
-  res.json({ ok: true, orders: store.listGuildOrders(guildId) });
+  const orders = store.listGuildOrders(guildId).map(o => ({
+    ...o,
+    receiptSecret: o.receiptSecret ? maskStockKey(o.receiptSecret) : '',
+    receiptSecretMasked: true,
+    deliveredItem: o.deliveredItem && !String(o.deliveredItem).includes(' ')
+      ? maskStockKey(String(o.deliveredItem).split('\n')[0])
+      : o.deliveredItem
+  }));
+  res.json({ ok: true, orders });
 });
 
 app.post('/api/bot/guild-orders/:ref/status', (req, res) => {
@@ -2792,7 +3018,11 @@ app.post('/api/admin/restore-db', auth.requireAdmin, express.json({ limit: '15mb
 });
 
 app.get('/api/admin/action-queue', auth.requirePermission('orders'), (_req, res) => {
-  res.json({ ok: true, queue: adminUpgrade.buildActionQueue(store, 2) });
+  res.json({
+    ok: true,
+    lowStockThreshold: LOW_STOCK_THRESHOLD,
+    queue: { ...adminUpgrade.buildActionQueue(store, LOW_STOCK_THRESHOLD), lowStockThreshold: LOW_STOCK_THRESHOLD }
+  });
 });
 
 app.get('/api/admin/users/search', auth.requireAdmin, async (req, res) => {
@@ -2846,6 +3076,13 @@ app.get('/api/admin/users/:discordUserId', auth.requireAdmin, async (req, res) =
       } catch {}
     }
     const profile = adminUpgrade.getCustomerProfile(uid, store, resolved);
+    if (profile && Array.isArray(profile.orders)) {
+      profile.orders = profile.orders.map(o => ({
+        ...o,
+        receiptSecret: o.receiptSecret ? maskStockKey(o.receiptSecret) : '',
+        receiptSecretMasked: true
+      }));
+    }
     res.json({ ok: true, profile });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -2861,7 +3098,7 @@ app.post('/api/admin/users/:discordUserId/ban', auth.requireAdmin, (req, res) =>
     const ban = adminUpgrade.upsertStoreBan(
       req.params.discordUserId,
       req.body?.reason,
-      req.adminActor?.actorTag || 'Owner'
+      req.adminActor?.actorUsername || req.adminActor?.actorTag || req.adminActor?.actorId || 'unknown'
     );
     auditFromReq(req, 'store_ban_user', 'user', ban.discordUserId, `แบนจากร้านค้า: ${ban.reason}`);
     res.json({ ok: true, ban, bans: adminUpgrade.listStoreBans() });
@@ -2938,7 +3175,9 @@ app.get('/api/bot/ai-quota', (req, res) => {
   const guildId = String(req.query.guildId || '').trim();
   const gate = requireAdminOrGuildManager(req, res, guildId);
   if (!gate.ok) return;
-  res.json({ ok: true, quota: aiQuota.getQuota(guildId) });
+  const guildName = (Array.isArray(bot.runtime?.guilds) ? bot.runtime.guilds : [])
+    .find(g => String(g.id) === guildId)?.name || '';
+  res.json({ ok: true, quota: normalizeAiQuotaRow(aiQuota.getQuota(guildId), guildName) });
 });
 
 app.get('/api/admin/ai-quotas', auth.requireAdmin, (_req, res) => {
@@ -2948,8 +3187,7 @@ app.get('/api/admin/ai-quotas', auth.requireAdmin, (_req, res) => {
   const quotas = aiQuota.listGuildQuotas(100).map(q => {
     const g = guildMap.get(String(q.guildId));
     return {
-      ...q,
-      guildName: g?.name || '',
+      ...normalizeAiQuotaRow(q, g?.name || ''),
       guildIcon: g?.icon || g?.iconUrl || ''
     };
   });
@@ -2962,19 +3200,29 @@ app.get('/api/admin/ai-quotas', auth.requireAdmin, (_req, res) => {
   res.json({
     ok: true,
     quotas,
+    summary: summarizeAiQuotas(quotas),
     guilds,
     presets: Object.entries(AI_PLAN_PRESETS).map(([id, p]) => ({ id, ...p }))
   });
 });
 
-app.post('/api/admin/ai-quota', auth.requireAdmin, (req, res) => {
+// อัปเกรดแพ็ก AI: เปลี่ยน limit/plan เท่านั้น ไม่ล้าง used และไม่เลื่อนวันรีเซ็ต
+// (แยกจากการรีเซ็ตโควตาด้านล่างซึ่งต้องยืนยันแยกต่างหาก)
+function handleAiQuotaUpgrade(req, res) {
   try {
     const guildId = String(req.body?.guildId || '').trim();
     const planCode = String(req.body?.planCode || '').trim();
+    if (String(req.body?.action || '') === 'reset') {
+      return res.status(400).json({
+        ok: false,
+        error: 'การรีเซ็ตโควตาแยกจากอัปเกรด กรุณาใช้ POST /api/admin/ai-quota/reset พร้อมพิมพ์ Guild ID ยืนยัน'
+      });
+    }
     if (!/^\d{15,22}$/.test(guildId)) {
       return res.status(400).json({ ok: false, error: 'กรุณาระบุ Guild ID ตัวเลข 15–22 หลัก' });
     }
-    const quota = planCode && planCode !== 'custom'
+    const before = aiQuota.getQuota(guildId);
+    const activated = planCode && planCode !== 'custom'
       ? aiQuota.activatePlan(guildId, planCode)
       : aiQuota.activatePlan(guildId, {
           code: 'custom',
@@ -2982,10 +3230,42 @@ app.post('/api/admin/ai-quota', auth.requireAdmin, (req, res) => {
           monthlyTokenLimit: req.body?.monthlyTokenLimit,
           maxOutputTokens: req.body?.maxOutputTokens
         });
-    auditFromReq(req, 'ai_quota_set', 'guild', guildId, `ตั้งแพ็ก AI ${quota.planName} (${quota.monthlyTokenLimit.toLocaleString()} โทเคน/เดือน)`);
-    res.json({ ok: true, quota });
+    // activatePlan รีเซ็ต used/resetAt ในตัว จึงคืนค่าการใช้จริงเดิมกลับ
+    // เพื่อให้อัปเกรดไม่กลายเป็นการรีเซ็ตโควตาฟรี
+    try {
+      store.db.prepare('UPDATE guild_ai_quotas SET used_tokens = ?, reset_at = ?, updated_at = ? WHERE guild_id = ?')
+        .run(before.usedTokens, before.resetAt, new Date().toISOString(), guildId);
+    } catch {}
+    const quota = normalizeAiQuotaRow(aiQuota.getQuota(guildId));
+    auditFromReq(req, 'ai_quota_upgrade', 'guild', guildId,
+      `อัปเกรดแพ็ก AI เป็น ${activated.planName} (${quota.limit.toLocaleString()} โทเคน/เดือน, ใช้ไปแล้ว ${quota.used.toLocaleString()} คงเหลือ ${quota.remaining.toLocaleString()})`);
+    return res.json({ ok: true, quota, previousUsed: before.usedTokens });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+}
+
+app.post('/api/admin/ai-quota', auth.requireAdmin, handleAiQuotaUpgrade);
+app.post('/api/admin/ai-quota/upgrade', auth.requireAdmin, handleAiQuotaUpgrade);
+
+// รีเซ็ตโควตา AI: แยก endpoint และต้องพิมพ์ Guild ID ยืนยันให้ตรง
+app.post('/api/admin/ai-quota/reset', auth.requireAdmin, (req, res) => {
+  const check = validateQuotaReset(req.body || {});
+  if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
+  try {
+    const before = aiQuota.getQuota(check.guildId);
+    aiQuota.activatePlan(check.guildId, {
+      code: before.planCode || 'custom',
+      name: before.planName || 'Custom AI Plan',
+      monthlyTokenLimit: before.monthlyTokenLimit,
+      maxOutputTokens: before.maxOutputTokens
+    });
+    const quota = normalizeAiQuotaRow(aiQuota.getQuota(check.guildId));
+    auditFromReq(req, 'ai_quota_reset', 'guild', check.guildId,
+      `รีเซ็ตโควตา AI (เดิมใช้ไป ${before.usedTokens.toLocaleString()} โทเคน) เหลือใช้ได้ ${quota.remaining.toLocaleString()} โทเคน`);
+    return res.json({ ok: true, quota, previousUsed: before.usedTokens });
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message });
   }
 });
 
@@ -3014,7 +3294,7 @@ app.post('/api/admin/staff', auth.requireAdmin, (req, res) => {
   try {
     const member = store.upsertStaffMember({
       ...(req.body || {}),
-      addedBy: req.adminActor?.actorTag || 'Owner'
+      addedBy: req.adminActor?.actorUsername || req.adminActor?.actorTag || req.adminActor?.actorId || 'unknown'
     });
     auditFromReq(req, 'upsert_staff', 'staff', member.discordUserId, `ตั้งทีมงาน ${member.displayName} (${member.role})`);
     res.json({ ok: true, member, staff: store.listStaffMembers() });
@@ -3095,7 +3375,7 @@ app.post('/api/admin/arcade/bans', auth.requirePermission('coupons'), (req, res)
     const ban = store.upsertArcadeBan({
       discordUserId: req.body?.discordUserId,
       reason: req.body?.reason,
-      bannedBy: req.adminUser?.username || req.adminUser?.id || 'admin'
+      bannedBy: req.adminActor?.actorUsername || req.adminActor?.actorTag || req.adminActor?.actorId || 'unknown'
     });
     auditFromReq(req, 'ban_arcade_user', 'arcade_ban', ban.discordUserId, `ระงับสิทธิ์รางวัล Arcade: ${ban.discordUserId} (${ban.reason})`);
     res.json({ ok: true, ban, overview: store.getAdminArcadeOverview() });
@@ -3174,7 +3454,31 @@ app.post('/api/admin/site-config', auth.requireAdmin, (req, res) => {
 });
 
 app.get('/api/admin/stock', auth.requirePermission('stock'), (_req, res) => {
-  res.json({ ok: true, products: store.listAdminStock() });
+  res.setHeader('Cache-Control', 'no-store');
+  // คีย์สต็อก mask เป็นค่าเริ่มต้นเสมอ แม้แต่แอดมินที่ปลดล็อกแล้ว
+  res.json({ ok: true, products: maskStockProducts(store.listAdminStock()), lowStockThreshold: LOW_STOCK_THRESHOLD });
+});
+
+// แสดงคีย์จริงเฉพาะแอดมินที่มีสิทธิ์ stock และปลดล็อกแล้ว + บันทึก audit ทุกครั้ง
+app.post('/api/admin/stock/:id/reveal-keys', auth.requirePermission('stock'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const product = store.listAdminStock().find(p => p.id === String(req.params.id || ''));
+  if (!product) return res.status(404).json({ ok: false, error: 'ไม่พบสินค้านี้ในสต็อก' });
+  auditFromReq(req, 'reveal_stock_keys', 'product', product.id,
+    `แสดงคีย์สต็อกจริงของ ${product.title} (${Array.isArray(product.items) ? product.items.length : 0} คีย์)`);
+  return res.json({ ok: true, product: { ...product, itemsMasked: false, itemCount: product.items?.length || 0 } });
+});
+
+// เติมคีย์สุ่ม crypto เข้าสต็อก (ตอบกลับแบบ mask + audit)
+app.post('/api/admin/stock/:id/generate-keys', auth.requirePermission('stock'), (req, res) => {
+  try {
+    const out = store.generateStockKeysForProduct(req.params.id, req.body?.count);
+    auditFromReq(req, 'generate_stock_keys', 'product', out.product.id,
+      `สร้างคีย์สต็อกสุ่ม ${out.generatedCount} คีย์ให้ ${out.product.title}`);
+    return res.json({ ok: true, product: maskStockProduct(out.product), generatedCount: out.generatedCount });
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/admin/stock', auth.requirePermission('stock'), (req, res) => {
@@ -3195,7 +3499,7 @@ app.post('/api/admin/stock', auth.requirePermission('stock'), (req, res) => {
       }
     }
     auditFromReq(req, 'upsert_stock', 'product', product.id, `บันทึกสินค้า ${product.title} (฿${product.price})`);
-    res.json({ ok: true, product, restockNotifiedCount: notifiedCount });
+    res.json({ ok: true, product: maskStockProduct(product), restockNotifiedCount: notifiedCount });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -3209,7 +3513,25 @@ app.delete('/api/admin/stock/:id', auth.requirePermission('stock'), (req, res) =
 });
 
 app.get('/api/admin/orders', auth.requirePermission('orders'), (_req, res) => {
-  res.json({ ok: true, orders: store.readWebOrders() });
+  res.setHeader('Cache-Control', 'no-store');
+  const orders = store.readWebOrders().map(o => ({
+    ...o,
+    receiptSecret: o.receiptSecret ? maskStockKey(o.receiptSecret) : '',
+    receiptSecretMasked: true,
+    deliveredItem: o.deliveredItem && !String(o.deliveredItem).includes(' ')
+      ? maskStockKey(String(o.deliveredItem).split('\n')[0]) + (String(o.deliveredItem).includes('\n') ? '\n…' : '')
+      : o.deliveredItem
+  }));
+  res.json({ ok: true, orders });
+});
+
+// แสดง receipt secret / คีย์ที่ส่งมอบแล้ว เฉพาะแอดมินปลดล็อกแล้ว + audit
+app.post('/api/admin/orders/:ref/reveal-secret', auth.requirePermission('orders'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const order = store.getOrderRaw(req.params.ref);
+  if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
+  auditFromReq(req, 'reveal_order_secret', 'order', order.ref, `แสดงรหัสลับใบเสร็จ/คีย์ของออเดอร์ ${order.ref}`);
+  return res.json({ ok: true, ref: order.ref, receiptSecret: order.receiptSecret, deliveredItem: order.deliveredItem });
 });
 
 app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (req, res) => {
@@ -3227,7 +3549,11 @@ app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (re
 });
 
 app.get('/api/admin/warranty-claims', auth.requirePermission('claims'), (_req, res) => {
-  res.json({ ok: true, claims: store.listWarrantyClaims({ all: true }) });
+  const claims = store.listWarrantyClaims({ all: true }).map(c => ({
+    ...c,
+    replacementKey: c.replacementKey ? maskStockKey(c.replacementKey) : c.replacementKey
+  }));
+  res.json({ ok: true, claims });
 });
 
 app.post('/api/admin/warranty-claims/:id/resolve', auth.requirePermission('claims'), (req, res) => {
@@ -3436,28 +3762,37 @@ app.post('/api/admin/orders/:ref/fulfill-decos', auth.requireAdmin, async (req, 
   res.json({ ok: true, order: auto.order, gifts: auto.gifts });
 });
 
-app.post('/api/bot/users/balance', auth.requireAdmin, (req, res) => {
-  try {
-    const userId = String(req.body?.userId || '').trim();
-    const delta = Number(req.body?.delta);
-    const reason = String(req.body?.reason || 'แอดมินปรับยอดเครดิต').trim().slice(0, 100);
-    const out = store.adjustBotBalance(userId, delta);
-    if (Number.isFinite(delta) && delta !== 0 && /^\d{15,22}$/.test(userId)) {
-      store.recordWalletTransaction({
-        discordUserId: userId,
-        kind: delta > 0 ? 'admin_credit' : 'admin_debit',
-        amount: Math.round(delta * 100) / 100,
-        balanceAfter: out.balance,
-        ref: 'ADMIN',
-        note: reason
-      });
-    }
-    auditFromReq(req, 'adjust_wallet', 'user', userId, `ปรับ Wallet ${userId} (${delta >= 0 ? '+' : ''}${delta}฿): ${reason}`);
-    res.json({ ok: true, ...out });
-  } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+// ปรับยอด Wallet โดยแอดมิน: บังคับ amount != 0, มีเหตุผล, และพิมพ์ยืนยัน
+// ชื่อผู้ใช้ + ยอดให้ตรงกันฝั่งเซิร์ฟเวอร์ ไม่งั้นปฏิเสธ และ audit ทุกครั้ง
+function handleWalletAdjust(req, res) {
+  const check = validateWalletAdjust(req.body || {});
+  if (!check.ok) {
+    auditFromReq(req, 'adjust_wallet_rejected', 'user', check.userId || String(req.body?.userId || ''),
+      `ปฏิเสธการปรับ Wallet: ${check.errors.join('; ')}`);
+    return res.status(400).json({ ok: false, error: check.error, errors: check.errors });
   }
-});
+  try {
+    const out = store.adjustBotBalance(check.userId, check.amount);
+    store.recordWalletTransaction({
+      discordUserId: check.userId,
+      kind: check.amount > 0 ? 'admin_credit' : 'admin_debit',
+      amount: check.amount,
+      balanceAfter: out.balance,
+      ref: 'ADMIN',
+      note: check.reason
+    });
+    auditFromReq(req, 'adjust_wallet', 'user', check.userId,
+      `ปรับ Wallet ${check.username} (${check.userId}) ${check.amount >= 0 ? '+' : ''}${check.amount}฿ เหลือ ฿${out.balance}: ${check.reason}`);
+    return res.json({ ok: true, ...out, username: check.username, amount: check.amount });
+  } catch (err) {
+    auditFromReq(req, 'adjust_wallet_rejected', 'user', check.userId,
+      `ปรับ Wallet ${check.username} (${check.userId}) ${check.amount}฿ ไม่สำเร็จ: ${err.message}`);
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+}
+
+app.post('/api/bot/users/balance', auth.requireAdmin, handleWalletAdjust);
+app.post('/api/admin/wallet/adjust', auth.requireAdmin, handleWalletAdjust);
 
 /* --- Procedural Banner PNG Route (for Discord embeds & studio previews) --- */
 app.get('/banner/:id.png', (req, res) => {

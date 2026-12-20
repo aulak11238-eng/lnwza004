@@ -21,6 +21,8 @@ const Wallet = require('./XM_SYSTEM/Wallet');
 const Admin = require('./XM_SYSTEM/Admin');
 const RoleShop = require('./XM_SYSTEM/RoleShop');
 const CatCards = require('./XM_SYSTEM/CatCards');
+const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
+const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { HomePanel, resolveImageUrl } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
 const { askDeepSeek } = require('./XM_API/AI_Client');
@@ -395,6 +397,8 @@ const commands = [
     new SlashCommandBuilder().setName('ai').setDescription('ถามผู้ช่วยร้านค้าเรื่องสินค้าและจัดเซิร์ฟ Discord')
         .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถามหรือแนวทางที่ต้องการ').setRequired(true)),
     ...CatCards.commands,
+    ...DiscordStoreV2.commands,
+    ...CatActivity.commands,
     new SlashCommandBuilder().setName('add_point').setDescription('จัดการเงินลูกค้า (แอดมิน)'),
     new SlashCommandBuilder().setName('check').setDescription('ตรวจสอบ (แอดมิน)')
         .addSubcommandGroup(g => g.setName('money').setDescription('เงิน')
@@ -1397,7 +1401,7 @@ function buildClient(withMembersIntent = true) {
 
     client.on('interactionCreate', async interaction => {
         try {
-            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle]) await handle(interaction);
+            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, CatActivity.Handle]) await handle(interaction);
         } catch (error) {
             console.error('Interaction', error);
             const payload = { content: '```❌ เกิดข้อผิดพลาด กรุณาลองใหม่```', flags: MessageFlags.Ephemeral };
