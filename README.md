@@ -1,19 +1,23 @@
-# meovv — Discord Studio, Storefront & Bot
+# meovv — Discord Studio, Storefront & Bot (v2.0.0)
 
-ระบบบริหารเซิร์ฟเวอร์และร้านค้า Discord แบบครบวงจร (Studio + Digital Storefront + Invite HUD + Discord Bot)
+ระบบบริหารเซิร์ฟเวอร์และร้านค้า Discord แบบครบวงจร (Studio + Digital Storefront + Invite HUD + Discord Bot + Admin Hub v2.0)
+
+## อัปเดตเวอร์ชัน v2.0.0
+- **Smart DiscordUserPicker**: ค้นหาลูกค้า/ทีมงานได้จาก `@username`, ชื่อแสดง, เลขออเดอร์ `MV-...`, ช่องทางติดต่อ หรือ Discord ID
+- **Admin Hub v2.0**: Action Queue แจ้งเตือนงานเร่งด่วน + Customer 360 + Store Ban + Bulk Retry DeCoS + Bulk Order Status + Low-Stock Alert + CSV Export แบบปลอดภัย + ล้างไฟล์อัปโหลดเก่ากว่า 30 วัน + ยืนยัน 2 ชั้นสำหรับปุ่มรีสตาร์ต/ปิดบอท
+- **Server Builder Safe Undo & Cleanup**: Diff Preview ก่อน Deploy, บันทึก Deploy History ลง SQLite, เลือกลบหรือซ่อนเก็บ (`📦-archive`), และโหมด Cleanup พร้อมระบบป้องกันยศสำคัญ (`@everyone`, ยศบอท, ยศสูงกว่าบอท, ห้องสุดท้าย)
+- **Security Hardening**: Security Headers (รองรับ iframe), CSRF Origin Guard, บังคับล็อกอิน Discord ก่อนอัปโหลดรูป, Rate Limiting, Schema v2 และ `/api/health` + `/api/version`
+- **Resilience, SEO & PWA**: `ErrorBoundary`, `PolicyModal`, OpenGraph/Twitter Card เต็มรูปแบบ (`https://meovvverse.ai.studio`), `manifest.webmanifest`, `robots.txt` และ `sitemap.xml`
 
 ## โครงสร้างโปรเจกต์
-- `/` (`index (1).html`) — **Discord Studio**: ออกแบบโครงสร้างเซิร์ฟเวอร์ (พร้อม AI DeepSeek V4.1 Flash), แต่งการ์ด Embed, สร้างอิโมจิ `.GIF`, แบนเนอร์, หน้า Bio, จัดการสต็อกดิจิทัล, และควบคุมบอทจริง
-- `/store` (`store.html`) — **Web Storefront**: หน้าร้านค้าสต็อกดิจิทัล & ยศ VIP, ค้นหากรอบโปรไฟล์ XM DeCoS, ชำระเงินด้วยซองอั่งเปา TrueMoney อัตโนมัติ 24 ชม., เช็กออเดอร์ `MV-XXXXXX`, และผู้ช่วย AI
-- `/invite` (`index (2).html`) — **Invite HUD**: หน้าเชิญบอท `lnwzameovv₊˚⊹` พร้อมตัวอย่างคำสั่ง `/meovv`, `/gifts`, `/stock`, `/ai`
-- `server.js` + `lib/` — Express server, Authentication (`scryptSync` + Bearer token), Store/Orders manager, TrueMoney Voucher verifier, TokenRouter AI client, Rate Limiter, และ Bot IPC Manager
-- `bot/` — บอท Discord (`discord.js` v14) รองรับคำสั่ง `/meovv`, `/gifts`, `/stock`, `/ai`, `/add_point`, `/check`
+- `src/` — React 19 + Vite 8 + Tailwind CSS v4 + TypeScript 7 (`StorePage`, `ServerBuilderPage`, `CardStudioPage`, `BotAdminPage`, `GuildShopPage`)
+- `server.js` + `lib/` — Express server, Discord OAuth2 (SQLite single-use states), Store/Orders manager, TrueMoney & PromptPay/Slip verification, Rate Limiter, Security helpers, Admin Upgrade Hub, Version info, และ Bot IPC Manager
+- `bot/` — บอท Discord (`discord.js` v14) รองรับสร้างเซิร์ฟเวอร์, Archive/Delete อย่างปลอดภัย, Ticket, Role Shop, Welcome Card, และคำสั่ง Slash
+
+## Endpoints สำคัญ
+- `GET /api/health` — สถานะระบบ, ฐานข้อมูล, บอท และเวอร์ชัน
+- `GET /api/version` — รายละเอียดเวอร์ชันแอป, Schema, Runtime และ Changelog
+- `GET /api/auth/status` — สถานะ Discord OAuth2 และ Session
 
 ## การตั้งค่า Secrets / Environment Variables
-ดูรายการใน `.env.example` แล้วกำหนดค่าใน **Settings → Secrets**:
-- `DISCORD_BOT_TOKEN` — Token ของบอท Discord
-- `DISCORD_CLIENT_ID` — Application Client ID สำหรับสร้างลิงก์เชิญบอท OAuth2
-- `XM_API_KEY` — API Key จาก `api-decos.xiaomei-cn.xyz`
-- `TOKENROUTER_API_KEY` — API Key จาก TokenRouter สำหรับโมเดล `deepseek/deepseek-v4.1-flash-1017-free`
-- `ADMIN_PASSCODE` — รหัสผ่านปลดล็อกหน้า **Security & Bot** (หากไม่ระบุ สามารถตั้งครั้งแรกผ่านหน้าเว็บได้)
-- `WEB_URL` — URL จริงของเว็บสำหรับปุ่มลิงก์และรูป `.GIF` ของบอท
+ดูรายการใน `.env.example` แล้วกำหนดค่าใน **Settings → Secrets**

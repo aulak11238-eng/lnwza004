@@ -1,6 +1,6 @@
 {
   "name": "meovv005",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,17 +19,17 @@
     "express": "^4.21.2",
     "firebase": "^13.5.1",
     "jsqr": "^1.4.0",
-    "lucide-react": "^1.93.0",
+    "lucide-react": "^1.94.0",
     "papika-fetcher": "^1.0.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "^8.4.4"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "eslint": "^10.16.0"
+    "eslint": "^10.17.0"
   }
 }

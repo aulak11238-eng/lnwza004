@@ -12,7 +12,10 @@ export interface ManagedGuild {
   name: string;
   iconUrl?: string | null;
   botPresent?: boolean;
+  owner?: boolean;
   isOwner?: boolean;
+  isAdmin?: boolean;
+  directInviteUrl?: string | null;
 }
 
 export interface AuthStatus {
@@ -21,6 +24,8 @@ export interface AuthStatus {
   hasClientId: boolean;
   oauthCredentialStatus: 'valid' | 'invalid_client' | 'unconfigured' | 'unreachable';
   botIdMatchesClientId: boolean | null;
+  appOrigin?: string;
+  originMismatch?: boolean;
   redirectUri: string;
   altRedirectUri?: string;
   directInviteUrl: string;
@@ -30,6 +35,7 @@ export interface AuthStatus {
   role?: string;
   permissions?: string[];
   user?: DiscordUser | null;
+  guilds?: ManagedGuild[];
   managedGuilds?: ManagedGuild[];
   lastInstalledGuild?: { id: string; name: string } | null;
 }

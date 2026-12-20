@@ -1,4 +1,4 @@
-import { X, AlertTriangle, ExternalLink, LogIn, Bot } from 'lucide-react';
+import { X, AlertTriangle, ExternalLink, LogIn, Bot, Loader2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 export const BRAND_AVATAR_URL =
@@ -9,6 +9,7 @@ export const BRAND_COVER_GIF_URL =
 export function AuthModal() {
   const {
     auth,
+    authConnecting,
     authModalOpen,
     authDiagError,
     blockedPopupUrl,
@@ -24,6 +25,24 @@ export function AuthModal() {
         .replace(/Settings\s*→\s*Secrets/gi, 'การตั้งค่าระบบ')
         .trim()
     : '';
+
+  const isLocalDev =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const targetOrigin =
+    auth?.appOrigin ||
+    (() => {
+      try {
+        return auth?.redirectUri ? new URL(auth.redirectUri).origin : '';
+      } catch {
+        return '';
+      }
+    })();
+  const showOriginMismatch =
+    !isLocalDev &&
+    Boolean(targetOrigin) &&
+    typeof window !== 'undefined' &&
+    targetOrigin !== window.location.origin;
 
   return (
     <div
@@ -59,6 +78,26 @@ export function AuthModal() {
           เชื่อมต่อบัญชี Discord เพื่อซิงค์ประวัติคำสั่งซื้อ กระเป๋าเงิน และเลือกเซิร์ฟเวอร์สำหรับตั้งค่าบอทได้ทันที
         </p>
 
+        {showOriginMismatch && (
+          <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 text-xs text-amber-100 leading-relaxed space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
+              <span>
+                หน้านี้เปิดอยู่คนละโดเมนกับระบบรับรองตัวตน Discord หากเข้าสู่ระบบตรงนี้อาจขึ้น State ไม่ถูกต้อง
+              </span>
+            </div>
+            <a
+              href={targetOrigin}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2 px-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-amber-50 font-bold flex items-center justify-center gap-1.5"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>เปิดหน้าเว็บหลักเพื่อเข้าสู่ระบบ</span>
+            </a>
+          </div>
+        )}
+
         {friendlyError && (
           <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3.5 text-xs text-amber-100 leading-relaxed flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
@@ -69,17 +108,19 @@ export function AuthModal() {
         <div className="space-y-2.5">
           <button
             type="button"
+            disabled={authConnecting}
             onClick={() => startDiscordOAuth('login')}
-            className="w-full py-3 px-4 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-bold flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer shadow-[0_0_24px_rgba(88,101,242,0.35)]"
+            className="w-full py-3 px-4 rounded-full bg-[#5865F2] hover:bg-[#4752c4] disabled:opacity-60 disabled:cursor-wait text-white text-sm font-bold flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer shadow-[0_0_24px_rgba(88,101,242,0.35)]"
           >
-            <LogIn className="w-4 h-4" />
-            <span>เข้าสู่ระบบด้วย Discord</span>
+            {authConnecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+            <span>{authConnecting ? 'กำลังเปิดหน้าต่าง Discord...' : 'เข้าสู่ระบบด้วย Discord'}</span>
           </button>
 
           <button
             type="button"
+            disabled={authConnecting}
             onClick={() => startDiscordOAuth('bot')}
-            className="btn-glass w-full py-2.5 px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            className="btn-glass w-full py-2.5 px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <Bot className="w-4 h-4" />
             <span>เข้าสู่ระบบ + เชิญบอทเข้าเซิร์ฟ</span>

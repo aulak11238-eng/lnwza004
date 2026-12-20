@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { computeBlueprintDiff, type ExistingGuildSnapshot } from '../utils/blueprintDiff';
+import { BuilderUndoCleanupPanel } from '../components/BuilderUndoCleanupPanel';
 import {
   CURATED_SERVER_BLUEPRINTS,
   DECOR_STYLES,
@@ -129,6 +130,7 @@ export function ServerBuilderPage() {
   const [auditing, setAuditing] = useState(false);
   const [deployStatus, setDeployStatus] = useState<string>('');
   const [deployJob, setDeployJob] = useState<DeployJobState | null>(null);
+  const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0);
   const [deploying, setDeploying] = useState(false);
   const [deployConfirmOpen, setDeployConfirmOpen] = useState(false);
   const [deployConfirmed, setDeployConfirmed] = useState(false);
@@ -589,6 +591,7 @@ export function ServerBuilderPage() {
             setDeployStatus(logs[logs.length - 1] || `ดำเนินการ ${step}/${total} ขั้นตอน`);
             if (job.status === 'completed' || job.status === 'done') {
               setDeploying(false);
+              setHistoryRefreshSignal((n) => n + 1);
               showToast('สร้างโครงสร้างใน Discord สำเร็จ!', 'success');
               return;
             }
@@ -1453,6 +1456,16 @@ export function ServerBuilderPage() {
               </div>
             )}
           </div>
+
+          <BuilderUndoCleanupPanel
+            guildId={selectedGuildId}
+            botPresent={Boolean(selectedGuild?.botPresent)}
+            blueprint={blueprint}
+            refreshSignal={historyRefreshSignal}
+            onNotify={(msg, tone) =>
+              showToast(msg, tone === 'err' ? 'error' : tone === 'info' ? 'info' : 'success')
+            }
+          />
 
           {guildSnapshots.length > 0 && (
             <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-3">

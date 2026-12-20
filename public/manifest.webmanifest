@@ -1,0 +1,18 @@
+{
+  "name": "meovv Discord Studio",
+  "short_name": "meovv Studio",
+  "version": "2.0.0",
+  "description": "ออกแบบเซิร์ฟเวอร์ Discord สร้างบอท Embed ร้านค้าอัตโนมัติ และจัดการออเดอร์ครบวงจร",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0a0f",
+  "theme_color": "#e12d84",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

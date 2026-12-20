@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { TopBar } from './components/TopBar';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { ToastViewport } from './components/ToastViewport';
+import { PolicyModal, type PolicyTab } from './components/PolicyModal';
 import { StorePage } from './pages/StorePage';
 import { ServerBuilderPage } from './pages/ServerBuilderPage';
 import { CardStudioPage } from './pages/CardStudioPage';
@@ -11,6 +13,13 @@ import { GuildShopPage } from './pages/GuildShopPage';
 
 function Shell() {
   const { route, navigate } = useApp();
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [policyTab, setPolicyTab] = useState<PolicyTab>('terms');
+
+  const openPolicy = (tab: PolicyTab) => {
+    setPolicyTab(tab);
+    setPolicyOpen(true);
+  };
 
   return (
     <div className="relative min-h-screen flex flex-col">
@@ -43,12 +52,23 @@ function Shell() {
             <button type="button" onClick={() => navigate('bot')} className="hover:text-white cursor-pointer">
               บอทเซิร์ฟเวอร์
             </button>
+            <span className="text-white/15">|</span>
+            <button type="button" onClick={() => openPolicy('terms')} className="hover:text-pink-300 cursor-pointer">
+              เงื่อนไข
+            </button>
+            <button type="button" onClick={() => openPolicy('refund')} className="hover:text-pink-300 cursor-pointer">
+              คืนเงิน/เคลม
+            </button>
+            <button type="button" onClick={() => openPolicy('privacy')} className="hover:text-pink-300 cursor-pointer">
+              ความเป็นส่วนตัว
+            </button>
           </div>
         </div>
       </footer>
 
       <CartDrawer />
       <AuthModal />
+      <PolicyModal open={policyOpen} initialTab={policyTab} onClose={() => setPolicyOpen(false)} />
       <ToastViewport />
     </div>
   );

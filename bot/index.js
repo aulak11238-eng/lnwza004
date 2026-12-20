@@ -89,6 +89,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
     let createdRoles = 0;
     let createdCats = 0;
     let createdChannels = 0;
+    const createdItems = [];
 
     for (const r of (bp.roles || [])) {
         step++;
@@ -105,7 +106,10 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
             permissions: perms,
             hoist: r.perm !== 'member'
         });
-        if (!existing) createdRoles++;
+        if (!existing) {
+            createdRoles++;
+            createdItems.push({ id: created.id, kind: 'role', name: created.name, parentId: null });
+        }
         roleMap.set(r.name, created);
         onProgress(step, totalSteps, `ยศ: ${r.name} ${existing ? '(มีอยู่แล้ว)' : '(สร้างใหม่)'}`);
     }
@@ -117,6 +121,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
         step++;
         const parent = await guild.channels.create({ name: cat.name, type: ChannelType.GuildCategory });
         createdCats++;
+        createdItems.push({ id: parent.id, kind: 'category', name: parent.name, parentId: null });
         onProgress(step, totalSteps, `หมวดหมู่: ${cat.name}`);
         for (const ch of (cat.chs || [])) {
             const ov = [];
@@ -135,6 +140,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                 ...(ch.type !== 'voice' && ch.topic ? { topic: String(ch.topic).slice(0, 200) } : {})
             });
             createdChannels++;
+            createdItems.push({ id: createdCh.id, kind: 'channel', name: createdCh.name, parentId: parent.id });
             if (ch.type !== 'voice' && ch.tag === 'verify') {
                 await createdCh.send({
                     embeds: [new EmbedBuilder()
@@ -161,7 +167,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
     }
 
     onProgress(totalSteps, totalSteps, `สร้างสำเร็จ (${createdCats} หมวด, ${createdChannels} ห้อง, ${createdRoles} ยศใหม่)`);
-    return { createdCats, createdChannels, createdRoles };
+    return { createdCats, createdChannels, createdRoles, createdItems };
 }
 
 function buildWelcomePayload(memberOrUser, guild, settings) {
@@ -1342,6 +1348,171 @@ function buildClient(withMembersIntent = true) {
                 return replyRpc(true, { summary, guildName: guild.name });
             } catch (err) {
                 return replyRpc(false, {}, err.message);
+            }
+        }
+
+        if (msg.type === 'delete_guild_items') {
+            try {
+                const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
+                await guild.channels.fetch().catch(() => null);
+                await guild.roles.fetch().catch(() => null);
+                const mode = msg.mode === 'archive' ? 'archive' : 'delete';
+                const items = Array.isArray(msg.items) ? msg.items : [];
+                const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+                const botHighestPos = botMember?.roles?.highest?.position ?? 0;
+
+                const deleted = [];
+                const archived = [];
+                const skipped = [];
+                const errors = [];
+
+                const channelItems = items.filter(x => x && x.kind === 'channel' && /^\d{15,22}$/.test(String(x.id || '')));
+                const categoryItems = items.filter(x => x && x.kind === 'category' && /^\d{15,22}$/.test(String(x.id || '')));
+                const roleItems = items.filter(x => x && x.kind === 'role' && /^\d{15,22}$/.test(String(x.id || '')));
+
+                let archiveCategory = null;
+                if (mode === 'archive' && channelItems.length > 0) {
+                    archiveCategory = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === '📦-archive') || null;
+                    if (!archiveCategory) {
+                        archiveCategory = await guild.channels.create({
+                            name: '📦-archive',
+                            type: ChannelType.GuildCategory,
+                            permissionOverwrites: [
+                                { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                                ...(botMember ? [{ id: botMember.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageChannels] }] : [])
+                            ]
+                        });
+                    }
+                }
+
+                for (const item of channelItems) {
+                    const ch = guild.channels.cache.get(String(item.id));
+                    if (!ch) {
+                        skipped.push({ id: String(item.id), kind: 'channel', name: item.name || '', reason: 'ไม่พบห้องแล้ว' });
+                        continue;
+                    }
+                    const nonCategoryCount = guild.channels.cache.filter(c => c.type !== ChannelType.GuildCategory).size;
+                    if (mode === 'delete' && nonCategoryCount <= 1) {
+                        skipped.push({ id: ch.id, kind: 'channel', name: ch.name, reason: 'ไม่ลบห้องสุดท้ายของเซิร์ฟเวอร์' });
+                        continue;
+                    }
+                    try {
+                        if (mode === 'archive' && archiveCategory) {
+                            await ch.setParent(archiveCategory.id, { lockPermissions: false });
+                            await ch.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
+                            archived.push({ id: ch.id, kind: 'channel', name: ch.name });
+                        } else {
+                            await ch.delete('meovv Server Builder Safe Undo');
+                            deleted.push({ id: ch.id, kind: 'channel', name: ch.name });
+                        }
+                    } catch (err) {
+                        errors.push({ id: ch.id, kind: 'channel', name: ch.name, error: err.message });
+                    }
+                }
+
+                for (const item of categoryItems) {
+                    const cat = guild.channels.cache.get(String(item.id));
+                    if (!cat || cat.type !== ChannelType.GuildCategory) {
+                        skipped.push({ id: String(item.id), kind: 'category', name: item.name || '', reason: 'ไม่พบหมวดหมู่แล้ว' });
+                        continue;
+                    }
+                    if (cat.name === '📦-archive') {
+                        skipped.push({ id: cat.id, kind: 'category', name: cat.name, reason: 'ข้ามหมวดหมู่ Archive' });
+                        continue;
+                    }
+                    const hasChildren = guild.channels.cache.some(c => c.parentId === cat.id);
+                    try {
+                        if (mode === 'archive') {
+                            await cat.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
+                            archived.push({ id: cat.id, kind: 'category', name: cat.name });
+                        } else if (hasChildren) {
+                            skipped.push({ id: cat.id, kind: 'category', name: cat.name, reason: 'ยังมีห้องค้างอยู่ในหมวดนี้' });
+                        } else {
+                            await cat.delete('meovv Server Builder Safe Undo');
+                            deleted.push({ id: cat.id, kind: 'category', name: cat.name });
+                        }
+                    } catch (err) {
+                        errors.push({ id: cat.id, kind: 'category', name: cat.name, error: err.message });
+                    }
+                }
+
+                for (const item of roleItems) {
+                    const role = guild.roles.cache.get(String(item.id));
+                    if (!role) {
+                        skipped.push({ id: String(item.id), kind: 'role', name: item.name || '', reason: 'ไม่พบยศแล้ว' });
+                        continue;
+                    }
+                    if (role.id === guild.id) {
+                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ห้ามลบยศ @everyone' });
+                        continue;
+                    }
+                    if (role.managed) {
+                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'เป็นยศที่ระบบ/บอทจัดการ' });
+                        continue;
+                    }
+                    if (role.position >= botHighestPos) {
+                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ยศอยู่สูงกว่าหรือเท่ากับยศบอท' });
+                        continue;
+                    }
+                    try {
+                        if (mode === 'archive') {
+                            skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ยศไม่สามารถย้ายเข้า Archive ได้ (เลือกโหมดลบทิ้งแทน)' });
+                        } else {
+                            await role.delete('meovv Server Builder Safe Undo');
+                            deleted.push({ id: role.id, kind: 'role', name: role.name });
+                        }
+                    } catch (err) {
+                        errors.push({ id: role.id, kind: 'role', name: role.name, error: err.message });
+                    }
+                }
+
+                return replyRpc(true, {
+                    mode,
+                    archiveCategoryId: archiveCategory?.id || null,
+                    deleted,
+                    archived,
+                    skipped,
+                    errors
+                });
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
+        if (msg.type === 'search_guild_members') {
+            try {
+                const query = String(msg.query || '').trim();
+                if (!query) return replyRpc(true, { members: [] });
+                const targetGuilds = msg.guildId
+                    ? [client.guilds.cache.get(String(msg.guildId))].filter(Boolean)
+                    : [...client.guilds.cache.values()].slice(0, 3);
+                const map = new Map();
+                for (const g of targetGuilds) {
+                    let fetched = null;
+                    if (/^\d{15,22}$/.test(query)) {
+                        const m = await g.members.fetch(query).catch(() => null);
+                        if (m) fetched = [m];
+                    } else {
+                        const col = await g.members.fetch({ query, limit: 8 }).catch(() => null);
+                        if (col) fetched = [...col.values()];
+                    }
+                    for (const m of (fetched || [])) {
+                        if (m.user?.bot) continue;
+                        if (!map.has(m.id)) {
+                            map.set(m.id, {
+                                discordUserId: m.id,
+                                username: m.user.username || '',
+                                displayName: m.displayName || m.user.globalName || m.user.username || '',
+                                avatarUrl: typeof m.user.displayAvatarURL === 'function' ? m.user.displayAvatarURL({ size: 64 }) : '',
+                                guildName: g.name
+                            });
+                        }
+                    }
+                }
+                return replyRpc(true, { members: [...map.values()].slice(0, 12) });
+            } catch (err) {
+                return replyRpc(false, { members: [] }, err.message);
             }
         }
 

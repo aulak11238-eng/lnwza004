@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AppRoute, AuthStatus, CartItem, SavedCouponItem, StockProduct, ToastItem, WalletTransaction } from '../types';
 
 interface AppContextValue {
@@ -8,7 +8,8 @@ interface AppContextValue {
   openGuildShop: (guildId: string) => void;
   auth: AuthStatus | null;
   authLoading: boolean;
-  refreshAuth: () => Promise<void>;
+  authConnecting: boolean;
+  refreshAuth: () => Promise<AuthStatus | null>;
   authModalOpen: boolean;
   authDiagError: string;
   blockedPopupUrl: string;
@@ -109,9 +110,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authConnecting, setAuthConnecting] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDiagError, setAuthDiagError] = useState('');
   const [blockedPopupUrl, setBlockedPopupUrl] = useState('');
+  const popupRef = useRef<Window | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const awaitingNewTabAuthRef = useRef(false);
+
+  const stopPopupPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
   const [selectedGuildId, setSelectedGuildId] = useState<string>(() => {
     try {
       return localStorage.getItem('meovv_guild_id') || '';
@@ -195,7 +207,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshWallet = useCallback(async () => {
     try {
-      const res = await fetch('/api/store/wallet', { credentials: 'include' });
+      const res = await fetch('/api/store/wallet', { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (data?.ok) {
         setWalletBalance(Number(data.balance || 0));
@@ -207,13 +219,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const refreshAuth = useCallback(async () => {
+  const refreshAuth = useCallback(async (): Promise<AuthStatus | null> => {
     setAuthLoading(true);
     try {
-      const res = await fetch('/api/auth/status', { credentials: 'include' });
+      const res = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
       const data = (await res.json()) as AuthStatus;
       setAuth(data);
-      const guilds = data.managedGuilds || [];
+      const guilds = data.managedGuilds || data.guilds || [];
       setSelectedGuildId(prev => {
         if (prev && guilds.some(g => g.id === prev)) return prev;
         if (data.lastInstalledGuild?.id && guilds.some(g => g.id === data.lastInstalledGuild?.id)) {
@@ -221,8 +233,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return guilds[0]?.id || '';
       });
+      return data;
     } catch {
-      // ignore
+      return null;
     } finally {
       setAuthLoading(false);
     }
@@ -306,17 +319,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
       if (ev.origin !== window.location.origin) return;
+      if (popupRef.current && ev.source !== popupRef.current) return;
       if (!ev.data || typeof ev.data !== 'object') return;
       const msgType = ev.data.type;
       if (msgType === 'OAUTH_AUTH_SUCCESS' || (msgType === 'meovv-oauth-result' && ev.data.success)) {
+        stopPopupPolling();
+        popupRef.current = null;
+        awaitingNewTabAuthRef.current = false;
+        setAuthConnecting(false);
         setAuthModalOpen(false);
         setAuthDiagError('');
         setBlockedPopupUrl('');
-        refreshAuth();
-        refreshWallet();
-        refreshSavedCoupons();
-        showToast('เข้าสู่ระบบ Discord สำเร็จ', 'success');
+        refreshAuth().then(status => {
+          refreshWallet();
+          refreshSavedCoupons();
+          if (status?.authenticated && status.user) {
+            showToast(`เข้าสู่ระบบเป็น ${status.user.globalName || status.user.username} สำเร็จ`, 'success');
+          } else {
+            setAuthDiagError('ยืนยันตัวตนสำเร็จแล้วแต่เบราว์เซอร์ไม่ได้ส่งคุกกี้กลับมา กรุณาอนุญาตคุกกี้แล้วลองเปิดหน้าเว็บหลักโดยตรง');
+            setAuthModalOpen(true);
+          }
+        });
       } else if (msgType === 'OAUTH_AUTH_ERROR' || (msgType === 'meovv-oauth-result' && !ev.data.success)) {
+        stopPopupPolling();
+        popupRef.current = null;
+        awaitingNewTabAuthRef.current = false;
+        setAuthConnecting(false);
         const rawErr = String(ev.data.error || 'เข้าสู่ระบบ Discord ไม่สำเร็จ');
         const errText = rawErr
           .replace(/invalid_client[:\s]*/gi, '')
@@ -327,9 +355,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         showToast(errText, 'error');
       }
     };
+    const onFocus = () => {
+      if (!awaitingNewTabAuthRef.current && !popupRef.current) return;
+      if (popupRef.current && !popupRef.current.closed) return;
+      awaitingNewTabAuthRef.current = false;
+      refreshAuth().then(status => {
+        if (status?.authenticated && status.user) {
+          stopPopupPolling();
+          popupRef.current = null;
+          setAuthConnecting(false);
+          setAuthModalOpen(false);
+          setAuthDiagError('');
+          setBlockedPopupUrl('');
+          refreshWallet();
+          refreshSavedCoupons();
+          showToast(`เข้าสู่ระบบเป็น ${status.user.globalName || status.user.username} สำเร็จ`, 'success');
+        }
+      });
+    };
     window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, [refreshAuth, refreshWallet, refreshSavedCoupons, showToast]);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('message', onMsg);
+      window.removeEventListener('focus', onFocus);
+      stopPopupPolling();
+    };
+  }, [refreshAuth, refreshWallet, refreshSavedCoupons, showToast, stopPopupPolling]);
 
   const openAuthModal = useCallback((diagMessage = '') => {
     setAuthDiagError(diagMessage);
@@ -343,31 +394,81 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const startDiscordOAuth = useCallback(
     async (mode: 'bot' | 'login' = 'login', guildId = '') => {
       setBlockedPopupUrl('');
+      setAuthDiagError('');
+      setAuthConnecting(true);
       try {
         const returnTo = routeToPath(route, guildShopId);
         const qs = new URLSearchParams({ mode, returnTo });
         if (guildId) qs.set('guildId', guildId);
-        const res = await fetch(`/api/auth/url?${qs.toString()}`, { credentials: 'include' });
+        const res = await fetch(`/api/auth/url?${qs.toString()}`, {
+          credentials: 'include',
+          cache: 'no-store'
+        });
         const data = await res.json();
         if (!res.ok || !data?.url) {
           const errMsg = data?.error || 'ไม่สามารถเริ่มล็อกอิน Discord ได้';
+          setAuthConnecting(false);
           setAuthDiagError(errMsg);
           setAuthModalOpen(true);
           return;
         }
-        const popup = window.open(data.url, 'meovv_discord_oauth', 'width=520,height=740,menubar=no,toolbar=no');
+
+        let targetOrigin = window.location.origin;
+        if (typeof data.redirectUri === 'string' && data.redirectUri) {
+          try {
+            targetOrigin = new URL(data.redirectUri).origin;
+          } catch {}
+        }
+        const isLocalDev =
+          window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        if (targetOrigin !== window.location.origin && !isLocalDev) {
+          setAuthConnecting(false);
+          setAuthDiagError(
+            `หน้านี้ (${window.location.origin}) ไม่ตรงกับโดเมนรับรองตัวตน (${targetOrigin}) กรุณาเปิดเข้าสู่ระบบจากหน้าเว็บหลักเพื่อไม่ให้คุกกี้ State หาย`
+          );
+          setAuthModalOpen(true);
+          return;
+        }
+
+        const popup = window.open(
+          data.url,
+          'meovv_discord_oauth',
+          'width=520,height=740,menubar=no,toolbar=no'
+        );
         if (!popup || popup.closed) {
+          awaitingNewTabAuthRef.current = true;
+          setAuthConnecting(false);
           setBlockedPopupUrl(data.url);
           setAuthDiagError('เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กดปุ่มเปิดหน้าล็อกอินในแท็บใหม่ด้านล่างได้เลย');
           setAuthModalOpen(true);
+          return;
         }
+
+        popupRef.current = popup;
+        stopPopupPolling();
+        pollTimerRef.current = window.setInterval(async () => {
+          if (!popup.closed) return;
+          stopPopupPolling();
+          popupRef.current = null;
+          setAuthConnecting(false);
+          // Re-check auth status in case Discord COOP severed window.opener
+          const status = await refreshAuth();
+          if (status?.authenticated && status.user) {
+            setAuthModalOpen(false);
+            setAuthDiagError('');
+            setBlockedPopupUrl('');
+            await Promise.all([refreshWallet(), refreshSavedCoupons()]);
+            showToast(`เข้าสู่ระบบเป็น ${status.user.globalName || status.user.username} สำเร็จ`, 'success');
+          }
+        }, 500);
       } catch (err) {
+        setAuthConnecting(false);
         const msg = err instanceof Error ? err.message : 'เชื่อมต่อระบบล็อกอินไม่สำเร็จ';
         setAuthDiagError(msg);
         setAuthModalOpen(true);
       }
     },
-    [route, guildShopId]
+    [route, guildShopId, refreshAuth, refreshWallet, refreshSavedCoupons, showToast, stopPopupPolling]
   );
 
   const logoutDiscord = useCallback(async () => {
@@ -540,6 +641,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         openGuildShop,
         auth,
         authLoading,
+        authConnecting,
         refreshAuth,
         authModalOpen,
         authDiagError,

@@ -44,6 +44,8 @@ import { InvitePage } from './InvitePage';
 import { uploadImageFile } from '../utils/imageUpload';
 import { mergeBulkStockText } from '../utils/bulkStock';
 import { downloadCsvFile } from '../utils/engagement';
+import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
+import { DiscordUserPicker } from '../components/DiscordUserPicker';
 import type {
   AdminAnalytics,
   AdminArcadeOverview,
@@ -325,6 +327,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [savingSiteConfig, setSavingSiteConfig] = useState(false);
 
   const [walletAdjustUserId, setWalletAdjustUserId] = useState('');
+  const [confirmBotPower, setConfirmBotPower] = useState<null | 'stop' | 'restart'>(null);
   const [walletAdjustDelta, setWalletAdjustDelta] = useState('50');
   const [walletAdjustReason, setWalletAdjustReason] = useState('แอดมินปรับยอดเครดิตหน้าร้าน');
   const [savingWalletAdjust, setSavingWalletAdjust] = useState(false);
@@ -2868,6 +2871,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
           )}
 
+          {/* Action Queue & Customer 360 Hub */}
+          {(ownerAuthInfo.isOwner || hasPerm('orders')) && (
+            <AdminUpgradeHub
+              isOwner={ownerAuthInfo.isOwner}
+              canOrders={hasPerm('orders')}
+              canStock={hasPerm('stock')}
+              adminHeaders={adminHeaders}
+              onNotify={(msg, tone) =>
+                showToast(msg, tone === 'warn' ? 'info' : (tone || 'info'))
+              }
+            />
+          )}
+
           {/* Bot Power & Shop Config */}
           {(ownerAuthInfo.isOwner || hasPerm('coupons')) && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -2900,20 +2916,51 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleBotPower('restart')}
-                      className="btn-glass px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        if (confirmBotPower === 'restart') {
+                          setConfirmBotPower(null);
+                          void handleBotPower('restart');
+                        } else {
+                          setConfirmBotPower('restart');
+                        }
+                      }}
+                      className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                        confirmBotPower === 'restart'
+                          ? 'bg-amber-500/30 border border-amber-400/50 text-amber-100'
+                          : 'btn-glass'
+                      }`}
                     >
                       <RotateCw className="w-3.5 h-3.5" />
-                      <span>รีสตาร์ต</span>
+                      <span>{confirmBotPower === 'restart' ? 'กดยืนยันรีสตาร์ต' : 'รีสตาร์ต'}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleBotPower('stop')}
-                      className="px-4 py-2 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/25 text-rose-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => {
+                        if (confirmBotPower === 'stop') {
+                          setConfirmBotPower(null);
+                          void handleBotPower('stop');
+                        } else {
+                          setConfirmBotPower('stop');
+                        }
+                      }}
+                      className={`px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                        confirmBotPower === 'stop'
+                          ? 'bg-rose-600/50 border border-rose-400 text-white'
+                          : 'bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/25 text-rose-100'
+                      }`}
                     >
                       <Square className="w-3.5 h-3.5" />
-                      <span>ปิดบอท</span>
+                      <span>{confirmBotPower === 'stop' ? 'กดยืนยันปิดบอท' : 'ปิดบอท'}</span>
                     </button>
+                    {confirmBotPower && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBotPower(null)}
+                        className="px-3 py-2 rounded-full border border-white/15 text-xs text-zinc-300 hover:bg-white/10 cursor-pointer"
+                      >
+                        ยกเลิก
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -3247,13 +3294,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <Ban className="w-3.5 h-3.5 text-rose-300" />
                   <span>ระงับสิทธิ์รับรางวัลเฉพาะบัญชี Discord ({arcadeOverview.bans?.length || 0})</span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="text"
+                <div className="flex flex-wrap gap-2 items-start">
+                  <DiscordUserPicker
                     value={banUidInput}
-                    onChange={e => setBanUidInput(e.target.value)}
-                    placeholder="Discord User ID (15–22 หลัก)"
-                    className="glass-input flex-1 min-w-[170px] rounded-full px-3 py-1.5 text-xs font-mono"
+                    authHeaders={adminHeaders}
+                    onChange={(uid) => setBanUidInput(uid)}
+                    placeholder="ค้นหา @username / ชื่อ / ID เพื่อระงับสิทธิ์"
+                    className="flex-1 min-w-[220px]"
                   />
                   <input
                     type="text"
@@ -3581,20 +3628,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <p className="text-xs text-zinc-400">
                   ใส่ยอดเป็นบวก (+) เพื่อเติมเครดิต หรือติดลบ (-) เพื่อหักยอด พร้อมบันทึกประวัติในสมุดบัญชีลูกค้าและ Audit Log
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
-                    type="text"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-start">
+                  <DiscordUserPicker
                     value={walletAdjustUserId}
-                    onChange={e => setWalletAdjustUserId(e.target.value)}
-                    placeholder="Discord User ID ลูกค้า"
-                    className="glass-input rounded-full px-4 py-2 text-xs font-mono"
+                    authHeaders={adminHeaders}
+                    onChange={(uid) => setWalletAdjustUserId(uid)}
+                    placeholder="ค้นหาชื่อลูกค้า @username, ออเดอร์ หรือ ID"
                   />
                   <input
                     type="number"
                     value={walletAdjustDelta}
                     onChange={e => setWalletAdjustDelta(e.target.value)}
                     placeholder="จำนวนเงิน (+/- ฿)"
-                    className="glass-input rounded-full px-4 py-2 text-xs font-mono"
+                    className="glass-input rounded-xl px-4 py-2 text-xs font-mono"
                   />
                 </div>
                 <input
@@ -4149,20 +4195,24 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <Users className="w-4 h-4 text-sky-300" />
                   <span>ทีมงานและสิทธิ์หลังบ้าน (RBAC · {staffMembers.length})</span>
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <input
-                    type="text"
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start">
+                  <DiscordUserPicker
                     value={staffIdInput}
-                    onChange={e => setStaffIdInput(e.target.value)}
-                    placeholder="Discord User ID"
-                    className="glass-input rounded-full px-3.5 py-2 text-xs font-mono"
+                    authHeaders={adminHeaders}
+                    onChange={(uid, user) => {
+                      setStaffIdInput(uid);
+                      if (user && !staffNameInput.trim()) {
+                        setStaffNameInput(user.displayName || user.username || '');
+                      }
+                    }}
+                    placeholder="ค้นหาทีมงาน @username หรือ ID"
                   />
                   <input
                     type="text"
                     value={staffNameInput}
                     onChange={e => setStaffNameInput(e.target.value)}
                     placeholder="ชื่อทีมงาน"
-                    className="glass-input rounded-full px-3.5 py-2 text-xs"
+                    className="glass-input rounded-xl px-3.5 py-2 text-xs"
                   />
                   <select
                     value={staffRoleInput}
