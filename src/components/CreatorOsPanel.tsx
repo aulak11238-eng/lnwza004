@@ -86,6 +86,7 @@ export function CreatorOsPanel({
   const [prizeValue, setPrizeValue] = useState('');
   const [purchaseRequired, setPurchaseRequired] = useState(false);
   const [payout, setPayout] = useState<PayoutSummary | null>(null);
+  const [transparency, setTransparency] = useState<any>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -101,6 +102,14 @@ export function CreatorOsPanel({
       .then(r => r.json())
       .then(data => setSubmissions(data.submissions || []))
       .catch(() => setSubmissions([]));
+  }, [tab]);
+
+  useEffect(() => {
+    if (tab !== 'payout') return;
+    fetch('/api/creator-os/payout/transparency')
+      .then(r => r.json())
+      .then(data => setTransparency(data.transparency || null))
+      .catch(() => setTransparency(null));
   }, [tab]);
 
   useEffect(() => {
@@ -412,6 +421,23 @@ export function CreatorOsPanel({
 
       {tab === 'payout' && (
         <div className="space-y-3">
+          {transparency && (
+            <div className="rounded-2xl bg-emerald-500/[0.06] border border-emerald-400/20 p-4 space-y-2">
+              <div className="text-xs font-extrabold text-emerald-200">{transparency.sla?.headline}</div>
+              <ul className="text-[11px] text-zinc-300 leading-relaxed list-disc pl-4">
+                {(transparency.sla?.lines || []).map((line: string) => <li key={line}>{line}</li>)}
+              </ul>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-zinc-300">
+                <span>ค้างจ่ายรวม ฿{Number(transparency.openAmountThb || 0).toLocaleString('th-TH')} ({transparency.openCount} รายการ)</span>
+                <span className={transparency.overdueCount ? 'text-red-300' : 'text-emerald-300'}>
+                  เกิน SLA {transparency.overdueCount} รายการ
+                </span>
+                <span>จ่ายยืนยันแล้ว 30 วัน ฿{Number(transparency.paidLast30dAmountThb || 0).toLocaleString('th-TH')}</span>
+                {transparency.zeroBacklog && <span className="text-emerald-300 font-bold">ไม่มีค้างจ่าย ✓</span>}
+              </div>
+              <p className="text-[11px] text-zinc-500">{transparency.sla?.noteTh}</p>
+            </div>
+          )}
           {!loggedIn ? (
             <button
               type="button"

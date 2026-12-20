@@ -159,16 +159,7 @@ const FALLBACK_GROUPS: { group: string; models: [string, string, string][] }[] =
   }
 ];
 
-const FALLBACK_MODELS: AiModel[] = FALLBACK_GROUPS.flatMap(g =>
-  g.models.map(([id, name, description]) => ({
-    id,
-    name,
-    group: g.group,
-    description,
-    badge: '',
-    available: true
-  }))
-);
+const FALLBACK_MODELS: AiModel[] = []; // ไม่แกล้งมีโมเดล โชว์เฉพาะที่เซิร์ฟเวอร์ยืนยันว่าใช้ได้จริง
 
 const FALLBACK_PERSONAS: AiPersona[] = [
   { id: 'friendly', name: 'เพื่อนคุย', description: 'อบอุ่น เป็นกันเอง คุยได้ทุกเรื่อง' },
@@ -267,8 +258,8 @@ function normalizeModel(raw: unknown, groupHint = ''): AiModel | null {
     badge:
       pickStr(r, ['badge', 'tier', 'plan', 'tag']) ||
       (notConfigured ? 'ยังไม่พร้อม' : status === 'fallback_only' ? 'ตัวสำรอง' : ''),
-    /* not_configured ยังให้เลือกและลองส่งได้ เซิร์ฟเวอร์จะตอบ error ตรง ๆ ดีกว่าปิดตายทั้งหน้า */
-    available: available !== false
+    /* โชว์เฉพาะโมเดลที่ใช้ได้จริง ตัวที่ยังไม่ตั้งค่า key ปิดเลือกชัดเจน */
+    available: available !== false && !notConfigured
   };
 }
 
@@ -2268,7 +2259,7 @@ export function AiPage() {
                 <h1 className="flex flex-wrap items-center gap-x-2 text-base font-extrabold leading-tight text-white sm:text-lg">
                   meovv AI
                   <span className="rounded-full bg-gradient-to-r from-pink-500 to-violet-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                    {models.length} โมเดล · {personas.length} บุคลิก
+                    {models.length} โมเดลใช้ได้จริง · {personas.length} บุคลิก
                   </span>
                 </h1>
                 <p className="truncate text-xs text-zinc-400">
@@ -2436,7 +2427,7 @@ export function AiPage() {
                     ))}
                     {catalogLive === false && (
                       <p className="rounded-2xl bg-amber-400/10 border border-amber-300/25 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
-                        โหลดรายชื่อโมเดลจริงจากเซิร์ฟเวอร์ไม่ได้ กำลังแสดงรายชื่อสำรอง — ชื่อจริงจะมาแทนเมื่อเชื่อมต่อสำเร็จ
+                        ยังไม่มีโมเดลที่ตั้งค่า key บนเซิร์ฟเวอร์นี้ หรือโหลดรายชื่อไม่ได้ — แอดมินตั้ง key ใน AI Studio Secrets แล้วเผยแพร่ใหม่ โมเดลที่ใช้ได้จริงจะปรากฏที่นี่
                       </p>
                     )}
                   </div>
@@ -2722,7 +2713,7 @@ export function AiPage() {
                     {mode === 'image'
                       ? imageReady === false
                         ? 'โหมดสร้างรูป: เซิร์ฟเวอร์แจ้งว่ายังไม่พร้อมสร้างรูป ลองกดส่งเพื่อดูสถานะจริง'
-                        : 'โหมดสร้างรูป: พิมพ์คำบรรยายรูปแล้วกดส่ง'
+                        : 'โหมดสร้างรูป: พิมพ์คำบรรยายรูปแล้วกดส่ง (เจ้าฟรีอาจมีลายน้ำ)'
                       : mode === 'deep'
                         ? 'โหมดค้นคว้าเชิงลึก: อาจใช้เวลาหลายสิบวินาที'
                         : 'โหมดค้นเว็บ: คำตอบจะมีแหล่งอ้างอิง'}

@@ -37,6 +37,11 @@ import {
   listCreatorTemplates,
   renderCreatorTemplate
 } from './lib/creatorOs.js';
+import { payoutAdminQueue, payoutPublicTransparency, payoutSlaView, payoutZeroBacklogPlan } from './lib/payoutOps.js';
+import { createCheckoutTrust } from './lib/checkoutTrust.js';
+import { buildPublicStatus, createLedgerPromotion } from './lib/ledgerPromotion.js';
+import { buildRobotsTxt, buildSitemap, createAnalytics, productJsonLd } from './lib/analyticsOps.js';
+import { aiProviderDashboard, buildExceptionCenter, safeCsv } from './lib/opsCenter.js';
 import { aiRouter } from './lib/aiRouter.js';
 import { createMeovvAiService } from './lib/meovvAi.js';
 import { registerAgentSeaEndpoints } from './lib/agentSeaEndpoints.js';
@@ -112,6 +117,9 @@ const planManager = createPlanManager(store.db);
 const orderFinalizer = createOrderFinalizer({ db: store.db, planManager, aiQuota });
 const reviewManager = createReviewManager(store.db, { ownerDiscordIds: String(process.env.ADMIN_DISCORD_IDS || '').split(',').map(x => x.trim()).filter(Boolean) });
 const freeUsage = createFreeUsageStore(store.db, { salt: process.env.FREE_USAGE_SALT || process.env.SESSION_SECRET || '' });
+const checkoutTrust = createCheckoutTrust(store.db);
+const ledgerPromotion = createLedgerPromotion(store.db);
+const analytics = createAnalytics(store.db, { salt: process.env.SESSION_SECRET || '' });
 const aiAgent = createAiAgent({ router: aiRouter });
 const community = createCommunity();
 const adminGuard = createAdminGuard({ env: process.env });
@@ -380,6 +388,118 @@ async function sendDailySalesReportIfNeeded(force = false) {
 app.get('/api/version', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({ ok: true, ...getSystemVersionInfo() });
+});
+
+app.get('/api/status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  let dbOk = false;
+  try { store.db.prepare('SELECT 1').get(); dbOk = true; } catch {}
+  res.json({
+    ok: true,
+    status: buildPublicStatus({
+      dbOk,
+      botRunning: Boolean(bot.runtime.running),
+      aiConfigured: aiRouter.getStatus().configured,
+      ledgerMode: ledgerPromotion.getMode().mode
+    })
+  });
+});
+app.get('/api/admin/ledger', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.json({ ok: true, ledger: ledgerPromotion.status() });
+});
+app.post('/api/admin/ledger/shadow-run', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  const result = ledgerPromotion.recordShadowRun({
+    source: String(req.body?.source || 'rust-shadow'),
+    matched: Number(req.body?.matched) || 0,
+    mismatched: Number(req.body?.mismatched) || 0,
+    totalAbsDiffSatang: Number(req.body?.totalAbsDiffSatang) || 0
+  });
+  res.json({ ok: true, ...result, ledger: ledgerPromotion.status() });
+});
+app.post('/api/admin/ledger/mode', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  const result = ledgerPromotion.setMode(String(req.body?.mode || ''), {
+    decidedBy: String(actor.actorId || 'owner'),
+    reason: String(req.body?.reason || ''),
+    force: req.body?.force === true
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh, code: result.code, verdict: result.verdict || null });
+  auditFromReq(req, 'ledger_mode', 'ledger', result.mode.mode, `เปลี่ยนโหมด ledger เป็น ${result.mode.mode}`);
+  res.json({ ok: true, ...result });
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.send(buildSitemap({
+    baseUrl: process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio',
+    products: store.listPublicStock()
+  }));
+});
+app.get('/robots.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.send(buildRobotsTxt({
+    baseUrl: process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio'
+  }));
+});
+app.post('/api/analytics/event', aiLimiter, (req, res) => {
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  const result = analytics.record({
+    channel: String(req.body?.channel || 'web'),
+    step: String(req.body?.step || ''),
+    actorId: session?.user?.id || String(req.body?.deviceId || '').slice(0, 128),
+    ref: String(req.body?.ref || '')
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh });
+  res.json({ ok: true });
+});
+app.get('/api/admin/analytics-ops', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  const days = Math.max(1, Math.min(365, Number(req.query.days) || 30));
+  res.json({ ok: true, analytics: analytics.summary({ sinceMs: Date.now() - days * 86_400_000 }) });
+});
+app.get('/api/discovery/products', (_req, res) => {
+  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  res.json({
+    ok: true,
+    products: store.listPublicStock().map(product => productJsonLd({ baseUrl, product }))
+  });
+});
+
+function adminExceptionCenter() {
+  const orders = store.readWebOrders();
+  const stock = store.listAdminStock ? store.listAdminStock() : [];
+  return buildExceptionCenter({
+    payoutPlan: payoutZeroBacklogPlan(payoutLedger.exportState().payouts),
+    reconciliation: checkoutTrust.reconcile(orders),
+    refundCases: checkoutTrust.listRefundCases({ limit: 100 }),
+    orders,
+    aiProviders: aiRouter.getStatus().providers,
+    ledger: ledgerPromotion.status(),
+    lowStock: stock.filter(item => !item.unlimited && Number(item.availableCount ?? item.qty ?? 99) <= LOW_STOCK_THRESHOLD)
+  });
+}
+app.get('/api/admin/exceptions', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.json({
+    ok: true,
+    exceptions: adminExceptionCenter(),
+    aiDashboard: aiProviderDashboard({ routerStatus: aiRouter.getStatus() }),
+    analytics: analytics.summary({ sinceMs: Date.now() - 30 * 86_400_000 })
+  });
+});
+app.get('/api/admin/export/exceptions.csv', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="meovv-exceptions.csv"');
+  res.send(safeCsv(adminExceptionCenter().items, ['severity', 'kind', 'titleTh', 'detailTh', 'ref']));
 });
 
 app.get('/api/health', (_req, res) => {
@@ -1043,10 +1163,16 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
   try {
     const payload = buildPromptPayPayload(targetPhone, remaining);
     const qrDataUrl = await QRCode.toDataURL(payload, { width: 260, margin: 2, color: { dark: '#09090b', light: '#ffffff' } });
+    // QR เฉพาะออเดอร์ผูก checkout session ยอดล็อก + หมดอายุ 30 นาที
+    const checkout = checkoutTrust.openCheckoutSession({
+      order,
+      idempotencyKey: String(req.query.idempotencyKey || req.get('idempotency-key') || '')
+    });
     res.json({
       ok: true,
       ref: order.ref,
       amount: remaining,
+      checkoutSession: checkout.ok ? checkout.session : null,
       walletPhone: walletPhoneForViewer(req, targetPhone),
       walletPhoneMasked: maskReceiverPhone(targetPhone),
       configured: targetPhone !== '0800000000',
@@ -1821,6 +1947,19 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
     const remaining = Math.max(0, Math.round((Number(check.order.price) - Number(check.order.paidAmount || 0)) * 100) / 100);
     const apiCheck = rawQr ? await verifySlipViaApi(rawQr, remaining) : { configured: false };
     const result = store.payOrderWithSlip(req.params.ref, rawQr, apiCheck, slipImageUrl, manualFallback);
+    // บันทึกผลตรวจสี่ชั้น (บัญชี/ยอด/ซ้ำ/เวลา) เป็นหลักฐานทุกครั้งที่ส่งสลิป
+    let slipCheck = null;
+    try {
+      slipCheck = checkoutTrust.recordSlipCheck({
+        order: check.order,
+        slip: {
+          ref: result.slip?.ref || '',
+          amount: result.amountReceived,
+          transferredAt: apiCheck?.transferredAt || req.body?.transferredAt || ''
+        },
+        apiVerification: apiCheck
+      });
+    } catch { slipCheck = null; }
 
     if (result.pendingReview) {
       bot.notifyWebOrder(result.order, `รับสลิป ${result.slip.bankName} (รอตรวจยอด)`);
@@ -1828,6 +1967,7 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
       return res.json({
         ok: true,
         pendingReview: true,
+        slipCheck,
         amountReceived: result.amountReceived,
         bankName: result.slip.bankName,
         slipRef: result.slip.ref,
@@ -1848,6 +1988,7 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
     res.json({
       ok: true,
       pendingReview: false,
+      slipCheck,
       amountReceived: result.amountReceived,
       bankName: result.slip.bankName,
       slipRef: result.slip.ref,
@@ -1877,6 +2018,78 @@ app.get('/api/store/my-plan', (req, res) => {
   if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
   const guildId = String(req.query.guildId || '');
   res.json({ ok: true, subscriptions: planManager.listSubscriptions(session.user.id, { guildId }), effective: guildId ? planManager.getEffectivePlan(session.user.id, guildId) : null });
+});
+// --- Checkout trust: refund/dispute, reconciliation, subscription, receipt ---
+app.post('/api/store/orders/:ref/refund-case', voucherLimiter, (req, res) => {
+  if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  const secret = String(req.body?.secret || req.get('x-order-secret') || '');
+  const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
+  if (!order) return;
+  const result = checkoutTrust.openRefundCase({
+    order,
+    kind: String(req.body?.kind || 'refund'),
+    requestedBy: session?.user?.id || 'order-secret',
+    amountThb: Number(req.body?.amountThb) || 0,
+    reason: String(req.body?.reason || ''),
+    idempotencyKey: String(req.body?.idempotencyKey || req.get('idempotency-key') || '')
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh, code: result.code });
+  res.json({ ok: true, ...result });
+});
+app.get('/api/admin/refund-cases', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.json({ ok: true, cases: checkoutTrust.listRefundCases({ status: String(req.query.status || '') }) });
+});
+app.post('/api/admin/refund-cases/:id/decide', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  const result = checkoutTrust.decideRefundCase(req.params.id, {
+    decisionBy: String(actor.actorId || 'owner'),
+    decision: String(req.body?.decision || ''),
+    note: String(req.body?.note || '')
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh, code: result.code });
+  auditFromReq(req, 'refund_case_decide', 'refund_case', req.params.id, `ตัดสินเคสคืนเงิน: ${req.body?.decision}`);
+  res.json({ ok: true, ...result });
+});
+app.get('/api/admin/reconciliation', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.json({ ok: true, reconciliation: checkoutTrust.reconcile(store.readWebOrders()) });
+});
+app.post('/api/store/subscription/lifecycle', aiLimiter, (req, res) => {
+  if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const result = checkoutTrust.setSubscriptionLifecycle({
+    discordUserId: session.user.id,
+    guildId: String(req.body?.guildId || ''),
+    planId: String(req.body?.planId || ''),
+    autoRenew: req.body?.autoRenew === undefined ? null : req.body.autoRenew === true,
+    renewMode: String(req.body?.renewMode || ''),
+    cancelAtPeriodEnd: req.body?.cancelAtPeriodEnd === undefined ? null : req.body.cancelAtPeriodEnd === true,
+    cancelNow: req.body?.cancelNow === true
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh, code: result.code });
+  res.json({ ok: true, ...result });
+});
+app.get('/api/store/orders/:ref/receipt', (req, res) => {
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  const secret = String(req.query.secret || req.get('x-order-secret') || '');
+  const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
+  if (!order) return;
+  const result = checkoutTrust.issueTaxReceipt({
+    order,
+    sellerVatRegistered: String(process.env.SELLER_VAT_REGISTERED || '') === '1'
+  });
+  if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh, code: result.code });
+  res.json({ ok: true, ...result });
 });
 app.get('/api/free-library/usage', (_req, res) => res.json({ ok: true, items: freeUsage.usageSummary({ includeZero: true }) }));
 app.post('/api/free-library/use', aiLimiter, (req, res) => {
@@ -2087,8 +2300,19 @@ app.get('/api/creator-os/payout/me', (req, res) => {
     ok: true,
     payee: payoutLedger.getPayee(session.user.id),
     summary: payoutLedger.summary(session.user.id),
-    payouts: payoutLedger.listPayouts({ creatorId: session.user.id })
+    payouts: payoutLedger.listPayouts({ creatorId: session.user.id }).map(p => payoutSlaView(p))
   });
+});
+// ความโปร่งใส payout สาธารณะ: SLA + ยอดค้างรวม ไม่ระบุตัวตนครีเอเตอร์
+app.get('/api/creator-os/payout/transparency', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, transparency: payoutPublicTransparency(payoutLedger.exportState().payouts) });
+});
+// คิวเคลียร์ค้างจ่ายสำหรับเจ้าของร้าน เรียงตามเกิน SLA นานสุดก่อน
+app.get('/api/creator-os/payout/queue', (req, res) => {
+  if (!creatorOsOwner(req)) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านที่ปลดล็อกแล้วเท่านั้น' });
+  const all = payoutLedger.exportState().payouts;
+  res.json({ ok: true, plan: payoutZeroBacklogPlan(all), queue: payoutAdminQueue(all) });
 });
 app.post('/api/creator-os/payout/profile', aiLimiter, (req, res) => {
   if (!creatorOsMutationGuard(req, res)) return;
