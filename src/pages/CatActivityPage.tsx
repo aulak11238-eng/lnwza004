@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Cat, Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
+import { Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// หน้าเกมการ์ดแมว Meow Claw Cards (/activity)
+// หน้าเกมการ์ดลูมาดริฟต์ Luma Drift Cards (/activity)
 // ตัวเลขทุกตัวมาจาก /api/activity/state ซึ่งอ่าน store เดียวกับคำสั่งบอท
 // หน้านี้ไม่คำนวณเหรียญ/อัตราออกเอง เปิดซอง-รับรายวัน- wishlist ยิง API จริงทุกครั้ง
-// เหรียญอุ้งเท้าเป็นเหรียญเกมล้วน แยกจากเงินจริง ถอน/แลกไม่ได้
+// เหรียญแสงดาวเป็นเหรียญเกมล้วน แยกจากเงินจริง ถอน/แลกไม่ได้
 
 interface Rarity {
   id: string;
@@ -23,6 +23,12 @@ interface CatCard {
   set: string;
   season: string | null;
   flavor: string;
+  character?: string;
+  role?: string;
+  outfit?: string;
+  place?: string;
+  palette?: string[];
+  special?: boolean;
   count: number;
   wishlist: boolean;
   inPool: boolean;
@@ -159,7 +165,7 @@ export function CatActivityPage() {
 
   const claimDaily = () => run('daily', async () => {
     const out = await postJson('/api/activity/daily', {});
-    showToast(`รับเหรียญอุ้งเท้า ${out.granted} เหรียญแล้ว`, 'success');
+    showToast(`รับเหรียญแสงดาว ${out.granted} เหรียญแล้ว`, 'success');
     await load();
   });
 
@@ -186,7 +192,7 @@ export function CatActivityPage() {
     return (
       <div className="mx-auto w-full max-w-5xl px-4 py-16 text-center text-zinc-400">
         <Loader2 className="mx-auto h-8 w-8 animate-spin text-pink-300" />
-        <p className="mt-3 text-sm">กำลังโหลดเกมการ์ดแมว…</p>
+        <p className="mt-3 text-sm">กำลังโหลดเกมการ์ดลูมาดริฟต์…</p>
       </div>
     );
   }
@@ -194,15 +200,15 @@ export function CatActivityPage() {
   if (needLogin) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <Cat className="mx-auto h-12 w-12 text-pink-300" />
-        <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดแมว Meow Claw Cards</h1>
+        <Sparkles className="mx-auto h-12 w-12 text-pink-300" />
+        <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
           เข้าสู่ระบบด้วย Discord ก่อน แล้วเหรียญ การ์ด และคอลเลกชันจะตรงกับที่เล่นผ่านคำสั่งบอทเป๊ะ
           {inDiscord && ' ถ้าเปิดจากใน Discord แล้วยังไม่เห็นชื่อตัวเอง ให้เปิดหน้านี้ในเบราว์เซอร์แล้วล็อกอินหนึ่งรอบก่อน'}
         </p>
         <button
           type="button"
-          onClick={() => openAuthModal('เข้าสู่ระบบ Discord เพื่อเล่นเกมการ์ดแมว')}
+          onClick={() => openAuthModal('เข้าสู่ระบบ Discord เพื่อเล่นเกมการ์ดลูมาดริฟต์')}
           className="mt-6 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-bold text-white hover:bg-pink-400 cursor-pointer"
         >
           เข้าสู่ระบบด้วย Discord
@@ -214,7 +220,7 @@ export function CatActivityPage() {
   if (error || !state) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <Cat className="mx-auto h-12 w-12 text-zinc-500" />
+        <Sparkles className="mx-auto h-12 w-12 text-zinc-500" />
         <p className="mt-4 text-sm text-zinc-300">{error || 'โหลดเกมไม่สำเร็จ'}</p>
         <button
           type="button"
@@ -237,8 +243,8 @@ export function CatActivityPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white">
-            <Cat className="h-7 w-7 text-pink-300" />
-            เกมการ์ดแมว
+            <Sparkles className="h-7 w-7 text-pink-300" />
+            เกมการ์ดลูมาดริฟต์
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
             ซีซัน {season.id} · {season.themeLabel} — {season.themeDesc}
@@ -250,7 +256,7 @@ export function CatActivityPage() {
         </div>
         <div className="flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm font-bold text-amber-200">
           <Coins className="h-4 w-4" />
-          {player.coins.toLocaleString('th-TH')} เหรียญอุ้งเท้า
+          {player.coins.toLocaleString('th-TH')} เหรียญแสงดาว
         </div>
       </div>
 
@@ -313,18 +319,26 @@ export function CatActivityPage() {
               return (
                 <div
                   key={`${card.id}-${i}`}
-                  className="rounded-2xl border bg-black/30 p-4"
-                  style={{ borderColor: rarity?.color || 'rgba(255,255,255,0.15)' }}
+                  className="animate-[lumaReveal_.7s_ease_both] rounded-2xl border bg-black/30 p-4 shadow-[0_0_32px_rgba(236,72,153,.25)]"
+                  style={{ borderColor: rarity?.color || 'rgba(255,255,255,0.15)', animationDelay: `${i * 280}ms`, background: card.palette?.length ? `linear-gradient(160deg, ${card.palette[0]}33, ${card.palette[1] || card.palette[0]}22 55%, rgba(0,0,0,.35))` : undefined }}
                 >
                   <p className="text-xs" style={{ color: rarity?.color }}>
                     {rarity?.emoji} {rarity?.label}{card.isNew ? ' · ใบใหม่!' : ''}{card.pityTriggered ? ' · การันตี' : ''}
                   </p>
-                  <p className="mt-1 font-bold text-white">{card.name}</p>
-                  <p className="mt-1 text-xs leading-5 text-zinc-400">{card.flavor}</p>
+                  <div className="mt-3 flex h-24 items-end rounded-xl p-3" style={{ background: card.palette?.length ? `linear-gradient(145deg, ${card.palette[0]}, ${card.palette[1] || card.palette[0]})` : '#27272a' }}>
+                    <span className="rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-bold text-white">{card.character || 'ตัวละครต้นฉบับ'}{card.role ? ` · ${card.role}` : ''}</span>
+                  </div>
+                  <p className="mt-2 font-bold text-white">{card.name}</p>
+                  <p className="mt-1 text-xs leading-5 text-zinc-300">{card.flavor}</p>
+                  {(card.outfit || card.place) && <p className="mt-1 text-[11px] text-zinc-400">{[card.outfit, card.place].filter(Boolean).join(' · ')}</p>}
                 </div>
               );
             })}
           </div>
+          <button type="button" disabled={Boolean(busy) || player.coins < config.packCost} onClick={openPack} className="mt-4 inline-flex items-center gap-2 rounded-full bg-pink-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-pink-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500 cursor-pointer">
+            <PackageOpen className="h-4 w-4" /> เปิดอีกซองทันที · {config.packCost} เหรียญ
+          </button>
+          <style>{`@keyframes lumaReveal{from{opacity:0;transform:translateY(18px) rotateY(70deg) scale(.94)}to{opacity:1;transform:none}}`}</style>
         </section>
       )}
 
@@ -427,6 +441,7 @@ export function CatActivityPage() {
                       <Heart className={`h-4 w-4 ${card.wishlist ? 'fill-pink-400 text-pink-400' : ''}`} />
                     </button>
                   </div>
+                  <div className="mb-3 h-14 rounded-xl" style={{ background: owned && card.palette?.length ? `linear-gradient(145deg, ${card.palette[0]}, ${card.palette[1] || card.palette[0]})` : 'rgba(255,255,255,.06)' }} />
                   <h3 className="mt-1 text-sm font-bold leading-5 text-white">
                     {owned ? card.name : '???'}
                   </h3>
@@ -453,7 +468,7 @@ export function CatActivityPage() {
           {' '}· เปิดครบ {config.pityLimit} ใบโดยไม่ได้ระดับหายากขึ้นไป ใบสุดท้ายการันตีหายากขึ้นไป
         </p>
         <p>
-          เหรียญอุ้งเท้าเป็นเหรียญในเกมอย่างเดียว แยกจากเงินจริงและกระเป๋าร้านค้า
+          เหรียญแสงดาวเป็นเหรียญในเกมอย่างเดียว แยกจากเงินจริงและกระเป๋าร้านค้า
           ถอนหรือแลกเป็นเงินจริงไม่ได้ และไม่มีการขายซองด้วยเงินจริง
           เล่นสลับกับคำสั่งบอทใน Discord ได้ ข้อมูลชุดเดียวกัน
         </p>

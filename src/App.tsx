@@ -45,7 +45,7 @@ const PAGE_TITLES: Record<string, [string, string]> = {
   guildShop: ['ร้านประจำเซิร์ฟเวอร์ | meovv', 'Server Shop | meovv'],
   publicShop: ['หน้าร้าน | meovv', 'Shop | meovv'],
   status: ['สถานะระบบ | meovv', 'System Status | meovv'],
-  activity: ['เกมการ์ดแมว | meovv', 'Cat Cards | meovv']
+  activity: ['เกมการ์ดลูมาดริฟต์ | meovv', 'Cat Cards | meovv']
 };
 
 function Shell() {
@@ -124,7 +124,7 @@ function Shell() {
               {t('สถานะระบบ', 'Status')}
             </button>
             <button type="button" onClick={() => navigate('activity')} className="hover:text-white transition-colors cursor-pointer">
-              {t('เกมการ์ดแมว', 'Cat Cards')}
+              {t('เกมการ์ดลูมาดริฟต์', 'Cat Cards')}
             </button>
             <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer font-mono text-[11px] text-zinc-500">
               Ctrl+K

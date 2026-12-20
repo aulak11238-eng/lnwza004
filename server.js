@@ -390,7 +390,7 @@ app.post('/api/store/xp-redeem', aiLimiter, (req, res) => {
   }
 });
 
-// เกมการ์ดแมวหน้าเว็บ (/activity): ข้อมูลชุดเดียวกับคำสั่งบอท ใช้ store SQLite
+// เกมการ์ดลูมาดริฟต์หน้าเว็บ (/activity): ข้อมูลชุดเดียวกับคำสั่งบอท ใช้ store SQLite
 // ไฟล์เดียวกัน (WAL ข้ามโปรเซส) ล็อกอินด้วย session Discord เดิมของเว็บ
 // เปิด store แบบ lazy ครั้งแรกที่มีคนเล่น เปิดไม่สำเร็จตอบ 503 ชัด ๆ ไม่ล้มทั้งเว็บ
 let catGameApi = null;
@@ -427,7 +427,7 @@ function catGameUser(req, res) {
 }
 
 function catGameReply(res, out) {
-  if (!out) return res.status(503).json({ ok: false, error: 'เกมการ์ดแมวปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ลองเล่นผ่านคำสั่งบอทใน Discord แทนก่อนนะ' });
+  if (!out) return res.status(503).json({ ok: false, error: 'เกมการ์ดลูมาดริฟต์ปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ลองเล่นผ่านคำสั่งบอทใน Discord แทนก่อนนะ' });
   return res.status(out.ok ? 200 : 400).json(out);
 }
 

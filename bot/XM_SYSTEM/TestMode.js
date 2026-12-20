@@ -101,7 +101,7 @@ function panelPayload(libs, interaction, note = '') {
         .setDescription([
             note,
             `สถานะโหมดทดสอบ: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**${on && settings.testModeBy ? ` (เปิดโดย <@${settings.testModeBy}>)` : ''}`,
-            `เหรียญทดสอบของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญอุ้งเท้าจริง แลกเงินจริงไม่ได้)`,
+            `เหรียญทดสอบของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญแสงดาวจริง แลกเงินจริงไม่ได้)`,
             `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${items.length} รายการ**`,
             on
                 ? 'กดปุ่มด้านล่างทำได้เลย: รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์ทดสอบแล้วส่งสลิปจำลอง'
@@ -246,7 +246,7 @@ async function handleAction(interaction, libs, action, arg = '') {
                 return `${rarity.emoji} **${c.name}** · ${rarity.label}${c.pityTriggered ? ' 🎯 การันตี' : ''}`;
             });
             return reply(notePayload('🧪 เปิดซองจำลอง (เหรียญทดสอบ)',
-                `${lines.join('\n')}\n\nใช้เหรียญทดสอบ ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญอุ้งเท้าจริงไม่ขยับ`));
+                `${lines.join('\n')}\n\nใช้เหรียญทดสอบ ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญแสงดาวจริงไม่ขยับ`));
         }
         case 'order': {
             const out = createTestOrderFor(libs, interaction);

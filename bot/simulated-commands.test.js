@@ -6,7 +6,7 @@
 // รัน: node --test bot/simulated-commands.test.js
 //
 // ครอบคลุมชั้นปุ่ม/คำสั่ง (bot/XM_SYSTEM) ที่เทสต์ lib เดิมไม่ได้แตะ:
-// การ์ดแมว, ซีซัน/pass/raid/ประกวด, ร้านยศ (ปุ่มยศสิทธิ์สูงต้องถูกบล็อก),
+// การ์ดลูมาดริฟต์, ซีซัน/pass/raid/ประกวด, ร้านยศ (ปุ่มยศสิทธิ์สูงต้องถูกบล็อก),
 // ร้านสินค้าเดิม (ราคาหน้าปุ่มถูกแก้/เงินไม่พอ/ซื้อสำเร็จส่ง DM)
 // ส่วน /support กับกัน raid ตัวคำสั่งอยู่ใน bot/index.js ที่โหลดแยกไม่ได้
 // (ไฟล์นั้นล็อกอินบอทตอนโหลด) จึงจำลองที่ชั้นบริการด้วยข้อมูลรูปเดียวกับ
@@ -131,9 +131,9 @@ test.after(async () => {
     fs.rmSync(TMP, { recursive: true, force: true });
 });
 
-// ---------- การ์ดแมว ----------
+// ---------- การ์ดลูมาดริฟต์ ----------
 
-test('การ์ดแมว: /cat_daily รับเหรียญได้วันละครั้ง กดซ้ำวันเดิมไม่ได้', async () => {
+test('การ์ดลูมาดริฟต์: /cat_daily รับเหรียญได้วันละครั้ง กดซ้ำวันเดิมไม่ได้', async () => {
     const user = nextUser();
     const first = fakeInteraction({ commandName: 'cat_daily', user });
     await CatCards.Handle(first.interaction);
@@ -148,28 +148,28 @@ test('การ์ดแมว: /cat_daily รับเหรียญได้�
     assert.match(allText(coins.seen), /คงเหลือ \*\*180\*\*/);
 });
 
-test('การ์ดแมว: บัญชีใหม่เกินไปรับเหรียญฟรีไม่ได้ (กันปั๊มหลายบัญชี)', async () => {
+test('การ์ดลูมาดริฟต์: บัญชีใหม่เกินไปรับเหรียญฟรีไม่ได้ (กันปั๊มหลายบัญชี)', async () => {
     const user = nextUser(NEW_ACCOUNT);
     const daily = fakeInteraction({ commandName: 'cat_daily', user });
     await CatCards.Handle(daily.interaction);
     assert.match(allText(daily.seen), /อายุอย่างน้อย 3 วัน/);
 });
 
-test('การ์ดแมว: /cat_pack เปิดซองหักเหรียญ เหรียญไม่พอเปิดไม่ได้', async () => {
+test('การ์ดลูมาดริฟต์: /cat_pack เปิดซองหักเหรียญ เหรียญไม่พอเปิดไม่ได้', async () => {
     const rich = nextUser();
     await CatCards.Handle(fakeInteraction({ commandName: 'cat_daily', user: rich }).interaction);
     const pack = fakeInteraction({ commandName: 'cat_pack', user: rich });
     await CatCards.Handle(pack.interaction);
-    assert.match(allText(pack.seen), /เปิดซอง Meow Claw Cards/);
+    assert.match(allText(pack.seen), /เปิดซอง Luma Drift Cards/);
     assert.match(allText(pack.seen), /"value":"120"/); // 180 - 60
 
     const broke = nextUser();
     const denied = fakeInteraction({ commandName: 'cat_pack', user: broke });
     await CatCards.Handle(denied.interaction);
-    assert.match(allText(denied.seen), /เหรียญอุ้งเท้าไม่พอ/);
+    assert.match(allText(denied.seen), /เหรียญแสงดาวไม่พอ/);
 });
 
-test('การ์ดแมว: ปุ่มเปิดซองของคนอื่นกดแทนไม่ได้ เจ้าของกดได้', async () => {
+test('การ์ดลูมาดริฟต์: ปุ่มเปิดซองของคนอื่นกดแทนไม่ได้ เจ้าของกดได้', async () => {
     const owner = nextUser();
     await CatCards.Handle(fakeInteraction({ commandName: 'cat_daily', user: owner }).interaction);
 
@@ -179,11 +179,11 @@ test('การ์ดแมว: ปุ่มเปิดซองของคน
 
     const own = fakeInteraction({ kind: 'button', customId: `cc_open:${owner.id}`, user: owner });
     await CatCards.Handle(own.interaction);
-    assert.equal(own.seen.updates.length, 1);
-    assert.match(allText(own.seen), /เปิดซอง Meow Claw Cards/);
+    assert.ok(own.seen.updates.length >= 1); assert.ok(own.seen.edits.length >= 3);
+    assert.match(allText(own.seen), /เปิดซอง Luma Drift Cards/);
 });
 
-test('การ์ดแมว: wishlist เพิ่ม/ดู/เอาออก และคอลเลกชัน/อันดับตอบได้', async () => {
+test('การ์ดลูมาดริฟต์: wishlist เพิ่ม/ดู/เอาออก และคอลเลกชัน/อันดับตอบได้', async () => {
     const user = nextUser();
     const add = fakeInteraction({
         commandName: 'cat_wishlist', subcommand: 'add', user, strings: { 'การ์ด': 'มะลิ' }
@@ -203,14 +203,14 @@ test('การ์ดแมว: wishlist เพิ่ม/ดู/เอาออ�
 
     const collection = fakeInteraction({ commandName: 'cat_collection', user });
     await CatCards.Handle(collection.interaction);
-    assert.match(allText(collection.seen), /คอลเลกชันการ์ดแมว/);
+    assert.match(allText(collection.seen), /คอลเลกชันการ์ดลูมาดริฟต์/);
 
     const top = fakeInteraction({ commandName: 'cat_top', user });
     await CatCards.Handle(top.interaction);
     assert.match(allText(top.seen), /อันดับนักสะสม/);
 });
 
-test('การ์ดแมว: เทรดกับบอท/ตัวเอง/การ์ดที่ไม่มี ถูกปฏิเสธ คำสั่งอื่น handler ไม่ยุ่ง', async () => {
+test('การ์ดลูมาดริฟต์: เทรดกับบอท/ตัวเอง/การ์ดที่ไม่มี ถูกปฏิเสธ คำสั่งอื่น handler ไม่ยุ่ง', async () => {
     const user = nextUser();
     const botUser = { ...nextUser(), bot: true };
     const toBot = fakeInteraction({

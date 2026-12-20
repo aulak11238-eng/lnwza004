@@ -3,7 +3,7 @@ import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2} from 'lucide-react';
 
 /**
 * เดโมกดเล่นได้บนหน้าแรก — React state ล้วน ไม่เรียก API
-* 1) เปิดการ์ดแมวต้นฉบับของ meovvverse (สุ่มระดับหายาก)
+* 1) เปิดการ์ดลูมาดริฟต์ต้นฉบับของ meovvverse (สุ่มระดับหายาก)
 * 2) มินิพรีวิวโครงเซิร์ฟ Discord เปลี่ยนตามเทมเพลตที่เลือก
 */
 
@@ -209,7 +209,7 @@ return (
 <span>ลองเล่นก่อน ไม่ต้องสมัคร</span>
 </h2>
 <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-เปิดการ์ดแมวเล่นเพลิน ๆ แล้วดูตัวอย่างโครงเซิร์ฟที่ AI จัดให้ — ของจริงในหน้าจัดเซิร์ฟแก้ชื่อห้อง สี และยศต่อได้ทั้งหมด
+เปิดการ์ดลูมาดริฟต์เล่นเพลิน ๆ แล้วดูตัวอย่างโครงเซิร์ฟที่ AI จัดให้ — ของจริงในหน้าจัดเซิร์ฟแก้ชื่อห้อง สี และยศต่อได้ทั้งหมด
 </p>
 </div>
 
@@ -217,7 +217,7 @@ return (
 {/* Cat card pack demo */}
 <div className="rounded-[22px] bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col gap-4 min-w-0">
 <div className="flex items-center justify-between gap-2">
-<h3 className="text-sm font-extrabold text-white">ซองการ์ดแมว meovvverse</h3>
+<h3 className="text-sm font-extrabold text-white">ซองการ์ดลูมาดริฟต์ meovvverse</h3>
 <span className="text-[11px] text-zinc-400 shrink-0">
 เปิดแล้ว {opened} ซอง
 {bestRank >= 0 && <> · ดีที่สุด: {CAT_POOL.find(e => e.card.rarityRank === bestRank)?.card.rarity}</>}
@@ -261,7 +261,7 @@ onClick={openPack}
 className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
 >
 <RotateCcw className="w-3.5 h-3.5" />
-<span>{card? 'เปิดอีกซอง': 'เปิดซองการ์ดแมว'}</span>
+<span>{card? 'เปิดอีกซอง': 'เปิดซองการ์ดลูมาดริฟต์'}</span>
 </button>
 <p className="text-[11px] text-zinc-500 leading-relaxed">
 เดโมเล่นฟรีบนหน้าแรก ไม่ผูกกับบัญชีและไม่มีรางวัลจริง — เอาไว้ลองสัมผัสบรรยากาศร้านก่อน

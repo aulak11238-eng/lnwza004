@@ -1,4 +1,4 @@
-// Meow Claw Cards — LiveOps ในบอท: Season / Battle Pass / Guild Raid / UGC Contest
+// Luma Drift Cards — LiveOps ในบอท: Season / Battle Pass / Guild Raid / UGC Contest
 // ตรรกะทั้งหมดอยู่ใน lib/catActivity.js (ESM, pure, deterministic ไม่มีสุ่มขาย)
 // ไฟล์นี้เป็นชั้น Discord + เก็บสถานะ LiveOps ใน bot/XM_DATA/cat_activity.json (สร้างตอนใช้ครั้งแรก)
 // รางวัลทุกชิ้น (เหรียญ/การ์ด/ฉายา/ตรา-เหรียญรางวัล battle pass/จบซีซัน/raid/UGC):
@@ -7,7 +7,7 @@
 // grantReward ที่ใช้ id รางวัลเป็นคีย์กันซ้ำใน transaction เดียว
 // มอบไม่สำเร็จ (store ปิด/พัง) = ค้าง pending ไว้ flush ใหม่ทุกคำสั่ง ไม่หาย
 // มอบสำเร็จแล้วตายก่อนบันทึก paid = retry เจอ alreadyGranted ไม่จ่ายซ้ำ
-// เหรียญอุ้งเท้าแยกจากเงินจริง ถอนไม่ได้ ไม่มีคำสั่งโอนเหรียญระหว่างผู้เล่นในไฟล์นี้
+// เหรียญแสงดาวแยกจากเงินจริง ถอนไม่ได้ ไม่มีคำสั่งโอนเหรียญระหว่างผู้เล่นในไฟล์นี้
 const fs = require('fs');
 const path = require('path');
 const {
@@ -178,11 +178,11 @@ async function grantQuestXpForUser(userId, questId) {
 // ---------- คำสั่ง ----------
 const commands = [
     new SlashCommandBuilder().setName('cat_season')
-        .setDescription('🍂 ดูซีซันการ์ดแมวปัจจุบันและรางวัลจบซีซัน (รู้ผลล่วงหน้า ไม่สุ่ม)')
+        .setDescription('🍂 ดูซีซันการ์ดลูมาดริฟต์ปัจจุบันและรางวัลจบซีซัน (รู้ผลล่วงหน้า ไม่สุ่ม)')
         .addSubcommand(s => s.setName('view').setDescription('ดูซีซันปัจจุบัน'))
         .addSubcommand(s => s.setName('claim_end').setDescription('เคลมรางวัลจบซีซันก่อนหน้า')),
     new SlashCommandBuilder().setName('cat_pass')
-        .setDescription('🎟️ Battle Pass การ์ดแมว รางวัลระบุชัดทุกขั้น ไม่ขายสุ่ม')
+        .setDescription('🎟️ Battle Pass การ์ดลูมาดริฟต์ รางวัลระบุชัดทุกขั้น ไม่ขายสุ่ม')
         .addSubcommand(s => s.setName('view').setDescription('ดูเลเวล XP และรางวัลที่รอเคลม'))
         .addSubcommand(s => s.setName('claim').setDescription('เคลมรางวัล pass ทุกขั้นที่ถึงเลเวลแล้ว'))
         .addSubcommand(s => s.setName('checkin').setDescription('เช็กอินเควสประจำวัน รับ XP pass')),
@@ -199,7 +199,7 @@ const commands = [
                 )))
         .addSubcommand(s => s.setName('finalize').setDescription('[แอดมิน] ปิด raid และแจกรางวัลตามส่วนร่วม')),
     new SlashCommandBuilder().setName('cat_ugc')
-        .setDescription('🎨 ประกวดการ์ดแมวต้นฉบับของผู้เล่น (แอดมินอนุมัติก่อนเผยแพร่)')
+        .setDescription('🎨 ประกวดการ์ดลูมาดริฟต์ต้นฉบับของผู้เล่น (แอดมินอนุมัติก่อนเผยแพร่)')
         .addSubcommand(s => s.setName('submit').setDescription('ส่งการ์ดต้นฉบับเข้าประกวด')
             .addStringOption(o => o.setName('ชื่อการ์ด').setDescription('ชื่อการ์ดต้นฉบับของคุณ').setRequired(true))
             .addAttachmentOption(o => o.setName('ภาพผลงาน').setDescription('ไฟล์ภาพผลงานต้นฉบับ').setRequired(true))
@@ -245,7 +245,7 @@ async function handleSeason(lib, interaction) {
         state.claimedSeasonEnds[interaction.user.id] = result.claimedSeasonIds;
         saveState();
         return reply(interaction,
-            `🎉 เคลมรางวัลจบซีซัน ${prev.id} แล้ว: 🪙 ${result.reward.coins} เหรียญอุ้งเท้า`
+            `🎉 เคลมรางวัลจบซีซัน ${prev.id} แล้ว: 🪙 ${result.reward.coins} เหรียญแสงดาว`
             + (result.reward.title ? ` + ฉายา「${result.reward.title}」` : '')
             + (result.reward.badge ? ` + ตรา ${result.reward.badge}` : '')
             + pendingNote(rows));
@@ -259,7 +259,7 @@ async function handleSeason(lib, interaction) {
             value: lib.SEASON_END_REWARDS.map(r =>
                 `เลเวล ${r.minPassLevel}+ → 🪙 ${r.coins}${r.title ? ` + ฉายา「${r.title}」` : ''}`).join('\n')
         })
-        .setFooter({ text: 'ซีซันยาว 7 สัปดาห์ · ไม่ขายสุ่ม · เหรียญอุ้งเท้าถอนเงินจริงไม่ได้' });
+        .setFooter({ text: 'ซีซันยาว 7 สัปดาห์ · ไม่ขายสุ่ม · เหรียญแสงดาวถอนเงินจริงไม่ได้' });
     return interaction.reply({ embeds: [embed], ...EPHEMERAL });
 }
 
@@ -377,7 +377,7 @@ async function handleRaid(lib, interaction) {
         saveState();
         const lines = result.rewards.map(r => `<@${r.userId}> ดาเมจ ${r.damage} → 🪙 ${r.coins}`);
         return reply(interaction,
-            `🏁 ปิด raid (${result.status}) กองรางวัล ${result.poolCoins} เหรียญอุ้งเท้า:\n${lines.join('\n') || 'ไม่มีผู้ร่วมตี'}${pendingNote(rows)}`);
+            `🏁 ปิด raid (${result.status}) กองรางวัล ${result.poolCoins} เหรียญแสงดาว:\n${lines.join('\n') || 'ไม่มีผู้ร่วมตี'}${pendingNote(rows)}`);
     }
     return reply(interaction, '⚔️ คำสั่งย่อยไม่ถูกต้อง');
 }
