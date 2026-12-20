@@ -162,7 +162,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setTlError('');
     setTlData(null);
     try {
-      const res = await fetch(`/api/store/orders/${encodeURIComponent(clean)}/timeline`);
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(clean)}/timeline`, {
+        credentials: 'include'
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         setTlError(data.error || t('ไม่พบออเดอร์นี้', 'Order not found'));
@@ -304,16 +306,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   <div>
                     <div className="text-xs font-mono text-pink-300 font-bold">{tlData.order.ref}</div>
                     <div className="text-sm font-semibold text-white">{tlData.order.title}</div>
-                    <div className="text-[11px] text-emerald-300 font-mono">฿{(tlData.order.paidAmount || tlData.order.price).toFixed(2)}</div>
+                    {(tlData as { authorized?: boolean }).authorized ? (
+                      <div className="text-[11px] text-emerald-300 font-mono">฿{(tlData.order.paidAmount || tlData.order.price).toFixed(2)}</div>
+                    ) : (
+                      <div className="text-[10px] text-zinc-400">{t('เข้าสู่ระบบด้วยบัญชีที่สั่งซื้อเพื่อดูรายละเอียดและยอดเงิน', 'Sign in with the buyer account to view item and amount')}</div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => downloadReceiptPng(tlData.order)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-pink-500/40 bg-pink-500/15 px-2.5 py-1.5 text-[11px] text-pink-200 hover:bg-pink-500/25 cursor-pointer"
-                  >
-                    <ImageDown className="w-3.5 h-3.5" />
-                    {t('เซฟการ์ด PNG', 'Save PNG')}
-                  </button>
+                  {(tlData as { authorized?: boolean }).authorized && (
+                    <button
+                      type="button"
+                      onClick={() => downloadReceiptPng(tlData.order)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-pink-500/40 bg-pink-500/15 px-2.5 py-1.5 text-[11px] text-pink-200 hover:bg-pink-500/25 cursor-pointer"
+                    >
+                      <ImageDown className="w-3.5 h-3.5" />
+                      {t('เซฟการ์ด PNG', 'Save PNG')}
+                    </button>
+                  )}
                 </div>
                 <div className="space-y-2">
                   {tlData.timeline.steps.map(step => (
@@ -343,9 +351,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               </div>
             ) : (
               <>
-                <div className="rounded-xl border border-pink-500/25 bg-pink-500/10 px-3.5 py-2.5 flex items-center justify-between text-xs">
-                  <span className="text-pink-100">{t('แต้ม XP คงเหลือ', 'Available XP')}</span>
-                  <span className="text-lg font-extrabold font-mono text-pink-300">{xpData.availableXp} XP</span>
+                <div className="rounded-xl border border-pink-500/25 bg-pink-500/10 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="text-pink-100 font-semibold">{t('แต้มแลกคูปองคงเหลือ', 'Redeemable XP')}</div>
+                    <div className="text-[10px] text-pink-200/70">
+                      {t('คำนวณจากเช็กอินรายวัน (+15 XP/วัน) และกิจกรรมเซิร์ฟเวอร์ (แยกจาก Arcade Rank XP)', 'From daily check-in (+15 XP/day) & server XP (separate from Arcade Rank XP)')}
+                    </div>
+                  </div>
+                  <span className="text-lg font-extrabold font-mono text-pink-300 shrink-0">{xpData.availableXp} XP</span>
                 </div>
                 {lastCode && (
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex items-center justify-between text-xs">

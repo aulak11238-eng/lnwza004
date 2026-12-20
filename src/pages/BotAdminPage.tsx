@@ -192,7 +192,7 @@ const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
 };
 
 export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
-  const { auth, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, showToast } =
+  const { auth, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, refreshWallet, showToast } =
     useApp();
   const selectedGuild = auth?.managedGuilds?.find(g => g.id === selectedGuildId) || null;
 
@@ -332,6 +332,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [walletAdjustDelta, setWalletAdjustDelta] = useState('50');
   const [walletAdjustReason, setWalletAdjustReason] = useState('แอดมินปรับยอดเครดิตหน้าร้าน');
   const [savingWalletAdjust, setSavingWalletAdjust] = useState(false);
+  const [walletAdjustResult, setWalletAdjustResult] = useState<{
+    label: string;
+    previous: number;
+    balance: number;
+    delta: number;
+  } | null>(null);
+  const [customerRefreshKey, setCustomerRefreshKey] = useState(0);
 
   const [adminOrderQuery, setAdminOrderQuery] = useState('');
   const [adminOrderFilter, setAdminOrderFilter] = useState<'all' | 'pending_review' | 'service' | 'delivered'>('all');
@@ -515,8 +522,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   }, [subTab, loadOwnerConsole]);
 
   const handleSaveGuildSettings = async () => {
-    if (!selectedGuildId) {
+    if (!auth?.authenticated) {
       openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนบันทึก');
+      return;
+    }
+    if (!selectedGuildId) {
+      showToast('บัญชีนี้ยังไม่มีเซิร์ฟเวอร์ที่มีสิทธิ์ Manage Server / Admin', 'warn');
       return;
     }
     setSavingGuild(true);
@@ -1228,6 +1239,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       }
       showToast(`คืนเงิน ฿${data.refundAmount} เข้ากระเป๋าลูกค้าแล้ว`, 'success');
       setRefundTargetOrder(null);
+      await refreshWallet();
+      setCustomerRefreshKey(k => k + 1);
       loadOwnerConsole();
     } catch {
       showToast('คืนเงินไม่สำเร็จ', 'error');
@@ -1437,9 +1450,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         return;
       }
       const label = walletAdjustUserLabel || `ลูกค้า #${cleanId.slice(-4)}`;
-      showToast(`ปรับยอด Wallet ของ ${label} เป็น ฿${Number(data.balance || 0).toLocaleString('th-TH')} แล้ว`, 'success');
+      const nextBalance = Number(data.balance ?? 0);
+      const prevBalance = Number(data.previous ?? (nextBalance - delta));
+      setWalletAdjustResult({ label, previous: prevBalance, balance: nextBalance, delta });
+      showToast(`ปรับยอด Wallet ของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
       setWalletAdjustUserId('');
       setWalletAdjustUserLabel('');
+      await refreshWallet();
+      setCustomerRefreshKey(k => k + 1);
       loadOwnerConsole();
     } catch {
       showToast('ปรับยอด Wallet ไม่สำเร็จ', 'error');
@@ -1565,6 +1583,30 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 className="btn-glass px-5 py-3 rounded-full text-xs font-semibold cursor-pointer"
               >
                 เชิญบอท / ดูคำสั่งทั้งหมด
+              </button>
+            </div>
+          </div>
+        ) : (auth.managedGuilds || []).length === 0 ? (
+          <div className="glass-panel rounded-[26px] p-6 sm:p-10 text-center space-y-4">
+            <h2 className="text-lg font-extrabold text-white">บัญชีนี้ยังไม่มีเซิร์ฟเวอร์ที่มีสิทธิ์ตั้งค่าบอท</h2>
+            <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
+              ต้องเป็นบัญชีที่มีสิทธิ์ <strong className="text-white">Administrator</strong> หรือ{' '}
+              <strong className="text-white">Manage Server</strong> ในเซิร์ฟเวอร์ Discord อย่างน้อย 1 แห่ง จึงจะปรับตั้งค่าบอทและร้านขายยศประจำเซิร์ฟได้
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSubTab('invite')}
+                className="btn-glow-white px-6 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+              >
+                เชิญบอท / ดูคำสั่งทั้งหมด
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuthModal('สลับไปบัญชี Discord ที่มีสิทธิ์จัดการเซิร์ฟเวอร์')}
+                className="btn-glass px-5 py-2.5 rounded-full text-xs font-semibold cursor-pointer"
+              >
+                สลับบัญชี Discord
               </button>
             </div>
           </div>
@@ -2881,6 +2923,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               canOrders={hasPerm('orders')}
               canStock={hasPerm('stock')}
               adminHeaders={adminHeaders}
+              refreshTrigger={customerRefreshKey}
               onNotify={(msg, tone) =>
                 showToast(msg, tone === 'warn' ? 'info' : (tone || 'info'))
               }
@@ -3664,6 +3707,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 >
                   {savingWalletAdjust ? 'กำลังปรับยอด...' : 'ยืนยันปรับยอด Wallet ลูกค้า'}
                 </button>
+                {walletAdjustResult && (
+                  <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      ปรับยอด {walletAdjustResult.label} ({walletAdjustResult.delta > 0 ? `+฿${walletAdjustResult.delta.toLocaleString('th-TH')}` : `-฿${Math.abs(walletAdjustResult.delta).toLocaleString('th-TH')}`})
+                    </span>
+                    <span className="font-mono tabular-nums text-emerald-100">
+                      ฿{walletAdjustResult.previous.toLocaleString('th-TH')} → ฿{walletAdjustResult.balance.toLocaleString('th-TH')}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           )}

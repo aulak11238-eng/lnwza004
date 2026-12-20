@@ -226,6 +226,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
   const [memTimeLeft, setMemTimeLeft] = useState(60);
   const [memScore, setMemScore] = useState(0);
   const memLockRef = useRef(false);
+  const memSubmittedRef = useRef(false);
 
   // 3. Mystery Chest state
   const [chests, setChests] = useState<ChestOutcome[]>(() => generateMysteryChests());
@@ -237,6 +238,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
   const dashStateRef = useRef<DashState>(createInitialDashState());
   const dashEntRef = useRef<{ id: number; lane: 0 | 1 | 2; y: number; kind: DashEntityKind }[]>([]);
   const dashSpawnAccumRef = useRef(0);
+  const dashSubmittedRef = useRef(false);
   const [dashPhase, setDashPhase] = useState<'idle' | 'playing' | 'done'>('idle');
   const [dashHud, setDashHud] = useState<DashState>(() => createInitialDashState());
 
@@ -377,9 +379,11 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
     setMemPhase('idle');
     setMemPicked([]);
     memLockRef.current = false;
+    memSubmittedRef.current = false;
     setPickedChestId(null);
     setChests(generateMysteryChests());
     setDashPhase('idle');
+    dashSubmittedRef.current = false;
     dashStateRef.current = createInitialDashState();
     setDashHud(dashStateRef.current);
     dashEntRef.current = [];
@@ -429,6 +433,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
     setSpinResultLabel('');
     const result = await submitResult('lucky_spin', 0, 0, { deferDisplay: true });
     if (!result) return;
+    void loadPlayerProfile();
     const serverIdx = typeof result.spinOutcome?.sliceIndex === 'number' ? result.spinOutcome.sliceIndex : 0;
     const slice = SPIN_SLICES[serverIdx] || SPIN_SLICES[0];
     const nextAngle = computeSpinTargetAngle(wheelAngle, serverIdx, SPIN_SLICES.length, 5);
@@ -443,6 +448,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
       if (result.walletCredited && result.walletCredited > 0) {
         await refreshWallet();
       }
+      void loadPlayerProfile();
       if (result.rewardCode) {
         addSavedCoupon({
           code: result.rewardCode,
@@ -471,6 +477,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
     setMemTimeLeft(60);
     setMemScore(0);
     memLockRef.current = false;
+    memSubmittedRef.current = false;
     setMemPhase('playing');
     playArcadeSfx('click', muted);
     void requestPlayToken('memory_match');
@@ -492,7 +499,8 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
   }, [open, activeMode, memPhase]);
 
   useEffect(() => {
-    if (open && activeMode === 'memory_match' && memPhase === 'done' && memTimeLeft === 0 && !reward && !submitting) {
+    if (open && activeMode === 'memory_match' && memPhase === 'done' && memTimeLeft === 0 && !reward && !submitting && !memSubmittedRef.current) {
+      memSubmittedRef.current = true;
       const score = computeMemoryScore(memMatches, memMoves, 0);
       setMemScore(score);
       void submitResult('memory_match', score, memMatches);
@@ -527,7 +535,8 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
         );
         setMemPicked([]);
 
-        if (nextMatches === 6) {
+        if (nextMatches === 6 && !memSubmittedRef.current) {
+          memSubmittedRef.current = true;
           const finalScore = computeMemoryScore(6, nextMoves, memTimeLeft);
           setMemScore(finalScore);
           setMemPhase('done');
@@ -587,6 +596,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
     setDashHud(init);
     dashEntRef.current = [];
     dashSpawnAccumRef.current = 0;
+    dashSubmittedRef.current = false;
     setDashPhase('playing');
     playArcadeSfx('click', muted);
     void requestPlayToken('cyber_dash');
@@ -755,7 +765,10 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
         dashStateRef.current = finalSt;
         setDashHud(finalSt);
         setDashPhase('done');
-        void submitResult('cyber_dash', finalSt.score, finalSt.bestCombo);
+        if (!dashSubmittedRef.current) {
+          dashSubmittedRef.current = true;
+          void submitResult('cyber_dash', finalSt.score, finalSt.bestCombo);
+        }
         return;
       }
 
@@ -841,7 +854,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
                 <span>{playerProfile.rank.label}</span>
               </span>
               <span className="text-[11px] text-zinc-400 font-mono">
-                {playerProfile.rank.xp} XP
+                Arcade Rank: {playerProfile.rank.xp} XP
                 {playerProfile.rank.nextXp ? ` / ${playerProfile.rank.nextXp}` : ' (MAX)'}
               </span>
             </div>
@@ -1339,7 +1352,11 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
                   <div className="h-1.5 rounded-full bg-black/50 overflow-hidden">
                     <div
                       className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all"
-                      style={{ width: `${playerProfile.rank.progressPct}%` }}
+                      style={{
+                        width: `${Math.round(
+                          (playerProfile.missions.filter(m => m.done).length / Math.max(1, playerProfile.missions.length)) * 100
+                        )}%`
+                      }}
                     />
                   </div>
                   <div className="space-y-1.5">

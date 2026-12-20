@@ -1727,6 +1727,9 @@ function buildClient(withMembersIntent = true) {
             try {
                 const ch = await client.channels.fetch(msg.channelId).catch(() => null);
                 if (!ch) return replyRpc(true, { deleted: true, alreadyGone: true, note: 'ห้อง Ticket นี้ถูกลบออกจาก Discord แล้ว', transcript: [] });
+                if (msg.guildId && String(ch.guildId || '') !== String(msg.guildId)) {
+                    return replyRpc(false, {}, 'ห้องนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก');
+                }
                 const actorTag = String(msg.actorTag || 'แอดมินร้าน');
                 const res = await captureAndDeleteTicketChannel(ch, actorTag);
                 return replyRpc(true, res);
@@ -1782,6 +1785,9 @@ function buildClient(withMembersIntent = true) {
             try {
                 const ch = await client.channels.fetch(msg.channelId).catch(() => null);
                 if (!ch || !ch.isTextBased()) return replyRpc(false, {}, 'ไม่พบห้องแชทปลายทาง');
+                if (msg.guildId && String(ch.guildId || '') !== String(msg.guildId)) {
+                    return replyRpc(false, {}, 'ห้องแชทนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก');
+                }
                 const builtEmbeds = (Array.isArray(msg.embeds) ? msg.embeds : []).slice(0, 3).map(em => {
                     const fmt = t => (polishApi?.injectNativeCountdowns ? polishApi.injectNativeCountdowns(t) : String(t || ''));
                     const eb = new EmbedBuilder().setColor(em.color || '#e12d84');

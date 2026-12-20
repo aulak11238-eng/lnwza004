@@ -67,6 +67,8 @@ import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
   fetchCloudSavedOrders,
+  getCloudBoundDiscordId,
+  isCloudSessionMatchingDiscord,
   signInWithGoogleCloud,
   signOutGoogleCloud,
   subscribeCloudAuth,
@@ -389,11 +391,41 @@ export function StorePage() {
   }, [products]);
 
   useEffect(() => {
+    const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
     const unsub = subscribeCloudAuth(st => {
+      if (!st.user) {
+        setCloudUser(null);
+        return;
+      }
+      const boundId = getCloudBoundDiscordId();
+      if (boundId && boundId !== activeDiscordId) {
+        setCloudUser(null);
+        void signOutGoogleCloud().catch(() => {});
+        return;
+      }
+      if (!activeDiscordId && boundId) {
+        setCloudUser(null);
+        void signOutGoogleCloud().catch(() => {});
+        return;
+      }
+      if (activeDiscordId && !boundId) {
+        // Legacy pre-existing Google Cloud session not bound to this Discord account — sign out to prevent cross-account bleed
+        setCloudUser(null);
+        void signOutGoogleCloud().catch(() => {});
+        return;
+      }
       setCloudUser(st.user);
     });
     return unsub;
-  }, []);
+  }, [auth?.authenticated, auth?.user?.id]);
+
+  useEffect(() => {
+    setMyOrders([]);
+    setLookupResult(null);
+    setMyClaims([]);
+    setMyRoles([]);
+    setRecentOrders(loadRecentOrderRefs());
+  }, [auth?.user?.id]);
 
   useEffect(() => {
     if (tab === 'catalog' && category === 'decos' && siteConfig?.showDecos) {
@@ -544,7 +576,7 @@ export function StorePage() {
   const handleCloudConnect = async () => {
     setCloudSyncing(true);
     try {
-      const user = await signInWithGoogleCloud();
+      const user = await signInWithGoogleCloud(auth?.user?.id || '');
       showToast(`เชื่อมต่อ Cloud Sync (${user.email}) แล้ว`, 'success');
     } catch {
       showToast('เข้าสู่ระบบ Cloud Sync ไม่สำเร็จ', 'error');
@@ -555,6 +587,11 @@ export function StorePage() {
 
   const handleCloudBackupOrders = async () => {
     if (!cloudUser?.uid) return;
+    if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
+      showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
+      await signOutGoogleCloud().catch(() => {});
+      return;
+    }
     setCloudSyncing(true);
     try {
       const merged = [
@@ -594,6 +631,11 @@ export function StorePage() {
 
   const handleCloudRestoreOrders = async () => {
     if (!cloudUser?.uid) return;
+    if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
+      showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
+      await signOutGoogleCloud().catch(() => {});
+      return;
+    }
     setCloudSyncing(true);
     try {
       const cloudList = await fetchCloudSavedOrders(cloudUser.uid);

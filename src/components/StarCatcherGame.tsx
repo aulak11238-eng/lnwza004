@@ -82,6 +82,7 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
   const pointerXRef = useRef<number | null>(null);
   const spawnAccumRef = useRef<number>(0);
   const prevHudSyncRef = useRef<number>(0);
+  const submittedRef = useRef<boolean>(false);
 
   const [phase, setPhase] = useState<'idle' | 'playing' | 'submitting' | 'finished'>('idle');
   const [hud, setHud] = useState<CatchState>(() => createInitialCatchState(ARENA_W));
@@ -102,9 +103,11 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
   useEffect(() => {
     if (!open) {
       cancelAnimationFrame(rafRef.current);
+      submittedRef.current = false;
       return;
     }
     loadLeaderboard();
+    submittedRef.current = false;
     setPhase('idle');
     setReward(null);
     setRewardError('');
@@ -117,6 +120,8 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
 
   const submitRoundResult = useCallback(
     async (finalState: CatchState) => {
+      if (submittedRef.current) return;
+      submittedRef.current = true;
       setPhase('submitting');
       setRewardError('');
       try {
@@ -182,6 +187,7 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
     spawnAccumRef.current = 0.25;
     pointerXRef.current = null;
     playTokenRef.current = '';
+    submittedRef.current = false;
     setReward(null);
     setRewardError('');
     setPhase('playing');

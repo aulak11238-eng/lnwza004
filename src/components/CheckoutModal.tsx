@@ -18,7 +18,8 @@ import { scanSlipQrFile } from '../utils/slipQrScanner';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { saveRecentOrderRef } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
-import { auth as firebaseAuth, syncSavedOrderToCloud } from '../lib/firebase';
+import { computeBundleSummary } from '../utils/bundleRules';
+import { auth as firebaseAuth, isCloudSessionMatchingDiscord, syncSavedOrderToCloud } from '../lib/firebase';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -86,6 +87,12 @@ export function CheckoutModal({
   const hasServiceItem = items.some(i => i.category === 'service');
 
   const subtotalPreview = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const expandedPrices = items.flatMap(i => Array.from({ length: Math.max(1, i.qty) }, () => i.price));
+  const bundleSummaryPreview = computeBundleSummary(expandedPrices);
+  const bundleDiscountPreview =
+    !guildShopId && !appliedCoupon && bundleSummaryPreview.discountAmount > 0 && subtotalPreview > 1
+      ? bundleSummaryPreview.discountAmount
+      : 0;
   const loyaltyDiscountPreview =
     !guildShopId && !appliedCoupon && loyalty && loyalty.discountPercent > 0 && subtotalPreview > 0
       ? Math.min(
@@ -93,9 +100,11 @@ export function CheckoutModal({
           Math.round(((subtotalPreview * loyalty.discountPercent) / 100) * 100) / 100
         )
       : 0;
+  const usingBundlePreview = !appliedCoupon && bundleDiscountPreview > 0 && bundleDiscountPreview >= loyaltyDiscountPreview;
+  const autoDiscountPreview = usingBundlePreview ? bundleDiscountPreview : loyaltyDiscountPreview;
   const discountPreview = appliedCoupon
     ? Math.min(subtotalPreview, appliedCoupon.discountAmount)
-    : loyaltyDiscountPreview;
+    : autoDiscountPreview;
   const netPreview = Math.max(0, Math.round((subtotalPreview - discountPreview) * 100) / 100);
 
   useEffect(() => {
@@ -142,6 +151,7 @@ export function CheckoutModal({
           .catch(() => {});
       }
       if (!guildShopId && auth?.authenticated) {
+        void refreshWallet();
         fetch('/api/store/loyalty', { credentials: 'include' })
           .then(r => r.json())
           .then(d => {
@@ -152,7 +162,7 @@ export function CheckoutModal({
         setLoyalty(null);
       }
     }
-  }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId]);
+  }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId, refreshWallet]);
 
   useEffect(() => {
     if (!open || !order?.ref) return;
@@ -170,7 +180,7 @@ export function CheckoutModal({
           if (prevStatus && prevStatus !== nextOrder.status && (nextOrder.status === 'delivered' || nextOrder.status === 'paid')) {
             showToast(`ออเดอร์ ${nextOrder.ref} อัปเดตสถานะเป็นสำเร็จแล้ว!`, 'success');
             const fbUser = firebaseAuth.currentUser;
-            if (fbUser?.uid && fbUser.emailVerified && nextOrder.receiptSecret) {
+            if (fbUser?.uid && fbUser.emailVerified && isCloudSessionMatchingDiscord(auth?.user?.id) && nextOrder.receiptSecret) {
               void syncSavedOrderToCloud(fbUser.uid, {
                 orderRef: nextOrder.ref,
                 title: nextOrder.title || 'คำสั่งซื้อ',
@@ -313,7 +323,7 @@ export function CheckoutModal({
         createdAt: data.order.createdAt || new Date().toISOString()
       });
       const fbUser = firebaseAuth.currentUser;
-      if (fbUser?.uid && fbUser.emailVerified && data.order.receiptSecret) {
+      if (fbUser?.uid && fbUser.emailVerified && isCloudSessionMatchingDiscord(auth?.user?.id) && data.order.receiptSecret) {
         void syncSavedOrderToCloud(fbUser.uid, {
           orderRef: data.order.ref,
           title: data.order.title || 'คำสั่งซื้อ',
@@ -333,9 +343,12 @@ export function CheckoutModal({
     }
   };
 
-  const loadPromptPay = async (ref: string) => {
+  const loadPromptPay = async (ref: string, secret?: string) => {
     try {
-      const res = await fetch(`/api/store/orders/${encodeURIComponent(ref)}/promptpay`);
+      const qs = secret ? `?secret=${encodeURIComponent(secret)}` : '';
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(ref)}/promptpay${qs}`, {
+        credentials: 'include'
+      });
       const data = await res.json();
       if (res.ok && data.qrDataUrl) {
         setPromptPayQr(data.qrDataUrl);
@@ -553,7 +566,9 @@ export function CheckoutModal({
                   <span>
                     {appliedCoupon
                       ? `ส่วนลดคูปอง (${appliedCoupon.code})`
-                      : `ส่วนลดอัตโนมัติระดับ ${loyalty?.label} (-${loyalty?.discountPercent}%)`}
+                      : usingBundlePreview
+                        ? `ส่วนลดจัดเซ็ตอัตโนมัติ (-${bundleSummaryPreview.discountPercent}%)`
+                        : `ส่วนลดอัตโนมัติระดับ ${loyalty?.label} (-${loyalty?.discountPercent}%)`}
                   </span>
                   <span className="font-mono tabular-nums font-bold">
                     -฿{discountPreview.toLocaleString('th-TH')}
@@ -931,7 +946,7 @@ export function CheckoutModal({
                 data-active={payTab === 'promptpay'}
                 onClick={() => {
                   setPayTab('promptpay');
-                  if (!promptPayQr) loadPromptPay(order.ref);
+                  if (!promptPayQr) loadPromptPay(order.ref, order.receiptSecret);
                 }}
                 className="tactile-btn w-full py-2 px-2 text-xs font-bold"
               >
@@ -942,7 +957,10 @@ export function CheckoutModal({
                 <button
                   type="button"
                   data-active={payTab === 'wallet'}
-                  onClick={() => setPayTab('wallet')}
+                  onClick={() => {
+                    setPayTab('wallet');
+                    if (auth?.authenticated) void refreshWallet();
+                  }}
                   className="tactile-btn w-full py-2 px-2 text-xs font-bold"
                 >
                   <Wallet className="w-3.5 h-3.5" />

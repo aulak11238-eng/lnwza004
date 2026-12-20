@@ -36,6 +36,14 @@ async function Handle(interaction) {
         const userId = interaction.user.id;
         const balance = store.AddBalance(userId, amount);
         store.set('topups', code, { userId, amount, at: new Date().toISOString() });
+        store.RecordWalletTx({
+            userId,
+            kind: 'topup',
+            amount,
+            balanceAfter: balance,
+            ref: code,
+            note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord'
+        });
 
         await interaction.editReply({ embeds: [new EmbedBuilder().setColor(0x33CC66).setTitle('คุณเติมเงินสำเร็จ [ ซองอั่งเปา ]')
             .addFields({ name: '**คุณได้เติมเงิน**', value: `\`\`\` ${amount} THB \`\`\`` }, { name: '**ยอดเงินคงเหลือ**', value: `\`\`\` ${balance} THB \`\`\`` })

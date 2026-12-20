@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Send,
   Plus,
@@ -26,7 +26,9 @@ import { uploadImageFile } from '../utils/imageUpload';
 import { exportDiscordEmbedJson, parseDiscordEmbedJson } from '../utils/embedJson';
 import {
   fetchCloudEmbedDrafts,
+  getCloudBoundDiscordId,
   signInWithGoogleCloud,
+  signOutGoogleCloud,
   subscribeCloudAuth,
   syncEmbedDraftToCloud
 } from '../lib/firebase';
@@ -189,10 +191,46 @@ export function CardStudioPage() {
   const [scheduleHours, setScheduleHours] = useState('24');
   const [creatingSchedule, setCreatingSchedule] = useState(false);
 
+  const prevAuthUidRef = useRef<string>(auth?.user?.id || '');
+
   useEffect(() => {
-    const unsub = subscribeCloudAuth(st => setCloudUser(st.user));
+    const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    const unsub = subscribeCloudAuth(st => {
+      if (!st.user) {
+        setCloudUser(null);
+        return;
+      }
+      const boundId = getCloudBoundDiscordId();
+      if ((boundId && boundId !== activeDiscordId) || (activeDiscordId && !boundId)) {
+        setCloudUser(null);
+        void signOutGoogleCloud().catch(() => {});
+        return;
+      }
+      setCloudUser(st.user);
+    });
     return unsub;
-  }, []);
+  }, [auth?.authenticated, auth?.user?.id]);
+
+  useEffect(() => {
+    const nextUid = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    if (prevAuthUidRef.current && prevAuthUidRef.current !== nextUid) {
+      const fresh = createDefaultDraft();
+      setBotName(fresh.botName);
+      setChannelName(fresh.channelName);
+      setTitle(fresh.title);
+      setDescription(fresh.description);
+      setColor(fresh.color);
+      setFooter(fresh.footer);
+      setImageUrl(fresh.imageUrl);
+      setFields(fresh.fields);
+      setButtons(fresh.buttons);
+      setSavedPresets([]);
+      setWebhookUrl('');
+      setEditMessageId('');
+      setLastSentMessageId('');
+    }
+    prevAuthUidRef.current = nextUid;
+  }, [auth?.authenticated, auth?.user?.id]);
 
   // Auto-save current card draft to localStorage
   useEffect(() => {
@@ -276,7 +314,7 @@ export function CardStudioPage() {
   const loadCommunityCardTemplates = async () => {
     setLoadingCommunity(true);
     try {
-      const res = await fetch('/api/templates?kind=card');
+      const res = await fetch('/api/templates?kind=card', { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (data?.ok && Array.isArray(data.templates)) {
         setCommunityTemplates(data.templates);
@@ -284,6 +322,24 @@ export function CardStudioPage() {
     } catch {}
     finally {
       setLoadingCommunity(false);
+    }
+  };
+
+  const handleDeleteCardTemplate = async (tpl: CommunityTemplate) => {
+    try {
+      const res = await fetch(`/api/templates/${encodeURIComponent(tpl.id)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ลบเทมเพลตไม่สำเร็จ', 'error');
+        return;
+      }
+      setCommunityTemplates(prev => prev.filter(item => item.id !== tpl.id));
+      showToast(`ลบแบบการ์ด "${tpl.title}" แล้ว`, 'success');
+    } catch {
+      showToast('ลบเทมเพลตไม่สำเร็จ', 'error');
     }
   };
 
@@ -448,7 +504,7 @@ export function CardStudioPage() {
   const handleLoadCloudDrafts = async () => {
     setCloudSyncing(true);
     try {
-      const user = cloudUser || (await signInWithGoogleCloud());
+      const user = cloudUser || (await signInWithGoogleCloud(auth?.user?.id || ''));
       if (!user?.uid) return;
       const list = await fetchCloudEmbedDrafts(user.uid);
       if (list.length === 0) {
@@ -566,8 +622,13 @@ export function CardStudioPage() {
 
   const handleSendToDiscord = async () => {
     if (sendMode === 'webhook') {
-      if (!webhookUrl.trim()) {
+      const trimmedUrl = webhookUrl.trim();
+      if (!trimmedUrl) {
         showToast('กรุณาวางลิงก์ Discord Webhook ก่อนส่ง', 'warn');
+        return;
+      }
+      if (!/^https:\/\/(?:ptb\.|canary\.)?discord\.com\/api\/webhooks\/\d{15,22}\/[A-Za-z0-9._-]+$/.test(trimmedUrl)) {
+        showToast('ลิงก์ Webhook ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://discord.com/api/webhooks/...)', 'error');
         return;
       }
       setSending(true);
@@ -576,19 +637,25 @@ export function CardStudioPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            webhookUrl: webhookUrl.trim(),
+            webhookUrl: trimmedUrl,
             username: botName,
             embeds: [{ title, description, color, footer, imageUrl, fields }]
-          })
+          }),
+          signal: AbortSignal.timeout(12000)
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) {
           showToast(data?.error || 'ส่งผ่าน Webhook ไม่สำเร็จ', 'error');
         } else {
           showToast('ส่งการ์ดผ่าน Webhook เข้าห้อง Discord เรียบร้อย!', 'success');
         }
-      } catch {
-        showToast('ส่งผ่าน Webhook ไม่สำเร็จ', 'error');
+      } catch (err) {
+        showToast(
+          err instanceof Error && err.name === 'TimeoutError'
+            ? 'การส่ง Webhook หมดเวลา กรุณาลองใหม่'
+            : 'ส่งผ่าน Webhook ไม่สำเร็จ',
+          'error'
+        );
       } finally {
         setSending(false);
       }
@@ -1500,13 +1567,26 @@ export function CardStudioPage() {
                         )}
                         <div className="text-[10px] text-zinc-400">โดย {tpl.authorTag}</div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleUseCommunityCardTemplate(tpl)}
-                        className="btn-glass w-full py-2 rounded-full text-xs font-semibold cursor-pointer"
-                      >
-                        โหลดแบบการ์ดนี้
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUseCommunityCardTemplate(tpl)}
+                          className="btn-glass flex-1 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                        >
+                          โหลดแบบการ์ดนี้
+                        </button>
+                        {tpl.canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCardTemplate(tpl)}
+                            aria-label={`ลบแบบการ์ด ${tpl.title}`}
+                            title="ลบแบบการ์ดนี้"
+                            className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

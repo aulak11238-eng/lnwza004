@@ -60,6 +60,7 @@ interface AdminUpgradeHubProps {
   canOrders: boolean;
   canStock: boolean;
   adminHeaders: () => Record<string, string>;
+  refreshTrigger?: number;
   onNotify: (msg: string, tone?: 'success' | 'error' | 'warn' | 'info') => void;
 }
 
@@ -68,6 +69,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
   canOrders,
   canStock,
   adminHeaders,
+  refreshTrigger = 0,
   onNotify
 }) => {
   const [queue, setQueue] = useState<ActionQueue | null>(null);
@@ -173,7 +175,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
     void loadAiQuotas();
   }, [loadQueue, loadStoreBans, loadAiQuotas]);
 
-  const loadCustomer = async (uid: string) => {
+  const loadCustomer = useCallback(async (uid: string) => {
     const clean = uid.trim();
     if (!/^\d{15,22}$/.test(clean)) {
       setProfile(null);
@@ -197,7 +199,15 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
     } finally {
       setProfileLoading(false);
     }
-  };
+  }, [adminHeaders, onNotify]);
+
+  useEffect(() => {
+    if (!refreshTrigger) return;
+    void loadQueue();
+    if (/^\d{15,22}$/.test(lookupId.trim())) {
+      void loadCustomer(lookupId);
+    }
+  }, [refreshTrigger, lookupId, loadCustomer, loadQueue]);
 
   const handleBulkRetryDecos = async () => {
     setBusyAction('retry');

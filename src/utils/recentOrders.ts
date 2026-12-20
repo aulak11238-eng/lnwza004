@@ -48,3 +48,9 @@ export function removeRecentOrderRef(ref: string): SavedRecentOrder[] {
   } catch {}
   return next;
 }
+
+export function clearRecentOrderRefs(): void {
+  try {
+    localStorage.removeItem(RECENT_ORDERS_KEY);
+  } catch {}
+}

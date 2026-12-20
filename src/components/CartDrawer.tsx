@@ -122,8 +122,13 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                 />
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold text-white truncate">{item.title}</div>
-                  <div className="text-xs text-zinc-400 font-mono tabular-nums mt-0.5">
-                    ฿{item.price.toLocaleString('th-TH')}
+                  <div className="text-xs text-zinc-400 font-mono tabular-nums mt-0.5 flex items-center gap-2">
+                    <span>฿{item.price.toLocaleString('th-TH')}</span>
+                    {typeof item.maxQty === 'number' && (
+                      <span className="text-[10px] text-amber-300/90 font-sans">
+                        เหลือ {item.maxQty} ชิ้น
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
@@ -138,9 +143,10 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   <span className="w-6 text-center text-xs font-mono tabular-nums text-white">{item.qty}</span>
                   <button
                     type="button"
+                    disabled={typeof item.maxQty === 'number' && item.qty >= item.maxQty}
                     onClick={() => updateCartQty(item.productId, 1)}
                     aria-label="เพิ่มจำนวน"
-                    className="btn-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+                    className="btn-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3 h-3" />
                   </button>

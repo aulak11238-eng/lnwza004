@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Wand2,
   Rocket,
@@ -42,7 +42,9 @@ import {
 } from '../utils/serverDecor';
 import {
   fetchCloudBlueprints,
+  getCloudBoundDiscordId,
   signInWithGoogleCloud,
+  signOutGoogleCloud,
   subscribeCloudAuth,
   syncBlueprintToCloud
 } from '../lib/firebase';
@@ -160,7 +162,7 @@ export function ServerBuilderPage() {
   const loadCommunityTemplates = async () => {
     setLoadingCommunity(true);
     try {
-      const res = await fetch('/api/templates?kind=blueprint');
+      const res = await fetch('/api/templates?kind=blueprint', { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (data?.ok && Array.isArray(data.templates)) {
         setCommunityTemplates(data.templates);
@@ -168,6 +170,24 @@ export function ServerBuilderPage() {
     } catch {}
     finally {
       setLoadingCommunity(false);
+    }
+  };
+
+  const handleDeleteBlueprintTemplate = async (tpl: CommunityTemplate) => {
+    try {
+      const res = await fetch(`/api/templates/${encodeURIComponent(tpl.id)}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data?.error || 'ลบเทมเพลตไม่สำเร็จ', 'error');
+        return;
+      }
+      setCommunityTemplates(prev => prev.filter(item => item.id !== tpl.id));
+      showToast(`ลบเทมเพลต "${tpl.title}" แล้ว`, 'success');
+    } catch {
+      showToast('ลบเทมเพลตไม่สำเร็จ', 'error');
     }
   };
 
@@ -225,10 +245,35 @@ export function ServerBuilderPage() {
     } catch {}
   };
 
+  const prevAuthUidRef = useRef<string>(auth?.user?.id || '');
+
   useEffect(() => {
-    const unsub = subscribeCloudAuth(st => setCloudUser(st.user));
+    const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    const unsub = subscribeCloudAuth(st => {
+      if (!st.user) {
+        setCloudUser(null);
+        return;
+      }
+      const boundId = getCloudBoundDiscordId();
+      if ((boundId && boundId !== activeDiscordId) || (activeDiscordId && !boundId)) {
+        setCloudUser(null);
+        void signOutGoogleCloud().catch(() => {});
+        return;
+      }
+      setCloudUser(st.user);
+    });
     return unsub;
-  }, []);
+  }, [auth?.authenticated, auth?.user?.id]);
+
+  useEffect(() => {
+    const nextUid = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    if (prevAuthUidRef.current && prevAuthUidRef.current !== nextUid) {
+      setBlueprint(CURATED_SERVER_BLUEPRINTS[0].blueprint);
+      setSavedBlueprints([]);
+      setGuildSnapshots([]);
+    }
+    prevAuthUidRef.current = nextUid;
+  }, [auth?.authenticated, auth?.user?.id]);
 
   useEffect(() => {
     try {
@@ -275,7 +320,7 @@ export function ServerBuilderPage() {
   const handleLoadCloudBlueprints = async () => {
     setCloudSyncing(true);
     try {
-      const user = cloudUser || (await signInWithGoogleCloud());
+      const user = cloudUser || (await signInWithGoogleCloud(auth?.user?.id || ''));
       if (!user?.uid) return;
       const list = await fetchCloudBlueprints(user.uid);
       if (list.length === 0) {
@@ -1769,13 +1814,26 @@ export function ServerBuilderPage() {
                           <span className="font-mono">{catsLen} หมวด · {rolesLen} ยศ</span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleUseCommunityTemplate(tpl)}
-                        className="btn-glass w-full py-2 rounded-full text-xs font-semibold cursor-pointer"
-                      >
-                        โหลดเทมเพลตนี้มาแก้
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleUseCommunityTemplate(tpl)}
+                          className="btn-glass flex-1 py-2 rounded-full text-xs font-semibold cursor-pointer"
+                        >
+                          โหลดเทมเพลตนี้มาแก้
+                        </button>
+                        {tpl.canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBlueprintTemplate(tpl)}
+                            aria-label={`ลบเทมเพลต ${tpl.title}`}
+                            title="ลบเทมเพลตนี้"
+                            className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

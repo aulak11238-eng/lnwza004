@@ -1,5 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AppRoute, AuthStatus, CartItem, SavedCouponItem, StockProduct, ToastItem, WalletTransaction } from '../types';
+import { getCloudBoundDiscordId, signOutGoogleCloud } from '../lib/firebase';
+import { clearRecentOrderRefs } from '../utils/recentOrders';
+
+const LAST_DISCORD_UID_KEY = 'meovv_last_discord_uid';
+const ACCOUNT_LOCAL_KEYS = [
+  'meovv_cart_v2',
+  'meovv_favs_v2',
+  'meovv_saved_coupons_v1',
+  'meovv_guild_id',
+  'meovv_card_draft_v1',
+  'meovv_card_presets_v1',
+  'meovv_builder_draft_v1',
+  'meovv_builder_presets_v1',
+  'meovv_guild_snapshots_v1',
+  'meovv_ref_code',
+  'meovv_admin_token',
+  'meovv_cloud_bound_discord_id'
+];
 
 interface AppContextValue {
   route: AppRoute;
@@ -219,11 +237,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const clearAccountLocalState = useCallback(async () => {
+    setCart([]);
+    setFavorites([]);
+    setSavedCoupons([]);
+    setSelectedGuildId('');
+    setWalletBalance(0);
+    setWalletTransactions([]);
+    setPendingCartCheckout(null);
+    setCartDrawerOpen(false);
+    clearRecentOrderRefs();
+    try {
+      for (const k of ACCOUNT_LOCAL_KEYS) {
+        localStorage.removeItem(k);
+      }
+      localStorage.removeItem(LAST_DISCORD_UID_KEY);
+    } catch {}
+    try {
+      await signOutGoogleCloud();
+    } catch {}
+  }, []);
+
   const refreshAuth = useCallback(async (): Promise<AuthStatus | null> => {
     setAuthLoading(true);
     try {
       const res = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
       const data = (await res.json()) as AuthStatus;
+      const nextUid = data?.authenticated && data?.user?.id ? String(data.user.id) : '';
+      let prevUid = '';
+      try {
+        prevUid = localStorage.getItem(LAST_DISCORD_UID_KEY) || '';
+      } catch {}
+      const boundCloudUid = getCloudBoundDiscordId();
+
+      // If previous signed-in user switched accounts or logged out, wipe local & cloud state so nothing leaks across accounts
+      if ((prevUid && prevUid !== nextUid) || (boundCloudUid && boundCloudUid !== nextUid)) {
+        await clearAccountLocalState();
+      }
+      try {
+        if (nextUid) localStorage.setItem(LAST_DISCORD_UID_KEY, nextUid);
+        else localStorage.removeItem(LAST_DISCORD_UID_KEY);
+      } catch {}
+
       setAuth(data);
       const guilds = data.managedGuilds || data.guilds || [];
       setSelectedGuildId(prev => {
@@ -239,7 +294,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [clearAccountLocalState]);
 
   const refreshSavedCoupons = useCallback(async () => {
     try {
@@ -291,6 +346,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshWallet();
     refreshSavedCoupons();
   }, [refreshAuth, refreshWallet, refreshSavedCoupons]);
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+    void refreshWallet();
+  }, [route, auth?.authenticated, refreshWallet]);
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+    const syncWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshWallet();
+      }
+    };
+    window.addEventListener('focus', syncWhenVisible);
+    document.addEventListener('visibilitychange', syncWhenVisible);
+    const intervalId = window.setInterval(syncWhenVisible, 15000);
+    return () => {
+      window.removeEventListener('focus', syncWhenVisible);
+      document.removeEventListener('visibilitychange', syncWhenVisible);
+      window.clearInterval(intervalId);
+    };
+  }, [auth?.authenticated, refreshWallet]);
 
   useEffect(() => {
     try {
@@ -474,50 +551,93 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const logoutDiscord = useCallback(async () => {
     try {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+      await clearAccountLocalState();
       await refreshAuth();
       await refreshWallet();
       await refreshSavedCoupons();
-      showToast('ออกจากระบบ Discord แล้ว', 'info');
+      showToast('ออกจากระบบ Discord แล้ว (ล้างข้อมูลในเครื่องและคลาวด์แล้ว)', 'info');
     } catch {
       showToast('ออกจากระบบไม่สำเร็จ', 'error');
     }
-  }, [refreshAuth, refreshWallet, refreshSavedCoupons, showToast]);
+  }, [clearAccountLocalState, refreshAuth, refreshWallet, refreshSavedCoupons, showToast]);
 
   const addCustomToCart = useCallback(
     (item: Omit<CartItem, 'qty'>) => {
-      setCart(prev => {
-        const existing = prev.find(i => i.productId === item.productId);
-        if (existing) {
-          return prev.map(i => (i.productId === item.productId ? { ...i, qty: i.qty + 1 } : i));
+      const maxQty = typeof item.maxQty === 'number' && Number.isFinite(item.maxQty)
+        ? Math.max(0, Math.floor(item.maxQty))
+        : undefined;
+      if (maxQty === 0) {
+        showToast(`"${item.title}" สินค้าหมดสต็อกชั่วคราว`, 'warn');
+        return;
+      }
+      const existing = cart.find(i => i.productId === item.productId);
+      if (existing) {
+        const cap = maxQty ?? existing.maxQty;
+        if (typeof cap === 'number' && existing.qty >= cap) {
+          setCart(prev =>
+            prev.map(i => (i.productId === item.productId ? { ...i, qty: cap, maxQty: cap } : i))
+          );
+          showToast(`"${item.title}" มีสต็อกสูงสุด ${cap} ชิ้น`, 'warn');
+          return;
         }
-        return [...prev, { ...item, qty: 1 }];
-      });
+        setCart(prev =>
+          prev.map(i =>
+            i.productId === item.productId
+              ? { ...i, qty: typeof cap === 'number' ? Math.min(cap, i.qty + 1) : i.qty + 1, maxQty: cap }
+              : i
+          )
+        );
+        showToast(`เพิ่ม "${item.title}" ลงตะกร้าแล้ว`, 'success');
+        return;
+      }
+      setCart(prev => [...prev, { ...item, maxQty, qty: 1 }]);
       showToast(`เพิ่ม "${item.title}" ลงตะกร้าแล้ว`, 'success');
     },
-    [showToast]
+    [cart, showToast]
   );
 
   const addToCart = useCallback(
     (product: StockProduct) => {
+      const activePrice = Number(product.effectivePrice ?? product.price ?? 0);
+      const maxQty = product.unlimited ? undefined : Math.max(0, Number(product.availableCount ?? 0));
       addCustomToCart({
         productId: product.id,
         source: 'stock',
         title: product.title,
         category: product.category,
-        price: Number(product.price || 0),
-        image: product.image
+        price: activePrice,
+        image: product.image,
+        maxQty
       });
     },
     [addCustomToCart]
   );
 
   const updateCartQty = useCallback((productId: string, delta: number) => {
+    const target = cart.find(i => i.productId === productId);
+    if (!target) return;
+    if (delta > 0 && typeof target.maxQty === 'number' && target.qty + delta > target.maxQty) {
+      setCart(prev =>
+        prev.map(item =>
+          item.productId === productId ? { ...item, qty: target.maxQty as number } : item
+        )
+      );
+      showToast(`"${target.title}" เหลือในสต็อกสูงสุด ${target.maxQty} ชิ้น`, 'warn');
+      return;
+    }
     setCart(prev =>
       prev
-        .map(item => (item.productId === productId ? { ...item, qty: item.qty + delta } : item))
+        .map(item => {
+          if (item.productId !== productId) return item;
+          const nextQty = item.qty + delta;
+          if (delta > 0 && typeof item.maxQty === 'number' && nextQty > item.maxQty) {
+            return { ...item, qty: item.maxQty };
+          }
+          return { ...item, qty: nextQty };
+        })
         .filter(item => item.qty > 0)
     );
-  }, []);
+  }, [cart, showToast]);
 
   const removeFromCart = useCallback((productId: string) => {
     setCart(prev => prev.filter(item => item.productId !== productId));

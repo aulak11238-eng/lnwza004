@@ -112,6 +112,31 @@ function safeOrderRef(raw: string): string {
     .slice(0, 32);
 }
 
+const CLOUD_BINDING_KEY = 'meovv_cloud_bound_discord_id';
+
+export function getCloudBoundDiscordId(): string {
+  try {
+    return localStorage.getItem(CLOUD_BINDING_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function bindCloudSessionToDiscord(discordId: string): void {
+  const clean = String(discordId || '').replace(/[^0-9]/g, '');
+  try {
+    if (clean) localStorage.setItem(CLOUD_BINDING_KEY, clean);
+    else localStorage.removeItem(CLOUD_BINDING_KEY);
+  } catch {}
+}
+
+export function isCloudSessionMatchingDiscord(discordId?: string | null): boolean {
+  const bound = getCloudBoundDiscordId();
+  const active = String(discordId || '').replace(/[^0-9]/g, '');
+  if (!bound || !active) return false;
+  return bound === active;
+}
+
 export function subscribeCloudAuth(
   cb: (state: { ready: boolean; user: User | null }) => void
 ): () => void {
@@ -120,15 +145,17 @@ export function subscribeCloudAuth(
   });
 }
 
-export async function signInWithGoogleCloud(): Promise<User> {
+export async function signInWithGoogleCloud(discordId?: string): Promise<User> {
   const cred = await signInWithPopup(auth, googleProvider);
   if (cred.user?.uid && cred.user.emailVerified) {
-    await syncUserProfile(cred.user);
+    if (discordId) bindCloudSessionToDiscord(discordId);
+    await syncUserProfile(cred.user, discordId);
   }
   return cred.user;
 }
 
 export async function signOutGoogleCloud(): Promise<void> {
+  bindCloudSessionToDiscord('');
   await signOut(auth);
 }
 

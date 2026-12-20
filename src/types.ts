@@ -70,6 +70,7 @@ export interface CartItem {
   price: number;
   image: string;
   qty: number;
+  maxQty?: number;
 }
 
 export interface XmDecosProduct {
@@ -522,6 +523,7 @@ export interface CommunityTemplate {
   payload: Record<string, unknown>;
   usesCount: number;
   createdAt: string;
+  canDelete?: boolean;
 }
 
 export interface ScheduledEmbed {

@@ -4,7 +4,15 @@ const DIR = path.join(__dirname, '../XM_DATA');
 fs.mkdirSync(DIR, { recursive: true });
 
 const file = name => path.join(DIR, `${name}.json`);
-const read = name => (fs.existsSync(file(name)) ? JSON.parse(fs.readFileSync(file(name), 'utf8')) : {});
+const read = name => {
+    try {
+        if (!fs.existsSync(file(name))) return {};
+        const parsed = JSON.parse(fs.readFileSync(file(name), 'utf8'));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+};
 function set(name, key, value) {
     const data = read(name);
     if (value === undefined) delete data[key];
@@ -13,21 +21,56 @@ function set(name, key, value) {
     fs.renameSync(file(name) + '.tmp', file(name));
 }
 
-const money = n => Math.round(Number(n) * 100) / 100;
-const GetBalance = id => money(read('balance')[id] || 0);
+const money = n => {
+    const v = Math.round(Number(n) * 100) / 100;
+    return Number.isFinite(v) ? v : 0;
+};
+const GetBalance = id => money(read('balance')[String(id || '').trim()] || 0);
 function AddBalance(id, amount) {
+    const cleanId = String(id || '').trim();
     const value = money(amount);
     if (!(value > 0)) throw new Error('จำนวนเงินไม่ถูกต้อง');
-    const next = money(GetBalance(id) + value);
-    set('balance', id, next);
+    const next = money(GetBalance(cleanId) + value);
+    set('balance', cleanId, next);
     return next;
 }
 function DeductBalance(id, amount) {
+    const cleanId = String(id || '').trim();
     const value = money(amount);
-    const current = GetBalance(id);
+    const current = GetBalance(cleanId);
     if (!(value > 0) || current < value) return false;
-    set('balance', id, money(current - value));
+    set('balance', cleanId, money(current - value));
     return true;
 }
 
-module.exports = { read, set, GetBalance, AddBalance, DeductBalance };
+function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, ref = '', note = '' }) {
+    const cleanId = String(userId || '').trim();
+    if (!/^\d{15,22}$/.test(cleanId)) return false;
+    const dbPath = path.join(DIR, 'meovv.db');
+    if (!fs.existsSync(dbPath)) return false;
+    try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(dbPath);
+        try {
+            db.prepare(`
+                INSERT INTO wallet_transactions (discord_user_id, kind, amount, balance_after, ref, note, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            `).run(
+                cleanId,
+                String(kind || 'topup').slice(0, 24),
+                money(amount),
+                money(balanceAfter),
+                String(ref || '').slice(0, 80),
+                String(note || '').slice(0, 200),
+                new Date().toISOString()
+            );
+        } finally {
+            db.close();
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+module.exports = { read, set, GetBalance, AddBalance, DeductBalance, RecordWalletTx };

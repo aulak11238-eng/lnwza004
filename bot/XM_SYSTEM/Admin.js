@@ -38,12 +38,33 @@ async function Handle(interaction) {
         const text = interaction.fields.getTextInputValue('amount').trim();
         const amount = Number(text);
         if (!/^\d+(\.\d{1,2})?$/.test(text) || !(amount > 0)) return interaction.editReply('```❌ กรุณาระบุตัวเลขที่มากกว่า 0```');
-        if (mode === 'add') store.AddBalance(target, amount);
-        else if (!store.DeductBalance(target, amount)) return interaction.editReply('```❌ ยอดเงินลูกค้าไม่พอให้ลด```');
+        let nextBalance = 0;
+        if (mode === 'add') {
+            nextBalance = store.AddBalance(target, amount);
+            store.RecordWalletTx({
+                userId: target,
+                kind: 'admin_credit',
+                amount,
+                balanceAfter: nextBalance,
+                ref: 'BOT_ADMIN',
+                note: `แอดมินเพิ่มเงินผ่านบอท Discord (โดย ${interaction.user.username})`
+            });
+        } else {
+            if (!store.DeductBalance(target, amount)) return interaction.editReply('```❌ ยอดเงินลูกค้าไม่พอให้ลด```');
+            nextBalance = store.GetBalance(target);
+            store.RecordWalletTx({
+                userId: target,
+                kind: 'admin_debit',
+                amount: -amount,
+                balanceAfter: nextBalance,
+                ref: 'BOT_ADMIN',
+                note: `แอดมินหักเงินผ่านบอท Discord (โดย ${interaction.user.username})`
+            });
+        }
 
         const embed = new EmbedBuilder().setColor(0x33CC66)
             .setTitle(mode === 'add' ? 'เติมเงินสำเร็จ [ ผ่านแอดมิน ]' : 'หักยอดเงินสำเร็จ [ โดยแอดมิน ]')
-            .setDescription(`**ผู้ใช้ :** <@${target}>\n**จำนวนเงิน :** \`\`${amount.toFixed(2)} บาท\`\`\n**ยอดเงินคงเหลือ :** \`\`${store.GetBalance(target).toFixed(2)} บาท\`\``)
+            .setDescription(`**ผู้ใช้ :** <@${target}>\n**จำนวนเงิน :** \`\`${amount.toFixed(2)} บาท\`\`\n**ยอดเงินคงเหลือ :** \`\`${nextBalance.toFixed(2)} บาท\`\``)
             .setTimestamp();
         await interaction.editReply({ embeds: [embed] });
         const user = await interaction.client.users.fetch(target).catch(() => null);
