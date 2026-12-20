@@ -59,6 +59,7 @@ Module._load = function (request, ...rest) {
 const CatCards = require('./XM_SYSTEM/CatCards');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const RoleShop = require('./XM_SYSTEM/RoleShop');
+const TestMode = require('./XM_SYSTEM/TestMode');
 const Shop = require('./XM_SYSTEM/Shop');
 const store = require('./XM_SYSTEM/XM_Store');
 
@@ -78,7 +79,7 @@ const nextUser = (createdTimestamp = OLD_ACCOUNT) => ({
 function fakeInteraction({
     kind = 'command', commandName = '', customId = '', user = nextUser(),
     guildId = GUILD, guild = null, member = null, admin = false,
-    subcommand = '', strings = {}, users = {}, booleans = {}, attachments = {},
+    subcommand = '', strings = {}, users = {}, booleans = {}, attachments = {}, integers = {},
     values = [], fields = {}, client = null
 } = {}) {
     const seen = { replies: [], edits: [], updates: [], modals: [], channelSends: [], dms: [] };
@@ -91,6 +92,7 @@ function fakeInteraction({
             getString: name => (name in strings ? strings[name] : null),
             getUser: name => (name in users ? users[name] : null),
             getBoolean: name => (name in booleans ? booleans[name] : null),
+            getInteger: name => (name in integers ? integers[name] : null),
             getAttachment: name => (name in attachments ? attachments[name] : null)
         },
         fields: { getTextInputValue: name => fields[name] ?? '' },
@@ -546,4 +548,114 @@ test('กัน raid: โพสต์ห้องล่อ/บัญชีให
         accountCreatedAtMs: OLD_ACCOUNT, hasAvatar: true, isBot: false
     });
     assert.equal(normal.action, 'none');
+});
+
+// ---------- โหมดทดสอบ: กดปุ่มทำครบวง ไม่ต้องพิมพ์คำสั่ง ----------
+
+test('แผงร้านยศยังไม่ตั้งเบอร์: มีขั้นตั้งค่าชัดและปุ่มตั้งเบอร์/แผงทดสอบ', () => {
+    const panel = RoleShop.RoleShopPanel(GUILD, {
+        walletPhone: '', testMode: false,
+        roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
+    });
+    const text = JSON.stringify(panel.embeds[0].data);
+    assert.match(text, /ตั้งค่าเบอร์รับเงินก่อนเปิดขาย/);
+    assert.match(text, /\/setup_shop/);
+    const ids = panel.components.flatMap(row => row.components.map(b => b.data.custom_id));
+    assert.ok(ids.includes('meovv_setup_phone'));
+    assert.ok(ids.includes('meovv_test_panel'));
+    assert.ok(!ids.includes('meovv_test_order')); // ยังไม่เปิดโหมด ไม่มีปุ่มออเดอร์ทดสอบ
+
+    const testPanel = RoleShop.RoleShopPanel(GUILD, {
+        walletPhone: '', testMode: true,
+        roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
+    });
+    const testIds = testPanel.components.flatMap(row => row.components.map(b => b.data.custom_id));
+    assert.ok(testIds.includes('meovv_test_order'));
+    assert.match(JSON.stringify(testPanel.embeds[0].data), /โหมดทดสอบ/);
+});
+
+test('โหมดทดสอบกดปุ่มครบวง: เปิดโหมด เหรียญรายวัน เปิดซอง ออเดอร์ สลิป อนุมัติ ไม่มอบยศ', async () => {
+    const adminUser = nextUser();
+    const member = nextUser(NEW_ACCOUNT); // บัญชีใหม่ที่เคยติดเหรียญรายวันจริง
+
+    // สมาชิกธรรมดากดเปิดโหมดเองไม่ได้
+    const denied = fakeInteraction({ kind: 'button', customId: 'meovv_test_on', user: member });
+    await TestMode.Handle(denied.interaction);
+    assert.match(allText(denied.seen), /เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมิน/);
+
+    // แอดมินกดเปิดโหมดจากแผง
+    const on = fakeInteraction({ kind: 'button', customId: 'meovv_test_on', user: adminUser, admin: true });
+    await TestMode.Handle(on.interaction);
+    assert.match(allText(on.seen), /เปิดโหมดทดสอบแล้ว/);
+    assert.match(allText(on.seen), /สถานะโหมดทดสอบ: \*\*🟢 เปิดอยู่\*\*/);
+
+    // บัญชีใหม่รับเหรียญทดสอบรายวันได้ (ไม่เช็กอายุ) แล้วเปิดซองจำลอง
+    const daily = fakeInteraction({ kind: 'button', customId: 'meovv_test_daily', user: member });
+    await TestMode.Handle(daily.interaction);
+    assert.match(allText(daily.seen), /รับเหรียญทดสอบแล้ว \*\*\+180\*\*/);
+
+    const pack = fakeInteraction({ kind: 'button', customId: 'meovv_test_pack', user: member });
+    await TestMode.Handle(pack.interaction);
+    assert.match(allText(pack.seen), /เปิดซองจำลอง/);
+    assert.match(allText(pack.seen), /ไม่เข้าคอลเลกชันจริง/);
+
+    // สร้างออเดอร์ทดสอบจากปุ่ม แล้วส่งสลิปจำลองผ่าน modal
+    const order = fakeInteraction({ kind: 'button', customId: 'meovv_test_order', user: member });
+    await TestMode.Handle(order.interaction);
+    const orderText = allText(order.seen);
+    const ref = orderText.match(/TEST-[A-F0-9]{6}/)?.[0];
+    assert.ok(ref, orderText);
+    assert.match(orderText, /ไม่โอนเงินจริง/);
+
+    const slip = fakeInteraction({
+        kind: 'modal', customId: `meovv_test_slip_modal:${ref}`, user: member,
+        fields: { note: 'โอนจำลองยอดตามออเดอร์' }
+    });
+    await TestMode.Handle(slip.interaction);
+    assert.match(allText(slip.seen), /รับสลิปจำลองแล้ว/);
+
+    // สมาชิกธรรมดาอนุมัติเองไม่ได้ แอดมินกดอนุมัติได้แต่ไม่มอบยศ/ของจริง
+    const selfApprove = fakeInteraction({
+        kind: 'button', customId: `meovv_test_decide:${ref}:approve`, user: member
+    });
+    await TestMode.Handle(selfApprove.interaction);
+    assert.match(allText(selfApprove.seen), /เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมิน/);
+
+    const approve = fakeInteraction({
+        kind: 'button', customId: `meovv_test_decide:${ref}:approve`, user: adminUser, admin: true
+    });
+    await TestMode.Handle(approve.interaction);
+    assert.match(allText(approve.seen), /อนุมัติสลิปทดสอบแล้ว/);
+    assert.match(allText(approve.seen), /ไม่ได้มอบยศ\/ของจริง/);
+
+    // ปิดโหมดแล้วเหรียญทดสอบใช้ต่อไม่ได้
+    const off = fakeInteraction({ kind: 'button', customId: 'meovv_test_off', user: adminUser, admin: true });
+    await TestMode.Handle(off.interaction);
+    assert.match(allText(off.seen), /ปิดโหมดทดสอบแล้ว/);
+    const packAfterOff = fakeInteraction({ kind: 'button', customId: 'meovv_test_pack', user: member });
+    await TestMode.Handle(packAfterOff.interaction);
+    assert.match(allText(packAfterOff.seen), /ยังไม่ได้เปิดโหมดทดสอบ/);
+});
+
+test('ปุ่มตั้งเบอร์รับเงิน: แอดมินกรอกผ่าน modal แล้วบันทึกขั้นต่อไปชัด', async () => {
+    const adminUser = nextUser();
+    const open = fakeInteraction({ kind: 'button', customId: 'meovv_setup_phone', user: adminUser, admin: true });
+    await RoleShop.Handle(open.interaction);
+    assert.equal(open.seen.modals.length, 1);
+
+    const member = nextUser();
+    const denied = fakeInteraction({ kind: 'button', customId: 'meovv_setup_phone', user: member });
+    await RoleShop.Handle(denied.interaction);
+    assert.match(allText(denied.seen), /เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมิน/);
+    assert.equal(denied.seen.modals.length, 0);
+
+    const submit = fakeInteraction({
+        kind: 'modal', customId: 'meovv_setup_phone_modal', user: adminUser, admin: true,
+        fields: { phone: '0812345678' }
+    });
+    await RoleShop.Handle(submit.interaction);
+    assert.match(allText(submit.seen), /ขั้นที่ 1 เสร็จแล้ว/);
+    assert.match(allText(submit.seen), /ขั้นที่ 2/);
+    const ids = submit.seen.edits[0].components.flatMap(row => row.components.map(b => b.data.custom_id));
+    assert.ok(ids.includes('meovv_setup_send_panel'));
 });

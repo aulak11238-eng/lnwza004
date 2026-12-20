@@ -1,0 +1,414 @@
+// TestMode — แผงควบคุมโหมดทดสอบประจำเซิร์ฟเวอร์ (ปุ่มเป็นทางหลัก)
+// เปิดแผงจากปุ่มบนแผงร้านยศ / ปุ่มในร้าน /store หรือคำสั่ง /test_mode (ทางลัด)
+// ทุกอย่างกดปุ่มทำได้: เปิด/ปิดโหมด เติมเหรียญทดสอบ รับรายวัน เปิดซองจำลอง
+// สร้างออเดอร์ทดสอบ ส่งสลิปจำลอง อนุมัติ/ปฏิเสธ — ไม่ต้องพิมพ์คำสั่ง
+// ตรรกะและความปลอดภัยอยู่ใน lib/testMode.js ไฟล์นี้เป็นชั้น Discord อย่างเดียว
+// เหรียญ/ออเดอร์ทดสอบแยกจากของจริงทั้งหมด อนุมัติสลิปทดสอบไม่มอบยศ/ของจริง
+const path = require('path');
+const {
+    SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
+    ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle,
+    MessageFlags, PermissionFlagsBits
+} = require('discord.js');
+
+const ROOT_DIR = path.join(__dirname, '..', '..');
+const BOT_DIR = path.join(__dirname, '..');
+const DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(BOT_DIR, 'XM_DATA');
+const EPHEMERAL = { flags: MessageFlags.Ephemeral };
+const DISABLED_MESSAGE = '🧪 แผงโหมดทดสอบปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
+
+let libsPromise = null;
+let libsError = null;
+function loadLibs() {
+    if (!libsPromise) {
+        libsPromise = (async () => {
+            const [testMode, storeLib, catCards] = await Promise.all([
+                import('../../lib/testMode.js'),
+                import('../../lib/store.js'),
+                import('../../lib/catCards.js')
+            ]);
+            // ปกติข้อมูลอยู่ bot/XM_DATA ตรงกับเว็บ/โฮสต์ เทสต์จำลองชี้โฟลเดอร์ชั่วคราวแทน
+            const botDir = process.env.MEOVV_XM_DATA_DIR ? path.join(DATA_DIR, 'bot') : BOT_DIR;
+            return {
+                testMode,
+                catCards,
+                store: storeLib.createStoreManager(ROOT_DIR, botDir),
+                testStore: testMode.createTestModeStore({ dbPath: path.join(DATA_DIR, 'cat_cards.db') })
+            };
+        })().catch(err => {
+            libsError = err;
+            console.error(`[TestMode] ❌ ปิดแผงโหมดทดสอบชั่วคราว: ${err.message}`);
+            return null;
+        });
+    }
+    return libsPromise;
+}
+
+// ให้ RoleShop ใช้ store ตัวเดียวกันตอนบันทึกเบอร์รับเงินจากปุ่มตั้งค่า
+async function getSharedStoreManager() {
+    const libs = await loadLibs();
+    return libs?.store || null;
+}
+
+const commands = [
+    new SlashCommandBuilder().setName('test_mode')
+        .setDescription('🧪 เปิดแผงควบคุมโหมดทดสอบของเซิร์ฟเวอร์นี้ (กดปุ่มทำได้ครบ)')
+        .addSubcommand(s => s.setName('panel').setDescription('เปิดแผงควบคุมโหมดทดสอบ'))
+        .addSubcommand(s => s.setName('on').setDescription('เปิดโหมดทดสอบ (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('off').setDescription('ปิดโหมดทดสอบ (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('give').setDescription('เติมเหรียญทดสอบให้สมาชิก (แอดมิน)')
+            .addUserOption(o => o.setName('สมาชิก').setDescription('สมาชิกที่จะเติมเหรียญทดสอบให้').setRequired(true))
+            .addIntegerOption(o => o.setName('จำนวน').setDescription('จำนวนเหรียญทดสอบ').setRequired(true).setMinValue(1).setMaxValue(100000)))
+        .addSubcommand(s => s.setName('daily').setDescription('รับเหรียญทดสอบรายวัน (ไม่เช็กอายุบัญชี)'))
+        .addSubcommand(s => s.setName('pack').setDescription('เปิดซองจำลองด้วยเหรียญทดสอบ การ์ดไม่เข้าคอลเลกชันจริง'))
+        .addSubcommand(s => s.setName('order').setDescription('สร้างออเดอร์ทดสอบ ไม่โอนเงินจริง'))
+        .addSubcommand(s => s.setName('slip').setDescription('ส่งสลิปจำลองให้ออเดอร์ทดสอบ')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ เช่น TEST-ABC123').setRequired(true))
+            .addStringOption(o => o.setName('ข้อความสลิป').setDescription('ข้อความสลิปจำลอง').setRequired(false)))
+        .addSubcommand(s => s.setName('approve').setDescription('อนุมัติสลิปทดสอบ (แอดมิน ไม่มอบยศ/ของจริง)')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
+        .addSubcommand(s => s.setName('reject').setDescription('ปฏิเสธสลิปทดสอบ (แอดมิน)')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
+];
+
+function isGuildManager(interaction) {
+    return Boolean(
+        (interaction.guild && interaction.guild.ownerId === interaction.user.id)
+        || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+    );
+}
+
+const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) =>
+    new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).setDisabled(disabled);
+const backRow = () => new ActionRowBuilder().addComponents(
+    btn('meovv_test_panel', '⬅️ กลับไปแผงทดสอบ', ButtonStyle.Primary)
+);
+
+// ---------- แผงหลัก: สถานะชัด ปุ่มครบ ----------
+function panelPayload(libs, interaction, note = '') {
+    const guildId = interaction.guildId;
+    const settings = libs.store.getGuildSettings(guildId);
+    const on = libs.testMode.isTestModeOn(settings);
+    const manager = isGuildManager(interaction);
+    const balance = libs.testStore.getTestBalance(guildId, interaction.user.id);
+    const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || ''))
+        && settings.walletPhone !== '0800000000';
+    const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
+
+    const embed = new EmbedBuilder()
+        .setColor(on ? 0x22c55e : 0x94a3b8)
+        .setTitle('🧪 แผงควบคุมโหมดทดสอบ')
+        .setDescription([
+            note,
+            `สถานะโหมดทดสอบ: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**${on && settings.testModeBy ? ` (เปิดโดย <@${settings.testModeBy}>)` : ''}`,
+            `เหรียญทดสอบของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญอุ้งเท้าจริง แลกเงินจริงไม่ได้)`,
+            `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${items.length} รายการ**`,
+            on
+                ? 'กดปุ่มด้านล่างทำได้เลย: รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์ทดสอบแล้วส่งสลิปจำลอง'
+                : manager
+                    ? 'กด **เปิดโหมดทดสอบ** เพื่อเริ่มเทสต์ เหรียญ/ออเดอร์ทดสอบแยกจากของจริงทั้งหมด'
+                    : 'โหมดทดสอบยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
+            '-# ออเดอร์ทดสอบอนุมัติแล้วก็ไม่มอบยศ/ของจริง · ปิดโหมดเมื่อไรเหรียญทดสอบใช้ต่อไม่ได้ทันที'
+        ].filter(Boolean).join('\n'))
+        .setTimestamp();
+
+    const rows = [
+        new ActionRowBuilder().addComponents(
+            btn(on ? 'meovv_test_off' : 'meovv_test_on',
+                on ? '⏹️ ปิดโหมดทดสอบ' : '▶️ เปิดโหมดทดสอบ',
+                on ? ButtonStyle.Danger : ButtonStyle.Success, !manager),
+            btn('meovv_test_daily', '🎁 รับเหรียญทดสอบรายวัน', ButtonStyle.Primary, !on),
+            btn('meovv_test_pack', '🐾 เปิดซองจำลอง', ButtonStyle.Primary, !on),
+            btn('meovv_test_order', '🧾 สร้างออเดอร์ทดสอบ', ButtonStyle.Primary, !on)
+        ),
+        new ActionRowBuilder().addComponents(
+            btn('meovv_test_grant', '🪙 เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
+            btn('meovv_test_approve', '✅ อนุมัติสลิปทดสอบ', ButtonStyle.Success, !on || !manager),
+            btn('meovv_test_reject', '✖️ ปฏิเสธสลิปทดสอบ', ButtonStyle.Danger, !on || !manager),
+            btn('meovv_test_panel', '🔄 รีเฟรชสถานะ')
+        )
+    ];
+    if (!hasPhone) {
+        rows.push(new ActionRowBuilder().addComponents(
+            btn('meovv_setup_phone', '⚙️ ตั้งเบอร์รับเงินร้านยศ', ButtonStyle.Primary, !manager)
+        ));
+    }
+    return { embeds: [embed], components: rows };
+}
+
+function notePayload(title, body, extraRows = []) {
+    return {
+        embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle(title).setDescription(body).setTimestamp()],
+        components: [...extraRows, backRow()]
+    };
+}
+
+function orderPayload(order, note = '') {
+    const statusText = {
+        awaiting_slip: '⏳ รอส่งสลิปจำลอง',
+        slip_submitted: '🧾 ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน',
+        approved_test: '✅ อนุมัติแล้ว (ทดสอบ ไม่มอบยศ/ของจริง)',
+        rejected_test: '✖️ ปฏิเสธแล้ว (ทดสอบ)'
+    }[order.status] || order.status;
+    const rows = [];
+    if (order.status === 'awaiting_slip') {
+        rows.push(new ActionRowBuilder().addComponents(
+            btn(`meovv_test_slip:${order.ref}`, '🧾 ส่งสลิปจำลอง', ButtonStyle.Primary)
+        ));
+    }
+    if (order.status === 'slip_submitted') {
+        rows.push(new ActionRowBuilder().addComponents(
+            btn(`meovv_test_decide:${order.ref}:approve`, '✅ อนุมัติ (แอดมิน)', ButtonStyle.Success),
+            btn(`meovv_test_decide:${order.ref}:reject`, '✖️ ปฏิเสธ (แอดมิน)', ButtonStyle.Danger)
+        ));
+    }
+    return notePayload(
+        `🧪 ออเดอร์ทดสอบ \`${order.ref}\``,
+        [
+            note,
+            `**${order.itemTitle}**${order.price ? ` · ฿${order.price}` : ''}${order.roleId ? ` · ยศ <@&${order.roleId}> (ไม่มอบจริง)` : ''}`,
+            `สถานะ: **${statusText}**`,
+            order.slipNote ? `สลิปจำลอง: ${order.slipNote}` : '',
+            '-# ไม่โอนเงินจริง ไม่ตัดสต็อก อนุมัติแล้วก็ไม่ส่งของ/ไม่ให้ยศ'
+        ].filter(Boolean).join('\n'),
+        rows
+    );
+}
+
+// สร้างออเดอร์ทดสอบจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าทดสอบทั่วไป)
+function createTestOrderFor(libs, interaction) {
+    const settings = libs.store.getGuildSettings(interaction.guildId);
+    const item = (settings.roleShopItems || [])[0];
+    return libs.testStore.createTestOrder({
+        guildId: interaction.guildId,
+        buyerId: interaction.user.id,
+        itemTitle: item ? `${item.title} (ทดสอบ)` : 'สินค้าทดสอบ',
+        roleId: item?.roleId || '',
+        price: item?.price || 0,
+        testModeOn: libs.testMode.isTestModeOn(settings)
+    });
+}
+
+function modal(id, title, fields) {
+    return new ModalBuilder().setCustomId(id).setTitle(title).addComponents(
+        ...fields.map(f => new ActionRowBuilder().addComponents(
+            new TextInputBuilder().setCustomId(f.id).setLabel(f.label)
+                .setStyle(f.paragraph ? TextInputStyle.Paragraph : TextInputStyle.Short)
+                .setPlaceholder(f.placeholder || '').setRequired(f.required !== false)
+                .setMaxLength(f.maxLength || 200)
+        ))
+    );
+}
+
+// ---------- การกระทำร่วม (ปุ่มและคำสั่งทางลัดใช้ตัวเดียวกัน) ----------
+function setMode(libs, interaction, on) {
+    if (!isGuildManager(interaction)) {
+        return { error: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินของเซิร์ฟนี้เท่านั้นที่เปิด/ปิดโหมดทดสอบได้' };
+    }
+    const settings = libs.store.saveGuildSettings(interaction.guildId, {
+        testMode: on, testModeBy: interaction.user.id
+    });
+    return { settings };
+}
+
+async function handleAction(interaction, libs, action, arg = '') {
+    const guildId = interaction.guildId;
+    const settings = libs.store.getGuildSettings(guildId);
+    const on = libs.testMode.isTestModeOn(settings);
+    const manager = isGuildManager(interaction);
+    const reply = payload => (interaction.isButton?.() && interaction.message
+        ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
+        : interaction.reply({ ...payload, ...EPHEMERAL }));
+
+    switch (action) {
+        case 'panel':
+            return reply(panelPayload(libs, interaction));
+        case 'on':
+        case 'off': {
+            const out = setMode(libs, interaction, action === 'on');
+            if (out.error) return reply(notePayload('🧪 โหมดทดสอบ', out.error));
+            return reply(panelPayload(libs, interaction,
+                action === 'on'
+                    ? '🟢 เปิดโหมดทดสอบแล้ว เหรียญ/ออเดอร์ทดสอบแยกจากของจริง กดปุ่มด้านล่างเริ่มเทสต์ได้เลย'
+                    : '⚪ ปิดโหมดทดสอบแล้ว เหรียญทดสอบที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง'));
+        }
+        case 'daily': {
+            const out = libs.testStore.claimTestDaily({ guildId, userId: interaction.user.id, testModeOn: on });
+            return reply(panelPayload(libs, interaction, out.ok
+                ? `🎁 รับเหรียญทดสอบแล้ว **+${out.granted}** (ไม่เช็กอายุบัญชี) คงเหลือ **${out.balance}**`
+                : `❌ ${out.reason}`));
+        }
+        case 'pack': {
+            const out = libs.testStore.openTestPack({ guildId, userId: interaction.user.id, testModeOn: on });
+            if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
+            const lines = out.cards.map(c => {
+                const rarity = libs.catCards.RARITY_BY_ID[c.rarity];
+                return `${rarity.emoji} **${c.name}** · ${rarity.label}${c.pityTriggered ? ' 🎯 การันตี' : ''}`;
+            });
+            return reply(notePayload('🧪 เปิดซองจำลอง (เหรียญทดสอบ)',
+                `${lines.join('\n')}\n\nใช้เหรียญทดสอบ ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญอุ้งเท้าจริงไม่ขยับ`));
+        }
+        case 'order': {
+            const out = createTestOrderFor(libs, interaction);
+            if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
+            return reply(orderPayload(out.order, 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'));
+        }
+        case 'grant_modal':
+            if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            return interaction.showModal(modal('meovv_test_grant_modal', '🪙 เติมเหรียญทดสอบให้สมาชิก', [
+                { id: 'user_id', label: 'ไอดี Discord ของสมาชิก', placeholder: 'เช่น 123456789012345678', maxLength: 22 },
+                { id: 'amount', label: 'จำนวนเหรียญทดสอบ', placeholder: 'เช่น 600', maxLength: 6 }
+            ]));
+        case 'approve_modal':
+        case 'reject_modal':
+            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            return interaction.showModal(modal(
+                `meovv_test_decide_modal:${action === 'approve_modal' ? 'approve' : 'reject'}`,
+                action === 'approve_modal' ? '✅ อนุมัติสลิปทดสอบ' : '✖️ ปฏิเสธสลิปทดสอบ',
+                [{ id: 'ref', label: 'เลขออเดอร์ทดสอบ', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
+            ));
+        case 'slip_modal':
+            return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
+                { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
+            ]));
+        case 'decide': {
+            const [ref, decision] = arg.split(':');
+            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            const out = libs.testStore.decideTestOrder({
+                ref, approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
+            });
+            if (!out.ok) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+            return reply(orderPayload(out.order,
+                decision === 'approve'
+                    ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริงตามกติกาโหมดทดสอบ'
+                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น'));
+        }
+        default:
+            return undefined;
+    }
+}
+
+async function Handle(interaction) {
+    const isCommand = interaction.isChatInputCommand?.() && interaction.commandName === 'test_mode';
+    const customId = String(interaction.customId || '');
+    const isButton = interaction.isButton?.() && customId.startsWith('meovv_test_');
+    const isModal = interaction.isModalSubmit?.() && customId.startsWith('meovv_test_');
+    if (!isCommand && !isButton && !isModal) return;
+    if (!interaction.guildId) {
+        return interaction.reply({ content: '🧪 โหมดทดสอบใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
+    }
+    const libs = await loadLibs();
+    if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
+
+    try {
+        if (isButton) {
+            const map = {
+                meovv_test_panel: 'panel', meovv_test_on: 'on', meovv_test_off: 'off',
+                meovv_test_daily: 'daily', meovv_test_pack: 'pack', meovv_test_order: 'order',
+                meovv_test_grant: 'grant_modal', meovv_test_approve: 'approve_modal',
+                meovv_test_reject: 'reject_modal'
+            };
+            if (map[customId]) return handleAction(interaction, libs, map[customId]);
+            if (customId.startsWith('meovv_test_slip:')) {
+                return handleAction(interaction, libs, 'slip_modal', customId.slice('meovv_test_slip:'.length));
+            }
+            if (customId.startsWith('meovv_test_decide:')) {
+                return handleAction(interaction, libs, 'decide', customId.slice('meovv_test_decide:'.length));
+            }
+            return undefined;
+        }
+
+        if (isModal) {
+            const settings = libs.store.getGuildSettings(interaction.guildId);
+            const on = libs.testMode.isTestModeOn(settings);
+            const reply = payload => interaction.reply({ ...payload, ...EPHEMERAL });
+            if (customId === 'meovv_test_grant_modal') {
+                if (!isGuildManager(interaction)) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+                const targetId = String(interaction.fields.getTextInputValue('user_id') || '').replace(/\D/g, '');
+                const amount = Number(String(interaction.fields.getTextInputValue('amount') || '').replace(/\D/g, ''));
+                const out = libs.testStore.grantTestCoins({
+                    guildId: interaction.guildId, userId: targetId, amount,
+                    actorId: interaction.user.id, testModeOn: on
+                });
+                return reply(panelPayload(libs, interaction, out.ok
+                    ? `🪙 เติมเหรียญทดสอบให้ <@${targetId}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
+                    : `❌ ${out.reason}`));
+            }
+            if (customId.startsWith('meovv_test_slip_modal:')) {
+                const ref = customId.slice('meovv_test_slip_modal:'.length);
+                const out = libs.testStore.submitTestSlip({
+                    ref, buyerId: interaction.user.id,
+                    slipNote: interaction.fields.getTextInputValue('note'), testModeOn: on
+                });
+                if (!out.ok) return reply(notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`));
+                return reply(orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'));
+            }
+            if (customId.startsWith('meovv_test_decide_modal:')) {
+                if (!isGuildManager(interaction)) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+                const decision = customId.slice('meovv_test_decide_modal:'.length);
+                const out = libs.testStore.decideTestOrder({
+                    ref: interaction.fields.getTextInputValue('ref'),
+                    approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
+                });
+                if (!out.ok) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+                return reply(orderPayload(out.order,
+                    decision === 'approve'
+                        ? '✅ อนุมัติสลิปทดสอบแล้ว — ไม่ได้มอบยศ/ของจริง'
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'));
+            }
+            return undefined;
+        }
+
+        // คำสั่งทางลัด: ทุกตัวพาไปแผง/การกระทำเดียวกับปุ่ม
+        const sub = interaction.options.getSubcommand();
+        if (sub === 'panel' || !sub) return handleAction(interaction, libs, 'panel');
+        if (['on', 'off', 'daily', 'pack', 'order'].includes(sub)) return handleAction(interaction, libs, sub);
+        const settings = libs.store.getGuildSettings(interaction.guildId);
+        const on = libs.testMode.isTestModeOn(settings);
+        if (sub === 'give') {
+            if (!isGuildManager(interaction)) {
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
+            }
+            const target = interaction.options.getUser('สมาชิก', true);
+            const out = libs.testStore.grantTestCoins({
+                guildId: interaction.guildId, userId: target.id,
+                amount: interaction.options.getInteger('จำนวน', true),
+                actorId: interaction.user.id, testModeOn: on
+            });
+            return interaction.reply({
+                ...panelPayload(libs, interaction, out.ok
+                    ? `🪙 เติมเหรียญทดสอบให้ <@${target.id}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
+                    : `❌ ${out.reason}`),
+                ...EPHEMERAL
+            });
+        }
+        if (sub === 'slip') {
+            const out = libs.testStore.submitTestSlip({
+                ref: interaction.options.getString('เลขออเดอร์', true),
+                buyerId: interaction.user.id,
+                slipNote: interaction.options.getString('ข้อความสลิป') || '',
+                testModeOn: on
+            });
+            return interaction.reply({
+                ...(out.ok ? orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว') : notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`)),
+                ...EPHEMERAL
+            });
+        }
+        if (sub === 'approve' || sub === 'reject') {
+            return handleAction(interaction, libs, 'decide',
+                `${interaction.options.getString('เลขออเดอร์', true)}:${sub}`);
+        }
+        return undefined;
+    } catch (err) {
+        console.error(`[TestMode] ❌ ${err.message}`);
+        const payload = { content: DISABLED_MESSAGE, ...EPHEMERAL };
+        try {
+            if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
+            return await interaction.reply(payload);
+        } catch {
+            return undefined;
+        }
+    }
+}
+
+module.exports = { Handle, commands, panelPayload, loadLibs, getSharedStoreManager, isGuildManager };

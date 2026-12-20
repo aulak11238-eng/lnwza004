@@ -17,6 +17,7 @@ pub mod ai_router;
 pub mod auth;
 pub mod ledger;
 pub mod queue;
+pub mod raid_guard;
 pub mod role_guard;
 pub mod shadow;
 pub mod slip;

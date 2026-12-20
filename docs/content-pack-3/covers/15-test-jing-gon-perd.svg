@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <rect width="1080" height="1920" fill="#0a0a10"/>
+  <circle cx="920" cy="240" r="430" fill="#e12d84" opacity="0.20"/>
+  <circle cx="90" cy="1740" r="380" fill="#5865f2" opacity="0.16"/>
+  <rect x="84" y="150" width="120" height="14" rx="7" fill="#e12d84"/>
+  <text x="84" y="250" font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif" font-size="52" font-weight="700" fill="#d4d4d8">meovvverse</text>
+  <text x="996" y="250" text-anchor="end" font-family="'Noto Sans Thai',sans-serif" font-size="52" font-weight="700" fill="#71717a">15/30</text>
+
+  <g fill="#e12d84" opacity="0.9">
+    <ellipse cx="830" cy="523" rx="83" ry="64"/>
+    <ellipse cx="729" cy="449" rx="35" ry="46" transform="rotate(-18 729 449)"/>
+    <ellipse cx="793" cy="410" rx="36" ry="49" transform="rotate(-6 793 410)"/>
+    <ellipse cx="867" cy="410" rx="36" ry="49" transform="rotate(6 867 410)"/>
+    <ellipse cx="931" cy="449" rx="35" ry="46" transform="rotate(18 931 449)"/>
+  </g>
+
+  <g font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif">
+    <text x="84" y="740" font-size="88" font-weight="800" fill="#ffffff">เทสต์บอทตัวเอง</text>
+    <text x="84" y="872" font-size="88" font-weight="800" fill="#ffffff">แบบลูกค้าก่อน</text>
+    <text x="84" y="1004" font-size="88" font-weight="800" fill="#e12d84">ค่อยเปิดให้คนใช้</text>
+    <text x="84" y="1140" font-size="46" font-weight="600" fill="#a1a1aa">ยืนยันตัวตน · ปุ่มยศ Owner ถูกบล็อก · Ticket</text>
+    <text x="84" y="1216" font-size="46" font-weight="600" fill="#a1a1aa">ร้านยศ · การ์ดแมว · AI วาดรูปแมว</text>
+  </g>
+
+  <rect x="84" y="1560" width="912" height="150" rx="28" fill="#17171f" stroke="#2a2a35" stroke-width="2"/>
+  <text x="540" y="1652" text-anchor="middle" font-family="'Noto Sans Thai',sans-serif" font-size="48" font-weight="700" fill="#ffffff">ถ่ายจากเซิร์ฟเวอร์ทดสอบจริง</text>
+</svg>

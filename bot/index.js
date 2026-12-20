@@ -12,6 +12,7 @@ const {
     ButtonBuilder,
     ButtonStyle,
     StringSelectMenuBuilder,
+    ChannelSelectMenuBuilder,
     AttachmentBuilder
 } = require('discord.js');
 const config = require('./config.json');
@@ -22,6 +23,7 @@ const Admin = require('./XM_SYSTEM/Admin');
 const RoleShop = require('./XM_SYSTEM/RoleShop');
 const CatCards = require('./XM_SYSTEM/CatCards');
 const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
+const TestMode = require('./XM_SYSTEM/TestMode');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { HomePanel, resolveImageUrl } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
@@ -435,6 +437,7 @@ const commands = [
     new SlashCommandBuilder().setName('setup_shop').setDescription('ตั้งค่าหรือเปลี่ยนเบอร์รับเงิน TrueMoney ของเซิร์ฟเวอร์นี้ (แอดมิน)')
         .addStringOption(o => o.setName('เบอร์รับเงิน').setDescription('เบอร์ TrueMoney Wallet 10 หลัก เช่น 0961234567 (เว้นว่างเพื่อดูค่าปัจจุบัน)').setRequired(false))
         .addChannelOption(o => o.setName('ห้องแจ้งเตือน').setDescription('ห้องสำหรับแจ้งเตือนเมื่อมีคนเติมเงินหรือซื้อยศ').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false)),
+    new SlashCommandBuilder().setName('antiraid').setDescription('เปิดแผงตั้งค่ากัน raid / ออโต้มอด กดเลือกได้เลย (แอดมิน)'),
     new SlashCommandBuilder().setName('ticket').setDescription('ส่งแผงปุ่มเปิด Ticket ติดต่อทีมงานไปยังห้องนี้ (แอดมิน)')
         .addStringOption(o => o.setName('หัวข้อ').setDescription('หัวข้อเริ่มต้นของ Ticket เช่น แจ้งโอน / สอบถาม').setRequired(false)),
     new SlashCommandBuilder().setName('close').setDescription('ปิด Ticket ปัจจุบัน บันทึกประวัติแชท (.txt) และลบห้องทันที'),
@@ -475,6 +478,7 @@ const commands = [
         .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถาม เช่น จ่ายเงินช่องทางไหนได้บ้าง').setRequired(true).setMaxLength(1000)),
     ...CatCards.commands,
     ...DiscordStoreV2.commands,
+    ...TestMode.commands,
     ...CatActivity.commands,
     new SlashCommandBuilder().setName('add_point').setDescription('จัดการเงินลูกค้า (แอดมิน)'),
     new SlashCommandBuilder().setName('check').setDescription('ตรวจสอบ (แอดมิน)')
@@ -938,30 +942,60 @@ function buildClient(withMembersIntent = true) {
             const isStaff = Admin.isAdmin(msg.author.id)
                 || msg.member?.permissions?.has(PermissionFlagsBits.Administrator)
                 || msg.member?.permissions?.has(PermissionFlagsBits.ManageMessages);
+            const isGuildOwner = msg.guild.ownerId === msg.author.id;
+            // สิทธิ์แท็กหมู่ดูที่ห้องนี้เลย เพราะยศอาจมีสิทธิ์แต่ห้องปิดไว้
+            const channelPerms = msg.member ? msg.channel.permissionsFor?.(msg.member) : null;
+            const canMentionEveryone = Boolean(
+                (channelPerms || msg.member?.permissions)
+                    ?.has(PermissionFlagsBits.MentionEveryone)
+            );
+            const mentionsEveryone = Boolean(msg.mentions?.everyone);
 
-            // กัน scam/honeypot: คะแนนสูงมากลบข้อความและเตือน ไม่แบนเอง
-            if (!isStaff) {
+            // กัน scam/honeypot/แท็กหมู่: antiRaid ตัดสิน enforcement ให้ชัด
+            // (แท็กหมู่ไม่มีสิทธิ์ = ลบ+เตือน+log) ส่วนคะแนนเสี่ยงสูงมากก็ลบเหมือนเดิม
+            // ไม่แบนหรือเตะใครเองทั้งสองทาง
+            if (!isStaff && !isGuildOwner) {
                 try {
                     const rpc = await callHostRpc('antiraid_ipc', {
                         kind: 'message', guildId: msg.guild.id, userId: msg.author.id,
                         channelId: msg.channelId, content: msg.content,
                         accountCreatedAtMs: msg.author.createdTimestamp,
                         username: msg.author.username, hasAvatar: Boolean(msg.author.avatar),
-                        mentionCount: msg.mentions?.users?.size || 0
+                        mentionCount: msg.mentions?.users?.size || 0,
+                        mentionsEveryone, canMentionEveryone, isGuildOwner,
+                        isAdmin: isStaff
                     }, 4000);
                     const r = rpc?.result;
-                    if (rpc?.ok && r && r.riskScore >= 80) {
+                    const enforcement = r?.enforcement || {};
+                    if (rpc?.ok && r && (enforcement.deleteMessage || r.riskScore >= 80)) {
                         await msg.delete().catch(() => null);
-                        const warn = await msg.channel.send(r.warningMessageTh || `🐱 <@${msg.author.id}> ข้อความนี้ดูเหมือนหลอกลวง ลบไว้ก่อนนะ`).catch(() => null);
-                        if (warn) setTimeout(() => warn.delete().catch(() => null), 6000);
+                        if (enforcement.warn || r.riskScore >= 80) {
+                            const warnText = r.warningMessageTh
+                                || `ข้อความนี้ดูเหมือนหลอกลวง ลบไว้ก่อนนะ`;
+                            const warn = await msg.channel.send(`<@${msg.author.id}> ${warnText}`).catch(() => null);
+                            if (warn) setTimeout(() => warn.delete().catch(() => null), 6000);
+                        }
                         const logId = settings.automod?.logChannelId;
-                        if (logId) {
+                        if (logId && (enforcement.log || r.riskScore >= 80)) {
                             const logCh = await msg.guild.channels.fetch(logId).catch(() => null);
                             if (logCh?.isTextBased()) {
-                                await logCh.send(`🐱 **meovv กัน scam** <@${msg.author.id}> ใน <#${msg.channelId}> คะแนนเสี่ยง ${r.riskScore}/100\n${(r.reasonsTh || []).join('\n')}`).catch(() => null);
+                                const head = enforcement.deleteMessage
+                                    ? '🐱 **meovv กันแท็กหมู่**'
+                                    : '🐱 **meovv กัน scam**';
+                                const detail = enforcement.reasonTh
+                                    ? `${enforcement.reasonTh}\n${(r.reasonsTh || []).join('\n')}`
+                                    : (r.reasonsTh || []).join('\n');
+                                await logCh.send(`${head} <@${msg.author.id}> ใน <#${msg.channelId}> คะแนนเสี่ยง ${r.riskScore}/100\n${detail}\nลบข้อความและเตือนแล้ว ไม่ได้แบนหรือเตะ`).catch(() => null);
                             }
                         }
                         return;
+                    }
+                    // มีสิทธิ์แท็กหมู่ตามยศ: ไม่ลบ ไม่เตือน แค่บันทึกให้ทีมงานเห็น
+                    if (rpc?.ok && r && enforcement.log && settings.automod?.logChannelId) {
+                        const logCh = await msg.guild.channels.fetch(settings.automod.logChannelId).catch(() => null);
+                        if (logCh?.isTextBased()) {
+                            await logCh.send(`🐱 **meovv แท็กหมู่ตามสิทธิ์** <@${msg.author.id}> ใน <#${msg.channelId}>\n${enforcement.reasonTh || ''}`).catch(() => null);
+                        }
                     }
                 } catch {}
             }
@@ -971,7 +1005,11 @@ function buildClient(withMembersIntent = true) {
                 const nowMs = Date.now();
                 const spamKey = `${msg.guild.id}:${msg.author.id}`;
                 const recent = (autoModSpamTracker.get(spamKey) || []).filter(ts => nowMs - ts <= 10000);
-                const modRes = automodApi.checkAutoModMessage(msg.content, settings.automod, recent, nowMs);
+                // ส่งบริบทแท็กหมู่ไปด้วย กฎแท็กหมู่ใน automod เป็นชั้นสำรอง
+                // เผื่อชั้น antiRaid ข้างบนพลาด (เช่น โฮสต์ตอบไม่ทัน)
+                const modRes = automodApi.checkAutoModMessage(msg.content, settings.automod, recent, nowMs, {
+                    mentionsEveryone, canMentionEveryone, isGuildOwner, isStaff
+                });
                 recent.push(nowMs);
                 autoModSpamTracker.set(spamKey, recent.slice(-12));
                 if (modRes.violation) {
@@ -1080,6 +1118,98 @@ function buildClient(withMembersIntent = true) {
         } catch {}
     });
 
+    // แผงควบคุมเป็นทางหลัก คำสั่ง slash เป็นแค่ทางลัดเปิดแผงเดียวกัน
+    // ทุกแผงมีปุ่มกลับไปแผงหลัก สถานะปัจจุบันโชว์ในแผงเสมอ ไม่ทำงานเงียบ ๆ
+    function canManageGuildPanel(interaction) {
+        return Admin.isAdmin(interaction.user.id)
+            || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+            || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
+    }
+
+    function mainPanelPayload(guildId) {
+        return {
+            embeds: [new EmbedBuilder()
+                .setColor(getGuildEmbedColor(guildId))
+                .setTitle('🐱 แผงควบคุม meovv')
+                .setDescription('กดเลือกได้เลย ไม่ต้องพิมพ์คำสั่งค่ะ')],
+            components: [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji('🛡️').setStyle(ButtonStyle.Primary),
+                new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('ถาม-ตอบ').setEmoji('📘').setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId('xm_balance').setLabel('เช็คเงิน').setEmoji('👛').setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId('meovv_autobuild').setLabel('สร้างเซิร์ฟ').setEmoji('⚡').setStyle(ButtonStyle.Success)
+            )]
+        };
+    }
+
+    function antiRaidPanelPayload(guildId, automodInput) {
+        const am = automodInput && typeof automodInput === 'object' ? automodInput : {};
+        const state = (on) => on ? '✅ เปิด' : '⏸️ ปิด';
+        const minDays = Math.max(0, Math.floor(Number(am.minAccountAgeDays) || 0));
+        const kickNew = am.antiRaidAction === 'kick';
+        const logId = String(am.logChannelId || '').trim();
+        const toggleBtn = (action, label, on) => new ButtonBuilder()
+            .setCustomId(`meovv_ar:${action}`)
+            .setLabel(`${label}: ${on ? 'เปิด' : 'ปิด'}`)
+            .setStyle(on ? ButtonStyle.Success : ButtonStyle.Secondary);
+        return {
+            embeds: [new EmbedBuilder()
+                .setColor(getGuildEmbedColor(guildId))
+                .setTitle('🛡️ แผงกัน raid / ออโต้มอด')
+                .setDescription([
+                    '• **กันแท็กหมู่ @everyone/@here:** ✅ เปิดตลอด — คนไม่มีสิทธิ์แท็กหมู่โดนลบข้อความ + เตือน + บันทึก log เจ้าของเซิร์ฟเวอร์ ทีมงาน และคนมีสิทธิ์ตามยศไม่โดน',
+                    `• **ออโต้มอด (กฎอื่น + ชั้นสำรองกันแท็กหมู่):** ${state(Boolean(am.enabled))}`,
+                    `• **กันลิงก์เชิญเซิร์ฟอื่น:** ${state(Boolean(am.antiInvite))}`,
+                    `• **กันสแปมข้อความถี่:** ${state(Boolean(am.antiSpam))}`,
+                    `• **กันบัญชีใหม่:** ${state(Boolean(am.antiRaid))} เกณฑ์อายุบัญชีขั้นต่ำ **${minDays} วัน** เจอแล้ว${kickNew ? '**เตะออกอัตโนมัติ**' : '**แจ้งทีมงานอย่างเดียว ไม่เตะเอง**'}`,
+                    `• **ห้อง log:** ${/^\d{15,22}$/.test(logId) ? `<#${logId}>` : 'ยังไม่ได้ตั้ง — ตั้งไว้จะเห็นทุกครั้งที่บอทลบข้อความ'}`,
+                    '',
+                    'กดปุ่มด้านล่างเพื่อเปลี่ยนค่าได้เลย บันทึกทันทีทุกครั้งที่กด'
+                ].join('\n'))],
+            components: [
+                new ActionRowBuilder().addComponents(
+                    toggleBtn('toggle_enabled', 'ออโต้มอด', Boolean(am.enabled)),
+                    toggleBtn('toggle_invite', 'กันลิงก์เชิญ', Boolean(am.antiInvite)),
+                    toggleBtn('toggle_spam', 'กันสแปม', Boolean(am.antiSpam)),
+                    toggleBtn('toggle_new_account', 'กันบัญชีใหม่', Boolean(am.antiRaid))
+                ),
+                new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_ar:cycle_age')
+                        .setLabel(`เกณฑ์อายุบัญชี: ${minDays} วัน (กดเปลี่ยน)`)
+                        .setStyle(ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('meovv_ar:toggle_action')
+                        .setLabel(kickNew ? 'ระดับเข้ม: เตะบัญชีใหม่ออก' : 'ระดับเข้ม: แจ้งทีมงานอย่างเดียว')
+                        .setStyle(kickNew ? ButtonStyle.Danger : ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('meovv_ar:clear_log')
+                        .setLabel('ล้างห้อง log')
+                        .setStyle(ButtonStyle.Secondary)
+                        .setDisabled(!/^\d{15,22}$/.test(logId))
+                ),
+                new ActionRowBuilder().addComponents(
+                    new ChannelSelectMenuBuilder()
+                        .setCustomId('meovv_ar_log_channel')
+                        .setPlaceholder('เลือกห้อง log สำหรับแจ้งเตือนกัน raid…')
+                        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_ar:refresh').setLabel('รีเฟรชสถานะ').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                )
+            ]
+        };
+    }
+
+    // บันทึกค่าออโต้มอดทั้งก้อน (โฮสต์แทนที่ทั้งอ็อบเจกต์) แล้วคืนค่าล่าสุดจากโฮสต์
+    async function saveAutomodFromPanel(interaction, mutate) {
+        const current = loadGuildSettings(interaction.guildId).automod || {};
+        const next = { ...current };
+        mutate(next);
+        const rpc = await callHostRpc('save_guild_settings_ipc', {
+            guildId: interaction.guildId, patch: { automod: next }
+        });
+        if (!rpc?.ok) throw new Error(rpc?.error || 'บันทึกตั้งค่าไม่สำเร็จ');
+        return rpc.settings?.automod || next;
+    }
+
     async function Commands(interaction) {
         if (!interaction.isChatInputCommand()) return;
         const flags = MessageFlags.Ephemeral;
@@ -1106,10 +1236,23 @@ function buildClient(withMembersIntent = true) {
             if (row.components.length < 5) {
                 row.addComponents(new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('ถาม-ตอบ').setEmoji('📘').setStyle(ButtonStyle.Secondary));
             }
-            if ((Admin.isAdmin(interaction.user.id) || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) && row.components.length < 5) {
-                row.addComponents(new ButtonBuilder().setCustomId('meovv_autobuild').setLabel('⚡ สร้างเซิร์ฟ').setStyle(ButtonStyle.Success));
+            const rows = [row];
+            if (canManageGuildPanel(interaction)) {
+                rows.push(new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_panel_main').setLabel('แผงควบคุม').setEmoji('🎛️').setStyle(ButtonStyle.Primary),
+                    new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji('🛡️').setStyle(ButtonStyle.Secondary)
+                ));
             }
-            return interaction.reply({ embeds: [embed], components: [row], flags });
+            return interaction.reply({ embeds: [embed], components: rows, flags });
+        }
+
+        // ทางลัดเปิดแผงกัน raid (ทางหลักคือปุ่มในแผงควบคุม)
+        if (interaction.commandName === 'antiraid') {
+            if (!canManageGuildPanel(interaction)) {
+                return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags });
+            }
+            const settings = loadGuildSettings(interaction.guildId);
+            return interaction.reply({ ...antiRaidPanelPayload(interaction.guildId, settings.automod), flags });
         }
 
         if (interaction.commandName === 'stock') {
@@ -1329,6 +1472,21 @@ function buildClient(withMembersIntent = true) {
     }
 
     async function StudioActions(interaction) {
+        if (interaction.isChannelSelectMenu() && interaction.customId === 'meovv_ar_log_channel') {
+            if (!canManageGuildPanel(interaction)) {
+                return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags: MessageFlags.Ephemeral });
+            }
+            const channelId = String(interaction.values?.[0] || '');
+            try {
+                const automod = await saveAutomodFromPanel(interaction, (next) => {
+                    next.logChannelId = channelId;
+                });
+                return interaction.update(antiRaidPanelPayload(interaction.guildId, automod));
+            } catch (err) {
+                return interaction.reply({ content: `❌ ${err.message}`, flags: MessageFlags.Ephemeral });
+            }
+        }
+
         if (interaction.isStringSelectMenu() && interaction.customId === 'meovv_ticket_select') {
             const topic = String(interaction.values?.[0] || 'ติดต่อสอบถาม').slice(0, 60);
             const guild = interaction.guild;
@@ -1381,6 +1539,56 @@ function buildClient(withMembersIntent = true) {
         if (!interaction.isButton()) return;
         const id = String(interaction.customId || '');
 
+        if (id === 'meovv_panel_main') {
+            return interaction.reply({ ...mainPanelPayload(interaction.guildId), flags: MessageFlags.Ephemeral });
+        }
+
+        if (id === 'meovv_panel_back') {
+            return interaction.update(mainPanelPayload(interaction.guildId));
+        }
+
+        if (id.startsWith('meovv_ar:')) {
+            if (!canManageGuildPanel(interaction)) {
+                return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags: MessageFlags.Ephemeral });
+            }
+            const action = id.slice('meovv_ar:'.length);
+            if (action === 'open') {
+                const settings = loadGuildSettings(interaction.guildId);
+                const payload = antiRaidPanelPayload(interaction.guildId, settings.automod);
+                // เปิดจากแผงหลัก/หน้า /meovv ให้สลับข้อความเดิม ไม่เปิดข้อความใหม่ซ้อน
+                return interaction.message
+                    ? interaction.update(payload)
+                    : interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+            }
+            if (action === 'refresh') {
+                const settings = loadGuildSettings(interaction.guildId);
+                return interaction.update(antiRaidPanelPayload(interaction.guildId, settings.automod));
+            }
+            const ageSteps = [0, 3, 7, 14, 30];
+            const mutate = {
+                toggle_enabled: (next) => { next.enabled = !next.enabled; },
+                toggle_invite: (next) => { next.antiInvite = !next.antiInvite; },
+                toggle_spam: (next) => { next.antiSpam = !next.antiSpam; },
+                toggle_new_account: (next) => { next.antiRaid = !next.antiRaid; },
+                cycle_age: (next) => {
+                    const cur = Math.max(0, Math.floor(Number(next.minAccountAgeDays) || 0));
+                    next.minAccountAgeDays = ageSteps.find(step => step > cur) ?? ageSteps[0];
+                    if (next.minAccountAgeDays > 0) next.antiRaid = true;
+                },
+                toggle_action: (next) => {
+                    next.antiRaidAction = next.antiRaidAction === 'kick' ? 'log' : 'kick';
+                },
+                clear_log: (next) => { next.logChannelId = ''; }
+            }[action];
+            if (!mutate) return;
+            try {
+                const automod = await saveAutomodFromPanel(interaction, mutate);
+                return interaction.update(antiRaidPanelPayload(interaction.guildId, automod));
+            } catch (err) {
+                return interaction.reply({ content: `❌ ${err.message}`, flags: MessageFlags.Ephemeral });
+            }
+        }
+
         if (id === 'meovv_faq_menu') {
             const faqRow = new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId('meovv_faq:buy').setLabel('วิธีสั่งซื้อ').setEmoji('🛍️').setStyle(ButtonStyle.Secondary),
@@ -1393,7 +1601,9 @@ function buildClient(withMembersIntent = true) {
                     .setColor(getGuildEmbedColor(interaction.guildId))
                     .setTitle('📘 คำถามที่พบบ่อย (FAQ)')
                     .setDescription('กดเลือกหัวข้อที่ต้องการดูคำตอบได้เลยครับ — ข้อความนี้เห็นเฉพาะคุณคนเดียวไม่รกแชท')],
-                components: [faqRow],
+                components: [faqRow, new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                )],
                 flags: MessageFlags.Ephemeral
             });
         }
@@ -1573,7 +1783,7 @@ function buildClient(withMembersIntent = true) {
 
     client.on('interactionCreate', async interaction => {
         try {
-            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, CatActivity.Handle]) await handle(interaction);
+            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, TestMode.Handle, CatActivity.Handle]) await handle(interaction);
         } catch (error) {
             console.error('Interaction', error);
             const payload = { content: '```❌ เกิดข้อผิดพลาด กรุณาลองใหม่```', flags: MessageFlags.Ephemeral };

@@ -74,9 +74,16 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 function extractPublicShopSlug(pathname: string): string {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+  // ชื่อร้านภาษาไทยอยู่ใน URL แบบเข้ารหัส %XX ต้องถอดก่อนเทียบ
+  // ไม่งั้น slug ว่างแล้วหน้าร้านขึ้นว่าไม่พบร้าน ทั้งที่ลิงก์ถูก
+  let clean = pathname.replace(/\/+$/, '') || '/';
+  try {
+    clean = decodeURIComponent(clean);
+  } catch {
+    // รหัส % เสีย ใช้ค่าเดิมเทียบต่อ จะไม่ตรงรูปแบบแล้วคืนค่าว่างเอง
+  }
   const match = clean.match(/^\/shop\/([a-z0-9\u0E00-\u0E7F][a-z0-9\u0E00-\u0E7F-]{1,63})$/i);
-  return match ? decodeURIComponent(match[1]) : '';
+  return match ? match[1] : '';
 }
 
 function extractGuildShopId(pathname: string): string {
@@ -152,7 +159,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [guildShopId, setGuildShopId] = useState<string>(() =>
     extractGuildShopId(window.location.pathname)
   );
-  const [publicShopSlug] = useState<string>(() =>
+  const [publicShopSlug, setPublicShopSlug] = useState<string>(() =>
     extractPublicShopSlug(window.location.pathname)
   );
   const [auth, setAuth] = useState<AuthStatus | null>(null);
@@ -247,6 +254,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onPop = () => {
       setGuildShopId(extractGuildShopId(window.location.pathname));
+      // กดย้อนกลับ/ไปหน้าระหว่างร้านสองร้าน ต้องสลับ slug ตาม URL ด้วย
+      setPublicShopSlug(extractPublicShopSlug(window.location.pathname));
       setRoute(pathToRoute(window.location.pathname, window.location.search));
     };
     window.addEventListener('popstate', onPop);

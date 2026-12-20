@@ -9,7 +9,8 @@ const {
     TextInputBuilder,
     TextInputStyle,
     EmbedBuilder,
-    MessageFlags
+    MessageFlags,
+    PermissionFlagsBits
 } = require('discord.js');
 const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
 const config = require('../config.json');
@@ -85,6 +86,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
     const settings = overrideSettings || loadGuildSettings(guildId);
     const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
     const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || '')) && settings.walletPhone !== '0800000000';
+    const testMode = settings.testMode === true;
     const embedColor = /^#[0-9a-fA-F]{6}$/.test(String(settings.embedColor || '')) ? settings.embedColor : (config.Color || '#e12d84');
 
     const descLines = items.length
@@ -113,7 +115,28 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                 value: `\`${items.length} รายการ\``,
                 inline: true
             }
-        )
+        );
+    // ยังไม่ตั้งเบอร์: บอกขั้นตั้งค่าให้ชัดบนแผงเลย ไม่ปล่อยให้ปุ่มซื้อหายเงียบ ๆ
+    if (!hasPhone) {
+        embed.addFields({
+            name: '⚙️ แอดมินตั้งค่าเบอร์รับเงินก่อนเปิดขาย',
+            value: [
+                '1. แอดมินเซิร์ฟเวอร์พิมพ์ `/setup_shop เบอร์รับเงิน:09xxxxxxxx` (เบอร์ TrueMoney Wallet 10 หลักของเซิร์ฟนี้)',
+                '2. เพิ่มรายการยศและราคาที่หน้าเว็บ Studio หัวข้อร้านขายยศ',
+                '3. พิมพ์ `/role_shop` ส่งแผงใหม่ ปุ่มเลือกยศและเติมซองจะเปิดใช้ทันที',
+                testMode
+                    ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **สร้างออเดอร์ทดสอบ** ด้านล่างเดินวงสลิปจำลองได้เลย ไม่ต้องรอตั้งเบอร์และไม่โอนเงินจริง'
+                    : 'ระหว่างนี้ยังซื้อ/ส่งสลิปไม่ได้ เพราะไม่มีเบอร์ให้เงินเข้า'
+            ].join('\n')
+        });
+    }
+    if (testMode) {
+        embed.addFields({
+            name: '🧪 โหมดทดสอบ',
+            value: 'เซิร์ฟเวอร์นี้อยู่ในโหมดทดสอบ ออเดอร์ทดสอบไม่โอนเงินจริง และอนุมัติแล้วก็ไม่มอบยศจริง'
+        });
+    }
+    embed
         .setFooter({ text: 'เลือกยศด้านล่างหรือเติมซองอั่งเปาเพื่อรับยศอัตโนมัติ 24 ชม.' });
 
     const components = [];
@@ -142,6 +165,22 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             new ButtonBuilder()
                 .setCustomId('meovv_guild_bal')
                 .setLabel('👛 เช็กยอดเงินในเซิร์ฟ')
+                .setStyle(ButtonStyle.Secondary),
+            ...(!hasPhone ? [
+                new ButtonBuilder()
+                    .setCustomId('meovv_setup_phone')
+                    .setLabel('⚙️ ตั้งเบอร์รับเงิน')
+                    .setStyle(ButtonStyle.Primary)
+            ] : []),
+            ...(testMode ? [
+                new ButtonBuilder()
+                    .setCustomId('meovv_test_order')
+                    .setLabel('🧪 สร้างออเดอร์ทดสอบ')
+                    .setStyle(ButtonStyle.Primary)
+            ] : []),
+            new ButtonBuilder()
+                .setCustomId('meovv_test_panel')
+                .setLabel('🧪 แผงโหมดทดสอบ')
                 .setStyle(ButtonStyle.Secondary)
         )
     );
@@ -244,10 +283,85 @@ async function grantGuildRoleOrder(interaction, item, settings) {
     return { ok: true, role, ref, remain };
 }
 
+function isGuildManager(interaction) {
+    return Boolean(
+        (interaction.guild && interaction.guild.ownerId === interaction.user.id)
+        || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+        || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+    );
+}
+
 async function Handle(interaction) {
     const id = String(interaction.customId || '');
     const guildId = interaction.guildId;
     if (!guildId) return;
+
+    // ปุ่มตั้งเบอร์รับเงินบนแผง: พาแอดมินตั้งค่าทีละขั้น ไม่ต้องพิมพ์คำสั่ง
+    if (interaction.isButton() && id === 'meovv_setup_phone') {
+        if (!isGuildManager(interaction)) {
+            return interaction.reply({
+                content: '⚙️ เบอร์รับเงินตั้งได้เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินของเซิร์ฟนี้ — แจ้งแอดมินให้กดปุ่มนี้บนแผงร้านยศได้เลย',
+                flags: MessageFlags.Ephemeral
+            });
+        }
+        return interaction.showModal(
+            new ModalBuilder()
+                .setCustomId('meovv_setup_phone_modal')
+                .setTitle('⚙️ ขั้นที่ 1/2 ตั้งเบอร์รับเงินร้านยศ')
+                .addComponents(
+                    new ActionRowBuilder().addComponents(
+                        new TextInputBuilder()
+                            .setCustomId('phone')
+                            .setLabel('เบอร์ TrueMoney Wallet 10 หลักของเซิร์ฟนี้')
+                            .setStyle(TextInputStyle.Short)
+                            .setPlaceholder('เช่น 09xxxxxxxx (เงินซองอั่งเปาจะเข้าบัญชีนี้)')
+                            .setRequired(true)
+                            .setMaxLength(13)
+                    )
+                )
+        );
+    }
+
+    if (interaction.isModalSubmit() && id === 'meovv_setup_phone_modal') {
+        if (!isGuildManager(interaction)) {
+            return interaction.reply({ content: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น', flags: MessageFlags.Ephemeral });
+        }
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const phone = String(interaction.fields.getTextInputValue('phone') || '').replace(/\D/g, '');
+        try {
+            const storeManager = await require('./TestMode').getSharedStoreManager();
+            if (!storeManager) throw new Error('ระบบบันทึกตั้งค่าไม่พร้อม ลองใหม่อีกครั้ง');
+            const saved = storeManager.saveGuildSettings(guildId, { walletPhone: phone });
+            const items = Array.isArray(saved.roleShopItems) ? saved.roleShopItems : [];
+            return interaction.editReply({
+                content: [
+                    `✅ **ขั้นที่ 1 เสร็จแล้ว** บันทึกเบอร์รับเงิน \`${maskPhone(saved.walletPhone)}\` ให้เซิร์ฟนี้แล้ว`,
+                    items.length
+                        ? `**ขั้นที่ 2:** กดปุ่มด้านล่างส่งแผงร้านยศใหม่เข้าห้องนี้ ปุ่มเลือกยศและเติมซองจะเปิดใช้ทันที`
+                        : '**ขั้นที่ 2:** ยังไม่มีรายการยศที่ขาย ไปเพิ่มยศและราคาที่หน้าเว็บ Studio หัวข้อร้านขายยศก่อน แล้วกดปุ่มด้านล่างส่งแผงใหม่'
+                ].join('\n'),
+                components: [new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_setup_send_panel')
+                        .setLabel('👑 ส่งแผงร้านยศใหม่เข้าห้องนี้').setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId('meovv_test_panel')
+                        .setLabel('🧪 กลับไปแผงโหมดทดสอบ').setStyle(ButtonStyle.Secondary)
+                )]
+            });
+        } catch (err) {
+            return interaction.editReply(`❌ ${err.message}\nกดปุ่ม **⚙️ ตั้งเบอร์รับเงิน** บนแผงร้านยศเพื่อลองใหม่ได้เลย`);
+        }
+    }
+
+    if (interaction.isButton() && id === 'meovv_setup_send_panel') {
+        if (!isGuildManager(interaction)) {
+            return interaction.reply({ content: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น', flags: MessageFlags.Ephemeral });
+        }
+        const settings = loadGuildSettings(guildId);
+        if (interaction.channel?.send) {
+            await interaction.channel.send(RoleShopPanel(guildId, settings));
+        }
+        return interaction.reply({ content: '✅ ส่งแผงร้านยศใหม่เข้าห้องนี้แล้ว', flags: MessageFlags.Ephemeral });
+    }
 
     if (interaction.isStringSelectMenu() && id === 'meovv_roleshop_pick') {
         const settings = loadGuildSettings(guildId);

@@ -17,7 +17,7 @@
 // กันส่งซ้ำด้วย ledger ใน bot/XM_DATA/discord_store_v2.db (ไฟล์ *.db อยู่ใน .gitignore)
 const fs = require('fs');
 const path = require('path');
-const { SlashCommandBuilder, AttachmentBuilder, MessageFlags } = require('discord.js');
+const { SlashCommandBuilder, AttachmentBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const config = require('../config.json');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
@@ -33,7 +33,7 @@ let libsError = null;
 function loadLibs() {
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage] = await Promise.all([
+            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib] = await Promise.all([
                 import('../../lib/discordStoreV2.js'),
                 import('../../lib/store.js'),
                 import('../../lib/payments.js'),
@@ -42,7 +42,8 @@ function loadLibs() {
                 import('../../lib/plans.js'),
                 import('../../lib/aiQuota.js'),
                 import('../../lib/orderFinalize.js'),
-                import('../../lib/slipImage.js')
+                import('../../lib/slipImage.js'),
+                import('../../lib/testMode.js')
             ]);
             const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR);
             return {
@@ -58,7 +59,11 @@ function loadLibs() {
                 }),
                 bans: adminUpgrade.createAdminUpgradeManager(store.db),
                 carts: v2.createCartStore(),
-                ledger: createLedger(v2)
+                ledger: createLedger(v2),
+                testModeLib,
+                testStore: testModeLib.createTestModeStore({
+                    dbPath: path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'cat_cards.db')
+                })
             };
         })().catch(err => {
             libsError = err;
@@ -130,6 +135,15 @@ function catalogProducts(libs) {
     return libs.v2.sellableProducts(libs.store.listPublicStock());
 }
 
+function guildTestModeOn(libs, guildId) {
+    if (!guildId) return false;
+    try {
+        return libs.testModeLib.isTestModeOn(libs.store.getGuildSettings(guildId));
+    } catch {
+        return false;
+    }
+}
+
 function catalogPayload(libs, interaction) {
     const session = libs.carts.get(interaction.guildId, interaction.user.id);
     return libs.v2.buildCatalogPayload({
@@ -138,7 +152,8 @@ function catalogPayload(libs, interaction) {
         ownerId: interaction.user.id,
         cartCount: libs.carts.totalQty(session),
         bannerUrl: bannerUrl(),
-        accentColor: accentColor()
+        accentColor: accentColor(),
+        testMode: guildTestModeOn(libs, interaction.guildId)
     });
 }
 
@@ -264,7 +279,8 @@ async function sendCheckout(interaction, libs, order) {
         promptPayPayload,
         qrImageUrl: qrFile ? 'attachment://promptpay-qr.png' : '',
         webOrderUrl: base ? `${base}/store` : '',
-        accentColor: accentColor()
+        accentColor: accentColor(),
+        testMode: guildTestModeOn(libs, interaction.guildId)
     });
     const message = { ...payload, ...(qrFile ? { files: [qrFile] } : {}) };
     if (interaction.deferred || interaction.replied) return interaction.followUp(message);
@@ -469,6 +485,18 @@ async function Handle(interaction) {
         if (interaction.isModalSubmit()) {
             if (action === 'slip_submit') return handlePaymentSubmit(interaction, libs, arg, 'slip');
             if (action === 'voucher_submit') return handlePaymentSubmit(interaction, libs, arg, 'voucher');
+            if (action === 'test_slip_submit') {
+                const out = libs.testStore.submitTestSlip({
+                    ref: arg, buyerId: userId,
+                    slipNote: interaction.fields.getTextInputValue('test_slip_note'),
+                    testModeOn: guildTestModeOn(libs, guildId)
+                });
+                if (!out.ok) return replyError(interaction, out.reason);
+                return interaction.reply(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
+                }));
+            }
             if (action === 'ref_submit') {
                 const code = String(interaction.fields.getTextInputValue('referral_code') || '').trim();
                 const refCheck = v2.checkReferralCode({
@@ -523,6 +551,62 @@ async function Handle(interaction) {
                 return interaction.showModal(v2.buildSlipModal({ ownerId: userId, ref: arg }));
             case 'voucher':
                 return interaction.showModal(v2.buildVoucherModal({ ownerId: userId, ref: arg }));
+            case 'setup_guide':
+                return interaction.update(libs.v2.buildNoticePayload({
+                    title: '⚙️ ตั้งเบอร์รับเงินทีละขั้น',
+                    body: libs.v2.WALLET_SETUP_GUIDE,
+                    ownerId: userId,
+                    accentColor: accentColor()
+                })).catch(() => interaction.reply(libs.v2.buildNoticePayload({
+                    title: '⚙️ ตั้งเบอร์รับเงินทีละขั้น',
+                    body: libs.v2.WALLET_SETUP_GUIDE,
+                    ownerId: userId,
+                    accentColor: accentColor()
+                })));
+            case 'test_panel': {
+                const TestMode = require('./TestMode');
+                const testLibs = await TestMode.loadLibs();
+                if (!testLibs) return replyError(interaction, 'แผงโหมดทดสอบปิดชั่วคราว');
+                return interaction.reply({ ...TestMode.panelPayload(testLibs, interaction), ...EPHEMERAL });
+            }
+            case 'test_order': {
+                const product = catalogProducts(libs).find(p => p.inStock) || catalogProducts(libs)[0];
+                const out = libs.testStore.createTestOrder({
+                    guildId, buyerId: userId,
+                    itemTitle: product ? `${product.title} (ทดสอบ)` : 'สินค้าทดสอบ',
+                    roleId: product?.roleId || '',
+                    price: product?.price || 0,
+                    testModeOn: guildTestModeOn(libs, guildId)
+                });
+                if (!out.ok) return replyError(interaction, out.reason);
+                return interaction.update(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
+                })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor()
+                })));
+            }
+            case 'test_slip':
+                return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
+            case 'test_approve':
+            case 'test_reject': {
+                const manager = (interaction.guild && interaction.guild.ownerId === userId)
+                    || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+                if (!manager) return replyError(interaction, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้นที่ตัดสินสลิปทดสอบได้');
+                const out = libs.testStore.decideTestOrder({
+                    ref: arg, approve: action === 'test_approve', actorId: userId,
+                    testModeOn: guildTestModeOn(libs, guildId)
+                });
+                if (!out.ok) return replyError(interaction, out.reason);
+                return interaction.update(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: action === 'test_approve'
+                        ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'
+                })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor()
+                })));
+            }
             case 'myref': {
                 const profile = libs.store.getOrCreateReferralProfile(userId);
                 const base = webBaseUrl();
