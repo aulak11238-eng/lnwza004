@@ -80,7 +80,7 @@ interface BotAdminPageProps {
 interface GuildResourceData {
   textChannels: { id: string; name: string }[];
   categories: { id: string; name: string }[];
-  roles: { id: string; name: string }[];
+  roles: { id: string; name: string; dangerous?: boolean; dangerousPermissions?: string[] }[];
 }
 
 interface GuildPermStatus {
@@ -173,6 +173,15 @@ const DEFAULT_SETTINGS: GuildSettings = {
   automod: DEFAULT_AUTOMOD,
   leveling: DEFAULT_LEVELING
 };
+
+// ยศสิทธิ์ผู้ดูแล (Administrator/ManageRoles ฯลฯ) ห้ามใช้แจกอัตโนมัติหรือขาย
+// ฝั่งบอทตรวจซ้ำตอนแจกจริงเสมอ ตรงนี้แค่กันเลือกผิดตั้งแต่หน้าเว็บ
+function isDangerousGuildRole(
+  roles: GuildResourceData['roles'],
+  roleId: string
+): boolean {
+  return Boolean(roleId && roles.find(r => r.id === roleId)?.dangerous);
+}
 
 const STAFF_PERM_LABELS: { id: string; label: string }[] = [
   { id: 'orders', label: 'จัดการออเดอร์' },
@@ -530,6 +539,29 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       showToast('บัญชีนี้ยังไม่มีเซิร์ฟเวอร์ที่มีสิทธิ์ Manage Server / Admin', 'warn');
       return;
     }
+    if (isDangerousGuildRole(resources.roles, settings.autoRoleId)) {
+      showToast('ยศแจกสมาชิกใหม่มีสิทธิ์ระดับผู้ดูแล ห้ามแจกอัตโนมัติ กรุณาเลือกยศสมาชิกธรรมดา', 'error');
+      return;
+    }
+    const badShopItem = settings.roleShopItems.find(
+      item => !item.roleId || isDangerousGuildRole(resources.roles, item.roleId)
+    );
+    if (badShopItem) {
+      showToast(
+        !badShopItem.roleId
+          ? 'รายการยศที่ขายยังไม่ได้เลือกยศ กรุณาเลือกยศก่อนบันทึก'
+          : 'ห้ามขายยศที่มีสิทธิ์ระดับผู้ดูแล กรุณาเปลี่ยนเป็นยศ VIP/สมาชิกธรรมดา',
+        'error'
+      );
+      return;
+    }
+    const badReward = (settings.leveling?.roleRewards || []).find(rw =>
+      isDangerousGuildRole(resources.roles, rw.roleId)
+    );
+    if (badReward) {
+      showToast('ยศรางวัล XP มีสิทธิ์ระดับผู้ดูแล ห้ามแจกอัตโนมัติ กรุณาเปลี่ยนยศรางวัล', 'error');
+      return;
+    }
     setSavingGuild(true);
     try {
       const res = await fetch('/api/bot/guild-settings', {
@@ -675,9 +707,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   const addRoleShopItem = () => {
-    const firstRole = resources.roles[0]?.id || '';
+    // ค่าเริ่มต้นต้องเป็น "ยังไม่เลือกยศ" ห้ามชี้ไปยศสูงสุด (มักเป็น Owner)
     const item: RoleShopItem = {
-      roleId: firstRole,
+      roleId: '',
       title: 'VIP Member',
       price: 59,
       durationDays: 0,
@@ -1841,8 +1873,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         >
                           <option value="">เลือกยศ</option>
                           {resources.roles.map(r => (
-                            <option key={r.id} value={r.id}>
-                              @{r.name}
+                            <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
+                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
                             </option>
                           ))}
                         </select>
@@ -1950,9 +1982,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     >
                       <option value="">-- ไม่แจก --</option>
                       {resources.roles.map(r => (
-                        <option key={r.id} value={r.id}>
-                          @{r.name}
-                        </option>
+                        <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
+                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
+                            </option>
                       ))}
                     </select>
                   </div>
@@ -2008,6 +2040,26 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <div className="text-xs font-bold text-white flex items-center gap-1.5">
                     <Ticket className="w-3.5 h-3.5 text-amber-300" />
                     <span>Ticket และบันทึกแชท ({tickets.filter(t => t.status === 'open').length} เปิดอยู่)</span>
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-300 mb-1.5">
+                      ยศทีมงาน (Staff) ที่เห็นห้อง Ticket
+                    </label>
+                    <select
+                      value={settings.staffRoleId}
+                      onChange={e => setSettings(prev => ({ ...prev, staffRoleId: e.target.value }))}
+                      className="glass-input w-full rounded-full px-4 py-2 text-xs"
+                    >
+                      <option value="">-- อัตโนมัติ (หายศ Staff/Mod ให้เอง) --</option>
+                      {resources.roles.map(r => (
+                        <option key={r.id} value={r.id}>
+                          @{r.name}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-zinc-400 mt-1">
+                      ยศนี้จะเห็นและตอบในห้อง Ticket ได้ทุกห้อง กดบันทึกการตั้งค่าด้านบนเพื่อใช้งาน
+                    </p>
                   </div>
                   {tickets.length === 0 ? (
                     <p className="text-xs text-zinc-400">ยังไม่มี Ticket ในเซิร์ฟเวอร์นี้</p>
@@ -2347,9 +2399,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     >
                       <option value="">-- เลือกยศรางวัล --</option>
                       {resources.roles.map(r => (
-                        <option key={r.id} value={r.id}>
-                          @{r.name}
-                        </option>
+                        <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
+                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
+                            </option>
                       ))}
                     </select>
                     <button

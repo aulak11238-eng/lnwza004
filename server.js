@@ -921,6 +921,19 @@ app.get('/api/store/referral', (req, res) => {
   }
 });
 
+app.get('/api/store/affiliate-report', (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  if (!session?.user?.id) {
+    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อน' });
+  }
+  try {
+    res.json({ ok: true, report: store.getAffiliateReport(session.user.id) });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/minigame/config', (_req, res) => {
   res.json({ ok: true, config: store.getArcadeConfig() });
 });
@@ -1989,13 +2002,13 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   const result = await callDeepSeek([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: message }
-  ], quota ? { maxTokens: Math.min(900, quota.maxOutputTokens) } : undefined);
+  ], { ...(quota ? { maxTokens: Math.min(900, quota.maxOutputTokens) } : {}), guildId: trackGuildQuota ? guildId : '', userId: getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME])?.user?.id || '' });
 
   if (result.ok) {
     if (trackGuildQuota && result.tokensUsed > 0) {
       quota = aiQuota.consumeTokens(guildId, result.tokensUsed);
     }
-    return res.json({ ok: true, source: 'deepseek', model: result.model, reply: result.content, quota });
+    return res.json({ ok: true, source: result.provider || 'ai', model: result.model, reply: result.content, quota });
   }
   return res.json({
     ok: true,
@@ -2029,7 +2042,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
   const result = await callDeepSeek([
     { role: 'system', content: sys },
     { role: 'user', content: prompt }
-  ], { temperature: 0.4, maxTokens: quota ? Math.max(600, quota.maxOutputTokens) : 900 });
+  ], { temperature: 0.4, maxTokens: quota ? Math.max(600, quota.maxOutputTokens) : 900, guildId: trackGuildQuota ? guildId : '', userId: getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME])?.user?.id || '' });
 
   if (result.ok) {
     if (trackGuildQuota && result.tokensUsed > 0) {
@@ -2057,7 +2070,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
             perm: ['admin', 'staff', 'vip', 'member'].includes(r.perm) ? r.perm : 'member'
           }))
         }, prompt);
-        return res.json({ ok: true, source: 'deepseek', model: result.model, blueprint: safeBp, quota });
+        return res.json({ ok: true, source: result.provider || 'ai', model: result.model, blueprint: safeBp, quota });
       }
     } catch {}
   }

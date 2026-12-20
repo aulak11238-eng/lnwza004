@@ -50,7 +50,7 @@ function Shell() {
       <div className="glass-backdrop" aria-hidden="true" />
       <TopBar />
 
-      <main className="flex-1">
+      <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0">
         {route === 'store' && <StorePage />}
         {route === 'builder' && <ServerBuilderPage />}
         {route === 'studio' && <CardStudioPage />}
@@ -60,7 +60,7 @@ function Shell() {
         {route === 'guildShop' && <GuildShopPage />}
       </main>
 
-      <footer className="max-w-6xl w-full mx-auto px-4 pb-28 md:pb-8 pt-6">
+      <footer className="max-w-6xl w-full mx-auto px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 pt-6">
         <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
           <span className="text-zinc-500">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
           <div className="flex items-center justify-center gap-x-5 gap-y-2 flex-wrap">

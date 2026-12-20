@@ -29,6 +29,7 @@ export function TopBar() {
     route,
     navigate,
     auth,
+    authChecked,
     walletBalance,
     cart,
     cartDrawerOpen,
@@ -56,7 +57,7 @@ export function TopBar() {
   return (
     <>
       {/* Top Translucent Glass Header */}
-      <header className="sticky top-0 z-40 px-3 md:px-4 pt-2 md:pt-3 pointer-events-none">
+      <header className="sticky top-0 z-40 px-3 md:px-4 pt-2 md:pt-3 pb-2 pointer-events-none bg-gradient-to-b from-black/80 via-black/45 to-transparent">
         {/* Desktop 3-Zone Detached Floating Header */}
         <div className="hidden md:flex max-w-6xl mx-auto h-12 items-center justify-between gap-6">
           {/* Zone 1: Brand Glass Pill with White Kitten Avatar */}
@@ -157,6 +158,8 @@ export function TopBar() {
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
+            ) : !authChecked ? (
+              <span className="skeleton-block inline-block w-24 h-10 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
             ) : (
               <button
                 type="button"
@@ -228,6 +231,8 @@ export function TopBar() {
                   ฿{walletBalance.toLocaleString('th-TH')}
                 </span>
               </button>
+            ) : !authChecked ? (
+              <span className="skeleton-block inline-block w-16 h-8 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
             ) : (
               <button
                 type="button"
@@ -253,7 +258,7 @@ export function TopBar() {
       {/* Mobile Translucent Frosted Overlay Menu Drawer */}
       {mobileMenuOpen && (
         <div
-          className="md:hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-2xl flex flex-col justify-between p-4 pt-3 pb-6"
+          className="md:hidden fixed inset-0 z-50 bg-black/88 backdrop-blur-2xl flex flex-col justify-between p-4 pt-3 pb-6"
           onClick={e => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
@@ -411,7 +416,7 @@ export function TopBar() {
       {/* Mobile Bottom Translucent Floating Dock (expanding white stadium pill with label on active tab) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-2.5 inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
+        className="md:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
       >
         <div className="glass-dock pointer-events-auto">
           <button

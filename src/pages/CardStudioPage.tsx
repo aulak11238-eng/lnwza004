@@ -5,8 +5,6 @@ import {
   Trash2,
   Download,
   Image as ImageIcon,
-  LayoutGrid,
-  Sparkles,
   Webhook,
   Bot,
   Upload,
@@ -141,7 +139,7 @@ function loadInitialDraft(): CardDraft {
 }
 
 export function CardStudioPage() {
-  const { auth, navigate, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
+  const { auth, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
 
   const initial = loadInitialDraft();
   const [botName, setBotName] = useState(initial.botName);
@@ -167,7 +165,9 @@ export function CardStudioPage() {
 
   const [gifs, setGifs] = useState<GifAsset[]>([]);
   const [channels, setChannels] = useState<{ id: string; name: string }[]>([]);
-  const [guildRoles, setGuildRoles] = useState<{ id: string; name: string }[]>([]);
+  const [guildRoles, setGuildRoles] = useState<
+    { id: string; name: string; dangerous?: boolean; dangerousPermissions?: string[] }[]
+  >([]);
   const [targetChannelId, setTargetChannelId] = useState('');
   const [editMessageId, setEditMessageId] = useState('');
   const [lastSentMessageId, setLastSentMessageId] = useState('');
@@ -420,9 +420,22 @@ export function CardStudioPage() {
     } catch {}
   };
 
+  // ปุ่ม self-role/verify ห้ามชี้ไปยศสิทธิ์ผู้ดูแล (บอทตรวจซ้ำตอนโพสต์และตอนกด)
+  const findDangerousButtonRole = () =>
+    buttons.find(
+      b =>
+        (b.action === 'selfrole' || b.action === 'verify') &&
+        b.roleId &&
+        guildRoles.find(r => r.id === b.roleId)?.dangerous
+    );
+
   const handleCreateSchedule = async () => {
     if (!auth?.authenticated || !selectedGuildId || !targetChannelId) {
       showToast('เลือกเซิร์ฟเวอร์และห้องแชทก่อนตั้งเวลาส่ง', 'warn');
+      return;
+    }
+    if (findDangerousButtonRole()) {
+      showToast('ปุ่มแจกยศชี้ไปยศสิทธิ์ผู้ดูแล ห้ามใช้เด็ดขาด กรุณาเปลี่ยนเป็นยศสมาชิกธรรมดา', 'error');
       return;
     }
     setCreatingSchedule(true);
@@ -670,6 +683,10 @@ export function CardStudioPage() {
       showToast('เลือกเซิร์ฟเวอร์และห้องแชทก่อนส่ง', 'warn');
       return;
     }
+    if (findDangerousButtonRole()) {
+      showToast('ปุ่มแจกยศชี้ไปยศสิทธิ์ผู้ดูแล ห้ามใช้เด็ดขาด กรุณาเปลี่ยนเป็นยศสมาชิกธรรมดา', 'error');
+      return;
+    }
     setSending(true);
     try {
       const cleanEditId = editMessageId.replace(/[^0-9]/g, '').trim();
@@ -716,21 +733,6 @@ export function CardStudioPage() {
           </p>
         </div>
 
-        <div className="tactile-group self-start lg:self-auto">
-          <button
-            type="button"
-            data-active={false}
-            onClick={() => navigate('builder')}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>จัดเซิร์ฟ</span>
-          </button>
-          <button type="button" data-active={true} className="tactile-btn px-4 py-2 text-xs font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>แต่งการ์ด</span>
-          </button>
-        </div>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -872,10 +874,12 @@ export function CardStudioPage() {
             />
           </div>
 
-          {/* Fields */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-300">หัวข้อย่อยในการ์ด</span>
+          {/* Fields (foldable) */}
+          <details open className="fold-section space-y-2.5">
+            <summary className="flex items-center text-xs font-semibold text-zinc-200 py-1">
+              หัวข้อย่อยในการ์ด ({fields.length})
+            </summary>
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setFields(prev => [...prev, { name: 'หัวข้อใหม่', value: 'รายละเอียด', inline: true }])}
@@ -915,12 +919,14 @@ export function CardStudioPage() {
                 </button>
               </div>
             ))}
-          </div>
+          </details>
 
-          {/* Interactive Buttons */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-zinc-300">ปุ่มลิงก์และปุ่มโต้ตอบใต้การ์ด</span>
+          {/* Interactive Buttons (foldable) */}
+          <details open className="fold-section space-y-2.5">
+            <summary className="flex items-center text-xs font-semibold text-zinc-200 py-1">
+              ปุ่มลิงก์และปุ่มโต้ตอบใต้การ์ด ({buttons.length}/5)
+            </summary>
+            <div className="flex items-center justify-end">
               <button
                 type="button"
                 disabled={buttons.length >= 5}
@@ -1015,8 +1021,8 @@ export function CardStudioPage() {
                         {b.action === 'verify' ? '-- ไม่บังคับเลือกยศ (ใช้ตั้งค่าเซิร์ฟ) --' : '-- เลือกยศที่จะสลับ --'}
                       </option>
                       {guildRoles.map(r => (
-                        <option key={r.id} value={r.id}>
-                          @{r.name}
+                        <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
+                          @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก' : ''}
                         </option>
                       ))}
                     </select>
@@ -1033,11 +1039,13 @@ export function CardStudioPage() {
                 )}
               </div>
             ))}
-          </div>
+          </details>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs text-zinc-300">รูปแบนเนอร์และข้อความท้ายการ์ด</label>
+          <details className="fold-section space-y-2">
+            <summary className="flex items-center text-xs font-semibold text-zinc-200 py-1">
+              รูปแบนเนอร์และข้อความท้ายการ์ด
+            </summary>
+            <div className="flex items-center justify-end">
               <label className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                 <Upload className="w-3 h-3" />
                 <span>{uploadingImg ? 'กำลังอัปโหลด...' : 'อัปโหลดรูปจากเครื่อง'}</span>
@@ -1068,7 +1076,7 @@ export function CardStudioPage() {
                 className="glass-input rounded-full px-4 py-2 text-xs"
               />
             </div>
-          </div>
+          </details>
 
           {/* Send via Bot or Webhook */}
           <div className="pt-4 border-t border-white/[0.08] space-y-3">
@@ -1276,19 +1284,23 @@ export function CardStudioPage() {
           {/* Discord Embed Preview */}
           <div className="glass-panel rounded-[26px] overflow-hidden">
             <div className="px-5 py-3 border-b border-white/[0.08] flex items-center justify-between text-xs text-zinc-400">
-              <span># {channelName}</span>
+              <span># {channelName.trim() || 'ประกาศร้านค้า'}</span>
               <span>ตัวอย่างใน Discord</span>
             </div>
             <div className="p-5 bg-[#2b2d31]/85">
               <div className="flex items-start gap-3">
-                <img
-                  src={BRAND_AVATAR_URL}
-                  alt="meovv"
-                  className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0"
-                />
+                <span className="relative w-9 h-9 rounded-full shrink-0 overflow-hidden border border-white/20 bg-gradient-to-br from-rose-500/70 to-indigo-500/70 flex items-center justify-center" aria-hidden="true">
+                  <span className="text-base leading-none">🐱</span>
+                  <img
+                    src={BRAND_AVATAR_URL}
+                    alt=""
+                    onError={e => { e.currentTarget.style.display = 'none'; }}
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                </span>
                 <div className="flex-1 min-w-0 space-y-2">
                   <div className="flex items-center gap-2 text-xs">
-                    <strong className="text-white">{botName}</strong>
+                    <strong className="text-white">{botName.trim() || 'ทีมงาน meovv'}</strong>
                     <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-bold">
                       APP
                     </span>
@@ -1297,10 +1309,10 @@ export function CardStudioPage() {
                   <div className="rounded-xl bg-[#232428] overflow-hidden flex">
                     <div className="w-1 shrink-0" style={{ backgroundColor: color }} />
                     <div className="p-3.5 space-y-2.5 flex-1 min-w-0">
-                      {title && <div className="text-sm font-bold text-white">{title}</div>}
-                      {description && (
-                        <p className="text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">{description}</p>
-                      )}
+                      <div className="text-sm font-bold text-white">{title.trim() || 'หัวข้อการ์ดของคุณ'}</div>
+                      <p className="text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">
+                        {description.trim() || 'ข้อความหลักจะแสดงตรงนี้ — พิมพ์ในฟอร์มด้านซ้ายเพื่อดูตัวอย่างสด'}
+                      </p>
                       {fields.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                           {fields.map((f, i) => (
@@ -1311,13 +1323,19 @@ export function CardStudioPage() {
                           ))}
                         </div>
                       )}
-                      {imageUrl && (
+                      {imageUrl ? (
                         <img
+                          key={imageUrl}
                           src={imageUrl}
                           alt="Embed Banner"
                           referrerPolicy="no-referrer"
-                          className="w-full max-h-44 object-cover rounded-lg mt-2"
+                          onError={e => { e.currentTarget.style.display = 'none'; }}
+                          className="w-full max-h-44 object-cover rounded-lg mt-2 bg-white/[0.04]"
                         />
+                      ) : (
+                        <div aria-hidden="true" className="hero-cover-placeholder w-full h-24 rounded-lg mt-2 flex items-center justify-center text-3xl">
+                          🐱
+                        </div>
                       )}
                       {footer && <div className="text-[11px] text-zinc-400 pt-1">{footer}</div>}
                     </div>

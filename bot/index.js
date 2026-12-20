@@ -20,6 +20,7 @@ const Stock = require('./XM_SYSTEM/Stock');
 const Wallet = require('./XM_SYSTEM/Wallet');
 const Admin = require('./XM_SYSTEM/Admin');
 const RoleShop = require('./XM_SYSTEM/RoleShop');
+const CatCards = require('./XM_SYSTEM/CatCards');
 const { HomePanel, resolveImageUrl } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
 const { askDeepSeek } = require('./XM_API/AI_Client');
@@ -37,6 +38,83 @@ let polishApi = null;
 import('../lib/automod.js').then(m => { automodApi = m; }).catch(() => {});
 import('../lib/engagement.js').then(m => { engagementApi = m; }).catch(() => {});
 import('../lib/discordPolish.js').then(m => { polishApi = m; }).catch(() => {});
+
+// ตัวตรวจยศอันตราย (เฟส 0 ส่วน B): บอทต้องไม่แจกยศสิทธิ์ผู้ดูแลอัตโนมัติ
+// โหลด helper จาก lib/roleGuard.js ถ้าโหลดไม่สำเร็จให้ใช้มาสก์สำรองด้านล่าง
+// แบบ fail-closed (บล็อกไว้ก่อน) ห้ามปล่อยผ่านเพราะ helper หาย
+let roleGuardApi = null;
+const roleGuardReady = import('../lib/roleGuard.js')
+    .then(m => { roleGuardApi = m; return m; })
+    .catch(() => null);
+const FALLBACK_DANGEROUS_MASK = 805306430n; // Admin|ManageRoles|ManageChannels|ManageGuild|Ban|Kick|ManageWebhooks
+
+async function checkGrantableRole(role, guildId = '') {
+    await roleGuardReady;
+    if (roleGuardApi) return roleGuardApi.assertGrantableRole(role, { guildId });
+    if (!role) return { ok: false, dangerousPermissions: [], reason: 'ไม่พบยศนี้ในเซิร์ฟเวอร์แล้ว' };
+    if (guildId && String(role.id) === String(guildId)) {
+        return { ok: false, dangerousPermissions: [], reason: 'ห้ามแจกยศ @everyone อัตโนมัติ' };
+    }
+    if (role.managed) return { ok: false, dangerousPermissions: [], reason: 'ยศนี้เป็นยศที่ระบบ/บอทอื่นจัดการ แจกเองไม่ได้' };
+    let bits = 0n;
+    try { bits = BigInt(role.permissions?.bitfield ?? 0); } catch { bits = 0n; }
+    if ((bits & FALLBACK_DANGEROUS_MASK) !== 0n) {
+        return { ok: false, dangerousPermissions: [], reason: `ยศ "${role.name}" มีสิทธิ์ระดับผู้ดูแล ห้ามแจก/ขายอัตโนมัติเด็ดขาด` };
+    }
+    return { ok: true, dangerousPermissions: [], reason: '' };
+}
+
+// หายศ Staff สำหรับให้สิทธิ์เห็นห้อง Ticket:
+// ใช้ staffRoleId ที่ตั้งไว้ก่อน ถ้าไม่ได้ตั้ง/ยศหายไปแล้ว ให้หายศชื่อแนว
+// staff/mod/ทีมงาน ที่มีสิทธิ์ ManageMessages (ไม่ใช่ @everyone/ยศบอท)
+function resolveStaffRole(guild, settings = {}) {
+    if (!guild) return null;
+    const configuredId = String(settings.staffRoleId || '').trim();
+    if (/^\d{15,22}$/.test(configuredId)) {
+        const configured = guild.roles.cache.get(configuredId);
+        if (configured && configured.id !== guild.id) return configured;
+    }
+    const candidates = [...guild.roles.cache.values()]
+        .filter(r => r.id !== guild.id && !r.managed
+            && r.permissions.has(PermissionFlagsBits.ManageMessages)
+            && /staff|mod|admin|ทีมงาน|ผู้ดูแล/i.test(r.name))
+        .sort((a, b) => b.position - a.position);
+    return candidates[0] || null;
+}
+
+function buildTicketOverwrites(guild, userId, botUserId, settings = {}) {
+    const overwrites = [
+        { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+        { id: userId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
+        { id: botUserId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.AttachFiles] }
+    ];
+    const staffRole = resolveStaffRole(guild, settings);
+    if (staffRole) {
+        overwrites.push({ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] });
+    }
+    return { overwrites, staffRole };
+}
+
+// กรองรายการร้านยศให้เหลือเฉพาะยศที่ขายได้ (ไม่ใช่ยศสิทธิ์ผู้ดูแล)
+// คืน { safeItems, blockedItems } โดย blockedItems มีเหตุผลกำกับ
+async function partitionRoleShopItems(guild, items) {
+    const safeItems = [];
+    const blockedItems = [];
+    for (const item of (Array.isArray(items) ? items : [])) {
+        const roleId = String(item?.roleId || '').trim();
+        const role = /^\d{15,22}$/.test(roleId)
+            ? (guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null))
+            : null;
+        if (!role) {
+            blockedItems.push({ item, reason: 'ไม่พบยศนี้ในเซิร์ฟเวอร์' });
+            continue;
+        }
+        const guard = await checkGrantableRole(role, guild.id);
+        if (!guard.ok) blockedItems.push({ item, reason: guard.reason });
+        else safeItems.push(item);
+    }
+    return { safeItems, blockedItems };
+}
 
 function callHostRpc(type, payload = {}, timeoutMs = 8000) {
     if (typeof process.send !== 'function') {
@@ -316,17 +394,31 @@ const commands = [
     new SlashCommandBuilder().setName('leaderboard').setDescription('ดูอันดับเลเวลและ XP สูงสุดของเซิร์ฟเวอร์นี้'),
     new SlashCommandBuilder().setName('ai').setDescription('ถามผู้ช่วยร้านค้าเรื่องสินค้าและจัดเซิร์ฟ Discord')
         .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถามหรือแนวทางที่ต้องการ').setRequired(true)),
+    ...CatCards.commands,
     new SlashCommandBuilder().setName('add_point').setDescription('จัดการเงินลูกค้า (แอดมิน)'),
     new SlashCommandBuilder().setName('check').setDescription('ตรวจสอบ (แอดมิน)')
         .addSubcommandGroup(g => g.setName('money').setDescription('เงิน')
             .addSubcommand(s => s.setName('api').setDescription('เช็คเงิน API คงเหลือ')))
 ].map(c => c.setDMPermission(false).toJSON());
 
-async function captureAndDeleteTicketChannel(ch, actorTag = 'ทีมงาน', openerIdHint = '') {
+async function captureAndDeleteTicketChannel(ch, actorTag = 'ทีมงาน', openerIdHint = '', expectedGuildId = '') {
     if (!ch || !ch.guild) {
         return { ok: false, deleted: false, deleteError: 'ไม่พบห้อง Ticket', transcript: [], transcriptCount: 0, closedBy: actorTag };
     }
+    // กัน cross-guild: ถ้าระบุ guild มาต้องตรงกับห้องจริงเสมอ
+    if (expectedGuildId && String(ch.guildId || '') !== String(expectedGuildId)) {
+        return { ok: false, deleted: false, deleteError: 'ห้องนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก', transcript: [], transcriptCount: 0, closedBy: actorTag };
+    }
     const settings = loadGuildSettings(ch.guildId);
+    // ปฏิเสธห้องที่ไม่ใช่ Ticket (กันสั่งปิด/ลบห้องทั่วไปผ่านเส้นทาง ticket)
+    await roleGuardReady;
+    const isTicket = roleGuardApi
+        ? roleGuardApi.isTicketChannel(ch, settings)
+        : (String(ch.name || '').startsWith('ticket-')
+            || Boolean(settings.ticketCategoryId && ch.parentId === settings.ticketCategoryId));
+    if (!isTicket) {
+        return { ok: false, deleted: false, deleteError: 'ห้องนี้ไม่ใช่ห้อง Ticket จึงปิด/ลบผ่านระบบ Ticket ไม่ได้', transcript: [], transcriptCount: 0, closedBy: actorTag };
+    }
     const transcript = [];
     let openerId = String(openerIdHint || '').trim();
 
@@ -627,7 +719,11 @@ function buildClient(withMembersIntent = true) {
 
             if (settings.autoRoleId) {
                 const role = member.guild.roles.cache.get(settings.autoRoleId) || await member.guild.roles.fetch(settings.autoRoleId).catch(() => null);
-                if (role) await member.roles.add(role, 'meovv Auto Role').catch(() => null);
+                if (role) {
+                    const guard = await checkGrantableRole(role, member.guild.id);
+                    if (guard.ok) await member.roles.add(role, 'meovv Auto Role').catch(() => null);
+                    else console.warn(`⛔ บล็อก Auto Role: ${guard.reason}`);
+                }
             }
             if (settings.welcomeEnabled && settings.welcomeChannelId) {
                 const ch = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
@@ -800,8 +896,13 @@ function buildClient(withMembersIntent = true) {
                         if (Number(rr.level) <= r.level && /^\d{15,22}$/.test(String(rr.roleId || ''))) {
                             const roleObj = msg.guild.roles.cache.get(rr.roleId) || await msg.guild.roles.fetch(rr.roleId).catch(() => null);
                             if (roleObj && msg.member && !msg.member.roles.cache.has(roleObj.id)) {
-                                await msg.member.roles.add(roleObj, `meovv Level ${r.level} Reward`).catch(() => null);
-                                grantedRoleNames.push(roleObj.name);
+                                const guard = await checkGrantableRole(roleObj, msg.guild.id);
+                                if (!guard.ok) {
+                                    console.warn(`⛔ บล็อก XP Reward Role: ${guard.reason}`);
+                                    continue;
+                                }
+                                const added = await msg.member.roles.add(roleObj, `meovv Level ${r.level} Reward`).catch(() => null);
+                                if (added) grantedRoleNames.push(roleObj.name);
                             }
                         }
                     }
@@ -895,8 +996,15 @@ function buildClient(withMembersIntent = true) {
             if (!canManage) {
                 return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags });
             }
-            await interaction.channel.send(RoleShop.RoleShopPanel(interaction.guildId));
-            return interaction.reply({ content: '✅ ส่งแผงขายยศอัตโนมัติของเซิร์ฟเวอร์นี้เข้าห้องแชทแล้ว!', flags });
+            const shopSettings = loadGuildSettings(interaction.guildId);
+            const { safeItems, blockedItems } = await partitionRoleShopItems(interaction.guild, shopSettings.roleShopItems);
+            await interaction.channel.send(RoleShop.RoleShopPanel(interaction.guildId, { ...shopSettings, roleShopItems: safeItems }));
+            return interaction.reply({
+                content: blockedItems.length
+                    ? `✅ ส่งแผงขายยศแล้ว แต่ตัดยศสิทธิ์ผู้ดูแลออก ${blockedItems.length} รายการ (ห้ามขายยศแอดมินเด็ดขาด)`
+                    : '✅ ส่งแผงขายยศอัตโนมัติของเซิร์ฟเวอร์นี้เข้าห้องแชทแล้ว!',
+                flags
+            });
         }
 
         if (interaction.commandName === 'setup_shop') {
@@ -968,7 +1076,7 @@ function buildClient(withMembersIntent = true) {
                 return interaction.reply({ content: '❌ คำสั่ง `/close` ใช้ได้เฉพาะภายในห้อง Ticket เท่านั้น', flags });
             }
             await interaction.reply({ content: '🔒 กำลังบันทึกประวัติแชทและปิดห้อง Ticket...' });
-            const res = await captureAndDeleteTicketChannel(ch, interaction.user.tag || interaction.user.username);
+            const res = await captureAndDeleteTicketChannel(ch, interaction.user.tag || interaction.user.username, '', interaction.guildId);
             if (!res.deleted) {
                 return interaction.followUp({ content: `⚠️ บันทึกแชทแล้ว แต่ลบห้องไม่สำเร็จ: ${res.deleteError || 'กรุณาให้สิทธิ์ Manage Channels แก่บอท'}`, flags }).catch(() => null);
             }
@@ -1057,23 +1165,17 @@ function buildClient(withMembersIntent = true) {
             if (existingCh) {
                 return interaction.editReply(`คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${existingCh.id}>`);
             }
-            const overwrites = [
-                { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-                { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
-                { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.AttachFiles] }
-            ];
-            if (settings.staffRoleId) {
-                overwrites.push({ id: settings.staffRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] });
-            }
+            // Staff ต้องเห็นห้องเสมอ: ใช้ staffRoleId ที่ตั้งไว้ หรือหายศ Staff/Mod อัตโนมัติ
+            const { overwrites, staffRole } = buildTicketOverwrites(guild, interaction.user.id, client.user.id, settings);
             try {
                 const ticketCh = await guild.channels.create({
                     name: channelName,
                     type: ChannelType.GuildText,
-                    parent: settings.ticketCategoryId || undefined,
+                    parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
                     permissionOverwrites: overwrites
                 });
                 await ticketCh.send({
-                    content: settings.staffRoleId ? `<@${interaction.user.id}> <@&${settings.staffRoleId}>` : `<@${interaction.user.id}>`,
+                    content: staffRole ? `<@${interaction.user.id}> <@&${staffRole.id}>` : `<@${interaction.user.id}>`,
                     embeds: [new EmbedBuilder()
                         .setColor(settings.welcomeColor || config.Color || '#e12d84')
                         .setAuthor({ name: 'SUPPORT TICKET' })
@@ -1169,7 +1271,17 @@ function buildClient(withMembersIntent = true) {
             const targetRoleId = id.includes(':') ? id.split(':')[1] : '';
             const r = (/^\d{15,22}$/.test(String(targetRoleId || '')) && (interaction.guild?.roles.cache.get(targetRoleId) || await interaction.guild?.roles.fetch(targetRoleId).catch(() => null)))
                 || interaction.guild?.roles.cache.find(x => x.name.toLowerCase().includes('member'));
-            if (r) await interaction.member.roles.add(r, 'meovv Verify').catch(() => null);
+            if (r) {
+                const guard = await checkGrantableRole(r, interaction.guild.id);
+                if (!guard.ok) {
+                    console.warn(`⛔ บล็อก Verify Role: ${guard.reason}`);
+                    return interaction.reply({
+                        content: '⛔ ยศยืนยันตัวตนที่ตั้งไว้มีสิทธิ์ระดับผู้ดูแล ระบบจึงไม่แจกให้อัตโนมัติ กรุณาแจ้งแอดมินเซิร์ฟเวอร์ให้เปลี่ยนยศยืนยันตัวตน',
+                        flags: MessageFlags.Ephemeral
+                    });
+                }
+                await interaction.member.roles.add(r, 'meovv Verify').catch(() => null);
+            }
             return interaction.reply({
                 content: r ? `✅ ยืนยันตัวตนเรียบร้อย! ได้รับยศ **${r.name}** แล้ว` : '✅ ยืนยันตัวตนเรียบร้อย!',
                 flags: MessageFlags.Ephemeral
@@ -1181,6 +1293,18 @@ function buildClient(withMembersIntent = true) {
             const role = interaction.guild?.roles.cache.get(roleId) || await interaction.guild?.roles.fetch(roleId).catch(() => null);
             if (!role) return interaction.reply({ content: '❌ ไม่พบยศนี้ในเซิร์ฟเวอร์แล้ว', flags: MessageFlags.Ephemeral });
             const hasRole = interaction.member.roles.cache.has(role.id);
+            // ตรวจตอนกดจริงเสมอ: ยศสิทธิ์ผู้ดูแลห้ามรับเองเด็ดขาด
+            // (ถอดออกยังทำได้ เพื่อให้คนที่เคยได้ไปถอดคืนได้)
+            if (!hasRole) {
+                const guard = await checkGrantableRole(role, interaction.guild.id);
+                if (!guard.ok) {
+                    console.warn(`⛔ บล็อก Self-Role: ${guard.reason}`);
+                    return interaction.reply({
+                        content: `⛔ ยศ **${role.name}** มีสิทธิ์ระดับผู้ดูแล จึงรับเองผ่านปุ่มนี้ไม่ได้`,
+                        flags: MessageFlags.Ephemeral
+                    });
+                }
+            }
             try {
                 if (hasRole) {
                     await interaction.member.roles.remove(role, 'meovv Self-Role Toggle');
@@ -1208,25 +1332,19 @@ function buildClient(withMembersIntent = true) {
                 return interaction.editReply(`คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${existingCh.id}>`);
             }
 
-            const overwrites = [
-                { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-                { id: interaction.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles] },
-                { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.AttachFiles] }
-            ];
-            if (settings.staffRoleId) {
-                overwrites.push({ id: settings.staffRoleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] });
-            }
+            // Staff ต้องเห็นห้องเสมอ: ใช้ staffRoleId ที่ตั้งไว้ หรือหายศ Staff/Mod อัตโนมัติ
+            const { overwrites, staffRole } = buildTicketOverwrites(guild, interaction.user.id, client.user.id, settings);
 
             try {
                 const ticketCh = await guild.channels.create({
                     name: channelName,
                     type: ChannelType.GuildText,
-                    parent: settings.ticketCategoryId || undefined,
+                    parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
                     permissionOverwrites: overwrites
                 });
 
                 await ticketCh.send({
-                    content: settings.staffRoleId ? `<@${interaction.user.id}> <@&${settings.staffRoleId}>` : `<@${interaction.user.id}>`,
+                    content: staffRole ? `<@${interaction.user.id}> <@&${staffRole.id}>` : `<@${interaction.user.id}>`,
                     embeds: [new EmbedBuilder()
                         .setColor(settings.welcomeColor || config.Color || '#e12d84')
                         .setTitle(`🎫 Ticket: ${topic}`)
@@ -1256,7 +1374,7 @@ function buildClient(withMembersIntent = true) {
 
         if (id === 'meovv_ticket_close') {
             await interaction.reply({ content: '🔒 กำลังบันทึกประวัติแชท (.txt) และลบห้อง Ticket...' });
-            const res = await captureAndDeleteTicketChannel(interaction.channel, interaction.user.tag || interaction.user.username, interaction.user.id);
+            const res = await captureAndDeleteTicketChannel(interaction.channel, interaction.user.tag || interaction.user.username, interaction.user.id, interaction.guildId);
             if (!res.deleted) {
                 await interaction.followUp({ content: `⚠️ บันทึกประวัติแชทแล้ว แต่ลบห้องไม่สำเร็จ: ${res.deleteError || 'กรุณาให้สิทธิ์ Manage Channels แก่บอท'}`, flags: MessageFlags.Ephemeral }).catch(() => null);
             }
@@ -1279,7 +1397,7 @@ function buildClient(withMembersIntent = true) {
 
     client.on('interactionCreate', async interaction => {
         try {
-            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle]) await handle(interaction);
+            for (const handle of [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle]) await handle(interaction);
         } catch (error) {
             console.error('Interaction', error);
             const payload = { content: '```❌ เกิดข้อผิดพลาด กรุณาลองใหม่```', flags: MessageFlags.Ephemeral };
@@ -1328,10 +1446,23 @@ function buildClient(withMembersIntent = true) {
                         voiceChannels.push({ id: ch.id, name: ch.name, parentId: ch.parentId || '', position: ch.rawPosition });
                     }
                 }
+                await roleGuardReady;
                 const roles = [...roleCol.values()]
                     .filter(r => r && r.id !== guild.id && !r.managed)
                     .sort((a, b) => b.position - a.position)
-                    .map(r => ({ id: r.id, name: r.name, color: r.hexColor }));
+                    .map(r => {
+                        const dangerousPermissions = roleGuardApi
+                            ? roleGuardApi.dangerousPermissionNames(r)
+                            : ((r.permissions.bitfield & FALLBACK_DANGEROUS_MASK) !== 0n ? ['Administrator'] : []);
+                        return {
+                            id: r.id,
+                            name: r.name,
+                            color: r.hexColor,
+                            permissions: r.permissions.bitfield.toString(),
+                            dangerous: dangerousPermissions.length > 0,
+                            dangerousPermissions
+                        };
+                    });
                 categories.sort((a, b) => a.position - b.position);
                 textChannels.sort((a, b) => a.position - b.position);
                 voiceChannels.sort((a, b) => a.position - b.position);
@@ -1703,35 +1834,57 @@ function buildClient(withMembersIntent = true) {
         if (msg.type === 'grant_role') {
             const { userId, roleId, guildId, reason } = msg;
             if (!/^\d{15,22}$/.test(String(userId || '')) || !/^\d{15,22}$/.test(String(roleId || ''))) return;
-            const targetGuild = guildId ? client.guilds.cache.get(String(guildId)) : null;
-            const guildsToCheck = targetGuild ? [targetGuild] : [...client.guilds.cache.values()];
-            for (const guild of guildsToCheck) {
-                const role = guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
-                if (!role) continue;
-                const member = await guild.members.fetch(userId).catch(() => null);
-                if (!member) continue;
-                try {
-                    await member.roles.add(role, reason || 'meovv Web Store VIP');
-                    console.log(`✅ มอบยศ ${role.name} (${roleId}) ให้ ${member.user.tag} (${userId}) สำเร็จ`);
-                    await member.send(`✅ คุณได้รับยศ **${role.name}** ในเซิร์ฟเวอร์ **${guild.name}** จากคำสั่งซื้อหน้าร้าน /store แล้ว!`).catch(() => null);
+            // ห้ามแจกยศสิทธิ์ผู้ดูแล และห้ามเดา guild ข้ามเซิร์ฟ:
+            // ถ้าระบุ guild ใช้ guild นั้นเท่านั้น ถ้าไม่ระบุ (ออเดอร์ร้านหลัก)
+            // ยอมเฉพาะเมื่อยศนี้มีอยู่เซิร์ฟเดียวเท่านั้น เจอหลายเซิร์ฟ = ปฏิเสธ
+            let guild = null;
+            if (/^\d{15,22}$/.test(String(guildId || ''))) {
+                guild = client.guilds.cache.get(String(guildId)) || await client.guilds.fetch(String(guildId)).catch(() => null);
+            } else {
+                const matches = [...client.guilds.cache.values()].filter(g => g.roles.cache.has(roleId));
+                if (matches.length !== 1) {
+                    console.warn(`⛔ บล็อก grant_role: ไม่ระบุ guild และยศ ${roleId} พบใน ${matches.length} เซิร์ฟ`);
                     return;
-                } catch (err) {
-                    console.error(`grant_role error (${guild.name}):`, err.message);
+                }
+                guild = matches[0];
+            }
+            if (guild) {
+                const role = guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
+                const member = role ? await guild.members.fetch(userId).catch(() => null) : null;
+                if (role && member) {
+                    const guard = await checkGrantableRole(role, guild.id);
+                    if (!guard.ok) {
+                        console.warn(`⛔ บล็อก grant_role: ${guard.reason}`);
+                        return;
+                    }
+                    try {
+                        await member.roles.add(role, reason || 'meovv Web Store VIP');
+                        console.log(`✅ มอบยศ ${role.name} (${roleId}) ให้ ${member.user.tag} (${userId}) สำเร็จ`);
+                        await member.send(`✅ คุณได้รับยศ **${role.name}** ในเซิร์ฟเวอร์ **${guild.name}** จากคำสั่งซื้อหน้าร้าน /store แล้ว!`).catch(() => null);
+                        return;
+                    } catch (err) {
+                        console.error(`grant_role error (${guild.name}):`, err.message);
+                    }
                 }
             }
-            console.warn(`⚠️ ไม่พบสมาชิก ${userId} หรือยศ ${roleId} ในเซิร์ฟเวอร์ที่บอทอยู่`);
+            console.warn(`⚠️ ไม่พบสมาชิก ${userId} หรือยศ ${roleId} ในเซิร์ฟเวอร์ที่ระบุ`);
             return;
         }
 
         if (msg.type === 'close_ticket') {
             try {
+                // ต้องระบุ guild เสมอ และห้องต้องอยู่ใน guild นั้นจริง (กัน cross-guild)
+                if (!/^\d{15,22}$/.test(String(msg.guildId || ''))) {
+                    return replyRpc(false, {}, 'ต้องระบุเซิร์ฟเวอร์ของ Ticket ก่อนปิดห้อง');
+                }
                 const ch = await client.channels.fetch(msg.channelId).catch(() => null);
-                if (!ch) return replyRpc(true, { deleted: true, alreadyGone: true, note: 'ห้อง Ticket นี้ถูกลบออกจาก Discord แล้ว', transcript: [] });
-                if (msg.guildId && String(ch.guildId || '') !== String(msg.guildId)) {
+                if (!ch) return replyRpc(false, {}, 'ไม่พบห้อง Ticket นี้ (ปฏิเสธ Ticket ที่ไม่รู้จัก)');
+                if (String(ch.guildId || '') !== String(msg.guildId)) {
                     return replyRpc(false, {}, 'ห้องนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก');
                 }
                 const actorTag = String(msg.actorTag || 'แอดมินร้าน');
-                const res = await captureAndDeleteTicketChannel(ch, actorTag);
+                const res = await captureAndDeleteTicketChannel(ch, actorTag, '', msg.guildId);
+                if (!res.ok) return replyRpc(false, {}, res.deleteError || 'ปิด Ticket ไม่สำเร็จ');
                 return replyRpc(true, res);
             } catch (err) {
                 return replyRpc(false, {}, err.message);
@@ -1785,6 +1938,11 @@ function buildClient(withMembersIntent = true) {
             try {
                 const ch = await client.channels.fetch(msg.channelId).catch(() => null);
                 if (!ch || !ch.isTextBased()) return replyRpc(false, {}, 'ไม่พบห้องแชทปลายทาง');
+                // โพสต์จากเว็บ/ตั้งเวลาต้องระบุ guild และห้องต้องอยู่ใน guild นั้น
+                // (กัน cross-guild) ยกเว้นข้อความภายในระบบที่ host ส่งเอง
+                if (!msg.internalTrusted && !/^\d{15,22}$/.test(String(msg.guildId || ''))) {
+                    return replyRpc(false, {}, 'ต้องระบุเซิร์ฟเวอร์ปลายทางก่อนโพสต์การ์ด');
+                }
                 if (msg.guildId && String(ch.guildId || '') !== String(msg.guildId)) {
                     return replyRpc(false, {}, 'ห้องแชทนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก');
                 }
@@ -1813,14 +1971,30 @@ function buildClient(withMembersIntent = true) {
                     for (const b of btns) {
                         const label = String(b?.label || '').trim().slice(0, 75);
                         if (!label) continue;
-                        if (b.action === 'verify') {
-                            const cid = /^\d{15,22}$/.test(String(b.roleId || '')) ? `meovv_verify:${b.roleId}` : 'meovv_verify';
-                            row.addComponents(new ButtonBuilder().setCustomId(cid).setLabel(label).setStyle(ButtonStyle.Success));
+                        if (b.action === 'verify' || b.action === 'selfrole') {
+                            // ปุ่มแจกยศ: ยศต้องอยู่ใน guild นี้และไม่ใช่ยศสิทธิ์ผู้ดูแล
+                            // ถ้าไม่ผ่านให้ตัดปุ่มทิ้งตั้งแต่ก่อนโพสต์ (และยังตรวจซ้ำตอนกด)
+                            const roleId = String(b.roleId || '').trim();
+                            if (b.action === 'selfrole' && !/^\d{15,22}$/.test(roleId)) continue;
+                            if (/^\d{15,22}$/.test(roleId)) {
+                                const role = ch.guild?.roles.cache.get(roleId)
+                                    || await ch.guild?.roles.fetch(roleId).catch(() => null);
+                                if (!role) continue;
+                                const guard = await checkGrantableRole(role, ch.guildId);
+                                if (!guard.ok) {
+                                    console.warn(`⛔ ตัดปุ่มแจกยศอันตรายออกจาก Embed: ${guard.reason}`);
+                                    continue;
+                                }
+                            }
+                            if (b.action === 'verify') {
+                                const cid = /^\d{15,22}$/.test(roleId) ? `meovv_verify:${roleId}` : 'meovv_verify';
+                                row.addComponents(new ButtonBuilder().setCustomId(cid).setLabel(label).setStyle(ButtonStyle.Success));
+                            } else {
+                                row.addComponents(new ButtonBuilder().setCustomId(`meovv_selfrole:${roleId}`).setLabel(label).setStyle(ButtonStyle.Secondary));
+                            }
                         } else if (b.action === 'ticket') {
                             const topic = String(b.topic || 'ติดต่อสอบถาม').slice(0, 40);
                             row.addComponents(new ButtonBuilder().setCustomId(`meovv_ticket_open:${topic}`).setLabel(label).setStyle(ButtonStyle.Primary));
-                        } else if (b.action === 'selfrole' && /^\d{15,22}$/.test(String(b.roleId || ''))) {
-                            row.addComponents(new ButtonBuilder().setCustomId(`meovv_selfrole:${b.roleId}`).setLabel(label).setStyle(ButtonStyle.Secondary));
                         } else if (/^https?:\/\//i.test(String(b?.url || ''))) {
                             row.addComponents(new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(String(b.url)));
                         }
@@ -1850,8 +2024,14 @@ function buildClient(withMembersIntent = true) {
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
                 const ch = await guild.channels.fetch(msg.channelId).catch(() => null);
                 if (!ch || !ch.isTextBased()) return replyRpc(false, {}, 'ไม่พบห้องแชทปลายทางในเซิร์ฟเวอร์นี้');
-                await ch.send(RoleShop.RoleShopPanel(guild.id, msg.settings || null));
-                return replyRpc(true, { channelName: ch.name });
+                // ตัดยศสิทธิ์ผู้ดูแลออกจากแผงขายก่อนโพสต์เสมอ
+                const settings = msg.settings || loadGuildSettings(guild.id);
+                const { safeItems, blockedItems } = await partitionRoleShopItems(guild, settings.roleShopItems);
+                if (blockedItems.length) {
+                    console.warn(`⛔ ตัดยศอันตรายออกจากแผงร้านยศ ${blockedItems.length} รายการ: ${blockedItems.map(b => b.reason).join(' | ')}`);
+                }
+                await ch.send(RoleShop.RoleShopPanel(guild.id, { ...settings, roleShopItems: safeItems }));
+                return replyRpc(true, { channelName: ch.name, blockedRoleShopItems: blockedItems.length });
             } catch (err) {
                 console.error('send_role_shop_panel', err.message);
                 return replyRpc(false, {}, err.message);

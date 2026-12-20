@@ -196,6 +196,14 @@ async function grantGuildRoleOrder(interaction, item, settings) {
     const role = guild.roles.cache.get(item.roleId) || await guild.roles.fetch(item.roleId).catch(() => null);
     if (!role) return { ok: false, error: '❌ ไม่พบยศนี้ในเซิร์ฟเวอร์แล้ว กรุณาแจ้งเจ้าของเซิร์ฟเวอร์' };
 
+    // Never sell high-privilege roles, even from panels posted before this guard.
+    const DANGEROUS = (1n << 3n) | (1n << 28n) | (1n << 4n) | (1n << 5n) | (1n << 2n) | (1n << 1n) | (1n << 29n);
+    let roleBits = 0n;
+    try { roleBits = BigInt(role.permissions?.bitfield ?? role.permissions ?? 0); } catch {}
+    if (role.id === guild.id || role.managed || (roleBits & DANGEROUS) !== 0n) {
+        return { ok: false, error: '❌ ยศนี้มีสิทธิ์ผู้ดูแล จึงขายผ่านร้านยศไม่ได้ (ยังไม่ได้หักเงิน)' };
+    }
+
     const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
     if (!me || me.roles.highest.position <= role.position) {
         return { ok: false, error: `❌ บอทไม่สามารถมอบยศ **${role.name}** ได้ เพราะยศของบอทอยู่ต่ำกว่า (กรุณาให้แอดมินลากยศบอทขึ้นเหนือยศที่ขาย)` };

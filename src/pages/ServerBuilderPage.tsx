@@ -1361,9 +1361,20 @@ export function ServerBuilderPage() {
                 </div>
               ))}
 
-              {blueprint.roles.length > 0 && (
-                <div className="pt-2.5 border-t border-white/[0.08] flex flex-wrap gap-1.5">
-                  {blueprint.roles.map((r, ri) => (
+              {(() => {
+                const hasMember = blueprint.roles.some(
+                  r => r.perm === 'member' || /member/i.test(r.name)
+                );
+                const previewRoles = hasMember
+                  ? blueprint.roles
+                  : [...blueprint.roles, { name: 'Member', color: '#94a3b8', perm: 'member' as const }];
+                return (
+                <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5">
+                  <div className="text-[11px] font-bold tracking-wide text-zinc-300 px-1.5">
+                    ▾ ยศทั้งหมด ({previewRoles.length}){hasMember ? '' : ' · รวมยศพื้นฐาน Member'}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                  {previewRoles.map((r, ri) => (
                     <span
                       key={ri}
                       className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/[0.05] text-[11px] font-semibold text-zinc-200"
@@ -1375,8 +1386,10 @@ export function ServerBuilderPage() {
                       <span>{r.name}</span>
                     </span>
                   ))}
+                  </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
           </div>
 
@@ -1580,9 +1593,21 @@ export function ServerBuilderPage() {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-300">คะแนนโครงสร้างแบบร่าง</span>
               <span className="font-mono tabular-nums text-base font-extrabold text-emerald-300">
-                {bpHealth ? `${bpHealth.score}/100 (${bpHealth.grade})` : '—'}
+                {bpHealth ? `${bpHealth.score}/100 (${bpHealth.grade})` : 'กำลังคำนวณ…'}
               </span>
             </div>
+            {!bpHealth && (
+              <p className="text-[11px] text-zinc-400 leading-relaxed">
+                เกณฑ์คะแนน: มีหมวดหมู่และห้องครบ ห้องจำเป็น (ต้อนรับ/กฎ/ประกาศ) ยศพื้นฐานรวม Member
+                และห้องเฉพาะทีมงานตั้งสิทธิ์ถูกต้อง — คะแนนจะแสดงเมื่อวิเคราะห์แบบร่างเสร็จ
+              </p>
+            )}
+            {bpHealth && bpHealth.issues.length === 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>โครงสร้างครบตามเกณฑ์ ไม่พบจุดต้องแก้</span>
+              </div>
+            )}
             {bpHealth && bpHealth.issues.length > 0 && (
               <ul className="space-y-1.5 text-xs text-zinc-300">
                 {bpHealth.issues.slice(0, 4).map((it, idx) => (

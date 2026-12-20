@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, ExternalLink, ArrowRight, Sparkles, Terminal } from 'lucide-react';
+import { Bot, ExternalLink, Terminal, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
 
@@ -37,7 +37,7 @@ const COMMAND_PREVIEWS: Record<
 };
 
 export function InvitePage({ embedded = false }: { embedded?: boolean }) {
-  const { auth, navigate, startDiscordOAuth } = useApp();
+  const { auth, startDiscordOAuth } = useApp();
   const [cmd, setCmd] = useState<CmdKey>('/meovv');
   const [botTag, setBotTag] = useState('meovv');
   const [statusLabel, setStatusLabel] = useState('พร้อมเชิญเข้าเซิร์ฟเวอร์');
@@ -60,10 +60,10 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
   const current = COMMAND_PREVIEWS[cmd];
 
   return (
-    <div className={embedded ? 'space-y-6' : 'max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6'}>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <div className={embedded ? 'space-y-4' : 'max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-4'}>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Invite CTA */}
-        <section className="lg:col-span-6 glass-panel rounded-[28px] p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <section className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 flex flex-col gap-4">
           <div className="space-y-3.5">
             <div className="text-xs text-zinc-400">
               <span>{botTag}</span>
@@ -78,55 +78,68 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
             </p>
           </div>
 
-          <div className="space-y-3">
+          <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-zinc-300">
+            {[
+              '1. กดปุ่มเชิญด้านล่าง แล้วเลือกเซิร์ฟเวอร์ของคุณ',
+              '2. ตรวจรายการสิทธิ์ในหน้าจอ Discord แล้วกดอนุญาต',
+              '3. กลับมาที่เว็บเพื่อจัดห้อง ยศ และตั้งค่าร้านต่อได้เลย'
+            ].map(step => (
+              <li key={step} className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5 leading-relaxed">
+                {step}
+              </li>
+            ))}
+          </ol>
+
+          <div className="space-y-2.5">
             <button
               type="button"
               onClick={() => startDiscordOAuth('bot')}
-              className="w-full py-3 px-5 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_26px_rgba(88,101,242,0.34)] transition-transform active:scale-95"
+              className="w-full py-3.5 px-5 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_26px_rgba(88,101,242,0.34)] transition-transform active:scale-95"
             >
               <Bot className="w-4 h-4" />
-              <span>เพิ่มบอทเข้าเซิร์ฟเวอร์ (OAuth + ซิงค์เว็บ)</span>
+              <span>เชิญบอทเข้าเซิร์ฟเวอร์</span>
             </button>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {(inviteUrl || auth?.directInviteUrl) && (
+            {(inviteUrl || auth?.directInviteUrl) && (
+              <p className="text-center text-[11px] text-zinc-400">
+                ปุ่มหลักใช้ไม่ได้?{' '}
                 <a
                   href={inviteUrl || auth?.directInviteUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-glass py-2.5 px-4 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5"
+                  className="inline-flex items-center gap-1 font-semibold text-zinc-200 underline underline-offset-2 hover:text-white"
                 >
-                  <span>เชิญตรง (ไม่ต้องตั้ง Redirect)</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => navigate('store')}
-                className="btn-glow-white py-2.5 px-4 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>เปิดหน้าร้านค้า</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+                  เชิญตรงผ่านลิงก์ Discord
+                  <ExternalLink className="w-3 h-3" />
+                </a>{' '}
+                (แบบนี้จะไม่ซิงค์กับเว็บอัตโนมัติ)
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+              สิทธิ์ขั้นต่ำที่บอทใช้ทำงาน
             </div>
+            <ul className="text-[11px] text-zinc-300 leading-relaxed list-disc pl-4 space-y-0.5">
+              <li>จัดการห้องและหมวดหมู่ (Manage Channels) — สร้างโครงเซิร์ฟและห้อง Ticket</li>
+              <li>จัดการยศ (Manage Roles) — สร้างยศและมอบยศให้สมาชิกตามระบบร้าน/ยืนยันตัวตน</li>
+              <li>ส่งข้อความ ฝังลิงก์ และอ่านประวัติแชท — โพสต์การ์ดประกาศและตอบคำสั่ง</li>
+              <li>ใช้คำสั่งแอป (Use Application Commands) — คำสั่ง /meovv /stock /ticket</li>
+            </ul>
+            <p className="text-[11px] text-zinc-400">
+              ตรวจรายการสิทธิ์จริงในหน้าจออนุญาตของ Discord ทุกครั้งก่อนกดยืนยัน และถอนบอทออกได้ทุกเมื่อจากตั้งค่าเซิร์ฟเวอร์
+            </p>
           </div>
         </section>
 
         {/* Right: Interactive Slash Command Preview */}
-        <aside className="lg:col-span-6 glass-panel rounded-[28px] p-6 flex flex-col gap-4">
+        <aside className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 flex flex-col gap-3.5">
           <div className="flex items-center justify-between text-xs text-zinc-300">
             <span className="flex items-center gap-1.5 font-bold text-white">
               <Terminal className="w-4 h-4 text-rose-400" />
               <span>ทดลองคำสั่งในเซิร์ฟเวอร์</span>
             </span>
-            <button
-              type="button"
-              onClick={() => navigate('studio')}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs flex items-center gap-1 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>ปรับแต่งการ์ด</span>
-            </button>
           </div>
 
           <div className="tactile-group flex-wrap self-start">
@@ -143,13 +156,17 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
             ))}
           </div>
 
-          <div className="flex-1 rounded-2xl bg-[#2b2d31]/85 border border-white/10 p-4 flex flex-col justify-between gap-3">
+          <div className="rounded-2xl bg-[#2b2d31]/85 border border-white/10 p-4">
             <div className="flex items-start gap-3">
-              <img
-                src={BRAND_AVATAR_URL}
-                alt="meovv"
-                className="w-9 h-9 rounded-full object-cover border border-white/20 shrink-0"
-              />
+              <span className="relative w-9 h-9 rounded-full shrink-0 overflow-hidden border border-white/20 bg-gradient-to-br from-rose-500/70 to-indigo-500/70 flex items-center justify-center" aria-hidden="true">
+                <span className="text-base leading-none">🐱</span>
+                <img
+                  src={BRAND_AVATAR_URL}
+                  alt=""
+                  onError={e => { e.currentTarget.style.display = 'none'; }}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              </span>
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center gap-2 text-xs">
                   <strong className="text-white">meovv</strong>
@@ -171,7 +188,7 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
                           setPreviewBanner(BRAND_COVER_GIF_URL);
                         }
                       }}
-                      className="w-full h-32 object-cover rounded-lg"
+                      className="w-full h-24 object-cover rounded-lg bg-white/[0.04]"
                     />
                     <div className="text-[11px] text-zinc-400">{current.note}</div>
                   </div>

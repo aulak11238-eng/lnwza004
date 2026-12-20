@@ -1,0 +1,56 @@
+# --- Secrets / environment ---------------------------------------------------
+.env
+.env.*
+!.env.example
+*.env
+credentials*.json
+*secret*.json
+*token*.json
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.netrc
+
+# --- Databases & runtime data -------------------------------------------------
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+bot/XM_DATA/meovv.db*
+bot/XM_DATA/stock.json
+bot/XM_DATA/web_orders.json
+bot/config.json
+.admin.json
+
+# --- Uploads / private assets ---------------------------------------------------
+public/assets/aistudio/
+uploads/
+upload/
+tmp/
+temp/
+
+# --- Dependencies & build output ------------------------------------------------
+node_modules/
+dist/
+build/
+out/
+.next/
+.vite/
+coverage/
+
+# --- Logs & OS / editor noise ---------------------------------------------------
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+bot/XM_DATA/cat_cards.json

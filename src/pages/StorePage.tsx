@@ -59,6 +59,10 @@ import { MemberCardModal } from '../components/MemberCardModal';
 import { BundleBuilderModal } from '../components/BundleBuilderModal';
 import { DiscordPreviewModal } from '../components/DiscordPreviewModal';
 import { LiveEventBanner } from '../components/LiveEventBanner';
+import { HomeDemo } from '../components/HomeDemo';
+import { FreeLibrary } from '../components/FreeLibrary';
+import { PricingCompare } from '../components/PricingCompare';
+import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
 import { resolveProductImage } from '../utils/productMedia';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
@@ -120,6 +124,27 @@ const SHOWCASE_TEMPLATES = [
   }
 ];
 
+// AI packs share one fallback photo upstream, so each pack gets its own
+// gradient tint + emoji badge derived from its id/title keywords.
+const AI_PACK_PALETTES = [
+  'from-rose-500/55 via-fuchsia-500/25 to-transparent',
+  'from-sky-500/55 via-indigo-500/25 to-transparent',
+  'from-amber-400/55 via-orange-500/25 to-transparent',
+  'from-emerald-400/50 via-teal-500/25 to-transparent',
+  'from-violet-500/55 via-purple-500/25 to-transparent'
+];
+function aiPackVisual(product: { id: string; title: string }): { emoji: string; tint: string; label: string } {
+  const key = `${product.id} ${product.title}`.toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  const tint = AI_PACK_PALETTES[hash % AI_PACK_PALETTES.length];
+  if (/ultra|flagship|premium|pro\b|โปร/.test(key)) return { emoji: '👑', tint, label: 'AI ระดับโปร' };
+  if (/starter|basic|เริ่มต้น|ทดลอง/.test(key)) return { emoji: '🌱', tint, label: 'AI เริ่มต้น' };
+  if (/quota|credit|token|เครดิต|โควตา/.test(key)) return { emoji: '💎', tint, label: 'เครดิต AI' };
+  if (/chat|คุย|ตอบ/.test(key)) return { emoji: '💬', tint, label: 'AI ตอบแชท' };
+  return { emoji: '🤖', tint, label: 'แพ็ก AI' };
+}
+
 const ORDER_STATUS_THAI: Record<string, string> = {
   pending_payment: 'รอชำระเงิน',
   pending_review: 'รอตรวจสลิป',
@@ -155,6 +180,7 @@ const PRODUCT_INCLUDES: Record<string, string[]> = {
 export function StorePage() {
   const {
     auth,
+    authChecked,
     navigate,
     openGuildShop,
     addToCart,
@@ -218,6 +244,8 @@ export function StorePage() {
   const [topupBusy, setTopupBusy] = useState(false);
 
   const [reviews, setReviews] = useState<StoreReviewItem[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [coverLoaded, setCoverLoaded] = useState(false);
   const [reviewStats, setReviewStats] = useState<{ totalReviews: number; averageRating: number }>({
     totalReviews: 0,
     averageRating: 0
@@ -357,6 +385,7 @@ export function StorePage() {
   }, []);
 
   const fetchReviews = useCallback(async () => {
+    setReviewsLoading(true);
     try {
       const res = await fetch('/api/store/reviews?limit=9');
       const data = await res.json();
@@ -367,7 +396,10 @@ export function StorePage() {
           averageRating: Number(data.averageRating || 0)
         });
       }
-    } catch {}
+    } catch {
+    } finally {
+      setReviewsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -905,6 +937,22 @@ export function StorePage() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Hero stats: never show a bare 0 — zero stats are hidden and replaced
+  // with honest counts (templates on this page, safety layers) + Beta badge.
+  const heroStats: { value: string; label: string }[] = [
+    ...(stats.totalProducts > 0 || products.length > 0
+      ? [{ value: String(stats.totalProducts || products.length), label: 'สินค้าพร้อมขาย' }]
+      : []),
+    ...(stats.completedOrders > 0
+      ? [{ value: String(stats.completedOrders), label: 'คำสั่งซื้อสำเร็จ' }]
+      : []),
+    ...(stats.guildsConfigured > 0
+      ? [{ value: String(stats.guildsConfigured), label: 'เซิร์ฟเวอร์ที่ใช้บอท' }]
+      : []),
+    { value: String(SHOWCASE_TEMPLATES.length), label: 'เทมเพลตเซิร์ฟให้ลองจัด' },
+    { value: '4', label: 'ชั้นป้องกันก่อนแก้เซิร์ฟ' }
+  ];
+
   return (
     <div className="max-w-6xl mx-auto px-4 pt-4 md:pt-7 pb-24 md:pb-16 space-y-5 md:space-y-7">
       {siteConfig?.announcement && !announcementDismissed && (
@@ -958,13 +1006,17 @@ export function StorePage() {
           {/* Left: Headline, Live Search & Actions */}
           <div className="lg:col-span-7 space-y-5">
             <div className="space-y-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-100 bg-rose-500/25 border border-rose-300/40 rounded-full px-3 py-1">
+                🐱 meovvverse · เปิดให้ทดลองช่วง Beta
+              </span>
               <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] text-white [text-wrap:balance]">
-                ร้าน meovv
+                พิมพ์บอก AI
                 <br />
-                บริการเซิร์ฟเวอร์ Discord
+                แล้วได้เซิร์ฟ Discord พร้อมขาย
               </h1>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-lg">
-                เลือกซื้อคีย์พร้อมใช้ จ้างจัดหมวดหมู่ห้อง แต่งการ์ดประกาศร้าน หรือตั้งระบบขายยศประจำเซิร์ฟได้ในที่เดียว
+                บอกแค่ว่าอยากได้เซิร์ฟแบบไหน AI จะร่างหมวดหมู่ ห้องแชท ห้องเสียง และยศให้ครบ
+                เห็น Diff ก่อนสร้าง กดยืนยันเอง และย้อนกลับได้ — หรือเลือกซื้อคีย์และแพ็กเกจในร้านด้านล่าง
               </p>
             </div>
 
@@ -1001,8 +1053,17 @@ export function StorePage() {
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => navigate('bot')}
+                onClick={() => navigate('builder')}
                 className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>ลองจัดเซิร์ฟฟรี</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('bot')}
+                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 <span>ตั้งค่าบอทเซิร์ฟ</span>
@@ -1020,11 +1081,19 @@ export function StorePage() {
 
           {/* Right: Animated White Persian Kitten Website Cover */}
           <div className="lg:col-span-5">
-            <div className="relative rounded-[24px] overflow-hidden bg-black/90 border border-white/[0.12] aspect-[4/3] lg:aspect-[5/4] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+            <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/[0.12] aspect-[4/3] lg:aspect-[5/4] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+              {!coverLoaded && (
+                <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+                  <span className="text-5xl">🐱</span>
+                  <span className="text-[11px] font-semibold text-zinc-200">meovv studio · กำลังโหลดภาพปก…</span>
+                </div>
+              )}
               <img
                 src={BRAND_COVER_GIF_URL}
                 alt="ปกเว็บไซต์ meovv"
-                className="w-full h-full object-cover"
+                onLoad={() => setCoverLoaded(true)}
+                onError={() => setCoverLoaded(false)}
+                className={`relative w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
               <div
                 aria-hidden="true"
@@ -1054,30 +1123,33 @@ export function StorePage() {
           </div>
         </div>
 
-        {/* Clean Real-Usage Store Stats Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5 mt-6 border-t border-white/[0.09] items-center">
-          <div>
-            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
-              {stats.totalProducts || products.length || 3}
+        {/* Store stats row — zero stats are hidden, never shown as a bare 0 */}
+        <div
+          className="flex flex-wrap items-center gap-x-6 gap-y-4 pt-5 mt-6 border-t border-white/[0.09]"
+          aria-busy={loading}
+        >
+          {loading ? (
+            <>
+              {[1, 2, 3].map(n => (
+                <div key={n} aria-hidden="true">
+                  <div className="skeleton-block h-8 w-14" />
+                  <div className="skeleton-block h-3 w-20 mt-1.5" />
+                </div>
+              ))}
+              <span className="sr-only">กำลังโหลดข้อมูลร้าน…</span>
+            </>
+          ) : (
+            heroStats.map(stat => (
+            <div key={stat.label} className="min-w-0">
+              <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
+                {stat.value}
+              </div>
+              <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">{stat.label}</div>
             </div>
-            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">สินค้าพร้อมขาย</div>
-          </div>
+            ))
+          )}
 
-          <div>
-            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
-              {stats.completedOrders}
-            </div>
-            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">คำสั่งซื้อสำเร็จ</div>
-          </div>
-
-          <div className="hidden sm:block">
-            <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
-              {stats.guildsConfigured}
-            </div>
-            <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">เซิร์ฟเวอร์ที่ใช้บอท</div>
-          </div>
-
-          <div className="col-span-2 sm:col-span-1 flex flex-wrap sm:flex-col sm:items-end justify-between gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-white/[0.06]">
+          <div className="flex flex-wrap sm:flex-col sm:items-end gap-2 sm:ml-auto">
             <button
               type="button"
               onClick={handleCopyPhone}
@@ -1093,12 +1165,28 @@ export function StorePage() {
             >
               <Wallet className="w-3.5 h-3.5 text-emerald-300" />
               <span className="font-mono tabular-nums font-semibold">
-                กระเป๋า ฿{walletBalance.toLocaleString('th-TH')}
+                {authChecked ? `กระเป๋า ฿${walletBalance.toLocaleString('th-TH')}` : 'กระเป๋า …'}
               </span>
             </button>
           </div>
         </div>
       </section>
+
+      {/* Playable homepage demo: cat card pack + mini server-structure preview */}
+      <HomeDemo onTryBuilder={() => navigate('builder')} />
+
+      {/* Free library: original templates/samples/emoji/AI trial, unlock by login or bot install only */}
+      <FreeLibrary
+        loggedIn={Boolean(auth?.authenticated)}
+        botInstalled={Boolean(
+          auth?.lastInstalledGuild?.id ||
+            (auth?.managedGuilds || auth?.guilds || []).some(g => g.botPresent)
+        )}
+        userId={auth?.authenticated && auth?.user?.id ? String(auth.user.id) : null}
+        onNavigate={navigate}
+        onRequireLogin={() => openAuthModal()}
+        showToast={showToast}
+      />
 
       {/* Official Store Quick-Tools Glass Strip */}
       <section className="glass-panel rounded-[24px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1161,7 +1249,7 @@ export function StorePage() {
             }}
             className="tactile-btn px-4 py-2 text-xs font-bold"
           >
-            ทั้งหมด ({products.length})
+            ทั้งหมด{loading ? '' : ` (${products.length})`}
           </button>
           <button
             type="button"
@@ -1263,7 +1351,7 @@ export function StorePage() {
                   aria-label="กรองคอลเลกชันกรอบโปรไฟล์"
                   className="glass-input rounded-full px-4 py-1.5 text-xs"
                 >
-                  <option value="all">ทุกคอลเลกชัน ({decosProducts.length})</option>
+                  <option value="all">ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length})`}</option>
                   {decosCollections.map(col => (
                     <option key={col} value={col}>
                       {col}
@@ -1399,9 +1487,20 @@ export function StorePage() {
           </div>
           )
         ) : loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map(n => (
-              <div key={n} className="glass-panel rounded-[26px] h-96 animate-pulse" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy="true" aria-label="กำลังโหลดรายการสินค้า">
+            {[1, 2, 3, 4, 5, 6].map(n => (
+              <div key={n} className="glass-panel rounded-[26px] p-3.5 space-y-4" aria-hidden="true">
+                <div className="skeleton-block aspect-[4/3] w-full !rounded-[18px]" />
+                <div className="px-1.5 pb-1 space-y-2">
+                  <div className="skeleton-block h-3 w-1/3" />
+                  <div className="skeleton-block h-5 w-3/4" />
+                  <div className="skeleton-block h-3 w-full" />
+                  <div className="flex items-center justify-between pt-2">
+                    <div className="skeleton-block h-6 w-16" />
+                    <div className="skeleton-block h-8 w-20 !rounded-full" />
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
         ) : filteredProducts.length === 0 ? (
@@ -1452,6 +1551,21 @@ export function StorePage() {
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
+                      {product.category === 'ai' && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(product).tint}`}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
+                          >
+                            <span className="text-sm leading-none">{aiPackVisual(product).emoji}</span>
+                            {aiPackVisual(product).label}
+                          </span>
+                        </>
+                      )}
                     </button>
                     {hasFlash && (
                       <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-rose-500/90 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shadow-lg">
@@ -1883,7 +1997,7 @@ export function StorePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-white inline-flex items-center gap-1.5">
                     <Share2 className="w-3.5 h-3.5 text-sky-300" />
-                    <span>ชวนเพื่อนซื้อรับโบนัสคืน 5% เข้ากระเป๋า</span>
+                    <span>ตัวแทนชวนเพื่อนซื้อ รับค่าคอมฯ 5% เข้ากระเป๋าเว็บ</span>
                   </span>
                   <span className="font-mono text-emerald-300 font-bold">
                     {referralProfile.totalInvites} คำสั่งซื้อ · +฿{referralProfile.totalEarned.toLocaleString('th-TH')}
@@ -1910,6 +2024,11 @@ export function StorePage() {
                     คัดลอกลิงก์เชิญ
                   </button>
                 </div>
+                <p className="text-[11px] leading-relaxed text-zinc-400">
+                  ค่าคอมมิชชันนับเฉพาะออเดอร์ที่ชำระสำเร็จจริง มีเพดานต่อวัน/ต่อเดือน
+                  ถอนเป็นเครดิตกระเป๋าเว็บเท่านั้น (ไม่โอนเงินสด) · ซื้อผ่านลิงก์ตัวเองและวงจรแนะนำกันเองไม่นับ
+                  · ออเดอร์ที่คืนเงินจะถูกดึงค่าคอมฯ คืน
+                </p>
               </div>
             )}
 
@@ -2222,6 +2341,16 @@ export function StorePage() {
         </div>
       )}
 
+      {/* Pricing comparison + safety proof */}
+      <PricingCompare
+        onStartFree={() => navigate('builder')}
+        onChoosePaid={() => {
+          setTab('catalog');
+          scrollToCatalog();
+        }}
+      />
+      <SafetyProof />
+
       {/* Showcase Templates, Verified Reviews & Quick Support */}
       <section className="space-y-5 pt-2">
         {/* Real Showcase Templates */}
@@ -2277,9 +2406,11 @@ export function StorePage() {
                   <span>รีวิวจากผู้ซื้อที่ยืนยันเลขออเดอร์จริง</span>
                 </h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  {reviewStats.totalReviews > 0
-                    ? `คะแนนเฉลี่ย ${reviewStats.averageRating}/5 จาก ${reviewStats.totalReviews} คำสั่งซื้อที่ชำระสำเร็จ`
-                    : 'เฉพาะออเดอร์ที่ชำระเงินหรือรับสินค้าเรียบร้อยแล้วเท่านั้นจึงจะเขียนรีวิวได้'}
+                  {reviewsLoading
+                    ? 'กำลังโหลดรีวิวจากผู้ซื้อ…'
+                    : reviewStats.totalReviews > 0
+                      ? `คะแนนเฉลี่ย ${reviewStats.averageRating}/5 จาก ${reviewStats.totalReviews} คำสั่งซื้อที่ชำระสำเร็จ`
+                      : 'เฉพาะออเดอร์ที่ชำระเงินหรือรับสินค้าเรียบร้อยแล้วเท่านั้นจึงจะเขียนรีวิวได้'}
                 </p>
               </div>
               <button
@@ -2291,7 +2422,17 @@ export function StorePage() {
               </button>
             </div>
 
-            {reviews.length === 0 ? (
+            {reviewsLoading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-busy="true" aria-label="กำลังโหลดรีวิว">
+                {[1, 2].map(n => (
+                  <div key={n} className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2" aria-hidden="true">
+                    <div className="skeleton-block h-4 w-1/2" />
+                    <div className="skeleton-block h-3 w-2/3" />
+                    <div className="skeleton-block h-3 w-full" />
+                  </div>
+                ))}
+              </div>
+            ) : reviews.length === 0 ? (
               <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-6 text-center text-xs text-zinc-400">
                 ยังไม่มีรีวิวในระบบ — เมื่อคุณสั่งซื้อและรับสินค้าแล้วสามารถกด "เขียนรีวิวจากออเดอร์ของคุณ" ด้านบนได้ทันที
               </div>
@@ -2376,13 +2517,28 @@ export function StorePage() {
               </button>
             </div>
 
-            <div className="aspect-[16/9] rounded-2xl overflow-hidden border border-white/10 bg-black/50">
+            <div className="hero-cover-placeholder relative aspect-[16/9] rounded-2xl overflow-hidden border border-white/10">
               <img
                 src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
                 alt={detailProduct.title}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
+              {detailProduct.category === 'ai' && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(detailProduct).tint}`}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
+                  >
+                    <span className="text-sm leading-none">{aiPackVisual(detailProduct).emoji}</span>
+                    {aiPackVisual(detailProduct).label}
+                  </span>
+                </>
+              )}
             </div>
 
             <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">{detailProduct.description}</p>

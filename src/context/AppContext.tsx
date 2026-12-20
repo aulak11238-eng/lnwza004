@@ -26,6 +26,8 @@ interface AppContextValue {
   openGuildShop: (guildId: string) => void;
   auth: AuthStatus | null;
   authLoading: boolean;
+  /** false until the first /api/auth/status check settles — use to avoid flashing logged-out UI/zero balances. */
+  authChecked: boolean;
   authConnecting: boolean;
   refreshAuth: () => Promise<AuthStatus | null>;
   authModalOpen: boolean;
@@ -128,6 +130,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authChecked, setAuthChecked] = useState(false);
   const [authConnecting, setAuthConnecting] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authDiagError, setAuthDiagError] = useState('');
@@ -293,6 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return null;
     } finally {
       setAuthLoading(false);
+      setAuthChecked(true);
     }
   }, [clearAccountLocalState]);
 
@@ -761,6 +765,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         openGuildShop,
         auth,
         authLoading,
+        authChecked,
         authConnecting,
         refreshAuth,
         authModalOpen,
