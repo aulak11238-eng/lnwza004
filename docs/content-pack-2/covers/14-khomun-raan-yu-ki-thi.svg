@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <rect width="1080" height="1920" fill="#0a0a10"/>
+  <circle cx="920" cy="240" r="430" fill="#f0b232" opacity="0.20"/>
+  <circle cx="90" cy="1740" r="380" fill="#5865f2" opacity="0.16"/>
+  <rect x="84" y="150" width="120" height="14" rx="7" fill="#f0b232"/>
+  <text x="84" y="250" font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif" font-size="52" font-weight="700" fill="#d4d4d8">meovvverse</text>
+  <text x="996" y="250" text-anchor="end" font-family="'Noto Sans Thai',sans-serif" font-size="52" font-weight="700" fill="#71717a">14/30</text>
+
+  <g fill="#f0b232" opacity="0.9">
+    <ellipse cx="830" cy="522.9" rx="82.8" ry="64.39999999999999"/>
+    <ellipse cx="728.8" cy="449.3" rx="34.5" ry="46" transform="rotate(-18 728.8 449.3)"/>
+    <ellipse cx="793.2" cy="410.2" rx="35.65" ry="49.449999999999996" transform="rotate(-6 793.2 410.2)"/>
+    <ellipse cx="866.8" cy="410.2" rx="35.65" ry="49.449999999999996" transform="rotate(6 866.8 410.2)"/>
+    <ellipse cx="931.2" cy="449.3" rx="34.5" ry="46" transform="rotate(18 931.2 449.3)"/>
+  </g>
+  <g font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif">
+  <text x="84" y="740" font-size="90" font-weight="800" fill="#ffffff">ออเดอร์อยู่เว็บหนึ่ง</text>
+  <text x="84" y="874" font-size="90" font-weight="800" fill="#ffffff">สต็อกอยู่อีกเว็บ</text>
+  </g>
+  <g font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif">
+    <rect x="84" y="1160" width="626" height="92" rx="46" fill="none" stroke="#f0b232" stroke-width="4"/>
+    <text x="397" y="1222" text-anchor="middle" font-size="46" font-weight="700" fill="#ffffff">ข้อมูลชุดเดียว</text>
+    <text x="84" y="1760" font-size="44" fill="#a1a1aa">ร้านค้า Discord ไทย · เริ่มฟรี</text>
+  </g>
+</svg>

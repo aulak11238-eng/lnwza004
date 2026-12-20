@@ -16,6 +16,7 @@ const GuildShopPage = lazy(() => import('./pages/GuildShopPage').then(m => ({ de
 const AiPage = lazy(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
 const PublicShopPage = lazy(() => import('./pages/PublicShopPage').then(m => ({ default: m.PublicShopPage })));
 const StatusPage = lazy(() => import('./pages/StatusPage').then(m => ({ default: m.StatusPage })));
+const CatActivityPage = lazy(() => import('./pages/CatActivityPage').then(m => ({ default: m.CatActivityPage })));
 
 function PageLoading() {
   return (
@@ -30,6 +31,22 @@ function PageLoading() {
     </div>
   );
 }
+
+// ชื่อแท็บแยกตามหน้า เปิดหลายแท็บจะได้รู้ว่าแท็บไหนคืออะไร
+// เดิมทุกหน้าใช้ชื่อเดียวกันหมด
+const PAGE_TITLES: Record<string, [string, string]> = {
+  store: ['ร้านค้า | meovv', 'Store | meovv'],
+  ai: ['AI ผู้ช่วย | meovv', 'AI Assistant | meovv'],
+  builder: ['สร้างเซิร์ฟเวอร์ Discord | meovv', 'Server Builder | meovv'],
+  studio: ['สตูดิโอการ์ดประกาศ | meovv', 'Card Studio | meovv'],
+  bot: ['ตั้งค่าบอท | meovv', 'Bot Settings | meovv'],
+  invite: ['เชิญบอทเข้าเซิร์ฟเวอร์ | meovv', 'Invite the Bot | meovv'],
+  admin: ['หลังร้าน | meovv', 'Admin | meovv'],
+  guildShop: ['ร้านประจำเซิร์ฟเวอร์ | meovv', 'Server Shop | meovv'],
+  publicShop: ['หน้าร้าน | meovv', 'Shop | meovv'],
+  status: ['สถานะระบบ | meovv', 'System Status | meovv'],
+  activity: ['เกมการ์ดแมว | meovv', 'Cat Cards | meovv']
+};
 
 function Shell() {
   const { route, publicShopSlug, navigate } = useApp();
@@ -50,6 +67,11 @@ function Shell() {
   };
 
   useEffect(() => {
+    const title = PAGE_TITLES[route];
+    if (title) document.title = lang === 'th' ? title[0] : title[1];
+  }, [route, lang]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -66,9 +88,13 @@ function Shell() {
   return (
     <div className="relative min-h-screen flex flex-col">
       <div className="glass-backdrop" aria-hidden="true" />
+      {/* คนใช้คีย์บอร์ดกด Tab ครั้งแรก ข้ามเมนูไปเนื้อหาได้เลย */}
+      <a href="#main" className="skip-link">
+        {t('ข้ามไปเนื้อหา', 'Skip to content')}
+      </a>
       <TopBar />
 
-      <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main id="main" className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0">
         {route === 'store' && <StorePage />}
         <Suspense fallback={<PageLoading />}>
           {route === 'builder' && <ServerBuilderPage />}
@@ -80,6 +106,7 @@ function Shell() {
           {route === 'ai' && <AiPage />}
           {route === 'publicShop' && <PublicShopPage slug={publicShopSlug} />}
           {route === 'status' && <StatusPage />}
+          {route === 'activity' && <CatActivityPage />}
         </Suspense>
       </main>
 
@@ -95,6 +122,9 @@ function Shell() {
             </button>
             <button type="button" onClick={() => navigate('status')} className="hover:text-white transition-colors cursor-pointer">
               {t('สถานะระบบ', 'Status')}
+            </button>
+            <button type="button" onClick={() => navigate('activity')} className="hover:text-white transition-colors cursor-pointer">
+              {t('เกมการ์ดแมว', 'Cat Cards')}
             </button>
             <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer font-mono text-[11px] text-zinc-500">
               Ctrl+K

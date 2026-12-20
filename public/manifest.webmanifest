@@ -1,7 +1,7 @@
 {
   "name": "meovv Discord Studio",
   "short_name": "meovv Studio",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "จัดเซิร์ฟเวอร์ Discord ทำการ์ดประกาศ เปิดร้านขายของในเซิร์ฟ และดูออเดอร์",
   "start_url": "/",
   "display": "standalone",
@@ -10,9 +10,9 @@
   "lang": "th",
   "icons": [
     {
-      "src": "/favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ]
 }

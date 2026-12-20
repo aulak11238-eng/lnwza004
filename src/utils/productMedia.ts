@@ -1,6 +1,7 @@
-import packDigitalImg from '../assets/images/store_pack_digital_1797427962507.jpg';
-import packCardsImg from '../assets/images/store_pack_cards_1797427961347.jpg';
-import packServerImg from '../assets/images/store_pack_server_1797427962034.jpg';
+// ภาพสินค้าใช้ SVG ใน public/banner ไฟล์ภาพไบนารีส่งขึ้น GitHub ไม่ได้ เคยหายบนเว็บจริงมาแล้ว
+const packDigitalImg = '/banner/cosmos.svg';
+const packCardsImg = '/banner/aurora.svg';
+const packServerImg = '/banner/grid.svg';
 
 const STUDIO_BY_ID: Record<string, string> = {
   nitro_promo_pack: packDigitalImg,

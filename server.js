@@ -53,7 +53,9 @@ import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
 import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
 import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
-import { classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
+import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
+import { createCatCardStore } from './lib/catCards.js';
+import { createCatGameApi } from './lib/catGameApi.js';
 import {
   LOW_STOCK_THRESHOLD,
   actorAuditIdentity,
@@ -104,6 +106,7 @@ const voucherLimiter = createRateLimiter({ windowMs: 60_000, max: 15, message: '
 const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20, message: 'ส่งข้อความถี่เกินไป รอสักครู่ค่อยลองใหม่นะ' });
 const orderLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'สร้างออเดอร์ถี่เกินไป กรุณารอสักครู่' });
 const reviewLimiter = createRateLimiter({ windowMs: 60_000, max: 8, message: 'ส่งรีวิวถี่เกินไป กรุณารอสักครู่' });
+const catGameLimiter = createRateLimiter({ windowMs: 60_000, max: 60, message: 'กดเร็วไปหน่อย รอสักครู่ค่อยเปิดซองต่อนะ' });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -387,6 +390,69 @@ app.post('/api/store/xp-redeem', aiLimiter, (req, res) => {
   }
 });
 
+// เกมการ์ดแมวหน้าเว็บ (/activity): ข้อมูลชุดเดียวกับคำสั่งบอท ใช้ store SQLite
+// ไฟล์เดียวกัน (WAL ข้ามโปรเซส) ล็อกอินด้วย session Discord เดิมของเว็บ
+// เปิด store แบบ lazy ครั้งแรกที่มีคนเล่น เปิดไม่สำเร็จตอบ 503 ชัด ๆ ไม่ล้มทั้งเว็บ
+let catGameApi = null;
+let catGameApiError = null;
+function getCatGameApi() {
+  if (catGameApi || catGameApiError) return catGameApi;
+  try {
+    const dataDir = process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR;
+    const activityStatePath = process.env.CAT_ACTIVITY_STATE_PATH
+      || path.join(dataDir, 'cat_activity.json');
+    catGameApi = createCatGameApi({
+      store: createCatCardStore({
+        dbPath: path.join(dataDir, 'cat_cards.db'),
+        jsonPath: path.join(dataDir, 'cat_cards.json')
+      }),
+      readActivityState: () => {
+        try { return JSON.parse(fs.readFileSync(activityStatePath, 'utf8')); } catch { return null; }
+      }
+    });
+  } catch (err) {
+    catGameApiError = err;
+    console.error(`[CatActivityWeb] เปิดฐานข้อมูลการ์ดไม่สำเร็จ: ${err.message}`);
+  }
+  return catGameApi;
+}
+
+function catGameUser(req, res) {
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  if (!session?.user?.id) {
+    res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อน แล้วค่อยมาเปิดซองกัน' });
+    return null;
+  }
+  return session.user;
+}
+
+function catGameReply(res, out) {
+  if (!out) return res.status(503).json({ ok: false, error: 'เกมการ์ดแมวปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ลองเล่นผ่านคำสั่งบอทใน Discord แทนก่อนนะ' });
+  return res.status(out.ok ? 200 : 400).json(out);
+}
+
+app.get('/api/activity/state', catGameLimiter, (req, res) => {
+  const user = catGameUser(req, res);
+  if (!user) return;
+  catGameReply(res, getCatGameApi()?.getState(user));
+});
+
+for (const [route, action] of [
+  ['/api/activity/pack', (api, user, body) => api.openPack(user, { pullId: body?.pullId })],
+  ['/api/activity/daily', (api, user) => api.claimDaily(user)],
+  ['/api/activity/wishlist', (api, user, body) => api.toggleWishlist(user, { cardId: body?.cardId })]
+]) {
+  app.post(route, catGameLimiter, (req, res) => {
+    if (!isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+      return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+    }
+    const user = catGameUser(req, res);
+    if (!user) return;
+    const api = getCatGameApi();
+    catGameReply(res, api ? action(api, user, req.body) : null);
+  });
+}
+
 async function sendDailySalesReportIfNeeded(force = false) {
   const todayKey = getBangkokDateKey();
   const lastKey = adminUpgrade.getMetaValue('last_daily_report_date');
@@ -613,7 +679,10 @@ app.post('/api/admin/ai-support/knowledge', aiLimiter, (req, res) => {
   const actor = auth.getActorInfo(req);
   if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
   try {
-    res.json({ ok: true, result: aiSupport.ingestKnowledge(req.body || {}) });
+    const result = aiSupport.ingestKnowledge(req.body || {});
+    // งานไม่ผ่านต้องตอบ 400 ไม่ใช่ 200 ok ฝั่งเว็บจะได้ไม่โชว์ว่าสำเร็จ
+    if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh || 'ป้อนความรู้ไม่สำเร็จ', result });
+    res.json({ ok: true, result });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -636,6 +705,7 @@ app.post('/api/admin/ai-support/unanswered/:id/answer', aiLimiter, (req, res) =>
       answer: String(req.body?.answer || ''),
       answeredBy: String(actor.actorId || 'owner')
     });
+    if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh || 'บันทึกคำตอบไม่สำเร็จ', result });
     res.json({ ok: true, result });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -651,7 +721,9 @@ app.post('/api/admin/anti-raid/config', aiLimiter, (req, res) => {
   const actor = auth.getActorInfo(req);
   if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
   try {
-    res.json({ ok: true, config: antiRaid.setConfig(req.body || {}) });
+    const config = antiRaid.setConfig(req.body || {});
+    if (!config.ok) return res.status(400).json({ ok: false, error: config.reasonTh || 'ตั้งค่า Anti-Raid ไม่สำเร็จ', config });
+    res.json({ ok: true, config });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -4402,7 +4474,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
   try {
     const username = String(req.body?.username || 'meovv').trim().slice(0, 80) || 'meovv';
     const avatarUrl = publicOrigin
-      ? `${publicOrigin}/brand/meovv-avatar.png`
+      ? `${publicOrigin}/brand/meovv-avatar.svg`
       : undefined;
     const resp = await fetch(safeWebhookUrl, {
       method: 'POST',
@@ -4548,6 +4620,14 @@ async function startServer() {
       return res.status(404).json({ ok: false, error: 'ไม่พบเส้นทางนี้' });
     }
     if (kind === 'file') return res.status(404).end();
+    // พิมพ์ /STORE หรือ //ai มาผิด ให้พาไปหน้าเดิมแทนหน้า 404
+    if (kind === 'missing' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const canonical = canonicalRedirectPath(req.path, SEO_SLUGS);
+      if (canonical) {
+        const query = req.originalUrl.includes('?') ? `?${req.originalUrl.split('?')[1]}` : '';
+        return res.redirect(301, `${canonical}${query}`);
+      }
+    }
     if (kind === 'missing' && (req.method === 'GET' || req.method === 'HEAD')) {
       return res.status(404).type('html').send(renderNotFoundHtml(req.path));
     }

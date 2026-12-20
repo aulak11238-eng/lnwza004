@@ -19,7 +19,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
 import { uploadImageFile } from '../utils/imageUpload';
 import { exportDiscordEmbedJson, parseDiscordEmbedJson } from '../utils/embedJson';
 import {
@@ -71,12 +71,12 @@ const DRAFT_KEY = 'meovv_card_draft_v1';
 const PRESETS_KEY = 'meovv_card_presets_v1';
 
 const BANNER_PRESETS = [
-  { id: 'cosmos', label: 'Cosmos', url: '/banner/cosmos.png' },
-  { id: 'aurora', label: 'Aurora', url: '/banner/aurora.png' },
-  { id: 'grid', label: 'Cyber Grid', url: '/banner/grid.png' },
-  { id: 'nebula', label: 'Nebula', url: '/banner/nebula.png' },
-  { id: 'paw', label: 'meovv Paw', url: '/banner/paw.png' },
-  { id: 'glow', label: 'Minimal Glow', url: '/banner/glow.png' }
+  { id: 'cosmos', label: 'Cosmos', url: '/banner/cosmos.svg' },
+  { id: 'aurora', label: 'Aurora', url: '/banner/aurora.svg' },
+  { id: 'grid', label: 'Cyber Grid', url: '/banner/grid.svg' },
+  { id: 'nebula', label: 'Nebula', url: '/banner/nebula.svg' },
+  { id: 'paw', label: 'meovv Paw', url: '/banner/paw.svg' },
+  { id: 'glow', label: 'Minimal Glow', url: '/banner/glow.svg' }
 ];
 
 function normalizeButtons(raw: unknown): EmbedButton[] {
@@ -106,7 +106,7 @@ function createDefaultDraft(): CardDraft {
     description: 'สั่งซื้อสินค้าในร้าน เช็กคีย์ย้อนหลัง หรือตั้งค่าระบบขายยศประจำเซิร์ฟได้ตลอด 24 ชม.',
     color: '#e12d84',
     footer: 'meovv Discord Studio',
-    imageUrl: BRAND_COVER_GIF_URL,
+    imageUrl: BRAND_COVER_URL,
     fields: [
       { name: 'สินค้าในร้าน', value: 'คีย์ดิจิทัลพร้อมใช้และจัดเซิร์ฟเวอร์', inline: true },
       { name: 'ช่องทางชำระ', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }

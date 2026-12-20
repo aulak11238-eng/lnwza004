@@ -97,6 +97,10 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   if (clean === '/invite') return 'invite';
   if (clean === '/admin') return 'admin';
   if (clean === '/status') return 'status';
+  if (clean === '/activity') return 'activity';
+  // เปิดจาก Discord Activity: URL Mapping ชี้มาที่โดเมนหลัก Discord จะเติม
+  // frame_id มาให้ พาเข้าเกมการ์ดแมวเลย ไม่ต้องแก้ Mapping เป็นเส้นทางย่อย
+  if (new URLSearchParams(search).has('frame_id')) return 'activity';
   const params = new URLSearchParams(search);
   const view = params.get('view');
   if (view === 'ai') return 'ai';
@@ -128,6 +132,8 @@ function routeToPath(route: AppRoute, guildShopId = '', publicShopSlug = ''): st
       return '/admin';
     case 'status':
       return '/status';
+    case 'activity':
+      return '/activity';
     default:
       return '/store';
   }

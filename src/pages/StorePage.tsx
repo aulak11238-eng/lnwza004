@@ -65,7 +65,7 @@ import { FreeLibrary } from '../components/FreeLibrary';
 import { PricingCompare } from '../components/PricingCompare';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
-import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
 import { resolveProductImage } from '../utils/productMedia';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
@@ -721,7 +721,7 @@ export function StorePage() {
     Number(item.salePrice ?? item.price ?? 0);
 
   const resolveDecosImage = (item: XmDecosProduct): string =>
-    item.image || item.motionUrl || item.thumbUrl || item.assetUrl || '/banner/cosmos.png';
+    item.image || item.motionUrl || item.thumbUrl || item.assetUrl || '/banner/cosmos.svg';
 
   const handleInstantBuyDecos = (item: XmDecosProduct) => {
     setCheckoutItems([
@@ -1099,7 +1099,7 @@ export function StorePage() {
                 </div>
               )}
               <img
-                src={BRAND_COVER_GIF_URL}
+                src={BRAND_COVER_URL}
                 alt="ปกเว็บไซต์ meovv"
                 onLoad={() => setCoverLoaded(true)}
                 onError={() => setCoverLoaded(false)}

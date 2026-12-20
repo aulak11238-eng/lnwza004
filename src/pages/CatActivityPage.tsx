@@ -1,0 +1,463 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Cat, Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+
+// หน้าเกมการ์ดแมว Meow Claw Cards (/activity)
+// ตัวเลขทุกตัวมาจาก /api/activity/state ซึ่งอ่าน store เดียวกับคำสั่งบอท
+// หน้านี้ไม่คำนวณเหรียญ/อัตราออกเอง เปิดซอง-รับรายวัน- wishlist ยิง API จริงทุกครั้ง
+// เหรียญอุ้งเท้าเป็นเหรียญเกมล้วน แยกจากเงินจริง ถอน/แลกไม่ได้
+
+interface Rarity {
+  id: string;
+  label: string;
+  rate: number;
+  emoji: string;
+  points: number;
+  color: string;
+}
+
+interface CatCard {
+  id: string;
+  name: string;
+  rarity: string;
+  set: string;
+  season: string | null;
+  flavor: string;
+  count: number;
+  wishlist: boolean;
+  inPool: boolean;
+}
+
+interface GameState {
+  ok: boolean;
+  user: { id: string; username: string };
+  config: { packCost: number; cardsPerPack: number; dailyCoins: number; pityLimit: number };
+  rarities: Rarity[];
+  sets: Array<{ setId: string; label: string; bonusCoins: number; ownedCount: number; total: number; complete: boolean }>;
+  cards: CatCard[];
+  player: {
+    coins: number;
+    pity: number;
+    pityRemaining: number;
+    packsOpened: number;
+    score: number;
+    unique: number;
+    total: number;
+    setsComplete: number;
+    ownedInPool: number;
+    poolTotal: number;
+    dailyAvailable: boolean;
+    wishlist: string[];
+  };
+  season: {
+    id: string;
+    themeLabel: string;
+    themeDesc: string;
+    weekOfSeason: number;
+    lengthWeeks: number;
+    endsAtIso: string;
+    cardSeason: { id: string; label: string };
+  };
+  pass: {
+    level: number;
+    maxLevel: number;
+    xp: number;
+    xpToNextLevel: number;
+    premium: boolean;
+    unclaimedFree: number;
+    unclaimedPremium: number;
+  } | null;
+  titles: string[];
+  badges: string[];
+}
+
+interface DrawnCard extends Omit<CatCard, 'count' | 'wishlist' | 'inPool'> {
+  isNew: boolean;
+  pityTriggered: boolean;
+}
+
+type Filter = 'all' | 'owned' | 'missing' | 'wishlist';
+
+async function postJson(path: string, body: Record<string, unknown>) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.ok) throw new Error(json?.error || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
+  return json;
+}
+
+export function CatActivityPage() {
+  const { openAuthModal, showToast } = useApp();
+  const [state, setState] = useState<GameState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [needLogin, setNeedLogin] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [drawn, setDrawn] = useState<DrawnCard[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
+  // เปิดจากใน Discord (Activity) จะมี frame_id ติดมากับ URL
+  const inDiscord = useMemo(
+    () => new URLSearchParams(window.location.search).has('frame_id'),
+    []
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/activity/state', { cache: 'no-store' });
+      const json = await res.json().catch(() => null);
+      if (res.status === 401) {
+        setNeedLogin(true);
+        setState(null);
+        return;
+      }
+      if (!res.ok || !json?.ok) throw new Error(json?.error || 'โหลดเกมไม่สำเร็จ');
+      setNeedLogin(false);
+      setState(json as GameState);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const rarityById = useMemo(
+    () => Object.fromEntries((state?.rarities || []).map(r => [r.id, r])),
+    [state]
+  );
+  const setLabel = useMemo(
+    () => Object.fromEntries((state?.sets || []).map(s => [s.setId, s.label])),
+    [state]
+  );
+  const visibleCards = useMemo(() => {
+    const cards = state?.cards || [];
+    if (filter === 'owned') return cards.filter(c => c.count > 0);
+    if (filter === 'missing') return cards.filter(c => c.count === 0);
+    if (filter === 'wishlist') return cards.filter(c => c.wishlist);
+    return cards;
+  }, [state, filter]);
+
+  const run = async (key: string, fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(key);
+    try {
+      await fn();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'ทำรายการไม่สำเร็จ', 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const claimDaily = () => run('daily', async () => {
+    const out = await postJson('/api/activity/daily', {});
+    showToast(`รับเหรียญอุ้งเท้า ${out.granted} เหรียญแล้ว`, 'success');
+    await load();
+  });
+
+  const openPack = () => run('pack', async () => {
+    const pullId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `pull-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+    const out = await postJson('/api/activity/pack', { pullId });
+    setDrawn(out.cards as DrawnCard[]);
+    const bonus = (out.setBonuses || [])
+      .map((b: { label: string; bonusCoins: number }) => `เก็บครบชุด${b.label} +${b.bonusCoins} เหรียญ`)
+      .join(' · ');
+    showToast(bonus || 'เปิดซองแล้ว ดูการ์ดที่ได้ด้านล่างเลย', 'success');
+    await load();
+  });
+
+  const toggleWishlist = (card: CatCard) => run(`wish-${card.id}`, async () => {
+    const out = await postJson('/api/activity/wishlist', { cardId: card.id });
+    showToast(out.added ? `ใส่「${card.name}」เข้า wishlist แล้ว` : `เอา「${card.name}」ออกจาก wishlist แล้ว`, 'info');
+    await load();
+  });
+
+  if (loading && !state) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-16 text-center text-zinc-400">
+        <Loader2 className="mx-auto h-8 w-8 animate-spin text-pink-300" />
+        <p className="mt-3 text-sm">กำลังโหลดเกมการ์ดแมว…</p>
+      </div>
+    );
+  }
+
+  if (needLogin) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
+        <Cat className="mx-auto h-12 w-12 text-pink-300" />
+        <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดแมว Meow Claw Cards</h1>
+        <p className="mt-2 text-sm leading-6 text-zinc-400">
+          เข้าสู่ระบบด้วย Discord ก่อน แล้วเหรียญ การ์ด และคอลเลกชันจะตรงกับที่เล่นผ่านคำสั่งบอทเป๊ะ
+          {inDiscord && ' ถ้าเปิดจากใน Discord แล้วยังไม่เห็นชื่อตัวเอง ให้เปิดหน้านี้ในเบราว์เซอร์แล้วล็อกอินหนึ่งรอบก่อน'}
+        </p>
+        <button
+          type="button"
+          onClick={() => openAuthModal('เข้าสู่ระบบ Discord เพื่อเล่นเกมการ์ดแมว')}
+          className="mt-6 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-bold text-white hover:bg-pink-400 cursor-pointer"
+        >
+          เข้าสู่ระบบด้วย Discord
+        </button>
+      </div>
+    );
+  }
+
+  if (error || !state) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
+        <Cat className="mx-auto h-12 w-12 text-zinc-500" />
+        <p className="mt-4 text-sm text-zinc-300">{error || 'โหลดเกมไม่สำเร็จ'}</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-5 rounded-full border border-white/15 px-5 py-2 text-sm font-semibold text-zinc-200 hover:bg-white/10 cursor-pointer"
+        >
+          ลองโหลดใหม่
+        </button>
+      </div>
+    );
+  }
+
+  const { player, config, season, pass } = state;
+  const seasonEnds = new Date(season.endsAtIso).toLocaleDateString('th-TH', {
+    day: 'numeric', month: 'long', year: 'numeric'
+  });
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 md:py-10">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white">
+            <Cat className="h-7 w-7 text-pink-300" />
+            เกมการ์ดแมว
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            ซีซัน {season.id} · {season.themeLabel} — {season.themeDesc}
+            <span className="text-zinc-500"> · สัปดาห์ที่ {season.weekOfSeason}/{season.lengthWeeks} จบ {seasonEnds}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            การ์ดประจำช่วงนี้: ฤดู{season.cardSeason.label} · สะสมแล้ว {player.ownedInPool}/{player.poolTotal} แบบในพูลปัจจุบัน
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm font-bold text-amber-200">
+          <Coins className="h-4 w-4" />
+          {player.coins.toLocaleString('th-TH')} เหรียญอุ้งเท้า
+        </div>
+      </div>
+
+      {(state.titles.length > 0 || state.badges.length > 0) && (
+        <p className="mt-3 text-xs text-zinc-400">
+          {state.badges.join(' ')} {state.titles.join(' · ')}
+        </p>
+      )}
+
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: 'คะแนนนักสะสม', value: player.score.toLocaleString('th-TH') },
+          { label: 'การ์ดที่มี', value: `${player.unique} แบบ · ${player.total} ใบ` },
+          { label: 'เปิดซองไปแล้ว', value: `${player.packsOpened} ซอง` },
+          { label: 'การันตีหายากขึ้นไป', value: `อีก ${player.pityRemaining} ใบ` }
+        ].map(item => (
+          <div key={item.label} className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+            <p className="text-[11px] text-zinc-500">{item.label}</p>
+            <p className="mt-0.5 text-base font-bold text-white">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          type="button"
+          disabled={Boolean(busy) || !player.dailyAvailable}
+          onClick={claimDaily}
+          className="inline-flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500 cursor-pointer"
+        >
+          <Gift className="h-4 w-4" />
+          {player.dailyAvailable
+            ? `รับเหรียญฟรีวันนี้ +${config.dailyCoins}`
+            : 'วันนี้รับเหรียญฟรีไปแล้ว'}
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(busy) || player.coins < config.packCost}
+          onClick={openPack}
+          className="inline-flex items-center gap-2 rounded-full bg-pink-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-pink-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500 cursor-pointer"
+        >
+          {busy === 'pack' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageOpen className="h-4 w-4" />}
+          เปิดซอง {config.cardsPerPack} ใบ · {config.packCost} เหรียญ
+        </button>
+        {player.coins < config.packCost && (
+          <span className="self-center text-xs text-zinc-500">
+            เหรียญยังไม่พอเปิดซอง รับเหรียญฟรีรายวันก่อนได้เลย
+          </span>
+        )}
+      </div>
+
+      {drawn.length > 0 && (
+        <section className="mt-6 rounded-3xl border border-pink-300/25 bg-pink-400/[0.06] p-4">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+            <Sparkles className="h-4 w-4 text-pink-300" /> ซองล่าสุดที่เปิด
+          </h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            {drawn.map((card, i) => {
+              const rarity = rarityById[card.rarity];
+              return (
+                <div
+                  key={`${card.id}-${i}`}
+                  className="rounded-2xl border bg-black/30 p-4"
+                  style={{ borderColor: rarity?.color || 'rgba(255,255,255,0.15)' }}
+                >
+                  <p className="text-xs" style={{ color: rarity?.color }}>
+                    {rarity?.emoji} {rarity?.label}{card.isNew ? ' · ใบใหม่!' : ''}{card.pityTriggered ? ' · การันตี' : ''}
+                  </p>
+                  <p className="mt-1 font-bold text-white">{card.name}</p>
+                  <p className="mt-1 text-xs leading-5 text-zinc-400">{card.flavor}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="mt-6 rounded-3xl border border-white/10 bg-white/[0.04] p-4">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+          <Trophy className="h-4 w-4 text-amber-300" /> Battle Pass ซีซันนี้
+        </h2>
+        {pass ? (
+          <p className="mt-2 text-sm leading-6 text-zinc-300">
+            เลเวล {pass.level}/{pass.maxLevel} · XP {pass.xp}
+            {pass.xpToNextLevel > 0 && ` · อีก ${pass.xpToNextLevel} XP ขึ้นเลเวลถัดไป`}
+            {pass.premium ? ' · พรีเมียมเปิดอยู่' : ' · สายฟรี'}
+            {(pass.unclaimedFree + pass.unclaimedPremium) > 0
+              && ` · มีรางวัลรอเคลม ${pass.unclaimedFree + pass.unclaimedPremium} ขั้น ใช้คำสั่ง /cat_pass ใน Discord`}
+          </p>
+        ) : (
+          <p className="mt-2 text-sm leading-6 text-zinc-400">
+            ยังไม่มีข้อมูล pass ของซีซันนี้ ทำเควสผ่านคำสั่งบอทใน Discord
+            (เช็กอิน ตีบอส โหวตผลงาน) แล้ว XP จะมาโชว์ตรงนี้
+          </p>
+        )}
+      </section>
+
+      <section className="mt-6">
+        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+          <Layers className="h-4 w-4 text-sky-300" /> ชุดการ์ด
+          <span className="text-xs font-normal text-zinc-500">เก็บครบรับโบนัสเหรียญครั้งเดียวต่อชุด</span>
+        </h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {state.sets.map(set => (
+            <div key={set.setId} className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-white">{set.label}</p>
+                <p className="text-xs text-zinc-400">{set.ownedCount}/{set.total}</p>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-pink-400"
+                  style={{ width: `${set.total ? (set.ownedCount / set.total) * 100 : 0}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-zinc-500">
+                {set.complete ? 'ครบชุดแล้ว' : `ครบชุดรับ +${set.bonusCoins} เหรียญ`}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-white">คอลเลกชันของฉัน</h2>
+          <div className="flex gap-1.5">
+            {([
+              ['all', 'ทั้งหมด'],
+              ['owned', 'มีแล้ว'],
+              ['missing', 'ยังไม่มี'],
+              ['wishlist', 'wishlist']
+            ] as Array<[Filter, string]>).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setFilter(value)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer ${
+                  filter === value
+                    ? 'bg-white text-zinc-950'
+                    : 'border border-white/15 text-zinc-300 hover:bg-white/10'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {visibleCards.length === 0 ? (
+          <p className="mt-4 text-sm text-zinc-500">ยังไม่มีการ์ดในหมวดนี้ เปิดซองแรกกันเลย</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+            {visibleCards.map(card => {
+              const rarity = rarityById[card.rarity];
+              const owned = card.count > 0;
+              return (
+                <article
+                  key={card.id}
+                  className={`rounded-2xl border bg-white/[0.04] p-4 ${owned ? '' : 'opacity-55'}`}
+                  style={{ borderColor: owned ? rarity?.color : 'rgba(255,255,255,0.1)' }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-[11px] font-semibold" style={{ color: rarity?.color }}>
+                      {rarity?.emoji} {rarity?.label}
+                    </p>
+                    <button
+                      type="button"
+                      aria-label={card.wishlist ? `เอา ${card.name} ออกจาก wishlist` : `ใส่ ${card.name} เข้า wishlist`}
+                      disabled={Boolean(busy)}
+                      onClick={() => toggleWishlist(card)}
+                      className="cursor-pointer text-zinc-500 hover:text-pink-300 disabled:opacity-50"
+                    >
+                      <Heart className={`h-4 w-4 ${card.wishlist ? 'fill-pink-400 text-pink-400' : ''}`} />
+                    </button>
+                  </div>
+                  <h3 className="mt-1 text-sm font-bold leading-5 text-white">
+                    {owned ? card.name : '???'}
+                  </h3>
+                  <p className="mt-1 min-h-8 text-xs leading-4 text-zinc-400">
+                    {owned ? card.flavor : 'ยังไม่เคยได้ใบนี้'}
+                  </p>
+                  <p className="mt-2 text-[11px] text-zinc-500">
+                    ชุด{setLabel[card.set] || card.set}
+                    {card.season ? ' · การ์ดประจำฤดู' : ''}
+                    {!card.inPool && ' · ตอนนี้ไม่อยู่ในพูล'}
+                    {owned && ` · มี ${card.count} ใบ`}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <footer className="mt-10 border-t border-white/10 pt-4 text-xs leading-6 text-zinc-500">
+        <p>
+          อัตราออกการ์ด:{' '}
+          {state.rarities.map(r => `${r.label} ${r.rate}%`).join(' · ')}
+          {' '}· เปิดครบ {config.pityLimit} ใบโดยไม่ได้ระดับหายากขึ้นไป ใบสุดท้ายการันตีหายากขึ้นไป
+        </p>
+        <p>
+          เหรียญอุ้งเท้าเป็นเหรียญในเกมอย่างเดียว แยกจากเงินจริงและกระเป๋าร้านค้า
+          ถอนหรือแลกเป็นเงินจริงไม่ได้ และไม่มีการขายซองด้วยเงินจริง
+          เล่นสลับกับคำสั่งบอทใน Discord ได้ ข้อมูลชุดเดียวกัน
+        </p>
+      </footer>
+    </div>
+  );
+}

@@ -62,12 +62,18 @@ secret ไม่อยู่ในโค้ด/Git/แชต**
   บัญชีอายุ ≥ 3 วัน จัดอันดับคงที่ (โหวตมาก่อน เสมอให้ส่งก่อน) รางวัลอันดับ 1–3 คงที่
   500/300/200 เหรียญ + ฉายา ไม่จับสลาก
 
-## 5. Discord Activity (Embedded App SDK) — ⚠️ ยังใช้จริงไม่ได้
+## 5. Discord Activity — หน้าเกมเล่นในเบราว์เซอร์ได้แล้ว เปิดจากใน Discord รอตั้งค่า Portal
 
-รอบนี้ทำแค่โครงข้อมูล/สเปก: `buildActivityState()` (payload สถานะรวม JSON),
-`ACTIVITY_ROUTES` (สเปก endpoint 5 เส้น ใช้ Discord OAuth bearer),
-`buildLaunchActivityCallback()` (interaction callback type 12 LAUNCH_ACTIVITY),
-`activityReadiness()` เช็กความพร้อมเป็น boolean โดยไม่รับ/ไม่คืนค่า secret
+หน้าเกมจริงอยู่ที่ `/activity` (`src/pages/CatActivityPage.tsx`) เปิดซอง
+รับเหรียญรายวัน สะสมการ์ด wishlist ดูซีซัน/pass ได้ครบ
+เส้นทาง API ผูกเซิร์ฟเวอร์แล้วตาม `ACTIVITY_ROUTES` (state/pack/daily/wishlist)
+ตรรกะอยู่ `lib/catGameApi.js` ใช้ store การ์ด SQLite ตัวเดียวกับบอท
+ล็อกอินด้วย session Discord เดิมของเว็บ ตัวเลขทุกตัวมาจาก lib เดิม ไม่แต่งเพิ่ม
+เปิดจาก Discord จะมี `frame_id` ติดมากับ URL หน้าเว็บพาเข้าเกมให้เอง
+ที่ยังเหลือคือ Embedded App SDK ให้ล็อกอินใน Discord ได้โดยไม่ต้องออกไปเบราว์เซอร์
+กับตั้งค่า Portal ฝั่งผู้ใช้ตามคู่มือด้านล่าง
+เคลม pass/ตี raid/โหวต UGC ยังอยู่ฝั่งคำสั่งบอท เพราะสถานะ LiveOps
+อยู่ในไฟล์ที่บอทถือแคชไว้ ฝั่งเว็บอ่านอย่างเดียว ไม่เขียนทับ
 
 **สิ่งที่ผู้ใช้ต้องตั้งค่าเองใน Discord Developer Portal ก่อนจึงจะเปิดใช้ได้จริง**
 (โค้ดอ้างว่าใช้ได้ไม่ได้จนกว่าจะครบและทดสอบจริง):
@@ -115,4 +121,4 @@ secret ไม่อยู่ในโค้ด/Git/แชต**
 4. การ์ด/ฉายา/ตราจาก pass-UGC-ซีซัน ยังเป็น pending ใน ledger
    (store การ์ดเดิมไม่มี API มอบการ์ด — ต้องเพิ่ม API ฝั่ง catCards โดยเจ้าของไฟล์นั้น
    หรือมอบผ่านชั้นรวมระบบที่ถือ store ตัวเดียว)
-5. Activity frontend + endpoint จริง + ตั้งค่า Developer Portal (หัวข้อ 5)
+5. ตั้งค่า Developer Portal (ผู้ใช้ทำเอง) + Embedded App SDK ล็อกอินใน Discord (หัวข้อ 5)

@@ -32,7 +32,7 @@ body {
   overflow-x: clip;
 }
 
-/* Deep carbon studio canvas with soft luminous refraction blooms behind translucent glass */
+/* พื้นหลังเข้ม มีแสงสีจาง ๆ หลังแผงกระจก */
 .glass-backdrop {
   position: fixed;
   inset: 0;
@@ -45,7 +45,7 @@ body {
     radial-gradient(680px circle at 76% 84%, rgba(251, 191, 36, 0.075), transparent 60%);
 }
 
-/* Genuinely translucent frosted crystalline glass panels */
+/* แผงกระจกฝ้าโปร่งแสง */
 .glass-panel {
   background: var(--glass-surface);
   backdrop-filter: blur(28px) saturate(175%);
@@ -86,7 +86,7 @@ body {
   background: rgba(255, 255, 255, 0.085);
 }
 
-/* Signature luminous frosted-white pill CTA */
+/* ปุ่มหลักสีขาวทรงแคปซูล */
 .btn-glow-white {
   background: rgba(255, 255, 255, 0.94);
   color: #09090b;
@@ -129,7 +129,7 @@ body {
   transform: scale(1.06);
 }
 
-/* Detached Floating Tactile Pills: NO unified outer rail, each pill floats independently and expands when clicked/active */
+/* ปุ่มเมนูลอยแยกกันทีละเม็ด ไม่มีรางรวม ตัวที่เลือกอยู่จะกว้างขึ้น */
 @layer components {
   .tactile-group {
     display: inline-flex;
@@ -195,12 +195,12 @@ body {
     opacity: 0.58;
   }
 
-  /* Pressing makes the clicked button visibly larger */
+  /* กดแล้วปุ่มขยายให้เห็นชัดว่ากดติด */
   .tactile-btn:active {
     transform: scale(1.11) !important;
   }
 
-  /* Liquid-Glass Translucent Floating Mobile Dock */
+  /* แถบเมนูล่างบนมือถือ แบบกระจกโปร่ง */
   .glass-dock {
     display: inline-flex;
     align-items: center;
@@ -281,7 +281,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Homepage demo (cat card pack + server preview) pop-in */
+/* ตัวอย่างหน้าแรก (ซองการ์ดแมว + โครงเซิร์ฟ) เด้งเข้ามาตอนโหลด */
 @keyframes home-demo-pop {
   from {
     opacity: 0;
@@ -306,7 +306,7 @@ body {
   }
 }
 
-/* Loading skeleton: placeholder blocks instead of flashing wrong numbers */
+/* โครงรอโหลด แทนการโชว์เลขผิดแวบหนึ่ง */
 @keyframes skeleton-shimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
@@ -318,7 +318,7 @@ body {
   animation: skeleton-shimmer 1.4s linear infinite;
 }
 
-/* Hero cover placeholder: soft gradient + mascot, never a bare black box */
+/* ภาพปกตอนรอโหลด เป็นไล่สีกับมาสคอต ไม่ปล่อยเป็นกล่องดำ */
 .hero-cover-placeholder {
   background:
     radial-gradient(420px circle at 78% 18%, rgba(225, 45, 132, 0.35), transparent 60%),
@@ -326,7 +326,7 @@ body {
     linear-gradient(140deg, #241423 0%, #14121f 55%, #0d1526 100%);
 }
 
-/* Collapsible form groups (Card Studio) */
+/* กลุ่มฟอร์มพับได้ในสตูดิโอการ์ด */
 .fold-section > summary {
   cursor: pointer;
   list-style: none;
@@ -417,3 +417,21 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 /* ปุ่มขาวหลักลดแสงเรืองลง ให้ดูเป็นปุ่ม ไม่ใช่หลอดไฟ */
 .btn-glow-white { box-shadow: 0 8px 24px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255,255,255,1); }
 .btn-glow-white:hover { box-shadow: 0 10px 28px rgba(255, 255, 255, 0.22); }
+
+/* ลิงก์ข้ามเมนู ซ่อนไว้จนกว่าจะกด Tab มาถึง */
+.skip-link {
+  position: fixed;
+  top: -4rem;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.55rem 1.1rem;
+  border-radius: 999px;
+  background: #fafafa;
+  color: #18181b;
+  font-weight: 700;
+  font-size: 0.85rem;
+  transition: top 160ms ease;
+}
+.skip-link:focus-visible {
+  top: 1rem;
+}

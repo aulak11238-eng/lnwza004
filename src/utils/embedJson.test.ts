@@ -43,7 +43,7 @@ test('exportDiscordEmbedJson round-trips cleanly back through parseDiscordEmbedJ
     description: 'รายละเอียด',
     color: '#5865f2',
     footer: 'ท้ายการ์ด',
-    imageUrl: '/banner/cosmos.png',
+    imageUrl: '/banner/cosmos.svg',
     fields: [{ name: 'หมวด', value: 'ทั่วไป', inline: true }],
     buttons: [{ label: 'กดดู', url: 'https://discord.com' }]
   });

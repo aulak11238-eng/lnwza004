@@ -136,7 +136,7 @@ const EMPTY_STOCK_FORM: StockFormState = {
   warrantyDays: '0',
   badge: 'พร้อมส่ง',
   description: '',
-  image: '/banner/cosmos.png',
+  image: '/banner/cosmos.svg',
   roleId: '',
   unlimited: false,
   itemsText: ''
@@ -1589,7 +1589,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       warrantyDays: String(p.warrantyDays ?? 0),
       badge: p.badge || '',
       description: p.description || '',
-      image: p.image || '/banner/cosmos.png',
+      image: p.image || '/banner/cosmos.svg',
       roleId: p.roleId || '',
       unlimited: Boolean(p.unlimited),
       itemsText: Array.isArray(p.items) ? p.items.join('\n') : ''

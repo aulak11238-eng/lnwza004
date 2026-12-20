@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Terminal, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
 
 type CmdKey = '/meovv' | '/stock' | '/role_shop' | '/setup_shop' | '/ticket';
 
@@ -42,7 +42,7 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
   const [botTag, setBotTag] = useState('meovv');
   const [statusLabel, setStatusLabel] = useState('พร้อมเชิญเข้าเซิร์ฟเวอร์');
   const [inviteUrl, setInviteUrl] = useState('');
-  const [previewBanner, setPreviewBanner] = useState(BRAND_COVER_GIF_URL);
+  const [previewBanner, setPreviewBanner] = useState(BRAND_COVER_URL);
 
   useEffect(() => {
     fetch('/api/invite-config')
@@ -184,8 +184,8 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
                       alt="Preview"
                       referrerPolicy="no-referrer"
                       onError={() => {
-                        if (previewBanner !== BRAND_COVER_GIF_URL) {
-                          setPreviewBanner(BRAND_COVER_GIF_URL);
+                        if (previewBanner !== BRAND_COVER_URL) {
+                          setPreviewBanner(BRAND_COVER_URL);
                         }
                       }}
                       className="w-full h-24 object-cover rounded-lg bg-white/[0.04]"
