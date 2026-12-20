@@ -1,0 +1,549 @@
+// เทสต์จำลองคำสั่งบอทในเครื่องล้วน ๆ — ไม่ต่อ Discord ไม่ใช้ token จริง
+// ไม่แตะเซิร์ฟเวอร์/ข้อมูลจริง: ข้อมูลทุกอย่างลงโฟลเดอร์ชั่วคราว
+// config.json ตัวจริงไม่ถูกโหลดเลย (สกัด require ให้คืนค่าปลอม)
+// ช่องทางเงิน/สินค้าภายนอกถูกแทนด้วยของปลอมในไฟล์นี้ ไม่มีเครือข่ายออก
+//
+// รัน: node --test bot/simulated-commands.test.js
+//
+// ครอบคลุมชั้นปุ่ม/คำสั่ง (bot/XM_SYSTEM) ที่เทสต์ lib เดิมไม่ได้แตะ:
+// การ์ดแมว, ซีซัน/pass/raid/ประกวด, ร้านยศ (ปุ่มยศสิทธิ์สูงต้องถูกบล็อก),
+// ร้านสินค้าเดิม (ราคาหน้าปุ่มถูกแก้/เงินไม่พอ/ซื้อสำเร็จส่ง DM)
+// ส่วน /support กับกัน raid ตัวคำสั่งอยู่ใน bot/index.js ที่โหลดแยกไม่ได้
+// (ไฟล์นั้นล็อกอินบอทตอนโหลด) จึงจำลองที่ชั้นบริการด้วยข้อมูลรูปเดียวกับ
+// ที่บอทส่งผ่าน IPC จริง แล้วระบุไว้ชัดในชื่อเทสต์
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+
+// โฟลเดอร์ข้อมูลชั่วคราว ต้องตั้งก่อนโหลดโมดูลบอททุกตัว
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'meovv-bot-sim-'));
+process.env.MEOVV_XM_DATA_DIR = TMP;
+process.env.CAT_ACTIVITY_STATE_PATH = path.join(TMP, 'cat_activity.json');
+
+// ของปลอมแทนช่องทางภายนอก ปรับพฤติกรรมต่อเทสต์ผ่านตัวแปรนี้
+const fakeNet = {
+    product: null, // สินค้าที่ GetProduct จะคืน
+    buyResult: null // ผลที่ BuyProduct จะคืน
+};
+const originalLoad = Module._load;
+Module._load = function (request, ...rest) {
+    if (request.endsWith('config.json')) {
+        return { Color: '#e12d84', ProfitPercent: 0, Channel_Order_Customer: '', Channel_Order_Admin: '', Channel_Topup: '' };
+    }
+    if (request === 'papika-fetcher') {
+        return { PAPIKACHII_VOUCHER: async () => { throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง'); } };
+    }
+    if (request.includes('XM_API/XM_GetProduct')) {
+        return {
+            SearchProducts: async () => (fakeNet.product ? [fakeNet.product] : []),
+            GetProduct: async () => fakeNet.product,
+            salePrice: cost => Math.ceil(Number(cost) || 0)
+        };
+    }
+    if (request.includes('XM_API/XM_BuY')) {
+        return {
+            BuyProduct: async () => fakeNet.buyResult,
+            GetOrder: async () => ({ ok: false, code: 'order_not_found' })
+        };
+    }
+    if (request.includes('XM_API/XM_Balance')) return { GetApiBalance: async () => null };
+    if (request.includes('XM_API/XM_Client')) {
+        return { absolute: url => url || null, request: async () => { throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง'); } };
+    }
+    return originalLoad.call(this, request, ...rest);
+};
+
+const CatCards = require('./XM_SYSTEM/CatCards');
+const CatActivity = require('./XM_SYSTEM/CatActivity');
+const RoleShop = require('./XM_SYSTEM/RoleShop');
+const Shop = require('./XM_SYSTEM/Shop');
+const store = require('./XM_SYSTEM/XM_Store');
+
+const GUILD = '111111111111111111';
+const OLD_ACCOUNT = Date.now() - 400 * 86400000;
+const NEW_ACCOUNT = Date.now() - 3600000;
+let userSeq = 0;
+const nextUser = (createdTimestamp = OLD_ACCOUNT) => ({
+    id: String(200000000000000000n + BigInt(++userSeq)),
+    username: `sim${userSeq}`,
+    bot: false,
+    createdTimestamp,
+    displayAvatarURL: () => 'https://example.com/avatar.png'
+});
+
+// interaction ปลอม เก็บทุกอย่างที่ handler ตอบกลับไว้ตรวจ
+function fakeInteraction({
+    kind = 'command', commandName = '', customId = '', user = nextUser(),
+    guildId = GUILD, guild = null, member = null, admin = false,
+    subcommand = '', strings = {}, users = {}, booleans = {}, attachments = {},
+    values = [], fields = {}, client = null
+} = {}) {
+    const seen = { replies: [], edits: [], updates: [], modals: [], channelSends: [], dms: [] };
+    const interaction = {
+        kind, commandName, customId, user, guildId, guild, member, values,
+        replied: false, deferred: false,
+        memberPermissions: { has: () => admin },
+        options: {
+            getSubcommand: () => subcommand,
+            getString: name => (name in strings ? strings[name] : null),
+            getUser: name => (name in users ? users[name] : null),
+            getBoolean: name => (name in booleans ? booleans[name] : null),
+            getAttachment: name => (name in attachments ? attachments[name] : null)
+        },
+        fields: { getTextInputValue: name => fields[name] ?? '' },
+        message: { flags: { has: () => false }, components: [], edit: async () => null },
+        channel: { send: async payload => { seen.channelSends.push(payload); return { id: 'msg1' }; } },
+        client: client || {
+            users: { fetch: async () => null },
+            channels: { fetch: async () => null }
+        },
+        isChatInputCommand: () => kind === 'command',
+        isButton: () => kind === 'button',
+        isStringSelectMenu: () => kind === 'select',
+        isUserSelectMenu: () => false,
+        isModalSubmit: () => kind === 'modal',
+        reply: async payload => { seen.replies.push(payload); interaction.replied = true; return payload; },
+        editReply: async payload => { seen.edits.push(payload); return payload; },
+        update: async payload => { seen.updates.push(payload); return payload; },
+        followUp: async payload => { seen.replies.push(payload); return payload; },
+        deferReply: async () => { interaction.deferred = true; },
+        deferUpdate: async () => { interaction.deferred = true; },
+        showModal: async modal => { seen.modals.push(modal); return modal; }
+    };
+    return { interaction, seen };
+}
+const textOf = payload => {
+    if (!payload) return '';
+    if (typeof payload === 'string') return payload;
+    const embedText = (payload.embeds || []).map(e => JSON.stringify(e.data || e)).join('\n');
+    return `${payload.content || ''}\n${embedText}`;
+};
+const allText = seen => [...seen.replies, ...seen.edits, ...seen.updates].map(textOf).join('\n');
+
+test.after(async () => {
+    const shared = await CatCards.getSharedStore().catch(() => null);
+    shared?.close?.();
+    fs.rmSync(TMP, { recursive: true, force: true });
+});
+
+// ---------- การ์ดแมว ----------
+
+test('การ์ดแมว: /cat_daily รับเหรียญได้วันละครั้ง กดซ้ำวันเดิมไม่ได้', async () => {
+    const user = nextUser();
+    const first = fakeInteraction({ commandName: 'cat_daily', user });
+    await CatCards.Handle(first.interaction);
+    assert.match(allText(first.seen), /\+180/);
+
+    const again = fakeInteraction({ commandName: 'cat_daily', user });
+    await CatCards.Handle(again.interaction);
+    assert.match(allText(again.seen), /วันนี้รับเหรียญฟรีไปแล้ว/);
+
+    const coins = fakeInteraction({ commandName: 'cat_coins', user });
+    await CatCards.Handle(coins.interaction);
+    assert.match(allText(coins.seen), /คงเหลือ \*\*180\*\*/);
+});
+
+test('การ์ดแมว: บัญชีใหม่เกินไปรับเหรียญฟรีไม่ได้ (กันปั๊มหลายบัญชี)', async () => {
+    const user = nextUser(NEW_ACCOUNT);
+    const daily = fakeInteraction({ commandName: 'cat_daily', user });
+    await CatCards.Handle(daily.interaction);
+    assert.match(allText(daily.seen), /อายุอย่างน้อย 3 วัน/);
+});
+
+test('การ์ดแมว: /cat_pack เปิดซองหักเหรียญ เหรียญไม่พอเปิดไม่ได้', async () => {
+    const rich = nextUser();
+    await CatCards.Handle(fakeInteraction({ commandName: 'cat_daily', user: rich }).interaction);
+    const pack = fakeInteraction({ commandName: 'cat_pack', user: rich });
+    await CatCards.Handle(pack.interaction);
+    assert.match(allText(pack.seen), /เปิดซอง Meow Claw Cards/);
+    assert.match(allText(pack.seen), /"value":"120"/); // 180 - 60
+
+    const broke = nextUser();
+    const denied = fakeInteraction({ commandName: 'cat_pack', user: broke });
+    await CatCards.Handle(denied.interaction);
+    assert.match(allText(denied.seen), /เหรียญอุ้งเท้าไม่พอ/);
+});
+
+test('การ์ดแมว: ปุ่มเปิดซองของคนอื่นกดแทนไม่ได้ เจ้าของกดได้', async () => {
+    const owner = nextUser();
+    await CatCards.Handle(fakeInteraction({ commandName: 'cat_daily', user: owner }).interaction);
+
+    const stranger = fakeInteraction({ kind: 'button', customId: `cc_open:${owner.id}`, user: nextUser() });
+    await CatCards.Handle(stranger.interaction);
+    assert.match(allText(stranger.seen), /ปุ่มนี้เป็นของเจ้าของซองเท่านั้น/);
+
+    const own = fakeInteraction({ kind: 'button', customId: `cc_open:${owner.id}`, user: owner });
+    await CatCards.Handle(own.interaction);
+    assert.equal(own.seen.updates.length, 1);
+    assert.match(allText(own.seen), /เปิดซอง Meow Claw Cards/);
+});
+
+test('การ์ดแมว: wishlist เพิ่ม/ดู/เอาออก และคอลเลกชัน/อันดับตอบได้', async () => {
+    const user = nextUser();
+    const add = fakeInteraction({
+        commandName: 'cat_wishlist', subcommand: 'add', user, strings: { 'การ์ด': 'มะลิ' }
+    });
+    await CatCards.Handle(add.interaction);
+    assert.match(allText(add.seen), /เพิ่ม .* เข้า wishlist แล้ว/);
+
+    const list = fakeInteraction({ commandName: 'cat_wishlist', subcommand: 'list', user });
+    await CatCards.Handle(list.interaction);
+    assert.match(allText(list.seen), /มะลิ/);
+
+    const remove = fakeInteraction({
+        commandName: 'cat_wishlist', subcommand: 'remove', user, strings: { 'การ์ด': 'มะลิ' }
+    });
+    await CatCards.Handle(remove.interaction);
+    assert.match(allText(remove.seen), /ออกจาก wishlist แล้ว/);
+
+    const collection = fakeInteraction({ commandName: 'cat_collection', user });
+    await CatCards.Handle(collection.interaction);
+    assert.match(allText(collection.seen), /คอลเลกชันการ์ดแมว/);
+
+    const top = fakeInteraction({ commandName: 'cat_top', user });
+    await CatCards.Handle(top.interaction);
+    assert.match(allText(top.seen), /อันดับนักสะสม/);
+});
+
+test('การ์ดแมว: เทรดกับบอท/ตัวเอง/การ์ดที่ไม่มี ถูกปฏิเสธ คำสั่งอื่น handler ไม่ยุ่ง', async () => {
+    const user = nextUser();
+    const botUser = { ...nextUser(), bot: true };
+    const toBot = fakeInteraction({
+        commandName: 'cat_trade', subcommand: 'propose', user,
+        users: { 'สมาชิก': botUser }, strings: { 'การ์ดของฉัน': 'มะลิ', 'การ์ดที่ขอ': 'มะลิ' }
+    });
+    await CatCards.Handle(toBot.interaction);
+    assert.match(allText(toBot.seen), /เทรดกับบอทไม่ได้/);
+
+    const noCard = fakeInteraction({
+        commandName: 'cat_trade', subcommand: 'propose', user,
+        users: { 'สมาชิก': nextUser() }, strings: { 'การ์ดของฉัน': 'มะลิ', 'การ์ดที่ขอ': 'มะลิ' }
+    });
+    await CatCards.Handle(noCard.interaction);
+    assert.match(allText(noCard.seen), /คุณไม่มีการ์ด/);
+
+    const other = fakeInteraction({ commandName: 'meovv', user });
+    await CatCards.Handle(other.interaction);
+    assert.equal(other.seen.replies.length, 0);
+});
+
+// ---------- ซีซัน / pass / raid / ประกวด ----------
+
+test('ซีซัน/pass: ดูซีซัน เช็กอินได้ XP ครั้งเดียว เคลมรางวัลแล้วเคลมซ้ำไม่ได้', async () => {
+    const user = nextUser();
+    const season = fakeInteraction({ commandName: 'cat_season', subcommand: 'view', user });
+    await CatActivity.Handle(season.interaction);
+    assert.match(allText(season.seen), /ซีซัน/);
+
+    const checkin = fakeInteraction({ commandName: 'cat_pass', subcommand: 'checkin', user });
+    await CatActivity.Handle(checkin.interaction);
+    assert.match(allText(checkin.seen), /เช็กอินแล้ว \+20 XP/);
+
+    const again = fakeInteraction({ commandName: 'cat_pass', subcommand: 'checkin', user });
+    await CatActivity.Handle(again.interaction);
+    assert.doesNotMatch(allText(again.seen), /เช็กอินแล้ว/);
+
+    const claim = fakeInteraction({ commandName: 'cat_pass', subcommand: 'claim', user });
+    await CatActivity.Handle(claim.interaction);
+    assert.match(allText(claim.seen), /เคลมรางวัล pass แล้ว/);
+
+    const reclaim = fakeInteraction({ commandName: 'cat_pass', subcommand: 'claim', user });
+    await CatActivity.Handle(reclaim.interaction);
+    assert.match(allText(reclaim.seen), /ยังไม่มีรางวัลรอเคลม/);
+});
+
+test('raid: คนธรรมดาเปิด/ปิดไม่ได้ แอดมินเปิดได้ ตีซ้ำติดคูลดาวน์ ปิดก่อนบอสตายไม่ได้', async () => {
+    const player = nextUser();
+    const deniedStart = fakeInteraction({
+        commandName: 'cat_raid', subcommand: 'start', user: player,
+        strings: { 'บอส': 'market_rat_king' }
+    });
+    await CatActivity.Handle(deniedStart.interaction);
+    assert.match(allText(deniedStart.seen), /เฉพาะแอดมิน/);
+
+    const start = fakeInteraction({
+        commandName: 'cat_raid', subcommand: 'start', user: nextUser(), admin: true,
+        strings: { 'บอส': 'market_rat_king' }
+    });
+    await CatActivity.Handle(start.interaction);
+    assert.match(allText(start.seen), /เปิด raid แล้ว/);
+
+    const hit = fakeInteraction({ commandName: 'cat_raid', subcommand: 'attack', user: player });
+    await CatActivity.Handle(hit.interaction);
+    assert.match(allText(hit.seen), /ดาเมจ \d+/);
+
+    const hitAgain = fakeInteraction({ commandName: 'cat_raid', subcommand: 'attack', user: player });
+    await CatActivity.Handle(hitAgain.interaction);
+    assert.doesNotMatch(allText(hitAgain.seen), /💥 ตี/);
+
+    const status = fakeInteraction({ commandName: 'cat_raid', subcommand: 'status', user: player });
+    await CatActivity.Handle(status.interaction);
+    assert.match(allText(status.seen), /HP \*\*\d+\/5000\*\*/);
+
+    const deniedFinalize = fakeInteraction({ commandName: 'cat_raid', subcommand: 'finalize', user: player });
+    await CatActivity.Handle(deniedFinalize.interaction);
+    assert.match(allText(deniedFinalize.seen), /เฉพาะแอดมิน/);
+
+    // บอสยังไม่ตายและยังไม่หมดเวลา แอดมินปิดก่อนเพื่อแจกรางวัลไม่ได้
+    const finalize = fakeInteraction({
+        commandName: 'cat_raid', subcommand: 'finalize', user: nextUser(), admin: true
+    });
+    await CatActivity.Handle(finalize.interaction);
+    assert.match(allText(finalize.seen), /raid ยังไม่จบ/);
+});
+
+test('ประกวด UGC: ส่งแล้วรอตรวจ ช่วงส่งผลงานโหวตไม่ได้แม้แอดมินอนุมัติแล้ว', async () => {
+    const author = nextUser();
+    const deniedStart = fakeInteraction({
+        commandName: 'cat_ugc', subcommand: 'start', user: author,
+        strings: { 'หัวข้อ': 'แมวตลาดเช้า' }
+    });
+    await CatActivity.Handle(deniedStart.interaction);
+    assert.match(allText(deniedStart.seen), /เฉพาะแอดมิน/);
+
+    const admin = nextUser();
+    const start = fakeInteraction({
+        commandName: 'cat_ugc', subcommand: 'start', user: admin, admin: true,
+        strings: { 'หัวข้อ': 'แมวตลาดเช้า' }
+    });
+    await CatActivity.Handle(start.interaction);
+    assert.match(allText(start.seen), /เปิดประกวด/);
+
+    const submit = fakeInteraction({
+        commandName: 'cat_ugc', subcommand: 'submit', user: author,
+        strings: { 'ชื่อการ์ด': 'แมวขายผัก', 'คำอธิบาย': 'วาดเองจากแมวแถวบ้าน' },
+        booleans: { 'ยืนยันต้นฉบับ': true },
+        attachments: { 'ภาพผลงาน': { id: 'att-sim-1' } }
+    });
+    await CatActivity.Handle(submit.interaction);
+    assert.match(allText(submit.seen), /รอแอดมินตรวจ/);
+    const entryId = allText(submit.seen).match(/รหัส \*\*(e\d+)\*\*/)[1];
+
+    const earlyVote = fakeInteraction({
+        commandName: 'cat_ugc', subcommand: 'vote', user: nextUser(),
+        strings: { 'รหัสผลงาน': entryId }
+    });
+    await CatActivity.Handle(earlyVote.interaction);
+    assert.doesNotMatch(allText(earlyVote.seen), /🗳️ โหวตแล้ว/);
+
+    const review = fakeInteraction({
+        commandName: 'cat_ugc', subcommand: 'review', user: admin, admin: true,
+        strings: { 'รหัสผลงาน': entryId }, booleans: { 'อนุมัติ': true }
+    });
+    await CatActivity.Handle(review.interaction);
+    assert.match(allText(review.seen), /approved/);
+
+    // ยังอยู่ในช่วงส่งผลงาน (7 วันแรก) โหวตยังไม่เปิด แม้ผลงานอนุมัติแล้ว
+    // โหวตสำเร็จ/โหวตซ้ำ/โหวตตัวเองในช่วงโหวตจริงครอบคลุมใน lib/catActivity.test.js
+    for (const voter of [nextUser(), author]) {
+        const vote = fakeInteraction({
+            commandName: 'cat_ugc', subcommand: 'vote', user: voter,
+            strings: { 'รหัสผลงาน': entryId }
+        });
+        await CatActivity.Handle(vote.interaction);
+        assert.match(allText(vote.seen), /ยังไม่ถึงช่วงโหวต/);
+    }
+});
+
+// ---------- ร้านยศ: ปุ่มยศสิทธิ์สูงต้องถูกบล็อก ----------
+
+function writeRoleShopSettings(items) {
+    fs.writeFileSync(path.join(TMP, 'guild_settings.json'), JSON.stringify({
+        [GUILD]: { walletPhone: '0812345678', roleShopItems: items }
+    }));
+}
+function fakeGuildWithRole(role, { alreadyHas = false } = {}) {
+    const added = [];
+    const guild = {
+        id: GUILD, name: 'เซิร์ฟจำลอง',
+        roles: { cache: new Map([[role.id, role]]), fetch: async () => role },
+        members: { me: { roles: { highest: { position: 50 } } } }
+    };
+    const member = {
+        roles: {
+            cache: { has: () => alreadyHas },
+            add: async r => { added.push(r.id); }
+        }
+    };
+    return { guild, member, added };
+}
+async function pressBuyRole({ role, price = 59, balance = 100, alreadyHas = false }) {
+    const user = nextUser();
+    writeRoleShopSettings([{ id: 'item1', title: role.name, roleId: role.id, price }]);
+    store.set('guild_balances', `${GUILD}:${user.id}`, balance);
+    const { guild, member, added } = fakeGuildWithRole(role, { alreadyHas });
+    const press = fakeInteraction({
+        kind: 'button', customId: 'meovv_roleshop_buy:item1', user, guild, member
+    });
+    await RoleShop.Handle(press.interaction);
+    return { ...press, user, added, balanceAfter: RoleShop.getGuildBalance(GUILD, user.id) };
+}
+
+test('ร้านยศ: ปุ่มซื้อยศสิทธิ์ผู้ดูแลทุกแบบถูกบล็อก ไม่หักเงิน ไม่มอบยศ', async () => {
+    const dangerous = [
+        ['Administrator', 1n << 3n], ['ManageRoles', 1n << 28n],
+        ['ManageChannels', 1n << 4n], ['ManageGuild', 1n << 5n],
+        ['BanMembers', 1n << 2n], ['KickMembers', 1n << 1n],
+        ['ManageWebhooks', 1n << 29n]
+    ];
+    for (const [name, bit] of dangerous) {
+        const role = { id: '333333333333333333', name, position: 10, managed: false, permissions: { bitfield: bit } };
+        const out = await pressBuyRole({ role });
+        assert.match(allText(out.seen), /สิทธิ์ผู้ดูแล/, name);
+        assert.deepEqual(out.added, [], name);
+        assert.equal(out.balanceAfter, 100, name);
+    }
+    // @everyone กับยศที่บอทอื่นจัดการ ก็ขายไม่ได้เหมือนกัน
+    for (const role of [
+        { id: GUILD, name: '@everyone', position: 0, managed: false, permissions: { bitfield: 0n } },
+        { id: '333333333333333333', name: 'BotRole', position: 10, managed: true, permissions: { bitfield: 0n } }
+    ]) {
+        const out = await pressBuyRole({ role });
+        assert.deepEqual(out.added, [], role.name);
+        assert.equal(out.balanceAfter, 100, role.name);
+    }
+});
+
+test('ร้านยศ: ยศธรรมดาซื้อได้หักเงินถูก เงินไม่พอ/มียศอยู่แล้วไม่หัก', async () => {
+    const vip = { id: '444444444444444444', name: 'VIP', position: 5, managed: false, permissions: { bitfield: (1n << 11n) | (1n << 10n) } };
+
+    const bought = await pressBuyRole({ role: vip, price: 59, balance: 100 });
+    assert.match(allText(bought.seen), /ซื้อ \*\*VIP\*\* สำเร็จ/);
+    assert.deepEqual(bought.added, [vip.id]);
+    assert.equal(bought.balanceAfter, 41);
+
+    const poor = await pressBuyRole({ role: vip, price: 59, balance: 10 });
+    assert.match(allText(poor.seen), /ยอดเงินในเซิร์ฟนี้ไม่พอ/);
+    assert.deepEqual(poor.added, []);
+    assert.equal(poor.balanceAfter, 10);
+
+    const has = await pressBuyRole({ role: vip, price: 59, balance: 100, alreadyHas: true });
+    assert.match(allText(has.seen), /มียศ .* อยู่แล้ว/);
+    assert.deepEqual(has.added, []);
+    assert.equal(has.balanceAfter, 100);
+});
+
+test('ร้านยศ: เลือกจากเมนูแล้วได้ปุ่มซื้อผูกกับรายการนั้น เช็กยอดปุ่มตอบถูก', async () => {
+    const user = nextUser();
+    writeRoleShopSettings([{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]);
+    store.set('guild_balances', `${GUILD}:${user.id}`, 80);
+
+    const pick = fakeInteraction({
+        kind: 'select', customId: 'meovv_roleshop_pick', user, values: ['vip1']
+    });
+    await RoleShop.Handle(pick.interaction);
+    const buttons = pick.seen.replies[0].components[0].components.map(b => b.data.custom_id);
+    assert.deepEqual(buttons, ['meovv_roleshop_buy:vip1', 'meovv_roleshop_voucher:vip1']);
+
+    const bal = fakeInteraction({ kind: 'button', customId: 'meovv_guild_bal', user });
+    await RoleShop.Handle(bal.interaction);
+    assert.match(allText(bal.seen), /80\.00 บาท/);
+});
+
+// ---------- ร้านสินค้าเดิม ----------
+
+const fakeProduct = {
+    id: 'p1', name_th: 'กรอบทดสอบ', type_label: 'กรอบโปรไฟล์',
+    collection_name: 'ชุดจำลอง', price: 100, available: true
+};
+
+test('ร้านค้า: ราคาบนปุ่มถูกแก้ให้ถูกลง ระบบไม่ขายตามราคาปลอม', async () => {
+    fakeNet.product = fakeProduct;
+    const user = nextUser();
+    store.set('balance', user.id, 500);
+    const press = fakeInteraction({ kind: 'button', customId: 'xm_buy:1:p1', user });
+    await Shop.Handle(press.interaction);
+    assert.match(allText(press.seen), /ราคาเปลี่ยน/);
+    assert.equal(store.GetBalance(user.id), 500);
+    assert.deepEqual(store.read('orders_pending'), {});
+});
+
+test('ร้านค้า: เงินไม่พอซื้อไม่ได้ เงินพอซื้อสำเร็จหักเงินและส่งของทาง DM', async () => {
+    fakeNet.product = fakeProduct;
+    fakeNet.buyResult = { ok: true, data: { status: 'success', id: 'api1', gifts: ['CODE-SIM-1'] } };
+
+    const poor = nextUser();
+    store.set('balance', poor.id, 10);
+    const denied = fakeInteraction({ kind: 'button', customId: 'xm_buy:100:p1', user: poor });
+    await Shop.Handle(denied.interaction);
+    assert.match(allText(denied.seen), /ยอดเงินไม่พอ/);
+    assert.equal(store.GetBalance(poor.id), 10);
+
+    const buyer = nextUser();
+    store.set('balance', buyer.id, 150);
+    const dms = [];
+    const press = fakeInteraction({
+        kind: 'button', customId: 'xm_buy:100:p1', user: buyer,
+        client: {
+            users: { fetch: async () => ({ send: async text => { dms.push(text); } }) },
+            channels: { fetch: async () => null }
+        }
+    });
+    await Shop.Handle(press.interaction);
+    assert.equal(store.GetBalance(buyer.id), 50);
+    assert.equal(dms.length, 1);
+    assert.match(dms[0], /CODE-SIM-1/);
+    assert.equal(Object.keys(store.read('orders_success')).length, 1);
+});
+
+test('ร้านค้า: ปุ่มเช็กยอดตอบยอดของตัวเอง', async () => {
+    const user = nextUser();
+    store.set('balance', user.id, 77);
+    const press = fakeInteraction({ kind: 'button', customId: 'xm_balance', user });
+    await Shop.Handle(press.interaction);
+    assert.match(allText(press.seen), /ยอดเงิน 77\.00 บ\./);
+});
+
+// ---------- ซัพพอร์ต / กัน raid (ชั้นบริการ รูปข้อมูลเดียวกับที่บอทส่ง) ----------
+
+test('ซัพพอร์ต: คำถามราคาตอบเองพร้อมแหล่งอ้างอิง เรื่องคืนเงินส่งต่อทีมงานเสมอ', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const { createAiSupport, seedSupportKnowledge } = await import('../lib/aiSupport.js');
+    const support = createAiSupport(new DatabaseSync(':memory:'));
+    seedSupportKnowledge(support, GUILD);
+
+    // รูปเดียวกับที่คำสั่ง /support ส่งผ่าน IPC: guildId + userId + question
+    const price = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'ราคา Pro เท่าไหร่' });
+    assert.equal(price.handoff, false);
+    assert.match(price.answer, /149 บาท/);
+    assert.ok(price.citations.length > 0);
+    assert.ok(price.confidence >= 0.55);
+
+    const refund = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'ขอคืนเงินได้ไหม' });
+    assert.equal(refund.handoff, true);
+
+    const unknown = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'เลี้ยงแมวพันธุ์ไหนดีสำหรับคอนโด' });
+    assert.equal(unknown.handoff, true);
+});
+
+test('กัน raid: โพสต์ห้องล่อ/บัญชีใหม่ชวนของฟรีเสี่ยงสูงแต่ไม่แบนเอง สมาชิกปกติผ่าน', async () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const { createAntiRaid } = await import('../lib/antiRaid.js');
+    const antiRaid = createAntiRaid(new DatabaseSync(':memory:'));
+    const honeypot = '555555555555555555';
+    antiRaid.setConfig({ guildId: GUILD, honeypotChannelIds: [honeypot] });
+
+    const hit = antiRaid.evaluateMessage({
+        guildId: GUILD, userId: nextUser().id, channelId: honeypot,
+        content: 'สวัสดีครับ', accountCreatedAtMs: OLD_ACCOUNT, isAdmin: false
+    });
+    assert.ok(hit.riskScore >= 50);
+    assert.equal(hit.autoExecutable, false);
+    assert.equal(hit.banSuggested, false);
+
+    const raidJoin = antiRaid.evaluateJoin({
+        guildId: GUILD, userId: nextUser().id, username: 'free nitro gift',
+        accountCreatedAtMs: NEW_ACCOUNT, hasAvatar: false, isBot: false
+    });
+    assert.ok(['timeout_recommended', 'alert_admin'].includes(raidJoin.action));
+    assert.equal(raidJoin.autoExecutable, false);
+
+    const normal = antiRaid.evaluateJoin({
+        guildId: GUILD, userId: nextUser().id, username: 'somchai',
+        accountCreatedAtMs: OLD_ACCOUNT, hasAvatar: true, isBot: false
+    });
+    assert.equal(normal.action, 'none');
+});

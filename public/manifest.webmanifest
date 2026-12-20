@@ -1,8 +1,8 @@
 {
   "name": "meovv Discord Studio",
   "short_name": "meovv Studio",
-  "version": "2.0.0",
-  "description": "ออกแบบเซิร์ฟเวอร์ Discord สร้างบอท Embed ร้านค้าอัตโนมัติ และจัดการออเดอร์ครบวงจร",
+  "version": "2.9.0",
+  "description": "จัดเซิร์ฟเวอร์ Discord ทำการ์ดประกาศ เปิดร้านขายของในเซิร์ฟ และดูออเดอร์",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0c0a0f",

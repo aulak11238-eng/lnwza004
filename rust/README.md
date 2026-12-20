@@ -3,8 +3,21 @@
 บริการแยกตัวแรกที่ดึงออกจาก Node เดิมทีละชิ้น ไม่รีไรต์ทั้งระบบ
 แผนภาพรวมและลำดับการย้ายอยู่ที่ [`../docs/RUST-MIGRATION.md`](../docs/RUST-MIGRATION.md)
 
-รอบนี้เพิ่ม: **SQLite ถาวร** สำหรับ ledger, **auth token** (hash + เทียบคงที่เวลา),
+รอบก่อน: **SQLite ถาวร** สำหรับ ledger, **auth token** (hash + เทียบคงที่เวลา),
 **โหมดเงาเทียบยอด (shadow compare)** และ **idempotency ถาวรข้าม restart**
+
+รอบสิบเพิ่มสามชิ้นตามลำดับในแผนย้าย ทุกชิ้นยังไม่เชื่อมระบบเดิม ย้อนกลับได้โดยไม่เรียกใช้:
+
+- **โควตา AI ราย guild ตามแพ็ก** (`ai_quota.rs`) ตัวเลขแพ็กตรง `lib/aiQuota.js`
+  รอบ 30 วัน หัก/คืนโทเคนได้ ส่วน router เดิมเติม: เจ้าตอบ 429 พักทันทีไม่รอครบ
+  threshold และงบรายวันล้างเองเมื่อข้ามเที่ยงคืนเวลาไทย
+- **ตัวตรวจสลิปเชิงโครงสร้าง** (`slip.rs`) แกะ Mini-QR + CRC16 ตรวจสี่ชั้น
+  ผู้รับ/ยอด/ซ้ำ/เวลา รายงานอย่างเดียว `decidesMoney: false` เสมอ
+  ระบบหลักยังเป็นคนตัดสินเงิน ต่างจาก Node จุดเดียวโดยตั้งใจ:
+  ยังไม่ตั้งชื่อผู้รับร้าน = ส่งตรวจมือ ไม่ปล่อยผ่านอัตโนมัติ
+- **คิวงานพื้นหลังเก็บถาวร** (`queue.rs`) SQLite ไฟล์แยกได้หรือใช้ไฟล์ร่วม
+  idempotency key กันงานซ้ำ lease กัน worker ตายกลางทาง retry ถอยหลัง
+  30 วิ→1 ชม. ครบครั้งไปกอง dead ให้คนดู payload ห้ามใส่ secret
 
 ## โครงสร้าง
 
@@ -17,7 +30,10 @@ rust/
     src/store.rs        # ชั้นถาวร SQLite (rusqlite bundled) + บันทึกรายงาน shadow
     src/auth.rs         # auth token: เก็บเฉพาะ SHA-256 hash เทียบ constant-time
     src/shadow.rs       # เทียบยอดกับระบบเดิม รายงานส่วนต่าง ไม่แตะเงินจริง
-    src/ai_router.rs    # AI router policy (เรียงเจ้า, circuit breaker, งบโทเคน)
+    src/ai_router.rs    # AI router policy (เรียงเจ้า, circuit breaker, งบโทเคนรายวัน)
+    src/ai_quota.rs     # โควตา AI ราย guild ตามแพ็ก (รอบ 30 วัน)
+    src/slip.rs         # ตรวจสลิปเชิงโครงสร้างสี่ชั้น ไม่ตัดสินเงินแทนระบบหลัก
+    src/queue.rs        # คิวงานพื้นหลัง SQLite (lease/backoff/dead-letter)
     src/main.rs         # binary: demo / HTTP service เมื่อเปิด feature http
 ```
 
@@ -27,9 +43,9 @@ rust/
 
 ```bash
 cd rust
-cargo test                    # unit test ทั้งหมด (ledger/store/auth/shadow/ai)
+cargo test                    # unit test ทั้งหมด (49 ตัว)
 cargo run                     # สาธิต ledger + รายชื่อเจ้า AI แล้วจบ
-cargo test --features http    # เทสต์พร้อม HTTP service (axum) รวมเทสต์ auth/shadow
+cargo test --features http    # เทสต์พร้อม HTTP service (axum) รวม auth/shadow/slip
 ```
 
 เปิด HTTP service (ภายในเท่านั้น):
@@ -55,8 +71,8 @@ env ทั้งหมด:
 - ตั้ง token ไว้: ทุก endpoint `/v1/*` ต้องส่ง header `Authorization: Bearer <token>`
   (หรือ `X-Meovv-Token: <token>`) ไม่มี/ผิด = `401` ส่วน `/health` เปิดเสมอ
 - ไม่ตั้ง token: อนุญาตเฉพาะ bind loopback (bind ออกเครือข่ายจะปฏิเสธตั้งแต่เปิด)
-  endpoint เดิมใช้ได้เพื่อพัฒนาในเครื่อง แต่ **shadow compare ปิดตาย `503`**
-  เพราะเปิดให้เฉพาะผู้มี auth เท่านั้น
+  endpoint เดิมใช้ได้เพื่อพัฒนาในเครื่อง แต่ **shadow compare กับ slip check
+  ปิดตาย `503`** เพราะเปิดให้เฉพาะผู้มี auth เท่านั้น
 - token เก็บในหน่วยความจำเฉพาะรูป SHA-256 hash และเทียบแบบคงที่เวลา
   (constant-time) ไม่มีการพิมพ์ token ลง log
 
@@ -83,7 +99,8 @@ env ทั้งหมด:
 | GET | `/v1/shadow/runs/{run_id}` | **เฉพาะผู้มี auth** อ่านรายงานเทียบยอดรอบที่บันทึกไว้ |
 | POST | `/v1/ai/route` `{now_ms, purpose}` | รายชื่อเจ้า AI ที่ลองได้ตอนนี้ (purpose เรื่องเงิน/สลิปโดน 403) |
 | POST | `/v1/ai/providers/{name}/success` | ปิดวงจรเจ้าที่กลับมาใช้ได้ |
-| POST | `/v1/ai/providers/{name}/failure` `{now_ms, retry_after_ms?}` | นับความล้มเหลว เปิดวงจรเมื่อถึง threshold |
+| POST | `/v1/ai/providers/{name}/failure` `{now_ms, retry_after_ms?, status?}` | นับความล้มเหลว เปิดวงจรเมื่อถึง threshold หรือทันทีเมื่อ status 429 |
+| POST | `/v1/slip/check` | **เฉพาะผู้มี auth** ตรวจสลิปเชิงโครงสร้างสี่ชั้น ส่ง `raw_qr` มาแกะยอด/เลขอ้างอิงให้ได้ ผลมี `decidesMoney: false` เสมอ |
 
 ตัวอย่างลงธุรกรรมเติมเงิน 100 บาท:
 
@@ -133,3 +150,7 @@ curl -X POST http://127.0.0.1:8787/v1/shadow/compare \
 - ยังไม่มี backup/rotation ของไฟล์ SQLite และยังเป็นบริการเดี่ยว
   (single-writer) เหมาะกับสเกลปัจจุบัน ถ้าโตค่อยพิจารณา Postgres
 - AI router ฝั่ง Rust เป็นแค่ policy (ตัดสินใจลำดับ/วงจร/งบ) ตัวเรียก API จริงยังอยู่ Node
+- โควตาแพ็ก guild กับทะเบียนสลิปซ้ำยังอยู่ในหน่วยความจำ รีสตาร์ตแล้วหาย
+  ชั้นเก็บถาวรทำเมื่อเริ่มเทียบผลกับ Node จริง (คิวงานเก็บถาวรแล้ว)
+- ตัวตรวจสลิปไม่ยืนยันเงินเข้ากับธนาคารเอง ต้องใช้ผล API ธนาคารจากระบบหลัก
+  (`api_verified`) ประกอบ และถึงผ่านครบก็แค่บอกว่าโครงสร้างสอดคล้อง

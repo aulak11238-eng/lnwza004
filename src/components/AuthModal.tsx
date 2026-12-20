@@ -2,9 +2,9 @@ import { X, AlertTriangle, ExternalLink, LogIn, Bot, Loader2 } from 'lucide-reac
 import { useApp } from '../context/AppContext';
 
 export const BRAND_AVATAR_URL =
-  '/assets/aistudio/file_0000000099088207b821860c9266403f_2d4f2ad5.png';
+  '/brand/meovv-avatar.png';
 export const BRAND_COVER_GIF_URL =
-  '/assets/aistudio/d136e6b3a8e7bcd_file_00000000ef908207b2428467213abc1f_speed_0.75_9d967264.gif';
+  '/brand/meovv-cover.gif';
 
 export function AuthModal() {
   const {

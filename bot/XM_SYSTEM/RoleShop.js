@@ -16,7 +16,10 @@ const config = require('../config.json');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 
-const GUILD_SETTINGS_PATH = path.join(__dirname, '../XM_DATA', 'guild_settings.json');
+const GUILD_SETTINGS_PATH = path.join(
+    process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA'),
+    'guild_settings.json'
+);
 const redeeming = new Set();
 const buying = new Set();
 

@@ -2044,7 +2044,7 @@ export function AiPage() {
           {quotaPct !== null && (
             <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
               <div
-                className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-gradient-to-r from-pink-400 to-violet-400'}`}
+                className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-rose-400/80'}`}
                 style={{ width: `${quotaPct}%` }}
               />
             </div>
@@ -2279,12 +2279,12 @@ export function AiPage() {
               <img
                 src={BRAND_AVATAR_URL}
                 alt="meovv AI"
-                className="h-10 w-10 shrink-0 rounded-full object-cover border border-pink-300/40 shadow-[0_0_18px_rgba(225,45,132,0.45)]"
+                className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/25"
               />
               <div className="min-w-0 flex-1">
                 <h1 className="flex flex-wrap items-center gap-x-2 text-base font-extrabold leading-tight text-white sm:text-lg">
                   meovv AI
-                  <span className="rounded-full bg-gradient-to-r from-pink-500 to-violet-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                  <span className="rounded-full bg-white/[0.08] border border-white/12 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
                     {models.length} โมเดลใช้ได้จริง · {personas.length} บุคลิก
                   </span>
                   {appVersion && (
@@ -2467,7 +2467,7 @@ export function AiPage() {
             </div>
 
             {/* Persona chips */}
-            <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="เลือกบุคลิก AI">
+            <div className="chip-row mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5 pr-7" role="group" aria-label="เลือกบุคลิก AI">
               {personas.map(p => (
                 <button
                   key={p.id}
@@ -2477,7 +2477,7 @@ export function AiPage() {
                   onClick={() => patchSettings({ personaId: p.id })}
                   className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                     p.id === personaId
-                      ? 'bg-gradient-to-r from-pink-500 to-violet-500 text-white shadow-[0_0_16px_rgba(225,45,132,0.4)]'
+                      ? 'bg-white text-zinc-950 border border-white'
                       : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
                   }`}
                 >
@@ -2500,7 +2500,7 @@ export function AiPage() {
                 <img
                   src={BRAND_AVATAR_URL}
                   alt=""
-                  className="mx-auto h-20 w-20 rounded-full object-cover border-2 border-pink-300/50 shadow-[0_0_36px_rgba(225,45,132,0.5)]"
+                  className="mx-auto h-20 w-20 rounded-full object-cover ring-2 ring-white/25"
                 />
                 <h2 className="mt-4 text-2xl font-extrabold text-white">สวัสดี ฉันคือ meovv AI</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
@@ -2546,7 +2546,7 @@ export function AiPage() {
                 {messages.map(msg =>
                   msg.role === 'user' ? (
                     <div key={msg.id} className="flex justify-end">
-                      <div className="min-w-0 max-w-[88%] rounded-[22px] rounded-br-md bg-gradient-to-br from-pink-500 to-violet-600 px-4 py-3 text-[14.5px] leading-relaxed text-white shadow-[0_10px_28px_rgba(225,45,132,0.3)] sm:max-w-[75%]">
+                      <div className="msg-user min-w-0 max-w-[88%] rounded-[22px] rounded-br-md px-4 py-3 text-[15px] leading-relaxed sm:max-w-[75%]">
                         <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                         {msg.attachments && msg.attachments.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -2735,7 +2735,7 @@ export function AiPage() {
           {/* Composer */}
           <div className="border-t border-white/10 bg-white/[0.03] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 lg:pb-3">
             <div className="mx-auto max-w-3xl">
-              <div className="flex gap-1.5 overflow-x-auto pb-2" role="group" aria-label="โหมดการทำงาน">
+              <div className="chip-row flex gap-1.5 overflow-x-auto pb-2 pr-7" role="group" aria-label="โหมดการทำงาน">
                 {modeButton('web', 'ค้นเว็บ', Globe, 'ค้นข้อมูลล่าสุดจากเว็บพร้อมแหล่งอ้างอิง')}
                 {modeButton('deep', 'ค้นคว้าเชิงลึก', ScanSearch, 'ค้นหลายแหล่ง วิเคราะห์ละเอียด ใช้เวลานานกว่า')}
                 {modeButton('image', 'สร้างรูป', ImageIcon, 'พิมพ์คำบรรยายแล้วกดส่งเพื่อสร้างรูปจริง')}
@@ -2869,7 +2869,7 @@ export function AiPage() {
                     onClick={submit}
                     disabled={!input.trim() && attachments.length === 0}
                     aria-label={mode === 'image' ? 'สร้างรูป' : 'ส่งข้อความ'}
-                    className="shrink-0 rounded-full bg-gradient-to-br from-pink-500 to-violet-600 p-2.5 text-white shadow-[0_8px_22px_rgba(225,45,132,0.45)] cursor-pointer transition-transform hover:scale-105 disabled:opacity-40 disabled:hover:scale-100"
+                    className="btn-glow-white shrink-0 rounded-full p-2.5 cursor-pointer disabled:opacity-40"
                   >
                     {mode === 'image' ? <ImageIcon className="h-4.5 w-4.5" /> : <SendHorizontal className="h-4.5 w-4.5" />}
                   </button>

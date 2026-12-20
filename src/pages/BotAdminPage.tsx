@@ -2549,7 +2549,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-4 pt-5 md:pt-8 pb-36 md:pb-20 space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
+    <div className="admin-page max-w-7xl mx-auto px-3 sm:px-4 pt-5 md:pt-8 pb-36 md:pb-20 space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
       <section className="glass-panel rounded-[28px] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
         <div className="space-y-2 max-w-2xl">
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance] break-words">
@@ -2607,7 +2607,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           </div>
           <nav
             aria-label="เมนูส่วนงานแอดมิน"
-            className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1.5 lg:pb-0 -mx-1 px-1 lg:mx-0 lg:px-0"
+            className="chip-row flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1.5 lg:pb-0 -mx-1 px-1 pr-7 lg:mx-0 lg:px-0 lg:[mask-image:none]"
           >
             {filteredNavItems.map(item => (
               <button
@@ -5683,7 +5683,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left text-xs">
+                <table className="data-table w-full min-w-[680px] text-left text-[13px]">
                   <thead className="text-zinc-400 border-b border-white/[0.08]">
                     <tr>
                       <th className="py-2.5 pr-3">เลขออเดอร์</th>

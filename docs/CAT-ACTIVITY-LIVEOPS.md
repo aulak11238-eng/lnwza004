@@ -71,11 +71,15 @@ secret ไม่อยู่ในโค้ด/Git/แชต**
 
 **สิ่งที่ผู้ใช้ต้องตั้งค่าเองใน Discord Developer Portal ก่อนจึงจะเปิดใช้ได้จริง**
 (โค้ดอ้างว่าใช้ได้ไม่ได้จนกว่าจะครบและทดสอบจริง):
+คู่มือทำตามทีละคลิกภาษาไทยอยู่ที่ `docs/ACTIVITY-SETUP-TH.md` สรุปสั้น ๆ คือ
 
-1. Developer Portal → แอปบอท → แท็บ Activities → เปิดใช้ Embedded App
-2. URL Mapping: prefix `/` ชี้โดเมนเว็บเกมที่ deploy จริง (HTTPS สาธารณะ)
-3. OAuth2 Redirect URI ของเว็บเกม + scope `identify` (และ `guilds` ถ้าต้องการบริบทเซิร์ฟเวอร์)
-4. สร้าง Entry Point Command ให้ผู้ใช้กดเปิด Activity จากใน Discord
+1. เปิด Developer Mode ใน Discord แล้วเข้า Developer Portal → แอปบอทตัวเดิม
+   → Installation ติ๊ก User Install + Guild Install
+2. URL Mapping: prefix `/` ชี้โดเมนเว็บเกมที่ deploy จริง (ใส่แค่โดเมน ไม่ใส่ `https://`)
+3. OAuth2 → Redirects เพิ่ม `https://127.0.0.1` (ค่าหลอกตามวิธี Discord,
+   ห้ามลบ Redirect เดิมของเว็บ) เกมขอ scope `identify` + `guilds` ตอนเปิดเอง
+4. Activities → Settings เปิด Enable Activities — Discord สร้าง Entry Point
+   Command ชื่อ Launch ให้เอง ไม่ต้องสร้างเอง และห้ามใส่ Interactions Endpoint URL
 5. Client ID (public) ใส่ฝั่ง Activity frontend ได้ — **Client Secret อยู่ฝั่งเซิร์ฟเวอร์เท่านั้น**
    ห้ามใส่ในโค้ดฝั่ง client/Git/แชต
 6. ทดสอบในเซิร์ฟเวอร์ทดสอบก่อน: เปิด Activity, ล็อกอิน OAuth, เรียก

@@ -55,6 +55,9 @@ mod http {
     use meovv_core::auth::{AuthToken, AUTH_TOKEN_ENV};
     use meovv_core::ledger::{AccountKind, LedgerError, Posting, Side, TransactionRequest};
     use meovv_core::shadow::{LegacyBalance, ShadowReport};
+    use meovv_core::slip::{
+        evaluate_slip, parse_slip_qr, DuplicateStatus, SlipCheckInput, SlipRefRegistry,
+    };
     use meovv_core::store::{SqliteLedger, StoreError};
     use serde::Deserialize;
     use serde_json::{json, Value};
@@ -65,6 +68,8 @@ mod http {
         store: SqliteLedger,
         router: Option<AiRouterPolicy>,
         auth: Option<AuthToken>,
+        /// ทะเบียนสลิปที่เคยเห็น (hash อย่างเดียว ในหน่วยความจำ)
+        slip_refs: SlipRefRegistry,
     }
 
     type Shared = Arc<Mutex<Core>>;
@@ -137,10 +142,11 @@ mod http {
                 }
             }
             None => {
-                if path.starts_with("/v1/shadow") {
+                // shadow กับ slip มีข้อมูลยอด/ชื่อผู้รับ เปิดเฉพาะผู้มี auth
+                if path.starts_with("/v1/shadow") || path.starts_with("/v1/slip") {
                     Err(err(
                         StatusCode::SERVICE_UNAVAILABLE,
-                        format!("ยังไม่ได้ตั้ง {AUTH_TOKEN_ENV} — endpoint เทียบยอดเปิดเฉพาะผู้มี auth"),
+                        format!("ยังไม่ได้ตั้ง {AUTH_TOKEN_ENV} — endpoint นี้เปิดเฉพาะผู้มี auth"),
                     ))
                 } else {
                     Ok(next.run(request).await)
@@ -326,6 +332,9 @@ mod http {
         now_ms: i64,
         #[serde(default)]
         retry_after_ms: Option<i64>,
+        /// HTTP status จากเจ้า AI (429 = พักเจ้าทันที)
+        #[serde(default)]
+        status: u16,
     }
 
     async fn ai_success(
@@ -346,13 +355,139 @@ mod http {
     ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
         let mut core = state.lock().unwrap();
         let circuit = router_policy(&mut core)
-            .record_failure(&name, body.now_ms, body.retry_after_ms)
+            .record_failure_with_status(&name, body.now_ms, body.retry_after_ms, body.status)
             .map_err(|e| err(StatusCode::NOT_FOUND, e.to_string()))?;
         Ok(Json(json!({ "ok": true, "provider": name, "circuit": format!("{circuit:?}").to_lowercase() })))
     }
 
+    #[derive(Deserialize)]
+    struct SlipCheckIn {
+        order_ref: String,
+        #[serde(default)]
+        remaining_satang: i64,
+        #[serde(default)]
+        amount_satang: Option<i64>,
+        #[serde(default)]
+        receiver_name: String,
+        #[serde(default)]
+        expected_receiver: Option<String>,
+        #[serde(default)]
+        duplicate_order_ref: Option<String>,
+        /// เลขอ้างอิงสลิป ใช้เช็กซ้ำกับทะเบียนในหน่วยความจำ
+        #[serde(default)]
+        slip_ref: Option<String>,
+        /// ข้อความ QR สลิปดิบ ถ้าส่งมาจะแกะโครงสร้าง/ยอดให้ก่อน
+        #[serde(default)]
+        raw_qr: Option<String>,
+        /// บันทึกเลขอ้างอิงเข้าทะเบียนหลังตรวจ (ค่าเริ่มต้นไม่บันทึก
+        /// เพราะช่วงเทียบผลกับระบบเดิมยังไม่ควรทิ้งร่องรอย)
+        #[serde(default)]
+        register_ref: bool,
+        #[serde(default)]
+        transferred_at_ms: Option<i64>,
+        #[serde(default)]
+        order_created_at_ms: Option<i64>,
+        #[serde(default)]
+        now_ms: i64,
+        #[serde(default)]
+        api_verified: bool,
+    }
+
+    fn layer_json(check: &meovv_core::slip::LayerCheck) -> Value {
+        json!({ "ok": check.ok, "code": check.code, "labelTh": check.label_th })
+    }
+
+    /// ตรวจสลิปเชิงโครงสร้างสี่ชั้น — รายงานอย่างเดียว ไม่ตัดสินเงินแทนระบบหลัก
+    async fn slip_check(
+        State(state): State<Shared>,
+        Json(body): Json<SlipCheckIn>,
+    ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+        let mut qr_json = json!(null);
+        let mut amount_satang = body.amount_satang;
+        let mut slip_ref = body.slip_ref.clone();
+        if let Some(raw_qr) = body.raw_qr.as_deref().filter(|v| !v.trim().is_empty()) {
+            match parse_slip_qr(raw_qr) {
+                Ok(parsed) => {
+                    if amount_satang.is_none() {
+                        amount_satang = parsed.amount_satang;
+                    }
+                    if slip_ref.is_none() {
+                        slip_ref = Some(parsed.reference.clone());
+                    }
+                    qr_json = json!({
+                        "ok": true,
+                        "reference": parsed.reference,
+                        "bankCode": parsed.bank_code,
+                        "bankName": parsed.bank_name,
+                        "amountSatang": parsed.amount_satang,
+                    });
+                }
+                Err(e) => {
+                    // QR โครงสร้างพัง/ถูกแก้ ไม่ต้องตรวจชั้นอื่นต่อ
+                    return Ok(Json(json!({
+                        "ok": true,
+                        "decidesMoney": false,
+                        "verdict": "fails_structural_checks",
+                        "qr": { "ok": false, "code": e.code(), "error": e.to_string() },
+                    })));
+                }
+            }
+        }
+
+        let mut core = state.lock().unwrap();
+        let mut duplicate_order_ref = body.duplicate_order_ref.clone();
+        if duplicate_order_ref.is_none() {
+            if let Some(reference) = slip_ref.as_deref() {
+                if let DuplicateStatus::OtherOrder(existing) =
+                    core.slip_refs.lookup(reference, &body.order_ref)
+                {
+                    duplicate_order_ref = Some(existing);
+                }
+            }
+        }
+        let report = evaluate_slip(&SlipCheckInput {
+            order_ref: body.order_ref.clone(),
+            remaining_satang: body.remaining_satang,
+            amount_satang,
+            receiver_name: body.receiver_name.clone(),
+            expected_receiver: body.expected_receiver.clone(),
+            duplicate_order_ref,
+            transferred_at_ms: body.transferred_at_ms,
+            order_created_at_ms: body.order_created_at_ms,
+            now_ms: body.now_ms,
+            api_verified: body.api_verified,
+        });
+        if body.register_ref {
+            if let Some(reference) = slip_ref.as_deref() {
+                core.slip_refs.register(reference, &body.order_ref);
+            }
+        }
+        Ok(Json(json!({
+            "ok": true,
+            "decidesMoney": report.decides_money,
+            "note": "ตรวจโครงสร้างอย่างเดียว ระบบหลักตัดสินเรื่องเงิน",
+            "verdict": report.verdict.as_str(),
+            "amountSatang": report.amount_satang,
+            "remainingSatang": report.remaining_satang,
+            "overpaidSatang": report.overpaid_satang,
+            "shortfallSatang": report.shortfall_satang,
+            "qr": qr_json,
+            "checks": {
+                "receiver": layer_json(&report.receiver),
+                "amount": layer_json(&report.amount),
+                "duplicate": layer_json(&report.duplicate),
+                "time": layer_json(&report.time),
+            },
+        })))
+    }
+
     fn build_app(store: SqliteLedger, auth: Option<AuthToken>) -> Router {
-        let state: Shared = Arc::new(Mutex::new(Core { store, router: None, auth }));
+        let state: Shared = Arc::new(Mutex::new(Core {
+            store,
+            router: None,
+            auth,
+            slip_refs: SlipRefRegistry::new(),
+        }));
         Router::new()
             .route("/health", get(health))
             .route("/v1/accounts", post(open_account))
@@ -360,6 +495,7 @@ mod http {
             .route("/v1/ledger/transactions", post(post_transaction))
             .route("/v1/shadow/compare", post(shadow_compare))
             .route("/v1/shadow/runs/{run_id}", get(shadow_run))
+            .route("/v1/slip/check", post(slip_check))
             .route("/v1/ai/route", post(ai_route))
             .route("/v1/ai/providers/{name}/success", post(ai_success))
             .route("/v1/ai/providers/{name}/failure", post(ai_failure))
@@ -399,7 +535,7 @@ mod http {
         // ห้ามพิมพ์ token — บอกแค่สถานะว่าเปิด auth หรือไม่
         println!(
             "meovv-core http ฟังที่ http://{bind} db={db_path} auth={}",
-            if auth.is_some() { "on" } else { "off (loopback only, shadow ปิด)" }
+            if auth.is_some() { "on" } else { "off (loopback only, shadow/slip ปิด)" }
         );
         axum::serve(listener, app).await.expect("axum serve ล้มเหลว");
     }
@@ -515,6 +651,48 @@ mod http {
         }
 
         #[tokio::test]
+        async fn slip_check_reports_structure_without_deciding_money() {
+            let app = build_app(
+                SqliteLedger::open_in_memory().unwrap(),
+                Some(AuthToken::from_token(TEST_TOKEN).unwrap()),
+            );
+            let payload = json!({
+                "order_ref": "ORD-1",
+                "remaining_satang": 10000,
+                "raw_qr": "0030000600000101030140209REF1234565406100.009104EF0F",
+                "receiver_name": "นายร้าน ตัวอย่าง",
+                "expected_receiver": "ร้านตัวอย่าง",
+                "transferred_at_ms": 1000000,
+                "order_created_at_ms": 900000,
+                "now_ms": 1100000,
+                "api_verified": true,
+                "register_ref": true
+            });
+            let (status, body) = call(&app, "POST", "/v1/slip/check", Some(TEST_TOKEN), Some(payload.clone())).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["verdict"], json!("passes_structural_checks"));
+            assert_eq!(body["decidesMoney"], json!(false));
+            assert_eq!(body["qr"]["bankName"], json!("ธนาคารไทยพาณิชย์"));
+
+            // สลิปใบเดิมเอาไปใช้กับออเดอร์อื่น ต้องชนชั้นซ้ำ
+            let mut reused = payload.clone();
+            reused["order_ref"] = json!("ORD-2");
+            reused["register_ref"] = json!(false);
+            let (status, body) = call(&app, "POST", "/v1/slip/check", Some(TEST_TOKEN), Some(reused)).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["verdict"], json!("fails_structural_checks"));
+            assert_eq!(body["checks"]["duplicate"]["code"], json!("slip_reused_other_order"));
+
+            // QR ถูกแก้ยอด CRC ไม่ตรง
+            let (status, body) = call(
+                &app, "POST", "/v1/slip/check", Some(TEST_TOKEN),
+                Some(json!({"order_ref": "ORD-3", "raw_qr": "0030000600000101030140209REF1234565406900.009104EF0F"})),
+            ).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["qr"]["code"], json!("crc_mismatch"));
+        }
+
+        #[tokio::test]
         async fn without_token_old_endpoints_work_but_shadow_is_closed() {
             let app = build_app(SqliteLedger::open_in_memory().unwrap(), None);
             let (status, _) = call(
@@ -525,6 +703,12 @@ mod http {
             let (status, _) = call(
                 &app, "POST", "/v1/shadow/compare", None,
                 Some(json!({"balances": []})),
+            ).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            // slip check ก็ปิดเช่นกัน เพราะมีชื่อผู้รับ/ยอดอยู่ในคำขอ
+            let (status, _) = call(
+                &app, "POST", "/v1/slip/check", None,
+                Some(json!({"order_ref": "ORD-1"})),
             ).await;
             assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
         }

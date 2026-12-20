@@ -189,9 +189,19 @@ export function FreeLibrary({
           </p>
         </div>
         <div className="text-[11px] text-zinc-400 shrink-0 sm:text-right">
-          <div className="text-base font-extrabold font-mono tabular-nums text-white">{totalServerUses || totalLocalUses}</div>
-          <div>ครั้งที่ผู้ใช้ทั้งหมดใช้ของฟรี</div>
-          <div className="text-zinc-500">นับรวมศูนย์ กันนับซ้ำรายวัน</div>
+          {(totalServerUses || totalLocalUses) > 0 ? (
+            <>
+              <div className="text-base font-extrabold font-mono tabular-nums text-white">{(totalServerUses || totalLocalUses).toLocaleString('th-TH')}</div>
+              <div>ครั้งที่ผู้ใช้ทั้งหมดใช้ของฟรี</div>
+              <div className="text-zinc-500">นับรวมศูนย์ กันนับซ้ำรายวัน</div>
+            </>
+          ) : (
+            <>
+              <div className="text-base font-extrabold font-mono tabular-nums text-white">{freeLibrary.FREE_LIBRARY_ITEMS.length}</div>
+              <div>ชิ้นให้หยิบใช้ฟรี</div>
+              <div className="text-zinc-500">ไม่ต้องชวนเพื่อน ไม่ต้องปั่นสมาชิก</div>
+            </>
+          )}
         </div>
       </div>
 

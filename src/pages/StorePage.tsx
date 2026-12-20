@@ -82,6 +82,8 @@ import {
   syncStoreReviewToCloud
 } from '../lib/firebase';
 import type { User } from 'firebase/auth';
+// @ts-expect-error -- lib/storeView.js เป็น pure JS ยังไม่มี type declarations
+import { parseReviewStats, productFromStorePath } from '../../lib/storeView.js';
 
 type StoreTab = 'catalog' | 'orders';
 type CategoryFilter = 'all' | 'digital' | 'service' | 'ai' | 'decos';
@@ -393,10 +395,7 @@ export function StorePage() {
       const data = await res.json();
       if (data?.ok) {
         setReviews(Array.isArray(data.reviews) ? data.reviews : []);
-        setReviewStats({
-          totalReviews: Number(data.totalReviews || 0),
-          averageRating: Number(data.averageRating || 0)
-        });
+        setReviewStats(parseReviewStats(data));
       }
     } catch {
     } finally {
@@ -416,6 +415,15 @@ export function StorePage() {
     fetchReviews();
     fetchSiteAndAlerts();
   }, [fetchCatalog, fetchReviews, fetchSiteAndAlerts]);
+
+  // เปิดลิงก์สินค้าตรง (/store/<ชื่อ>-<รหัส>) ต้องเจอสินค้าตัวนั้นเลย ไม่ใช่หน้ารวมเฉย ๆ
+  const [deepLinkDone, setDeepLinkDone] = useState(false);
+  useEffect(() => {
+    if (deepLinkDone || !products.length) return;
+    setDeepLinkDone(true);
+    const found = productFromStorePath(window.location.pathname, products);
+    if (found) setDetailProduct(found);
+  }, [deepLinkDone, products]);
 
   useEffect(() => {
     const hasActiveTimer = products.some(p => p.flashSaleActive && Boolean(p.flashSaleEndsAt));
@@ -939,8 +947,7 @@ export function StorePage() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Hero stats: never show a bare 0 — zero stats are hidden and replaced
-  // with honest counts (templates on this page, safety layers) + Beta badge.
+  // ตัวเลขหัวหน้า: อันไหนยังเป็นศูนย์ไม่โชว์ ใช้จำนวนเทมเพลตบนหน้านี้แทน
   const heroStats: { value: string; label: string }[] = [
     ...(stats.totalProducts > 0 || products.length > 0
       ? [{ value: String(stats.totalProducts || products.length), label: 'สินค้าพร้อมขาย' }]
@@ -1002,27 +1009,28 @@ export function StorePage() {
         </div>
       )}
 
-      {/* Liquid-Glass Hero Cover featuring Animated White Kitten Mascot */}
+      {/* ส่วนหัวหน้าแรก: ข้อความหลัก ค้นหา และภาพปก */}
       <section className="glass-panel rounded-[28px] p-5 sm:p-8 lg:p-9 overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           {/* Left: Headline, Live Search & Actions */}
           <div className="lg:col-span-7 space-y-5">
             <div className="space-y-2.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-100 bg-rose-500/25 border border-rose-300/40 rounded-full px-3 py-1">
-                🐱 meovvverse · เปิดให้ทดลองช่วง Beta
+              <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 bg-white/[0.06] border border-white/12 rounded-full px-3 py-1.5">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                meovvverse · เปิดให้ทดลองช่วง Beta
               </span>
-              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] text-white [text-wrap:balance]">
+              <h1 className="text-[32px] sm:text-5xl font-extrabold leading-[1.22] text-white [text-wrap:balance]">
                 พิมพ์บอก AI
                 <br />
                 แล้วได้เซิร์ฟ Discord พร้อมขาย
               </h1>
-              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed max-w-lg">
+              <p className="text-sm sm:text-[15px] text-zinc-300 leading-relaxed max-w-lg">
                 บอกแค่ว่าอยากได้เซิร์ฟแบบไหน AI จะร่างหมวดหมู่ ห้องแชท ห้องเสียง และยศให้ครบ
                 เห็น Diff ก่อนสร้าง กดยืนยันเอง และย้อนกลับได้ — หรือเลือกซื้อคีย์และแพ็กเกจในร้านด้านล่าง
               </p>
             </div>
 
-            {/* Frosted Glass Search Pill */}
+            {/* ช่องค้นหาสินค้า */}
             <div className="flex items-center glass-input rounded-full p-1.5 pl-4 max-w-xl">
               <Search className="w-4 h-4 text-zinc-400 shrink-0 mr-2.5" />
               <input
@@ -1034,7 +1042,7 @@ export function StorePage() {
                   if (tab !== 'catalog') setTab('catalog');
                 }}
                 placeholder="ค้นหาคีย์ แพ็กเกจ หรือบริการจัดเซิร์ฟ..."
-                className="w-full min-w-0 bg-transparent border-0 outline-none text-xs sm:text-sm text-white placeholder:text-zinc-500 py-1.5 pr-2"
+                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-500 py-2 pr-2"
               />
               <button
                 type="button"
@@ -1056,7 +1064,7 @@ export function StorePage() {
               <button
                 type="button"
                 onClick={() => navigate('builder')}
-                className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="btn-glow-white px-5 py-3 rounded-full text-[13px] font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>ลองจัดเซิร์ฟฟรี</span>
@@ -1065,7 +1073,7 @@ export function StorePage() {
               <button
                 type="button"
                 onClick={() => navigate('bot')}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="btn-glass px-4 py-3 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 <span>ตั้งค่าบอทเซิร์ฟ</span>
@@ -1073,7 +1081,7 @@ export function StorePage() {
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="btn-glass px-4 py-3 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <HelpCircle className="w-3.5 h-3.5 text-zinc-200" />
                 <span>วิธีใช้งานและตั้งค่า</span>
@@ -1081,7 +1089,7 @@ export function StorePage() {
             </div>
           </div>
 
-          {/* Right: Animated White Persian Kitten Website Cover */}
+          {/* ภาพปกฝั่งขวา */}
           <div className="lg:col-span-5">
             <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/[0.12] aspect-[4/3] lg:aspect-[5/4] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
               {!coverLoaded && (
@@ -1125,7 +1133,7 @@ export function StorePage() {
           </div>
         </div>
 
-        {/* Store stats row — zero stats are hidden, never shown as a bare 0 */}
+        {/* ตัวเลขหน้าร้าน ค่าที่เป็นศูนย์ไม่โชว์ */}
         <div
           className="flex flex-wrap items-center gap-x-6 gap-y-4 pt-5 mt-6 border-t border-white/[0.09]"
           aria-busy={loading}
@@ -1146,7 +1154,7 @@ export function StorePage() {
               <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
                 {stat.value}
               </div>
-              <div className="text-[11px] sm:text-xs text-zinc-400 mt-0.5">{stat.label}</div>
+              <div className="text-xs text-zinc-400 mt-0.5">{stat.label}</div>
             </div>
             ))
           )}
@@ -1265,7 +1273,7 @@ export function StorePage() {
               setTab('catalog');
               setCategory('all');
             }}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
           >
             ทั้งหมด{loading ? '' : ` (${products.length})`}
           </button>
@@ -1276,7 +1284,7 @@ export function StorePage() {
               setTab('catalog');
               setCategory('digital');
             }}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
           >
             คีย์ดิจิทัล
           </button>
@@ -1287,7 +1295,7 @@ export function StorePage() {
               setTab('catalog');
               setCategory('service');
             }}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
           >
             บริการ Discord
           </button>
@@ -1298,7 +1306,7 @@ export function StorePage() {
               setTab('catalog');
               setCategory('ai');
             }}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
           >
             AI เซิร์ฟเวอร์
           </button>
@@ -1310,7 +1318,7 @@ export function StorePage() {
                 setTab('catalog');
                 setCategory('decos');
               }}
-              className="tactile-btn px-4 py-2 text-xs font-bold"
+              className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
             >
               กรอบโปรไฟล์
             </button>
@@ -1322,7 +1330,7 @@ export function StorePage() {
             type="button"
             data-active={tab === 'orders'}
             onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
           >
             ออเดอร์และกระเป๋าเงิน
           </button>
@@ -1356,7 +1364,7 @@ export function StorePage() {
                     type="button"
                     data-active={decosTypeFilter === f.id}
                     onClick={() => setDecosTypeFilter(f.id)}
-                    className="tactile-btn px-3.5 py-1.5 text-xs font-bold"
+                    className="tactile-btn px-3.5 py-2 text-[13px] font-bold"
                   >
                     {f.label}
                   </button>
@@ -1441,7 +1449,7 @@ export function StorePage() {
                           className="w-full h-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.04]"
                         />
                         {item.isNew && (
-                          <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[10px] font-bold">
+                          <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[11px] font-bold">
                             มาใหม่
                           </span>
                         )}
@@ -2434,7 +2442,7 @@ export function StorePage() {
                   {reviewsLoading
                     ? 'กำลังโหลดรีวิวจากผู้ซื้อ…'
                     : reviewStats.totalReviews > 0
-                      ? `คะแนนเฉลี่ย ${reviewStats.averageRating}/5 จาก ${reviewStats.totalReviews} คำสั่งซื้อที่ชำระสำเร็จ`
+                      ? `คะแนนเฉลี่ย ${reviewStats.averageRating.toFixed(1)}/5 จาก ${reviewStats.totalReviews.toLocaleString('th-TH')} รีวิวผู้ซื้อจริง`
                       : 'เฉพาะออเดอร์ที่ชำระเงินหรือรับสินค้าเรียบร้อยแล้วเท่านั้นจึงจะเขียนรีวิวได้'}
                 </p>
               </div>

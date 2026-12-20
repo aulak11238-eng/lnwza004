@@ -12,8 +12,9 @@ const {
     ButtonBuilder, ButtonStyle, MessageFlags
 } = require('discord.js');
 
-const DB_PATH = path.join(__dirname, '../XM_DATA', 'cat_cards.db');
-const JSON_PATH = path.join(__dirname, '../XM_DATA', 'cat_cards.json');
+const DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA');
+const DB_PATH = path.join(DATA_DIR, 'cat_cards.db');
+const JSON_PATH = path.join(DATA_DIR, 'cat_cards.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const DISABLED_MESSAGE = '🐾 ระบบการ์ดแมวปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
 

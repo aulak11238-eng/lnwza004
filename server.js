@@ -53,6 +53,7 @@ import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
 import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
 import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
+import { classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
 import {
   LOW_STOCK_THRESHOLD,
   actorAuditIdentity,
@@ -276,6 +277,17 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '256kb' }));
+// ข้อมูลที่ส่งมาพังหรือใหญ่เกิน ต้องตอบ JSON ภาษาไทย ไม่ใช่หน้า Error อังกฤษของ Express
+app.use((err, _req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ ok: false, error: 'ข้อมูลที่ส่งมาใหญ่เกินไป ลองลดขนาดแล้วส่งใหม่' });
+  }
+  if (err instanceof SyntaxError || err.type === 'entity.parse.failed') {
+    return res.status(400).json({ ok: false, error: 'ข้อมูลที่ส่งมาอ่านไม่ออก ลองส่งใหม่อีกครั้ง' });
+  }
+  return next(err);
+});
 app.use(cookieParser());
 app.use(applySecurityHeaders);
 
@@ -522,8 +534,12 @@ app.get('/api/onboarding/templates', (_req, res) => {
   res.json({ ok: true, templates: listTemplates() });
 });
 app.post('/api/onboarding/blueprint', aiLimiter, (req, res) => {
+  const sentence = String(req.body?.sentence || '').trim();
+  if (!sentence) {
+    return res.status(400).json({ ok: false, error: 'พิมพ์ประโยคเดียวก่อน เช่น ทำเซิร์ฟร้านขายของมีห้องรีวิว' });
+  }
   try {
-    const blueprint = blueprintFromSentence(String(req.body?.sentence || ''));
+    const blueprint = blueprintFromSentence(sentence);
     res.json({ ok: true, blueprint });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -1613,7 +1629,9 @@ app.post('/api/templates/:id/use', aiLimiter, (req, res) => {
   if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
     return res.status(403).json({ ok: false, error: 'Forbidden origin' });
   }
-  store.incrementTemplateUse(req.params.id);
+  if (!store.incrementTemplateUse(req.params.id)) {
+    return res.status(404).json({ ok: false, error: 'ไม่พบเทมเพลตนี้' });
+  }
   res.json({ ok: true });
 });
 
@@ -1852,7 +1870,7 @@ async function autoFulfillDecosOrder(order) {
       const data = json?.data || {};
       const gifts = Array.isArray(data?.gifts) ? data.gifts.filter(Boolean) : [];
       if (!apiRes.ok || json?.status !== 'success' || !gifts.length) {
-        const msg = json?.error?.message || data?.message || `XM API HTTP ${apiRes.status}`;
+        const msg = json?.error?.message || data?.message || 'คลังกรอบโปรไฟล์ตอบกลับไม่สำเร็จ ทีมงานจะส่งมอบให้เอง';
         return { ok: false, error: msg, httpStatus: apiRes.status >= 400 ? apiRes.status : 502 };
       }
       gifts.forEach(g => allGifts.push(items.length > 1 ? `${item.title}: ${g}` : g));
@@ -1861,7 +1879,7 @@ async function autoFulfillDecosOrder(order) {
     const updated = store.deliverExternalWebOrder(order.ref, combined);
     return { ok: true, order: updated, gifts: allGifts };
   } catch (err) {
-    return { ok: false, error: `เชื่อมต่อ XM API ไม่สำเร็จ: ${err.message}`, httpStatus: 502 };
+    return { ok: false, error: 'เชื่อมต่อคลังกรอบโปรไฟล์ไม่สำเร็จ ทีมงานจะส่งมอบให้เอง', httpStatus: 502 };
   }
 }
 
@@ -2639,6 +2657,8 @@ function mapXmProduct(p, profitPercent) {
 }
 
 let xmCatalogCache = { data: null, expiresAt: 0, profitKey: null };
+// ต้นทางล่มแล้วจำไว้ครู่หนึ่ง หน้าร้านจะได้ไม่รอค้างทุกครั้งที่เปิด
+let xmCatalogFailUntil = 0;
 
 app.get('/api/xm/catalog', async (_req, res) => {
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
@@ -2648,12 +2668,25 @@ app.get('/api/xm/catalog', async (_req, res) => {
   if (xmCatalogCache.data && Date.now() < xmCatalogCache.expiresAt && xmCatalogCache.profitKey === profit) {
     return res.json({ ok: true, ...xmCatalogCache.data, stockCount, profitPercent: profit });
   }
+  if (Date.now() < xmCatalogFailUntil) {
+    return res.json({
+      ok: false,
+      newProducts: [],
+      popularProducts: [],
+      collections: [],
+      allCollections: [],
+      stockCount,
+      profitPercent: profit,
+      message: 'คลังกรอบโปรไฟล์ยังเชื่อมต่อไม่ได้ ลองใหม่อีกสักครู่'
+    });
+  }
 
   try {
     const [colRes, prodRes] = await Promise.all([
-      fetch(`${XM_API_BASE}/api/v2/collections`, { signal: AbortSignal.timeout(9000) }),
-      fetch(`${XM_API_BASE}/api/v2/products?limit=24`, { signal: AbortSignal.timeout(9000) })
+      fetch(`${XM_API_BASE}/api/v2/collections`, { signal: AbortSignal.timeout(4500) }),
+      fetch(`${XM_API_BASE}/api/v2/products?limit=24`, { signal: AbortSignal.timeout(4500) })
     ]);
+    if (!colRes.ok && !prodRes.ok) throw new Error('xm upstream down');
     const colJson = await colRes.json().catch(() => null);
     const prodJson = await prodRes.json().catch(() => null);
 
@@ -2664,7 +2697,7 @@ app.get('/api/xm/catalog', async (_req, res) => {
     const colItemsResponses = await Promise.all(
       featuredCols.map(c =>
         fetch(`${XM_API_BASE}/api/v2/products?collection=${encodeURIComponent(c.slug)}&limit=6`, {
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(3500)
         })
           .then(r => r.json().catch(() => null))
           .catch(() => null)
@@ -2733,17 +2766,17 @@ app.get('/api/xm/catalog', async (_req, res) => {
 
     xmCatalogCache = { data: payload, expiresAt: Date.now() + 10 * 60 * 1000, profitKey: profit };
     res.json({ ok: true, ...payload, stockCount, profitPercent: profit });
-  } catch (err) {
+  } catch {
+    xmCatalogFailUntil = Date.now() + 60_000;
     res.json({
       ok: false,
-      stats: { totalProducts: 0, totalCollections: 0, thaiNamedCount: 0 },
       newProducts: [],
       popularProducts: [],
       collections: [],
       allCollections: [],
       stockCount,
       profitPercent: profit,
-      message: `เชื่อมต่อ XM API ไม่สำเร็จ: ${err.message}`
+      message: 'คลังกรอบโปรไฟล์ยังเชื่อมต่อไม่ได้ ลองใหม่อีกสักครู่'
     });
   }
 });
@@ -2763,7 +2796,7 @@ app.get('/api/xm/products', async (req, res) => {
     if (type) qs.set('type', type);
 
     const apiRes = await fetch(`${XM_API_BASE}/api/v2/products?${qs.toString()}`, {
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(5000)
     });
     const json = await apiRes.json().catch(() => null);
     if (!apiRes.ok || json?.status !== 'success') {
@@ -2771,15 +2804,15 @@ app.get('/api/xm/products', async (req, res) => {
         ok: false,
         products: [],
         profitPercent: profit,
-        message: json?.error?.message || `XM API HTTP ${apiRes.status}`
+        message: 'คลังกรอบโปรไฟล์ยังเชื่อมต่อไม่ได้ ลองใหม่อีกสักครู่'
       });
     }
     const products = (json?.data?.products || [])
       .filter(p => p.available && Number(p.price) > 0)
       .map(p => mapXmProduct(p, profit));
     res.json({ ok: true, products, total: Number(json?.data?.total || products.length), profitPercent: profit });
-  } catch (err) {
-    res.json({ ok: false, products: [], profitPercent: profit, message: `เชื่อมต่อ XM API ไม่สำเร็จ: ${err.message}` });
+  } catch {
+    res.json({ ok: false, products: [], profitPercent: profit, message: 'คลังกรอบโปรไฟล์ยังเชื่อมต่อไม่ได้ ลองใหม่อีกสักครู่' });
   }
 });
 
@@ -4369,7 +4402,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
   try {
     const username = String(req.body?.username || 'meovv').trim().slice(0, 80) || 'meovv';
     const avatarUrl = publicOrigin
-      ? `${publicOrigin}/assets/aistudio/file_0000000099088207b821860c9266403f_2d4f2ad5.png`
+      ? `${publicOrigin}/brand/meovv-avatar.png`
       : undefined;
     const resp = await fetch(safeWebhookUrl, {
       method: 'POST',
@@ -4507,8 +4540,26 @@ async function startServer() {
   const distDir = path.join(__dirname, 'dist');
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distDir, 'index.html'));
 
+  // เส้นทางที่ไม่มีอยู่ต้องตอบ 404 จริง ไม่ใช่หน้าร้าน 200 กลบไว้
+  // (เส้นทาง API/หน้า SEO/ไฟล์ GIF ลงทะเบียนไว้ก่อนหน้านี้หมดแล้ว)
+  const fallback = (req, res, next) => {
+    const kind = classifyFallbackPath(req.path, SEO_SLUGS);
+    if (kind === 'api') {
+      return res.status(404).json({ ok: false, error: 'ไม่พบเส้นทางนี้' });
+    }
+    if (kind === 'file') return res.status(404).end();
+    if (kind === 'missing' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return res.status(404).type('html').send(renderNotFoundHtml(req.path));
+    }
+    if (kind === 'missing') {
+      return res.status(404).json({ ok: false, error: 'ไม่พบเส้นทางนี้' });
+    }
+    return next();
+  };
+
   if (isProd) {
     app.use(express.static(distDir));
+    app.use(fallback);
     app.use((_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
@@ -4517,6 +4568,13 @@ async function startServer() {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa'
+    });
+    // ตอนพัฒนา ไฟล์ต้นฉบับของ Vite ต้องผ่านก่อน ที่เหลือค่อยเช็กว่าลิงก์ตายไหม
+    app.use((req, res, next) => {
+      if (/^\/(src|node_modules|@vite|@fs|@id)\//.test(req.path) || req.path.startsWith('/@')) return next();
+      // ไฟล์สาธารณะให้ Vite เสิร์ฟเอง ตัวที่ต้องกันคือ API ผิดเส้นกับหน้าที่ไม่มีอยู่
+      if (classifyFallbackPath(req.path, SEO_SLUGS) === 'file') return next();
+      return fallback(req, res, next);
     });
     app.use(vite.middlewares);
   }

@@ -111,6 +111,17 @@ pub struct Reservation {
     pub user_id: String,
     pub guild_id: String,
     pub tokens: u64,
+    /// วันเวลาไทยที่จอง (จาก `reserve_tokens_at`) ใบจองข้ามเที่ยงคืน
+    /// จะปิดโดยไม่แตะงบของวันใหม่ เพราะงบวันเก่าถูกล้างไปแล้ว
+    pub day: Option<i64>,
+}
+
+/// เลขวันตามเวลาไทย (UTC+7) ใช้ตัดรอบงบรายวันให้ตรงผู้ใช้
+/// ตรงกับ `dayKey` ใน `lib/aiRouter.js`
+pub fn thai_day_key(now_ms: i64) -> i64 {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    const THAI_OFFSET_MS: i64 = 7 * 60 * 60 * 1000;
+    now_ms.saturating_add(THAI_OFFSET_MS).div_euclid(DAY_MS)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +154,8 @@ pub struct AiRouterPolicy {
     guild_daily_limit: u64,
     user_budgets: HashMap<String, TokenBudget>,
     guild_budgets: HashMap<String, TokenBudget>,
+    /// วันเวลาไทยล่าสุดที่เห็น ใช้ล้างงบอัตโนมัติเมื่อข้ามวัน
+    current_day: Option<i64>,
 }
 
 impl AiRouterPolicy {
@@ -176,6 +189,7 @@ impl AiRouterPolicy {
             guild_daily_limit,
             user_budgets: HashMap::new(),
             guild_budgets: HashMap::new(),
+            current_day: None,
         }
     }
 
@@ -253,6 +267,19 @@ impl AiRouterPolicy {
         now_ms: i64,
         retry_after_ms: Option<i64>,
     ) -> Result<CircuitState, RouterError> {
+        self.record_failure_with_status(name, now_ms, retry_after_ms, 0)
+    }
+
+    /// เหมือน `record_failure` แต่รู้ HTTP status ด้วย
+    /// เจ้าตอบ 429 = โควตาหมด/ชนลิมิต พักเจ้านั้นทันทีไม่ต้องรอครบ threshold
+    /// (พฤติกรรมเดียวกับฝั่ง Node) เคารพ Retry-After ถ้ายาวกว่า cooldown ปกติ
+    pub fn record_failure_with_status(
+        &mut self,
+        name: &str,
+        now_ms: i64,
+        retry_after_ms: Option<i64>,
+        status: u16,
+    ) -> Result<CircuitState, RouterError> {
         let threshold = self.failure_threshold;
         let cooldown = self.cooldown_ms.max(retry_after_ms.unwrap_or(0).max(0));
         let state = self
@@ -260,7 +287,10 @@ impl AiRouterPolicy {
             .ok_or_else(|| RouterError::UnknownProvider(name.to_string()))?;
         state.consecutive_failures = state.consecutive_failures.saturating_add(1);
         state.probe_in_flight = false;
-        if state.circuit == CircuitState::HalfOpen || state.consecutive_failures >= threshold {
+        if status == 429
+            || state.circuit == CircuitState::HalfOpen
+            || state.consecutive_failures >= threshold
+        {
             state.circuit = CircuitState::Open;
             state.open_until_ms = now_ms.saturating_add(cooldown);
         }
@@ -293,6 +323,36 @@ impl AiRouterPolicy {
         guild_id: &str,
         tokens: u64,
     ) -> Result<Reservation, RouterError> {
+        self.reserve_inner(user_id, guild_id, tokens, None)
+    }
+
+    /// จองงบพร้อมบอกเวลาปัจจุบัน ข้ามวันเวลาไทยแล้วงบรายวันล้างเอง
+    /// ไม่ต้องมีใครมาคอยเรียก `reset_daily_budgets` ตอนเที่ยงคืน
+    pub fn reserve_tokens_at(
+        &mut self,
+        user_id: &str,
+        guild_id: &str,
+        tokens: u64,
+        now_ms: i64,
+    ) -> Result<Reservation, RouterError> {
+        let day = thai_day_key(now_ms);
+        if self.current_day != Some(day) {
+            if self.current_day.is_some() {
+                self.user_budgets.clear();
+                self.guild_budgets.clear();
+            }
+            self.current_day = Some(day);
+        }
+        self.reserve_inner(user_id, guild_id, tokens, Some(day))
+    }
+
+    fn reserve_inner(
+        &mut self,
+        user_id: &str,
+        guild_id: &str,
+        tokens: u64,
+        day: Option<i64>,
+    ) -> Result<Reservation, RouterError> {
         if !self.user_budget(user_id).can_reserve(tokens) {
             return Err(RouterError::BudgetExceeded {
                 scope: "user",
@@ -315,12 +375,18 @@ impl AiRouterPolicy {
             user_id: user_id.to_string(),
             guild_id: guild_id.to_string(),
             tokens,
+            day,
         })
     }
 
     /// ปิดใบจองด้วยยอดใช้จริง (อาจน้อยกว่าที่จอง ส่วนต่างคืนอัตโนมัติ
     /// ใช้จริงเกินที่จองก็บันทึกตามจริง เพื่อไม่ให้งบหายจากบัญชี)
     pub fn settle_tokens(&mut self, reservation: &Reservation, actual_tokens: u64) -> Result<(), RouterError> {
+        if let (Some(day), Some(current)) = (reservation.day, self.current_day) {
+            if day != current {
+                return Ok(()); // ข้ามวันไปแล้ว ยอดใช้เป็นของวันเก่า ไม่นับเข้าวันใหม่
+            }
+        }
         self.take_reservation(reservation)?;
         self.user_budget(&reservation.user_id).used += actual_tokens;
         if !reservation.guild_id.is_empty() {
@@ -335,6 +401,13 @@ impl AiRouterPolicy {
     }
 
     fn take_reservation(&mut self, reservation: &Reservation) -> Result<(), RouterError> {
+        // ใบจองของวันก่อน: งบวันนั้นถูกล้างตอนข้ามวันไปแล้ว
+        // ปิดใบเฉย ๆ ไม่แตะงบวันใหม่ (settle ก็ไม่นับยอดใช้เข้าวันใหม่)
+        if let (Some(day), Some(current)) = (reservation.day, self.current_day) {
+            if day != current {
+                return Ok(());
+            }
+        }
         // ตรวจทั้งสองฝั่งก่อนหัก กันสภาพหักฝั่งเดียว
         if self.user_budget(&reservation.user_id).reserved < reservation.tokens {
             return Err(RouterError::InvalidReservation);
@@ -352,9 +425,11 @@ impl AiRouterPolicy {
     }
 
     /// เริ่มวันใหม่: ล้างยอดใช้/จองของทุกงบ (ผู้เรียกเป็นคนกำหนดเขตวัน)
+    /// ปกติใช้ `reserve_tokens_at` ให้ล้างเองตามวันเวลาไทยก็พอ
     pub fn reset_daily_budgets(&mut self) {
         self.user_budgets.clear();
         self.guild_budgets.clear();
+        self.current_day = None;
     }
 }
 
@@ -482,6 +557,42 @@ mod tests {
         let r = p.reserve_tokens("u1", "", 10_000).unwrap(); // DM ไม่คิด guild
         p.settle_tokens(&r, 10_000).unwrap();
         assert_eq!(p.user_budget_snapshot("u1").remaining(), None);
+    }
+
+    #[test]
+    fn rate_limit_429_opens_circuit_immediately() {
+        let mut p = policy(); // threshold 3 แต่ 429 ครั้งเดียวต้องพักเลย
+        let state = p.record_failure_with_status("gemini", 0, Some(120_000), 429).unwrap();
+        assert_eq!(state, CircuitState::Open);
+        assert_eq!(p.ordered_candidates(60_000), vec!["groq", "paid"]);
+        // Retry-After 2 นาที ยาวกว่า cooldown ปกติ 1 นาที ต้องเคารพตัวที่ยาวกว่า
+        assert!(p.ordered_candidates(120_000).contains(&"gemini".to_string()));
+        // status อื่นยังนับตาม threshold เดิม
+        let mut p = policy();
+        assert_eq!(
+            p.record_failure_with_status("gemini", 0, None, 500).unwrap(),
+            CircuitState::Closed
+        );
+    }
+
+    #[test]
+    fn daily_budget_rolls_over_at_thai_midnight() {
+        // 2026-01-01 16:59 UTC = 23:59 เวลาไทย / 17:00 UTC = เที่ยงคืนไทยวันถัดไป
+        let before_midnight = 1_767_286_740_000; // 2026-01-01T16:59:00Z
+        let after_midnight = before_midnight + 60_000;
+        assert_ne!(thai_day_key(before_midnight), thai_day_key(after_midnight));
+
+        let mut p = policy(); // ผู้ใช้เพดาน 1,000/วัน
+        let r = p.reserve_tokens_at("u1", "g1", 1_000, before_midnight).unwrap();
+        assert!(p.reserve_tokens_at("u1", "g1", 1, before_midnight).is_err());
+        // ข้ามเที่ยงคืนไทย งบเริ่มใหม่ จองเต็มเพดานได้อีก
+        let r2 = p.reserve_tokens_at("u1", "g1", 1_000, after_midnight).unwrap();
+        // ใบจองวันเก่าปิดทีหลังต้องไม่แตะงบวันใหม่
+        p.settle_tokens(&r, 1_000).unwrap();
+        assert_eq!(p.user_budget_snapshot("u1").used, 0);
+        assert_eq!(p.user_budget_snapshot("u1").reserved, 1_000);
+        p.release_tokens(&r2).unwrap();
+        assert_eq!(p.user_budget_snapshot("u1").remaining(), Some(1_000));
     }
 
     #[test]

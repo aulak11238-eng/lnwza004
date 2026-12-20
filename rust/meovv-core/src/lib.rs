@@ -12,8 +12,11 @@
 //! เวลาทุกจุดรับเป็น `now_ms` จากผู้เรียก เพื่อให้เทสต์ deterministic
 //! ดูแผนทั้งหมดที่ `docs/RUST-MIGRATION.md`
 
+pub mod ai_quota;
 pub mod ai_router;
 pub mod auth;
 pub mod ledger;
+pub mod queue;
 pub mod shadow;
+pub mod slip;
 pub mod store;

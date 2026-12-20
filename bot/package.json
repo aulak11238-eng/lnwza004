@@ -1,5 +1,8 @@
 {
   "name": "meovv-bot",
   "version": "2.0.0",
-  "type": "commonjs"
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test simulated-commands.test.js"
+  }
 }

@@ -360,3 +360,60 @@ input, textarea, select { line-height: 1.55; }
     -webkit-backdrop-filter: none;
   }
 }
+
+/* รอบสิบ: เก็บจุดที่ดูเก่า — ไล่สีเรืองแสงเยอะ ตัวหนังสือเล็ก แถบเลื่อนรก
+   แนวจาก shadcn/ui กับ assistant-ui (MIT) ดู docs/EXAMPLES.md เขียนเองทั้งหมด */
+
+/* เลือกข้อความแล้วเห็นชัด ไม่ใช่สีฟ้าเริ่มต้นของเบราว์เซอร์ */
+::selection { background: rgba(225, 45, 132, 0.45); color: #fff; }
+
+/* กด Tab แล้วรู้ว่าอยู่ปุ่มไหน ทุกหน้าใช้วงเดียวกัน */
+:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+
+/* แถบเลื่อนบาง ๆ สีเดียวกับพื้น ไม่แย่งสายตา */
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.22) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 999px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* แถวปุ่มที่เลื่อนข้างได้: ซ่อนแถบเลื่อน ไล่จางขอบขวาให้รู้ว่ายังมีต่อ */
+.chip-row {
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.chip-row::-webkit-scrollbar { display: none; }
+
+/* ฟองข้อความฝั่งผู้ใช้ในแชท: สีเรียบอ่านง่าย แทนไล่สีชมพูม่วงเรืองแสง */
+.msg-user {
+  background: rgba(225, 45, 132, 0.16);
+  border: 1px solid rgba(225, 45, 132, 0.32);
+  color: #fff;
+}
+
+/* ตารางแอดมิน: หัวตารางค้างตอนเลื่อน แถวที่ชี้อยู่สว่างขึ้นนิดหนึ่ง */
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  background: rgba(14, 14, 20, 0.96);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.data-table tbody tr { transition: background-color 120ms ease; }
+.data-table tbody tr:hover { background: rgba(255, 255, 255, 0.04); }
+
+/* หน้าแอดมินตัวหนังสือเล็กไปทั้งหน้า ขยับขึ้นหนึ่งขั้น ช่องกรอกสูงพอแตะบนมือถือ */
+.admin-page h2 { font-size: 15px; }
+.admin-page input:not([type="checkbox"]):not([type="radio"]),
+.admin-page select { min-height: 40px; }
+.admin-page input::placeholder,
+.admin-page textarea::placeholder { color: #71717a; }
+
+/* ปุ่มขาวหลักลดแสงเรืองลง ให้ดูเป็นปุ่ม ไม่ใช่หลอดไฟ */
+.btn-glow-white { box-shadow: 0 8px 24px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255,255,255,1); }
+.btn-glow-white:hover { box-shadow: 0 10px 28px rgba(255, 255, 255, 0.22); }
