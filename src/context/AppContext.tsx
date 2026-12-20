@@ -22,6 +22,7 @@ const ACCOUNT_LOCAL_KEYS = [
 interface AppContextValue {
   route: AppRoute;
   guildShopId: string;
+  publicShopSlug: string;
   navigate: (next: AppRoute) => void;
   openGuildShop: (guildId: string) => void;
   auth: AuthStatus | null;
@@ -72,6 +73,12 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function extractPublicShopSlug(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  const match = clean.match(/^\/shop\/([a-z0-9\u0E00-\u0E7F][a-z0-9\u0E00-\u0E7F-]{1,63})$/i);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 function extractGuildShopId(pathname: string): string {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const match = clean.match(/^\/s\/(\d{15,22})$/);
@@ -81,6 +88,7 @@ function extractGuildShopId(pathname: string): string {
 function pathToRoute(pathname: string, search: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (/^\/s\/\d{15,22}$/.test(clean)) return 'guildShop';
+  if (/^\/shop\/[^/]+$/.test(clean)) return 'publicShop';
   if (clean === '/store') return 'store';
   if (clean === '/ai') return 'ai';
   if (clean === '/builder') return 'builder';
@@ -98,10 +106,12 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   return 'store';
 }
 
-function routeToPath(route: AppRoute, guildShopId = ''): string {
+function routeToPath(route: AppRoute, guildShopId = '', publicShopSlug = ''): string {
   switch (route) {
     case 'guildShop':
       return guildShopId ? `/s/${guildShopId}` : '/store';
+    case 'publicShop':
+      return publicShopSlug ? `/shop/${encodeURIComponent(publicShopSlug)}` : '/store';
     case 'ai':
       return '/ai';
     case 'builder':
@@ -131,6 +141,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const [guildShopId, setGuildShopId] = useState<string>(() =>
     extractGuildShopId(window.location.pathname)
+  );
+  const [publicShopSlug] = useState<string>(() =>
+    extractPublicShopSlug(window.location.pathname)
   );
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -201,13 +214,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const navigate = useCallback((next: AppRoute) => {
-    const targetPath = routeToPath(next, guildShopId);
+    const targetPath = routeToPath(next, guildShopId, publicShopSlug);
     if (window.location.pathname !== targetPath) {
       window.history.pushState({ route: next }, '', targetPath);
     }
     setRoute(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [guildShopId]);
+  }, [guildShopId, publicShopSlug]);
 
   const openGuildShop = useCallback((id: string) => {
     const clean = String(id || '').replace(/[^0-9]/g, '');
@@ -765,6 +778,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         route,
         guildShopId,
+        publicShopSlug,
         navigate,
         openGuildShop,
         auth,

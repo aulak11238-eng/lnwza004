@@ -1,4 +1,4 @@
-export type AppRoute = 'store' | 'ai' | 'builder' | 'studio' | 'bot' | 'invite' | 'admin' | 'guildShop';
+export type AppRoute = 'store' | 'ai' | 'builder' | 'studio' | 'bot' | 'invite' | 'admin' | 'guildShop' | 'publicShop';
 
 export interface DiscordUser {
   id: string;

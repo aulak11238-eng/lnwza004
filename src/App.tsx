@@ -14,6 +14,7 @@ const CardStudioPage = lazy(() => import('./pages/CardStudioPage').then(m => ({ 
 const BotAdminPage = lazy(() => import('./pages/BotAdminPage').then(m => ({ default: m.BotAdminPage })));
 const GuildShopPage = lazy(() => import('./pages/GuildShopPage').then(m => ({ default: m.GuildShopPage })));
 const AiPage = lazy(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
+const PublicShopPage = lazy(() => import('./pages/PublicShopPage').then(m => ({ default: m.PublicShopPage })));
 
 function PageLoading() {
   return (
@@ -30,7 +31,7 @@ function PageLoading() {
 }
 
 function Shell() {
-  const { route } = useApp();
+  const { route, publicShopSlug } = useApp();
   const { lang, toggleLang, t } = useLang();
   const [policyOpen, setPolicyOpen] = useState(false);
   const [policyTab, setPolicyTab] = useState<PolicyTab>('terms');
@@ -76,6 +77,7 @@ function Shell() {
           {route === 'admin' && <BotAdminPage initialTab="owner" />}
           {route === 'guildShop' && <GuildShopPage />}
           {route === 'ai' && <AiPage />}
+          {route === 'publicShop' && <PublicShopPage slug={publicShopSlug} />}
         </Suspense>
       </main>
 

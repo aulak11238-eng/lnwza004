@@ -340,3 +340,23 @@ body {
   font-size: 11px;
 }
 .fold-section:not([open]) > summary::after { content: "▸"; }
+
+/* ภาษาไทย: สระบนล่างต้องการระยะบรรทัดเพิ่ม ปุ่มต้องรับคำยาวได้ */
+html { line-height: 1.65; }
+body { letter-spacing: 0; }
+button { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+input, textarea, select { line-height: 1.55; }
+
+/* เครื่องช้าหรือผู้ใช้ตั้งค่าลดการเคลื่อนไหว: ปิดเอฟเฟกต์หนัก */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .glass-panel, .glass-panel-elevated, .glass-capsule {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

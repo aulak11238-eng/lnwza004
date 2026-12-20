@@ -471,6 +471,8 @@ const commands = [
                     { name: '💻 โปรแกรมเมอร์คู่คิด', value: 'coder' }
                 )))
         .addSubcommand(s => s.setName('quota').setDescription('ดูโควตา meovv AI คงเหลือของเซิร์ฟเวอร์นี้')),
+    new SlashCommandBuilder().setName('support').setDescription('ถามซัพพอร์ตร้าน ตอบจากฐานความรู้ ไม่มั่นใจส่งต่อทีมงาน')
+        .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถาม เช่น จ่ายเงินช่องทางไหนได้บ้าง').setRequired(true).setMaxLength(1000)),
     ...CatCards.commands,
     ...DiscordStoreV2.commands,
     ...CatActivity.commands,
@@ -727,6 +729,25 @@ function buildClient(withMembersIntent = true) {
     client.on('guildMemberAdd', async member => {
         try {
             const settings = loadGuildSettings(member.guild.id);
+            // กัน raid: ประเมินอย่างเดียว ไม่เตะ/แบนเอง แจ้งทีมงานเมื่อเสี่ยงสูง
+            try {
+                const rpc = await callHostRpc('antiraid_ipc', {
+                    kind: 'join', guildId: member.guild.id, userId: member.id,
+                    accountCreatedAtMs: member.user.createdTimestamp,
+                    username: member.user.username, hasAvatar: Boolean(member.user.avatar),
+                    isBot: member.user.bot
+                }, 4000);
+                const r = rpc?.result;
+                if (rpc?.ok && r && (r.action === 'alert_admin' || r.alert?.shouldAlert)) {
+                    const logId = settings.automod?.logChannelId;
+                    if (logId) {
+                        const logCh = await member.guild.channels.fetch(logId).catch(() => null);
+                        if (logCh?.isTextBased()) {
+                            await logCh.send(`🐱 **meovv กัน raid** สมาชิกใหม่ <@${member.id}> คะแนนเสี่ยง ${r.riskScore}/100\n${(r.reasonsTh || []).join('\n')}\nยังไม่เตะหรือแบนเอง ทีมงานตรวจก่อนนะ`).catch(() => null);
+                        }
+                    }
+                }
+            } catch {}
 
             // Anti-Raid Account Age Check
             if ((settings.automod?.antiRaid || settings.automod?.antiRaidEnabled) && automodApi) {
@@ -917,6 +938,33 @@ function buildClient(withMembersIntent = true) {
             const isStaff = Admin.isAdmin(msg.author.id)
                 || msg.member?.permissions?.has(PermissionFlagsBits.Administrator)
                 || msg.member?.permissions?.has(PermissionFlagsBits.ManageMessages);
+
+            // กัน scam/honeypot: คะแนนสูงมากลบข้อความและเตือน ไม่แบนเอง
+            if (!isStaff) {
+                try {
+                    const rpc = await callHostRpc('antiraid_ipc', {
+                        kind: 'message', guildId: msg.guild.id, userId: msg.author.id,
+                        channelId: msg.channelId, content: msg.content,
+                        accountCreatedAtMs: msg.author.createdTimestamp,
+                        username: msg.author.username, hasAvatar: Boolean(msg.author.avatar),
+                        mentionCount: msg.mentions?.users?.size || 0
+                    }, 4000);
+                    const r = rpc?.result;
+                    if (rpc?.ok && r && r.riskScore >= 80) {
+                        await msg.delete().catch(() => null);
+                        const warn = await msg.channel.send(r.warningMessageTh || `🐱 <@${msg.author.id}> ข้อความนี้ดูเหมือนหลอกลวง ลบไว้ก่อนนะ`).catch(() => null);
+                        if (warn) setTimeout(() => warn.delete().catch(() => null), 6000);
+                        const logId = settings.automod?.logChannelId;
+                        if (logId) {
+                            const logCh = await msg.guild.channels.fetch(logId).catch(() => null);
+                            if (logCh?.isTextBased()) {
+                                await logCh.send(`🐱 **meovv กัน scam** <@${msg.author.id}> ใน <#${msg.channelId}> คะแนนเสี่ยง ${r.riskScore}/100\n${(r.reasonsTh || []).join('\n')}`).catch(() => null);
+                            }
+                        }
+                        return;
+                    }
+                } catch {}
+            }
 
             // Auto-Mod Check
             if (settings.automod?.enabled && !isStaff && automodApi) {
@@ -1188,6 +1236,25 @@ function buildClient(withMembersIntent = true) {
                 .setTitle(`🏆 ตารางอันดับ XP เซิร์ฟ ${interaction.guild?.name || ''}`)
                 .setDescription(rows.length ? rows.join('\n') : 'ยังไม่มีสมาชิกติดอันดับ XP ในเซิร์ฟเวอร์นี้');
             return interaction.editReply({ embeds: [eb] });
+        }
+
+        if (interaction.commandName === 'support') {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const question = interaction.options.getString('คำถาม') || '';
+            const res = await callHostRpc('ai_support_ipc', {
+                guildId: interaction.guildId || '', userId: interaction.user.id, question
+            }, 30000).catch(() => null);
+            const r = res?.result;
+            if (!res?.ok || !r) return interaction.editReply('🐱 ตอนนี้ซัพพอร์ตตอบไม่ได้ ทีมงานจะช่วยดูให้นะ');
+            const conf = typeof r.confidence === 'number' ? `\n\nความมั่นใจ ${Math.round(r.confidence * 100)}%` : '';
+            const cites = Array.isArray(r.citations) && r.citations.length
+                ? `\nแหล่งอ้างอิง: ${r.citations.map(c => c.title || c.sourceType).join(', ')}` : '';
+            return interaction.editReply({
+                embeds: [new EmbedBuilder()
+                    .setColor(getGuildEmbedColor(interaction.guildId))
+                    .setTitle(r.handoff ? '🐱 ส่งต่อทีมงานแล้ว' : '🐱 ซัพพอร์ตร้าน')
+                    .setDescription(`${String(r.answer || r.messageTh || 'ทีมงานจะช่วยตอบให้นะ').slice(0, 3500)}${conf}${cites}`)]
+            });
         }
 
         if (interaction.commandName === 'ai') {

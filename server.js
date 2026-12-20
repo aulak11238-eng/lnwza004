@@ -46,6 +46,12 @@ import { aiRouter } from './lib/aiRouter.js';
 import { createMeovvAiService } from './lib/meovvAi.js';
 import { registerAgentSeaEndpoints } from './lib/agentSeaEndpoints.js';
 import { createAdminGuard } from './lib/adminGuard.js';
+import { listTemplates, blueprintFromSentence, createDemoState, demoReducer, demoView } from './lib/onboarding.js';
+import { createPublicShop, buildPublicShopPage } from './lib/publicShop.js';
+import { collectProofStats } from './lib/proofStats.js';
+import { createAiSupport } from './lib/aiSupport.js';
+import { createAntiRaid } from './lib/antiRaid.js';
+import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
 import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
 import {
   LOW_STOCK_THRESHOLD,
@@ -123,6 +129,23 @@ const analytics = createAnalytics(store.db, { salt: process.env.SESSION_SECRET |
 const aiAgent = createAiAgent({ router: aiRouter });
 const community = createCommunity();
 const adminGuard = createAdminGuard({ env: process.env });
+const publicShop = createPublicShop(store.db);
+const aiSupport = createAiSupport(store.db, { router: aiRouter });
+const antiRaid = createAntiRaid(store.db);
+// ฐานความรู้กลางของร้าน ใส่ครั้งเดียวตอนยังว่าง เจ้าของเติมเพิ่มได้จากแอดมิน
+try {
+  if (!aiSupport.stats({ guildId: 'meovvverse' }).sources) {
+    for (const [title, text] of [
+      ['เริ่มใช้งาน', 'เริ่มใช้งานใช้เวลาประมาณ 3 นาที เลือกแบบสำเร็จรูปหรือพิมพ์ประโยคเดียวให้จัดโครงเซิร์ฟเวอร์ แล้วเชิญบอทเข้าเซิร์ฟเวอร์ของคุณ'],
+      ['ราคาแพ็ก', 'แพ็กฟรีใช้ได้เลย ไม่ต้องใช้บัตร แพ็ก Pro ราคา 149 บาทต่อ 30 วัน แพ็ก Studio ราคา 399 บาทต่อ 30 วัน ซื้อเป็นครั้ง ๆ ไม่หักเงินอัตโนมัติ'],
+      ['สิทธิ์บอท', 'บอทไม่ขอสิทธิ์ Administrator ขอเฉพาะสิทธิ์ที่ต้องใช้ เช่น จัดการห้อง จัดการยศ ส่งข้อความ และใช้คำสั่ง'],
+      ['เกมการ์ดแมว', 'เกมการ์ดแมวเล่นใน Discord เปิดซอง สะสมการ์ด แลกกับเพื่อน เหรียญในเกมถอนเป็นเงินจริงไม่ได้'],
+      ['หน้าร้านสาธารณะ', 'หน้าร้านสาธารณะแชร์ลิงก์ได้ที่ /shop/ชื่อร้าน ลูกค้าเห็นสินค้า รีวิวจริง และคูปองที่ร้านเปิดเผย']
+    ]) {
+      aiSupport.ingestKnowledge({ guildId: 'meovvverse', sourceType: 'manual', title, text });
+    }
+  }
+} catch {}
 try {
   store.db.exec("CREATE TABLE IF NOT EXISTS community_state (id INTEGER PRIMARY KEY CHECK (id = 1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
   const savedCommunity = store.db.prepare('SELECT state_json FROM community_state WHERE id = 1').get();
@@ -173,6 +196,8 @@ const meovvAi = createMeovvAiService({
   env: process.env
 });
 if (typeof bot.setMeovvAiService === 'function') bot.setMeovvAiService(meovvAi);
+if (typeof bot.setAntiRaidService === 'function') bot.setAntiRaidService(antiRaid);
+if (typeof bot.setAiSupportService === 'function') bot.setAiSupportService(aiSupport);
 
 function auditFromReq(req, action, targetType, targetId, summary) {
   try {
@@ -435,10 +460,11 @@ app.post('/api/admin/ledger/mode', (req, res) => {
 
 app.get('/sitemap.xml', (_req, res) => {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.send(buildSitemap({
-    baseUrl: process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio',
+  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  res.send(appendSeoEntriesToSitemapXml(buildSitemap({
+    baseUrl,
     products: store.listPublicStock()
-  }));
+  }), baseUrl));
 });
 app.get('/robots.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -501,6 +527,138 @@ app.get('/api/admin/export/exceptions.csv', (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="meovv-exceptions.csv"');
   res.send(safeCsv(adminExceptionCenter().items, ['severity', 'kind', 'titleTh', 'detailTh', 'ref']));
 });
+
+
+// รอบหก: เริ่มร้านใน 3 นาที หน้าร้านสาธารณะ ตัวเลขจริง ซัพพอร์ต กัน raid หน้า SEO
+app.get('/api/onboarding/templates', (_req, res) => {
+  res.json({ ok: true, templates: listTemplates() });
+});
+app.post('/api/onboarding/blueprint', aiLimiter, (req, res) => {
+  try {
+    const blueprint = blueprintFromSentence(String(req.body?.sentence || ''));
+    res.json({ ok: true, blueprint });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+app.post('/api/onboarding/demo', aiLimiter, (req, res) => {
+  try {
+    const action = req.body?.action && typeof req.body.action === 'object' ? req.body.action : { type: 'reset' };
+    const state = req.body?.state && typeof req.body.state === 'object' ? req.body.state : createDemoState();
+    const next = demoReducer(state, action);
+    res.json({ ok: true, state: next, demo: demoView(next) });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message, code: err.code || '' });
+  }
+});
+app.get('/api/proof', (_req, res) => {
+  try {
+    const proof = collectProofStats(store.db, { orders: store.readWebOrders() });
+    res.json({ ok: true, proof });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+app.get('/api/public-shop/:slug', (req, res) => {
+  const profile = publicShop.getProfile(req.params.slug);
+  if (!profile || profile.isPublic === false) {
+    return res.status(404).json({ ok: false, error: 'ไม่พบหน้าร้านนี้' });
+  }
+  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  const page = buildPublicShopPage({
+    profile,
+    products: store.listPublicStock(),
+    reviews: reviewManager.listPublicReviews({ limit: 50 }),
+    orders: store.readWebOrders(),
+    coupons: [],
+    baseUrl
+  });
+  if (!page) return res.status(404).json({ ok: false, error: 'ไม่พบหน้าร้านนี้' });
+  res.json({ ok: true, page });
+});
+app.post('/api/public-shop', aiLimiter, (req, res) => {
+  if (!isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนเปิดหน้าร้าน' });
+  try {
+    const profile = publicShop.upsertProfile({
+      ...(req.body || {}),
+      ownerDiscordId: session.user.id
+    });
+    res.json({ ok: true, profile: { slug: profile.slug, displayName: profile.displayName, isPublic: profile.isPublic } });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message, code: err.code || '' });
+  }
+});
+app.post('/api/ai-support/ask', aiLimiter, async (req, res) => {
+  try {
+    const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+    const result = await aiSupport.ask({
+      guildId: String(req.body?.guildId || 'meovvverse'),
+      question: String(req.body?.question || ''),
+      userId: session?.user?.id || ''
+    });
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+app.post('/api/admin/ai-support/knowledge', aiLimiter, (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  try {
+    res.json({ ok: true, result: aiSupport.ingestKnowledge(req.body || {}) });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+app.get('/api/admin/ai-support/unanswered', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  res.json({
+    ok: true,
+    unanswered: aiSupport.listUnanswered({ guildId: String(req.query.guildId || ''), limit: Number(req.query.limit) || 50 }),
+    stats: aiSupport.stats({ guildId: String(req.query.guildId || '') })
+  });
+});
+app.post('/api/admin/ai-support/unanswered/:id/answer', aiLimiter, (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  try {
+    const result = aiSupport.answerUnanswered({
+      unansweredId: Number(req.params.id),
+      answer: String(req.body?.answer || ''),
+      answeredBy: String(actor.actorId || 'owner')
+    });
+    res.json({ ok: true, result });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+app.get('/api/admin/anti-raid', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  const guildId = String(req.query.guildId || '');
+  res.json({ ok: true, analytics: antiRaid.analytics({ guildId }), config: antiRaid.getConfig(guildId) });
+});
+app.post('/api/admin/anti-raid/config', aiLimiter, (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !actor.isOwner) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านเท่านั้น' });
+  try {
+    res.json({ ok: true, config: antiRaid.setConfig(req.body || {}) });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+for (const slug of SEO_SLUGS) {
+  app.get(`/${slug}`, (_req, res) => {
+    const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(renderSeoHtml(slug, baseUrl));
+  });
+}
 
 app.get('/api/health', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');

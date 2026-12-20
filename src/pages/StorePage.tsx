@@ -60,6 +60,7 @@ const BundleBuilderModal = lazy(() => import('../components/BundleBuilderModal')
 import { DiscordPreviewModal } from '../components/DiscordPreviewModal';
 import { LiveEventBanner } from '../components/LiveEventBanner';
 import { HomeDemo } from '../components/HomeDemo';
+import { GrowthHub } from '../components/GrowthHub';
 import { FreeLibrary } from '../components/FreeLibrary';
 import { PricingCompare } from '../components/PricingCompare';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
@@ -1172,6 +1173,13 @@ export function StorePage() {
           </div>
         </div>
       </section>
+
+      {/* Round 6: onboarding 3 นาที ตัวเลขพิสูจน์จริง AI support ความมั่นใจ */}
+      <GrowthHub
+        onTryBuilder={() => navigate('builder')}
+        onInviteBot={() => navigate('invite')}
+        showToast={(msg, tone) => showToast(msg, tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info')}
+      />
 
       {/* Playable homepage demo: cat card pack + mini server-structure preview */}
       <HomeDemo onTryBuilder={() => navigate('builder')} />
