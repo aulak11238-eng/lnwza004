@@ -18,6 +18,9 @@ import { hasBannerStyle, renderBannerPng } from './lib/banners.js';
 import { applySecurityHeaders, computeBlueprintDiff, isTrustedCookieMutation, isValidDiscordId } from './lib/security.js';
 import { createAdminUpgradeManager } from './lib/adminUpgrade.js';
 import { API_VERSION, APP_VERSION, SCHEMA_VERSION, getSystemVersionInfo } from './lib/version.js';
+import { buildDailySalesEmbed, buildDailySalesSummary, buildOrderTimelineSteps, getBangkokDateKey } from './lib/dailyReport.js';
+import { XP_COUPON_TIERS, getUserAvailableXp, redeemXpTier } from './lib/xpRedeem.js';
+import { AI_PLAN_PRESETS, createAiQuotaManager, extractGuildIdFromOrder, resolvePlanFromProductId } from './lib/aiQuota.js';
 import QRCode from 'qrcode';
 import {
   DISCORD_API_BASE,
@@ -66,6 +69,7 @@ const FIREBASE_CONFIG_PATH = path.join(__dirname, 'firebase-applet-config.json')
 
 const store = createStoreManager(__dirname, BOT_DIR);
 attachSessionDb(store.db);
+const aiQuota = createAiQuotaManager(store.db);
 const adminUpgrade = createAdminUpgradeManager(store.db);
 
 const auth = createAuthManager(
@@ -74,6 +78,7 @@ const auth = createAuthManager(
   (discordUserId) => store.getStaffRecord(discordUserId)
 );
 const bot = createBotManager(BOT_DIR, store);
+bot.setAiQuotaManager(aiQuota);
 
 function auditFromReq(req, action, targetType, targetId, summary) {
   try {
@@ -141,6 +146,82 @@ async function sendLowStockAlertIfNeeded(force = false) {
     return { ok: true, sent: true, outOfStock: q.outOfStock, lowStock: q.lowStock };
   }
   return { ok: false, error: 'ส่งแจ้งเตือนเข้าห้องแอดมินไม่สำเร็จ' };
+}
+
+app.get('/api/store/orders/:ref/timeline', (req, res) => {
+  const ref = String(req.params.ref || '').trim().toUpperCase();
+  if (!/^MV-[A-Z0-9]{4,12}$/.test(ref)) {
+    return res.status(400).json({ ok: false, error: 'รูปแบบเลขออเดอร์ไม่ถูกต้อง' });
+  }
+  const order = store.getOrderRaw ? store.getOrderRaw(ref) : null;
+  if (!order) {
+    return res.status(404).json({ ok: false, error: 'ไม่พบคำสั่งซื้อนี้' });
+  }
+  const timeline = buildOrderTimelineSteps(order);
+  res.json({
+    ok: true,
+    order: {
+      ref: order.ref,
+      title: order.title,
+      category: order.category,
+      price: Number(order.price || 0),
+      paidAmount: Number(order.paidAmount || 0),
+      status: order.status,
+      serviceStatus: order.serviceStatus || '',
+      createdAt: order.createdAt
+    },
+    timeline
+  });
+});
+
+app.get('/api/store/xp-rewards', (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  const uid = session?.user?.id || '';
+  const bal = uid ? getUserAvailableXp(store.db, uid) : { totalXp: 0, spentXp: 0, availableXp: 0 };
+  res.json({ ok: true, authenticated: Boolean(uid), ...bal, tiers: XP_COUPON_TIERS });
+});
+
+app.post('/api/store/xp-redeem', aiLimiter, (req, res) => {
+  if (!isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  if (!session?.user?.id) {
+    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนแลกคูปอง' });
+  }
+  const banMsg = assertNotStoreBanned(session.user.id);
+  if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
+  try {
+    const out = redeemXpTier(store.db, session.user.id, String(req.body?.tierId || ''));
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+async function sendDailySalesReportIfNeeded(force = false) {
+  const todayKey = getBangkokDateKey();
+  const lastKey = adminUpgrade.getMetaValue('last_daily_report_date');
+  if (!force && lastKey === todayKey) return { ok: true, skipped: true };
+  if (!force) {
+    const bkkHour = new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCHours();
+    if (bkkHour < 8) return { ok: true, skipped: true };
+  }
+  const announceCh = String(store.sanitizeBotConfig(store.readBotConfigRaw())?.Channel_Order_Admin || '').replace(/[^0-9]/g, '');
+  if (!isValidDiscordId(announceCh) || !bot.runtime.running) {
+    return { ok: false, error: 'ยังไม่ได้ตั้งห้องแจ้งเตือนแอดมิน หรือบอทออฟไลน์' };
+  }
+  const orders = store.readWebOrders ? store.readWebOrders() : [];
+  const summary = buildDailySalesSummary(orders, todayKey);
+  const embed = buildDailySalesEmbed(summary);
+  const res = await bot.sendEmbedToChannel(announceCh, [embed]).catch(() => null);
+  if (res?.ok) {
+    adminUpgrade.setMetaValue('last_daily_report_date', todayKey);
+    return { ok: true, sent: true, summary };
+  }
+  return { ok: false, error: 'ส่งรายงานยอดขายเข้า Discord ไม่สำเร็จ' };
 }
 
 app.get('/api/version', (_req, res) => {
@@ -1244,6 +1325,29 @@ function triggerOrderRoles(order) {
   return anyTriggered;
 }
 
+function maybeActivateAiPlanForOrder(order) {
+  if (!order || (order.status !== 'paid' && order.status !== 'delivered')) return null;
+  const candidatePlans = [];
+  const direct = resolvePlanFromProductId(order.productId);
+  if (direct) candidatePlans.push(direct);
+  if (Array.isArray(order.items)) {
+    for (const item of order.items) {
+      const p = resolvePlanFromProductId(item?.productId);
+      if (p) candidatePlans.push(p);
+    }
+  }
+  if (candidatePlans.length === 0) return null;
+  candidatePlans.sort((a, b) => b.monthlyTokenLimit - a.monthlyTokenLimit);
+  const guildId = extractGuildIdFromOrder(order);
+  if (!guildId) return { activated: false, reason: 'missing_guild_id', plan: candidatePlans[0] };
+  try {
+    const quota = aiQuota.activatePlan(guildId, candidatePlans[0].code);
+    return { activated: true, guildId, quota };
+  } catch {
+    return null;
+  }
+}
+
 async function finalizePaidOrderDelivery(updated) {
   let order = updated;
   let decosAutoDelivered = false;
@@ -1261,6 +1365,7 @@ async function finalizePaidOrderDelivery(updated) {
     }
   }
 
+  const aiPlanResult = maybeActivateAiPlanForOrder(order);
   const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
   if (order.status === 'paid' || order.status === 'delivered') {
     bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
@@ -1269,7 +1374,7 @@ async function finalizePaidOrderDelivery(updated) {
     }
   }
   broadcastOrderUpdate(order.ref);
-  return { order, decosAutoDelivered, decosNote, roleGrantTriggered };
+  return { order, decosAutoDelivered, decosNote, roleGrantTriggered, aiPlanResult };
 }
 
 app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) => {
@@ -1705,34 +1810,60 @@ app.get('/api/ai/status', (_req, res) => {
 app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   const message = String(req.body?.message || '').trim().slice(0, 1200);
   const mode = String(req.body?.mode || 'studio').slice(0, 24);
+  const guildId = String(req.body?.guildId || '').trim();
+  const trackGuildQuota = /^\d{15,22}$/.test(guildId);
   if (!message) return res.status(400).json({ ok: false, error: 'พิมพ์ข้อความก่อนส่ง' });
+
+  let quota = null;
+  if (trackGuildQuota) {
+    const check = aiQuota.checkQuota(guildId);
+    if (!check.allowed) {
+      return res.status(429).json({ ok: false, error: check.error, quota: check.quota });
+    }
+    quota = check.quota;
+  }
 
   const stock = store.listPublicStock();
   const stockSummary = stock.map(p => `- ${p.title} (฿${p.price}, ${p.unlimited ? 'พร้อมส่ง' : `เหลือ ${p.availableCount}`})`).join('\n');
   const systemPrompt = mode === 'store'
-    ? `ตอบเป็นภาษาไทยเหมือนเจ้าของร้าน meovv คุยแชทกับลูกค้าเอง สั้น ตรงประเด็น 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล บอทอัจฉริยะ หรือผู้ช่วยอัตโนมัติ ห้ามร่ายหัวข้อยาวๆ\nสินค้าและบริการในร้านตอนนี้:\n${stockSummary}\nหน้าร้าน (/store) ขายคีย์ดิจิทัล เซ็ตการ์ดประกาศ แบนเนอร์ และบริการจัดเซิร์ฟเวอร์ Discord รองรับชำระผ่านซองอั่งเปา TrueMoney, PromptPay QR และกระเป๋าเงิน`
-    : `ตอบเป็นภาษาไทยเหมือนทีมงานร้าน meovv คุยกับลูกค้าเอง สั้น กระชับ 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล หรือผู้ช่วยอัตโนมัติ\nสิ่งที่หน้าเว็บทำได้: จัดโครงห้อง-ยศ Discord (/meovv), แต่งการ์ด Embed แบนเนอร์ & .GIF, หน้าร้าน /store ขายคีย์ดิจิทัลและบริการจัดเซิร์ฟ, และหน้าเชิญบอท (/invite)\nสินค้าในร้าน:\n${stockSummary}`;
+    ? `ตอบเป็นภาษาไทยเหมือนเจ้าของร้าน meovv คุยแชทกับลูกค้าเอง สั้น ตรงประเด็น 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล บอทอัจฉริยะ หรือผู้ช่วยอัตโนมัติ ห้ามร่ายหัวข้อยาวๆ\nสินค้าและบริการในร้านตอนนี้:\n${stockSummary}\nหน้าร้าน (/store) ขายคีย์ดิจิทัล เซ็ตการ์ดประกาศ แบนเนอร์ แพ็ก AI ประจำเซิร์ฟ และบริการจัดเซิร์ฟเวอร์ Discord รองรับชำระผ่านซองอั่งเปา TrueMoney, PromptPay QR และกระเป๋าเงิน`
+    : `ตอบเป็นภาษาไทยเหมือนทีมงานร้าน meovv คุยกับลูกค้าเอง สั้น กระชับ 1-3 ประโยค ห้ามพูดคำว่า AI โมเดล หรือผู้ช่วยอัตโนมัติ\nสิ่งที่หน้าเว็บทำได้: จัดโครงห้อง-ยศ Discord (/meovv), แต่งการ์ด Embed แบนเนอร์ & .GIF, หน้าร้าน /store ขายคีย์ดิจิทัล แพ็ก AI ประจำเซิร์ฟ และบริการจัดเซิร์ฟ, และหน้าเชิญบอท (/invite)\nสินค้าในร้าน:\n${stockSummary}`;
 
   const result = await callDeepSeek([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: message }
-  ]);
+  ], quota ? { maxTokens: Math.min(900, quota.maxOutputTokens) } : undefined);
 
   if (result.ok) {
-    return res.json({ ok: true, source: 'deepseek', model: result.model, reply: result.content });
+    if (trackGuildQuota && result.tokensUsed > 0) {
+      quota = aiQuota.consumeTokens(guildId, result.tokensUsed);
+    }
+    return res.json({ ok: true, source: 'deepseek', model: result.model, reply: result.content, quota });
   }
   return res.json({
     ok: true,
     source: 'fallback',
     model: getAiConfig().model,
     reason: result.reason,
-    reply: fallbackChatReply(message, stock)
+    reply: fallbackChatReply(message, stock),
+    quota
   });
 });
 
 app.post('/api/ai/blueprint', aiLimiter, async (req, res) => {
   const prompt = String(req.body?.prompt || '').trim().slice(0, 500);
+  const guildId = String(req.body?.guildId || '').trim();
+  const trackGuildQuota = /^\d{15,22}$/.test(guildId);
   if (!prompt) return res.status(400).json({ ok: false, error: 'พิมพ์แนวเซิร์ฟที่อยากได้ก่อน' });
+
+  let quota = null;
+  if (trackGuildQuota) {
+    const check = aiQuota.checkQuota(guildId);
+    if (!check.allowed) {
+      return res.status(429).json({ ok: false, error: check.error, quota: check.quota });
+    }
+    quota = check.quota;
+  }
 
   const sys = `You are a master Discord Server Architect. Reply ONLY with valid JSON (no markdown fences) using this schema:
 {"themeColor":"#e12d84","cats":[{"name":"string","chs":[{"name":"string","type":"text|voice","access":"public|member|staff","tag":"verify|ticket|","topic":"string"}]}],"roles":[{"name":"string","color":"#hex","perm":"admin|staff|vip|member"}]}
@@ -1741,9 +1872,12 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
   const result = await callDeepSeek([
     { role: 'system', content: sys },
     { role: 'user', content: prompt }
-  ], { temperature: 0.4, maxTokens: 900 });
+  ], { temperature: 0.4, maxTokens: quota ? Math.max(600, quota.maxOutputTokens) : 900 });
 
   if (result.ok) {
+    if (trackGuildQuota && result.tokensUsed > 0) {
+      quota = aiQuota.consumeTokens(guildId, result.tokensUsed);
+    }
     try {
       const cleaned = result.content.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const parsed = JSON.parse(cleaned);
@@ -1766,7 +1900,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
             perm: ['admin', 'staff', 'vip', 'member'].includes(r.perm) ? r.perm : 'member'
           }))
         };
-        return res.json({ ok: true, source: 'deepseek', model: result.model, blueprint: safeBp });
+        return res.json({ ok: true, source: 'deepseek', model: result.model, blueprint: safeBp, quota });
       }
     } catch {}
   }
@@ -1775,7 +1909,8 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
     ok: true,
     source: 'fallback',
     model: getAiConfig().model,
-    blueprint: fallbackBlueprint(prompt)
+    blueprint: fallbackBlueprint(prompt),
+    quota
   });
 });
 
@@ -2484,9 +2619,70 @@ app.post('/api/admin/orders/bulk-status', auth.requirePermission('orders'), (req
   res.json({ ok: true, updated, failed });
 });
 
+app.post('/api/admin/reports/send-daily', auth.requireAdmin, async (req, res) => {
+  const out = await sendDailySalesReportIfNeeded(true);
+  if (out.ok) auditFromReq(req, 'send_daily_report', 'report', 'daily', 'ส่งรายงานยอดขายประจำวันเข้า Discord');
+  res.status(out.ok ? 200 : 400).json(out);
+});
+
 app.post('/api/admin/stock/check-low', auth.requirePermission('stock'), async (_req, res) => {
   const out = await sendLowStockAlertIfNeeded(true);
   res.status(out.ok ? 200 : 400).json(out);
+});
+
+app.get('/api/bot/ai-quota', (req, res) => {
+  const guildId = String(req.query.guildId || '').trim();
+  const gate = requireAdminOrGuildManager(req, res, guildId);
+  if (!gate.ok) return;
+  res.json({ ok: true, quota: aiQuota.getQuota(guildId) });
+});
+
+app.get('/api/admin/ai-quotas', auth.requireAdmin, (_req, res) => {
+  const guildMap = new Map(
+    (Array.isArray(bot.runtime?.guilds) ? bot.runtime.guilds : []).map(g => [String(g.id), g])
+  );
+  const quotas = aiQuota.listGuildQuotas(100).map(q => {
+    const g = guildMap.get(String(q.guildId));
+    return {
+      ...q,
+      guildName: g?.name || '',
+      guildIcon: g?.icon || g?.iconUrl || ''
+    };
+  });
+  const guilds = [...guildMap.values()].map(g => ({
+    id: String(g.id),
+    name: String(g.name || 'Discord Server'),
+    iconUrl: String(g.iconUrl || g.icon || ''),
+    memberCount: Number(g.memberCount || 0)
+  }));
+  res.json({
+    ok: true,
+    quotas,
+    guilds,
+    presets: Object.entries(AI_PLAN_PRESETS).map(([id, p]) => ({ id, ...p }))
+  });
+});
+
+app.post('/api/admin/ai-quota', auth.requireAdmin, (req, res) => {
+  try {
+    const guildId = String(req.body?.guildId || '').trim();
+    const planCode = String(req.body?.planCode || '').trim();
+    if (!/^\d{15,22}$/.test(guildId)) {
+      return res.status(400).json({ ok: false, error: 'กรุณาระบุ Guild ID ตัวเลข 15–22 หลัก' });
+    }
+    const quota = planCode && planCode !== 'custom'
+      ? aiQuota.activatePlan(guildId, planCode)
+      : aiQuota.activatePlan(guildId, {
+          code: 'custom',
+          name: String(req.body?.planName || 'Custom AI Plan').slice(0, 80),
+          monthlyTokenLimit: req.body?.monthlyTokenLimit,
+          maxOutputTokens: req.body?.maxOutputTokens
+        });
+    auditFromReq(req, 'ai_quota_set', 'guild', guildId, `ตั้งแพ็ก AI ${quota.planName} (${quota.monthlyTokenLimit.toLocaleString()} โทเคน/เดือน)`);
+    res.json({ ok: true, quota });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/admin/uploads/cleanup', auth.requireAdmin, (_req, res) => {
@@ -2874,6 +3070,7 @@ app.post('/api/admin/orders/:ref/status', auth.requirePermission('orders'), (req
       String(req.body?.status || ''),
       String(req.body?.serviceStatus || '')
     );
+    const aiPlanResult = maybeActivateAiPlanForOrder(order);
     const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
     auditFromReq(req, 'order_status', 'order', order.ref, `เปลี่ยนสถานะออเดอร์ ${order.ref} เป็น ${order.status}`);
     bot.notifyWebOrder(order, 'แอดมินอัปเดตสถานะออเดอร์');
@@ -2884,7 +3081,7 @@ app.post('/api/admin/orders/:ref/status', auth.requirePermission('orders'), (req
       }
     }
     broadcastOrderUpdate(order.ref);
-    res.json({ ok: true, order, roleGrantTriggered });
+    res.json({ ok: true, order, roleGrantTriggered, aiPlanResult });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -3029,6 +3226,7 @@ async function startServer() {
           }
         }
         await sendLowStockAlertIfNeeded(false);
+        await sendDailySalesReportIfNeeded(false);
       } catch {}
     }, 60_000);
   });

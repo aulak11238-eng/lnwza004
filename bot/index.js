@@ -642,6 +642,97 @@ function buildClient(withMembersIntent = true) {
         if (typeof process.send === 'function' && member?.guild?.id && member?.id) {
             process.send({ type: 'record_invite_leave_ipc', guildId: member.guild.id, memberId: member.id });
         }
+        try {
+            const settings = loadGuildSettings(member.guild.id);
+            const logId = String(settings.automod?.logChannelId || '').trim();
+            if (/^\d{15,22}$/.test(logId)) {
+                member.guild.channels.fetch(logId).then(logCh => {
+                    if (logCh && logCh.isTextBased()) {
+                        logCh.send({
+                            embeds: [new EmbedBuilder()
+                                .setColor(0x94a3b8)
+                                .setTitle('👋 สมาชิกออกจากเซิร์ฟเวอร์')
+                                .setDescription(`<@${member.id}> (${member.user?.tag || member.id})`)
+                                .setTimestamp()]
+                        }).catch(() => null);
+                    }
+                }).catch(() => null);
+            }
+        } catch {}
+    });
+
+    client.on('messageDelete', async msg => {
+        try {
+            if (!msg?.guild || msg.author?.bot) return;
+            const settings = loadGuildSettings(msg.guild.id);
+            const logId = String(settings.automod?.logChannelId || '').trim();
+            if (!/^\d{15,22}$/.test(logId)) return;
+            const logCh = await msg.guild.channels.fetch(logId).catch(() => null);
+            if (!logCh || !logCh.isTextBased()) return;
+            const content = String(msg.content || '(ไม่มีข้อความ/เป็นรูปหรือไฟล์)').slice(0, 400);
+            await logCh.send({
+                embeds: [new EmbedBuilder()
+                    .setColor(0xf97316)
+                    .setTitle('🗑️ ลบข้อความ')
+                    .addFields(
+                        { name: 'ผู้ส่ง', value: msg.author ? `<@${msg.author.id}>` : 'ไม่ทราบ', inline: true },
+                        { name: 'ห้อง', value: `<#${msg.channelId}>`, inline: true },
+                        { name: 'เนื้อหา', value: `\`\`\`${content.replace(/```/g, "'''")}\`\`\`` }
+                    )
+                    .setTimestamp()]
+            }).catch(() => null);
+        } catch {}
+    });
+
+    client.on('messageUpdate', async (oldMsg, newMsg) => {
+        try {
+            if (!newMsg?.guild || newMsg.author?.bot) return;
+            if (!oldMsg?.content || oldMsg.content === newMsg.content) return;
+            const settings = loadGuildSettings(newMsg.guild.id);
+            const logId = String(settings.automod?.logChannelId || '').trim();
+            if (!/^\d{15,22}$/.test(logId)) return;
+            const logCh = await newMsg.guild.channels.fetch(logId).catch(() => null);
+            if (!logCh || !logCh.isTextBased()) return;
+            await logCh.send({
+                embeds: [new EmbedBuilder()
+                    .setColor(0x38bdf8)
+                    .setTitle('✏️ แก้ไขข้อความ')
+                    .addFields(
+                        { name: 'ผู้ส่ง', value: `<@${newMsg.author.id}>`, inline: true },
+                        { name: 'ห้อง', value: `<#${newMsg.channelId}>`, inline: true },
+                        { name: 'เดิม', value: `\`\`\`${String(oldMsg.content).slice(0, 260).replace(/```/g, "'''")}\`\`\`` },
+                        { name: 'ใหม่', value: `\`\`\`${String(newMsg.content || '').slice(0, 260).replace(/```/g, "'''")}\`\`\`` }
+                    )
+                    .setTimestamp()]
+            }).catch(() => null);
+        } catch {}
+    });
+
+    client.on('guildMemberUpdate', async (oldMember, newMember) => {
+        try {
+            if (!newMember?.guild || newMember.user?.bot) return;
+            const oldRoles = oldMember?.roles?.cache;
+            const newRoles = newMember?.roles?.cache;
+            if (!oldRoles || !newRoles) return;
+            const added = [...newRoles.values()].filter(r => !oldRoles.has(r.id) && r.id !== newMember.guild.id);
+            const removed = [...oldRoles.values()].filter(r => !newRoles.has(r.id) && r.id !== newMember.guild.id);
+            if (!added.length && !removed.length) return;
+            const settings = loadGuildSettings(newMember.guild.id);
+            const logId = String(settings.automod?.logChannelId || '').trim();
+            if (!/^\d{15,22}$/.test(logId)) return;
+            const logCh = await newMember.guild.channels.fetch(logId).catch(() => null);
+            if (!logCh || !logCh.isTextBased()) return;
+            const fields = [{ name: 'สมาชิก', value: `<@${newMember.id}>`, inline: true }];
+            if (added.length) fields.push({ name: 'เพิ่มยศ', value: added.map(r => `<@&${r.id}>`).join(' ').slice(0, 500), inline: false });
+            if (removed.length) fields.push({ name: 'ถอดยศ', value: removed.map(r => `<@&${r.id}>`).join(' ').slice(0, 500), inline: false });
+            await logCh.send({
+                embeds: [new EmbedBuilder()
+                    .setColor(0xa855f7)
+                    .setTitle('🏷️ เปลี่ยนแปลงยศสมาชิก')
+                    .addFields(fields)
+                    .setTimestamp()]
+            }).catch(() => null);
+        } catch {}
     });
 
     client.on('messageCreate', async msg => {
@@ -915,13 +1006,34 @@ function buildClient(withMembersIntent = true) {
         if (interaction.commandName === 'ai') {
             await interaction.deferReply({ flags });
             const prompt = interaction.options.getString('คำถาม', true);
-            const ans = await askDeepSeek(prompt);
+            const quotaRes = await callHostRpc('check_ai_quota_ipc', { guildId: interaction.guildId }, 4000).catch(() => null);
+            if (quotaRes?.ok && quotaRes.allowed === false) {
+                return interaction.editReply({
+                    embeds: [new EmbedBuilder()
+                        .setColor(0xef4444)
+                        .setTitle('โควตา AI ประจำเซิร์ฟเวอร์เต็มแล้ว')
+                        .setDescription(quotaRes.error || 'โควตาโทเคนประจำเดือนของเซิร์ฟเวอร์นี้หมดแล้ว สามารถอัปเกรดแพ็ก AI เพิ่มได้ที่หน้าร้านค้า /store')]
+                });
+            }
+            const maxTokens = quotaRes?.quota?.maxOutputTokens || 600;
+            const ans = await askDeepSeek(prompt, undefined, { maxTokens });
+            let activeQuota = quotaRes?.quota || null;
+            if (ans.ok && ans.tokensUsed > 0 && interaction.guildId) {
+                const consumed = await callHostRpc('consume_ai_quota_ipc', {
+                    guildId: interaction.guildId,
+                    tokensUsed: ans.tokensUsed
+                }, 4000).catch(() => null);
+                if (consumed?.ok && consumed.quota) activeQuota = consumed.quota;
+            }
+            const footerText = activeQuota
+                ? `แพ็ก ${activeQuota.planName} • คงเหลือ ${Number(activeQuota.remainingTokens || 0).toLocaleString()} / ${Number(activeQuota.monthlyTokenLimit || 0).toLocaleString()} โทเคน`
+                : 'พร้อมช่วยแนะนำสินค้าและตั้งค่าเซิร์ฟเวอร์';
             return interaction.editReply({
                 embeds: [new EmbedBuilder()
                     .setColor(getGuildEmbedColor(interaction.guildId))
                     .setTitle('💬 ผู้ช่วยร้านค้า meovv')
                     .setDescription(ans.content.slice(0, 3900))
-                    .setFooter({ text: 'พร้อมช่วยแนะนำสินค้าและตั้งค่าเซิร์ฟเวอร์' })]
+                    .setFooter({ text: footerText })]
             });
         }
 

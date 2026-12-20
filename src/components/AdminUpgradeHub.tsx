@@ -14,7 +14,8 @@ import {
   Trash2,
   Loader2,
   CheckCircle2,
-  User
+  User,
+  Sparkles
 } from 'lucide-react';
 import { DiscordUserPicker } from './DiscordUserPicker';
 
@@ -79,6 +80,11 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
   const [banReason, setBanReason] = useState('');
   const [confirmBan, setConfirmBan] = useState(false);
   const [storeBans, setStoreBans] = useState<{ discordUserId: string; reason: string; bannedBy: string; createdAt: string }[]>([]);
+  const [aiQuotas, setAiQuotas] = useState<{ guildId: string; guildName?: string; planCode: string; planName: string; monthlyTokenLimit: number; usedTokens: number; remainingTokens: number; resetAt: string }[]>([]);
+  const [connectedGuilds, setConnectedGuilds] = useState<{ id: string; name: string; iconUrl?: string; memberCount?: number }[]>([]);
+  const [quotaGuildId, setQuotaGuildId] = useState('');
+  const [quotaCustomMode, setQuotaCustomMode] = useState(false);
+  const [quotaPlanCode, setQuotaPlanCode] = useState('ai_starter_50k');
 
   const loadQueue = useCallback(async () => {
     if (!canOrders && !isOwner) return;
@@ -113,10 +119,59 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
     }
   }, [adminHeaders, isOwner]);
 
+  const loadAiQuotas = useCallback(async () => {
+    if (!isOwner) return;
+    try {
+      const res = await fetch('/api/admin/ai-quotas', {
+        credentials: 'include',
+        headers: adminHeaders()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        if (Array.isArray(data.quotas)) setAiQuotas(data.quotas);
+        if (Array.isArray(data.guilds)) {
+          setConnectedGuilds(data.guilds);
+          if (!quotaGuildId && data.guilds.length > 0 && !quotaCustomMode) {
+            setQuotaGuildId(data.guilds[0].id);
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [adminHeaders, isOwner]);
+
+  const handleSetAiQuota = async () => {
+    const clean = quotaGuildId.trim();
+    if (!/^\d{15,22}$/.test(clean)) {
+      onNotify('กรุณากรอก Guild ID ตัวเลข 15–22 หลัก', 'warn');
+      return;
+    }
+    setBusyAction('ai_quota');
+    try {
+      const res = await fetch('/api/admin/ai-quota', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
+        body: JSON.stringify({ guildId: clean, planCode: quotaPlanCode })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'ตั้งค่าแพ็ก AI ไม่สำเร็จ');
+      onNotify(`ตั้งแพ็ก ${data.quota?.planName || quotaPlanCode} ให้เซิร์ฟ ${clean} แล้ว`, 'success');
+      setQuotaGuildId('');
+      await loadAiQuotas();
+    } catch (err: any) {
+      onNotify(err?.message || 'ตั้งค่าแพ็ก AI ไม่สำเร็จ', 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
   useEffect(() => {
     void loadQueue();
     void loadStoreBans();
-  }, [loadQueue, loadStoreBans]);
+    void loadAiQuotas();
+  }, [loadQueue, loadStoreBans, loadAiQuotas]);
 
   const loadCustomer = async (uid: string) => {
     const clean = uid.trim();
@@ -183,6 +238,27 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
         }
       } else {
         onNotify(data.error || 'ส่งแจ้งเตือนไม่สำเร็จ', 'warn');
+      }
+    } catch {
+      onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleSendDailyReport = async () => {
+    setBusyAction('dailyreport');
+    try {
+      const res = await fetch('/api/admin/reports/send-daily', {
+        method: 'POST',
+        credentials: 'include',
+        headers: adminHeaders()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        onNotify('ส่งสรุปยอดขายประจำวันเข้า Discord แล้ว', 'success');
+      } else {
+        onNotify(data.error || 'ส่งรายงานยอดขายไม่สำเร็จ', 'warn');
       }
     } catch {
       onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
@@ -360,6 +436,15 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-300" />
                     CSV Wallet
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction === 'dailyreport'}
+                    onClick={() => void handleSendDailyReport()}
+                    className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-pink-300" />
+                    ส่งยอดขายวันนี้เข้า Discord
                   </button>
                   <button
                     type="button"
@@ -614,6 +699,82 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
               </div>
             </div>
           )}
+
+          <div className="space-y-2.5 pt-3 border-t border-white/10">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+                โควตา AI ประจำเซิร์ฟเวอร์
+              </div>
+              {connectedGuilds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setQuotaCustomMode(v => !v)}
+                  className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  {quotaCustomMode ? 'เลือกจากเซิร์ฟที่เชื่อมต่อ' : 'ระบุเซิร์ฟอื่น'}
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {connectedGuilds.length > 0 && !quotaCustomMode ? (
+                <select
+                  value={quotaGuildId}
+                  onChange={(e) => setQuotaGuildId(e.target.value)}
+                  className="flex-1 min-w-[200px] rounded-full border border-white/15 bg-black/60 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/50"
+                >
+                  {connectedGuilds.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}{g.memberCount ? ` (${g.memberCount} คน)` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={quotaGuildId}
+                  onChange={(e) => setQuotaGuildId(e.target.value)}
+                  placeholder="วางรหัสเซิร์ฟเวอร์ (เฉพาะเซิร์ฟที่ยังไม่ได้เชิญบอท)"
+                  className="flex-1 min-w-[200px] rounded-full border border-white/15 bg-black/40 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/50"
+                />
+              )}
+              <select
+                value={quotaPlanCode}
+                onChange={(e) => setQuotaPlanCode(e.target.value)}
+                className="rounded-full border border-white/15 bg-black/60 px-3 py-2 text-xs text-white focus:outline-none"
+              >
+                <option value="free">Free (5K/เดือน)</option>
+                <option value="ai_starter_50k">Starter (50K/เดือน)</option>
+                <option value="ai_pro_250k">Pro (250K/เดือน)</option>
+                <option value="ai_ultra_1m">Ultra Flagship (1M/เดือน)</option>
+              </select>
+              <button
+                type="button"
+                disabled={busyAction === 'ai_quota'}
+                onClick={() => void handleSetAiQuota()}
+                className="rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 px-4 py-2 text-xs font-semibold text-cyan-100 cursor-pointer disabled:opacity-50"
+              >
+                {busyAction === 'ai_quota' ? 'กำลังบันทึก...' : 'อัปเกรด/รีเซ็ตโควตา'}
+              </button>
+            </div>
+            {aiQuotas.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {aiQuotas.slice(0, 8).map((q) => (
+                  <div key={q.guildId} className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-[11px] space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-zinc-100 truncate">
+                        {q.guildName || `เซิร์ฟเวอร์ #${q.guildId.slice(-4)}`}
+                      </span>
+                      <span className="text-cyan-200 font-semibold shrink-0">{q.planCode.toUpperCase()}</span>
+                    </div>
+                    <div className="text-zinc-400 tabular-nums">
+                      ใช้แล้ว {q.usedTokens.toLocaleString()} / {q.monthlyTokenLimit.toLocaleString()} (เหลือ {q.remainingTokens.toLocaleString()})
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

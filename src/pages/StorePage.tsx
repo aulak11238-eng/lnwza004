@@ -76,7 +76,7 @@ import {
 import type { User } from 'firebase/auth';
 
 type StoreTab = 'catalog' | 'orders';
-type CategoryFilter = 'all' | 'digital' | 'service' | 'decos';
+type CategoryFilter = 'all' | 'digital' | 'service' | 'ai' | 'decos';
 type DecosTypeFilter = 'all' | 'avatar_decoration' | 'nameplate' | 'profile_effect' | 'bundle';
 
 interface StoreReviewItem {
@@ -561,7 +561,7 @@ export function StorePage() {
         ...myOrders.map(o => ({
           orderRef: o.ref,
           title: o.title,
-          category: (o.category || 'stock') as 'vip' | 'digital' | 'service' | 'decos' | 'stock',
+          category: (o.category || 'stock') as 'vip' | 'digital' | 'service' | 'ai' | 'decos' | 'stock',
           price: Number(o.price || 0),
           status: (['pending_payment', 'pending_review', 'paid', 'delivered', 'cancelled'].includes(o.status)
             ? o.status
@@ -1143,6 +1143,17 @@ export function StorePage() {
           >
             บริการ Discord
           </button>
+          <button
+            type="button"
+            data-active={tab === 'catalog' && category === 'ai'}
+            onClick={() => {
+              setTab('catalog');
+              setCategory('ai');
+            }}
+            className="tactile-btn px-4 py-2 text-xs font-bold"
+          >
+            AI เซิร์ฟเวอร์
+          </button>
           {siteConfig?.showDecos && (
             <button
               type="button"
@@ -1430,7 +1441,7 @@ export function StorePage() {
                   <div className="px-1.5 pb-1 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-1.5">
                       <div className="text-xs text-zinc-400 tabular-nums">
-                        <span>{product.category === 'service' ? 'บริการ Discord' : 'คีย์ดิจิทัล'}</span>
+                        <span>{product.category === 'service' ? 'บริการ Discord' : product.category === 'ai' ? 'แพ็ก AI ประจำเซิร์ฟ' : 'คีย์ดิจิทัล'}</span>
                         <span aria-hidden="true"> · </span>
                         <span className={isOutOfStock ? 'text-amber-300 font-semibold' : ''}>
                           {isOutOfStock ? 'สินค้าหมดชั่วคราว' : stockText}
@@ -2308,7 +2319,7 @@ export function StorePage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-xs text-zinc-400">
-                  {detailProduct.category === 'service' ? 'บริการ Discord' : 'คีย์ดิจิทัล'} ·{' '}
+                  {detailProduct.category === 'service' ? 'บริการ Discord' : detailProduct.category === 'ai' ? 'แพ็ก AI ประจำเซิร์ฟ' : 'คีย์ดิจิทัล'} ·{' '}
                   {detailProduct.unlimited ? 'พร้อมบริการ' : `เหลือ ${detailProduct.availableCount ?? 0} ชิ้น`}
                 </div>
                 <h2 className="text-lg font-extrabold text-white mt-0.5">{detailProduct.title}</h2>

@@ -1,0 +1,394 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Search,
+  X,
+  Store,
+  LayoutGrid,
+  Sparkles,
+  Sliders,
+  Shield,
+  Clock,
+  ImageDown,
+  Gift,
+  Languages,
+  FileText,
+  CheckCircle2,
+  Loader2,
+  Copy
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { useLang } from '../context/LangContext';
+import type { PolicyTab } from './PolicyModal';
+
+interface CommandPaletteProps {
+  open: boolean;
+  initialMode?: 'nav' | 'timeline' | 'xp';
+  onClose: () => void;
+  onOpenPolicy: (tab: PolicyTab) => void;
+}
+
+interface TimelineResponse {
+  order: {
+    ref: string;
+    title: string;
+    category: string;
+    price: number;
+    paidAmount: number;
+    status: string;
+    serviceStatus: string;
+    createdAt: string;
+  };
+  timeline: {
+    cancelled: boolean;
+    steps: { id: string; labelTh: string; labelEn: string; done: boolean; active?: boolean }[];
+  };
+}
+
+interface XpRewardsResponse {
+  authenticated: boolean;
+  totalXp: number;
+  spentXp: number;
+  availableXp: number;
+  tiers: { id: string; xpCost: number; discountValue: number; minSpend: number; labelTh: string; labelEn: string }[];
+}
+
+function downloadReceiptPng(order: TimelineResponse['order']) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 420;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const grad = ctx.createLinearGradient(0, 0, 720, 420);
+  grad.addColorStop(0, '#140f1c');
+  grad.addColorStop(0.55, '#1f1228');
+  grad.addColorStop(1, '#2a1228');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 720, 420);
+
+  ctx.strokeStyle = 'rgba(225,45,132,0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, 680, 380);
+
+  ctx.fillStyle = '#f472b6';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText('meovv • Digital Receipt', 52, 76);
+
+  ctx.fillStyle = '#a1a1aa';
+  ctx.font = '16px monospace';
+  ctx.fillText(new Date(order.createdAt).toLocaleString('th-TH'), 52, 108);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px monospace';
+  ctx.fillText(order.ref, 52, 175);
+
+  ctx.fillStyle = '#e4e4e7';
+  ctx.font = '22px sans-serif';
+  ctx.fillText(order.title.slice(0, 42), 52, 224);
+
+  ctx.fillStyle = '#34d399';
+  ctx.font = 'bold 30px monospace';
+  ctx.fillText(`THB ${(order.paidAmount || order.price).toFixed(2)}`, 52, 286);
+
+  ctx.fillStyle = '#f9a8d4';
+  ctx.font = '18px sans-serif';
+  ctx.fillText(`Status: ${order.status.toUpperCase()}${order.serviceStatus ? ` / ${order.serviceStatus}` : ''}`, 52, 326);
+
+  ctx.fillStyle = '#71717a';
+  ctx.font = '14px monospace';
+  ctx.fillText('meovvverse.ai.studio', 52, 370);
+
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `receipt-${order.ref}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export const CommandPalette: React.FC<CommandPaletteProps> = ({
+  open,
+  initialMode = 'nav',
+  onClose,
+  onOpenPolicy
+}) => {
+  const { navigate, auth, showToast } = useApp();
+  const { lang, toggleLang, t } = useLang();
+
+  const [mode, setMode] = useState<'nav' | 'timeline' | 'xp'>(initialMode);
+  const [query, setQuery] = useState('');
+
+  const [refInput, setRefInput] = useState('');
+  const [tlLoading, setTlLoading] = useState(false);
+  const [tlData, setTlData] = useState<TimelineResponse | null>(null);
+  const [tlError, setTlError] = useState('');
+
+  const [xpLoading, setXpLoading] = useState(false);
+  const [xpData, setXpData] = useState<XpRewardsResponse | null>(null);
+  const [redeemBusy, setRedeemBusy] = useState('');
+  const [lastCode, setLastCode] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setQuery('');
+      setTlError('');
+    }
+  }, [open, initialMode]);
+
+  const loadXp = async () => {
+    setXpLoading(true);
+    try {
+      const res = await fetch('/api/store/xp-rewards', { credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) setXpData(data);
+    } catch {
+      // ignore
+    } finally {
+      setXpLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && mode === 'xp') void loadXp();
+  }, [open, mode]);
+
+  if (!open) return null;
+
+  const lookupTimeline = async () => {
+    const clean = refInput.trim().toUpperCase();
+    if (!clean) return;
+    setTlLoading(true);
+    setTlError('');
+    setTlData(null);
+    try {
+      const res = await fetch(`/api/store/orders/${encodeURIComponent(clean)}/timeline`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setTlError(data.error || t('ไม่พบออเดอร์นี้', 'Order not found'));
+        return;
+      }
+      setTlData(data);
+    } catch {
+      setTlError(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'Connection failed'));
+    } finally {
+      setTlLoading(false);
+    }
+  };
+
+  const handleRedeem = async (tierId: string) => {
+    setRedeemBusy(tierId);
+    try {
+      const res = await fetch('/api/store/xp-redeem', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tierId })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data.error || t('แลกคูปองไม่สำเร็จ', 'Redeem failed'), 'error');
+        return;
+      }
+      setLastCode(data.code);
+      showToast(t(`แลกคูปอง ${data.code} สำเร็จ!`, `Redeemed coupon ${data.code}!`), 'success');
+      void loadXp();
+    } catch {
+      showToast(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'Connection failed'), 'error');
+    } finally {
+      setRedeemBusy('');
+    }
+  };
+
+  const navItems = [
+    { id: 'store', label: t('ร้านค้า (Store)', 'Store'), icon: Store, run: () => { navigate('store'); onClose(); } },
+    { id: 'builder', label: t('จัดเซิร์ฟเวอร์ (Server Builder)', 'Server Builder'), icon: LayoutGrid, run: () => { navigate('builder'); onClose(); } },
+    { id: 'studio', label: t('แต่งการ์ด Embed (Card Studio)', 'Card Studio'), icon: Sparkles, run: () => { navigate('studio'); onClose(); } },
+    { id: 'bot', label: t('ตั้งค่าบอทเซิร์ฟเวอร์', 'Bot Dashboard'), icon: Sliders, run: () => { navigate('bot'); onClose(); } },
+    ...(auth?.isAdmin ? [{ id: 'admin', label: t('หลังบ้านแอดมินร้าน', 'Owner Admin'), icon: Shield, run: () => { navigate('admin'); onClose(); } }] : []),
+    { id: 'timeline', label: t('เช็กคิวงาน / การ์ดใบเสร็จ', 'Order Timeline & Receipt Card'), icon: Clock, run: () => setMode('timeline') },
+    { id: 'xp', label: t('แลกแต้ม XP เป็นคูปองส่วนลด', 'Redeem XP for Coupons'), icon: Gift, run: () => setMode('xp') },
+    { id: 'lang', label: lang === 'th' ? 'Switch Language → English' : 'สลับภาษา → ภาษาไทย', icon: Languages, run: () => { toggleLang(); } },
+    { id: 'terms', label: t('เงื่อนไขและนโยบายร้านค้า', 'Terms & Privacy Policy'), icon: FileText, run: () => { onClose(); onOpenPolicy('terms'); } }
+  ].filter(item => !query.trim() || item.label.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <div
+      className="fixed inset-0 z-[110] flex items-start justify-center pt-[10vh] bg-black/70 backdrop-blur-sm p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick Palette"
+    >
+      <div
+        className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#14111a] text-zinc-100 shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: 'nav' as const, label: t('คำสั่งลัด', 'Quick') },
+              { id: 'timeline' as const, label: t('เช็กคิว/ใบเสร็จ', 'Timeline') },
+              { id: 'xp' as const, label: t('แลกแต้ม XP', 'XP Rewards') }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer transition ${
+                  mode === tab.id ? 'bg-pink-500/20 text-pink-200 border border-pink-500/40' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {mode === 'nav' && (
+          <div className="p-3 space-y-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+              <input
+                autoFocus
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('พิมพ์ค้นหาเมนู หรือคำสั่งลัด... (Esc เพื่อปิด)', 'Search routes or commands... (Esc to close)')}
+                className="w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 py-2 text-xs text-white focus:border-pink-500/60 focus:outline-none"
+              />
+            </div>
+            <div className="max-h-72 overflow-y-auto space-y-1">
+              {navItems.map(({ id, label, icon: Icon, run }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={run}
+                  className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
+                >
+                  <Icon className="w-4 h-4 text-pink-300 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {mode === 'timeline' && (
+          <div className="p-4 space-y-3">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={refInput}
+                onChange={(e) => setRefInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void lookupTimeline(); }}
+                placeholder="MV-XXXXXX"
+                className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={tlLoading}
+                onClick={() => void lookupTimeline()}
+                className="rounded-xl bg-pink-600 hover:bg-pink-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                {tlLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('ตรวจสอบ', 'Track')}
+              </button>
+            </div>
+            {tlError && <div className="text-xs text-rose-300">{tlError}</div>}
+            {tlData && (
+              <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-mono text-pink-300 font-bold">{tlData.order.ref}</div>
+                    <div className="text-sm font-semibold text-white">{tlData.order.title}</div>
+                    <div className="text-[11px] text-emerald-300 font-mono">฿{(tlData.order.paidAmount || tlData.order.price).toFixed(2)}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => downloadReceiptPng(tlData.order)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-pink-500/40 bg-pink-500/15 px-2.5 py-1.5 text-[11px] text-pink-200 hover:bg-pink-500/25 cursor-pointer"
+                  >
+                    <ImageDown className="w-3.5 h-3.5" />
+                    {t('เซฟการ์ด PNG', 'Save PNG')}
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {tlData.timeline.steps.map(step => (
+                    <div key={step.id} className="flex items-center gap-2 text-xs">
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${step.done ? 'text-emerald-400' : step.active ? 'text-amber-300' : 'text-zinc-600'}`} />
+                      <span className={step.done ? 'text-white font-medium' : step.active ? 'text-amber-200' : 'text-zinc-500'}>
+                        {lang === 'en' ? step.labelEn : step.labelTh}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === 'xp' && (
+          <div className="p-4 space-y-3">
+            {xpLoading ? (
+              <div className="flex items-center gap-2 text-xs text-zinc-400 py-4 justify-center">
+                <Loader2 className="w-4 h-4 animate-spin text-pink-400" />
+                {t('กำลังโหลดแต้ม XP...', 'Loading XP...')}
+              </div>
+            ) : !xpData?.authenticated ? (
+              <div className="text-center text-xs text-zinc-400 py-4">
+                {t('เข้าสู่ระบบด้วย Discord เพื่อดูแต้ม XP และแลกคูปองส่วนลด', 'Sign in with Discord to view XP and redeem coupons')}
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-pink-500/25 bg-pink-500/10 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <span className="text-pink-100">{t('แต้ม XP คงเหลือ', 'Available XP')}</span>
+                  <span className="text-lg font-extrabold font-mono text-pink-300">{xpData.availableXp} XP</span>
+                </div>
+                {lastCode && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 flex items-center justify-between text-xs">
+                    <span className="font-mono text-emerald-200 font-bold">{lastCode}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(lastCode).catch(() => null);
+                        showToast(t('คัดลอกโค้ดแล้ว', 'Copied code'), 'success');
+                      }}
+                      className="inline-flex items-center gap-1 text-emerald-300 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {t('คัดลอก', 'Copy')}
+                    </button>
+                  </div>
+                )}
+                <div className="space-y-2">
+                  {xpData.tiers.map(tier => {
+                    const canRedeem = xpData.availableXp >= tier.xpCost;
+                    return (
+                      <div key={tier.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs">
+                        <div>
+                          <div className="font-semibold text-white">{lang === 'en' ? tier.labelEn : tier.labelTh}</div>
+                          <div className="text-[11px] font-mono text-zinc-400">{tier.xpCost} XP</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canRedeem || Boolean(redeemBusy)}
+                          onClick={() => void handleRedeem(tier.id)}
+                          className="rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                        >
+                          {redeemBusy === tier.id ? '...' : t('แลกเลย', 'Redeem')}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

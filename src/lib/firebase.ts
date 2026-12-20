@@ -161,7 +161,7 @@ export async function syncUserProfile(user: User, discordId?: string): Promise<v
 export interface CloudSavedOrderReceipt {
   orderRef: string;
   title: string;
-  category: 'vip' | 'digital' | 'service' | 'decos' | 'stock';
+  category: 'vip' | 'digital' | 'service' | 'ai' | 'decos' | 'stock';
   price: number;
   status: 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled';
   receiptSecret: string;
@@ -176,8 +176,9 @@ export async function syncSavedOrderToCloud(
   const orderRef = safeOrderRef(receipt.orderRef);
   if (!uid || orderRef.length < 4) return;
   const path = `users/${uid}/savedOrders/${orderRef}`;
-  const allowedCategory = (['vip', 'digital', 'service', 'decos', 'stock'].includes(receipt.category)
-    ? receipt.category
+  const rawCat = receipt.category === 'ai' ? 'service' : receipt.category;
+  const allowedCategory = (['vip', 'digital', 'service', 'decos', 'stock'].includes(rawCat)
+    ? rawCat
     : 'stock') as CloudSavedOrderReceipt['category'];
   const allowedStatus = (['pending_payment', 'pending_review', 'paid', 'delivered', 'cancelled'].includes(
     receipt.status

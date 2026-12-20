@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { LangProvider, useLang } from './context/LangContext';
 import { TopBar } from './components/TopBar';
 import { AuthModal } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { ToastViewport } from './components/ToastViewport';
 import { PolicyModal, type PolicyTab } from './components/PolicyModal';
+import { CommandPalette } from './components/CommandPalette';
 import { StorePage } from './pages/StorePage';
 import { ServerBuilderPage } from './pages/ServerBuilderPage';
 import { CardStudioPage } from './pages/CardStudioPage';
@@ -12,14 +14,36 @@ import { BotAdminPage } from './pages/BotAdminPage';
 import { GuildShopPage } from './pages/GuildShopPage';
 
 function Shell() {
-  const { route, navigate } = useApp();
+  const { route } = useApp();
+  const { lang, toggleLang, t } = useLang();
   const [policyOpen, setPolicyOpen] = useState(false);
   const [policyTab, setPolicyTab] = useState<PolicyTab>('terms');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMode, setPaletteMode] = useState<'nav' | 'timeline' | 'xp'>('nav');
 
   const openPolicy = (tab: PolicyTab) => {
     setPolicyTab(tab);
     setPolicyOpen(true);
   };
+
+  const openPalette = (mode: 'nav' | 'timeline' | 'xp' = 'nav') => {
+    setPaletteMode(mode);
+    setPaletteOpen(true);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteMode('nav');
+        setPaletteOpen(prev => !prev);
+      } else if (e.key === 'Escape') {
+        setPaletteOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="relative min-h-screen flex flex-col">
@@ -36,31 +60,34 @@ function Shell() {
         {route === 'guildShop' && <GuildShopPage />}
       </main>
 
-      <footer className="max-w-6xl w-full mx-auto px-4 pb-28 md:pb-8 pt-4">
+      <footer className="max-w-6xl w-full mx-auto px-4 pb-28 md:pb-8 pt-6">
         <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <span>meovv · ระบบจัดการเซิร์ฟเวอร์และร้านค้า Discord</span>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <button type="button" onClick={() => navigate('store')} className="hover:text-white cursor-pointer">
-              ร้านค้า
+          <span className="text-zinc-500">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
+          <div className="flex items-center justify-center gap-x-5 gap-y-2 flex-wrap">
+            <button type="button" onClick={() => openPalette('timeline')} className="hover:text-white transition-colors cursor-pointer">
+              {t('เช็กออเดอร์', 'Orders')}
             </button>
-            <button type="button" onClick={() => navigate('builder')} className="hover:text-white cursor-pointer">
-              จัดเซิร์ฟ
+            <button type="button" onClick={() => openPalette('xp')} className="hover:text-white transition-colors cursor-pointer">
+              {t('แลก XP', 'XP')}
             </button>
-            <button type="button" onClick={() => navigate('studio')} className="hover:text-white cursor-pointer">
-              แต่งการ์ด
+            <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer font-mono text-[11px] text-zinc-500">
+              Ctrl+K
             </button>
-            <button type="button" onClick={() => navigate('bot')} className="hover:text-white cursor-pointer">
-              บอทเซิร์ฟเวอร์
+            <button type="button" onClick={() => openPolicy('terms')} className="hover:text-white transition-colors cursor-pointer">
+              {t('เงื่อนไข', 'Terms')}
             </button>
-            <span className="text-white/15">|</span>
-            <button type="button" onClick={() => openPolicy('terms')} className="hover:text-pink-300 cursor-pointer">
-              เงื่อนไข
+            <button type="button" onClick={() => openPolicy('refund')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer">
+              {t('คืนเงิน', 'Refund')}
             </button>
-            <button type="button" onClick={() => openPolicy('refund')} className="hover:text-pink-300 cursor-pointer">
-              คืนเงิน/เคลม
+            <button type="button" onClick={() => openPolicy('privacy')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer">
+              {t('ความเป็นส่วนตัว', 'Privacy')}
             </button>
-            <button type="button" onClick={() => openPolicy('privacy')} className="hover:text-pink-300 cursor-pointer">
-              ความเป็นส่วนตัว
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="rounded-full border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
+            >
+              {lang === 'th' ? 'EN' : 'TH'}
             </button>
           </div>
         </div>
@@ -69,6 +96,7 @@ function Shell() {
       <CartDrawer />
       <AuthModal />
       <PolicyModal open={policyOpen} initialTab={policyTab} onClose={() => setPolicyOpen(false)} />
+      <CommandPalette open={paletteOpen} initialMode={paletteMode} onClose={() => setPaletteOpen(false)} onOpenPolicy={openPolicy} />
       <ToastViewport />
     </div>
   );
@@ -76,9 +104,11 @@ function Shell() {
 
 export function App() {
   return (
-    <AppProvider>
-      <Shell />
-    </AppProvider>
+    <LangProvider>
+      <AppProvider>
+        <Shell />
+      </AppProvider>
+    </LangProvider>
   );
 }
 

@@ -8,13 +8,14 @@ function resolveCompletionsUrl(rawBase) {
     return `${clean}/v1/chat/completions`;
 }
 
-async function askDeepSeek(prompt, systemPrompt) {
+async function askDeepSeek(prompt, systemPrompt, options = {}) {
     const apiKey = (process.env.TOKENROUTER_API_KEY || '').trim();
     const endpoint = resolveCompletionsUrl(process.env.TOKENROUTER_BASE_URL || DEFAULT_BASE_URL);
     const model = (process.env.TOKENROUTER_MODEL || DEFAULT_MODEL).trim();
+    const maxTokens = Math.max(150, Math.min(1600, Number(options?.maxTokens) || 600));
 
     if (!apiKey) {
-        return { ok: false, fallback: true, content: 'ยังไม่ได้ตั้งค่า TOKENROUTER_API_KEY ใน Settings → Secrets (จึงแสดงคำตอบอัตโนมัติแทน)' };
+        return { ok: false, fallback: true, tokensUsed: 0, content: 'ยังไม่ได้ตั้งค่า TOKENROUTER_API_KEY ใน Settings → Secrets (จึงแสดงคำตอบอัตโนมัติแทน)' };
     }
     try {
         const res = await fetch(endpoint, {
@@ -30,18 +31,20 @@ async function askDeepSeek(prompt, systemPrompt) {
                     { role: 'user', content: String(prompt || '').slice(0, 1200) }
                 ],
                 temperature: 0.6,
-                max_tokens: 600
+                max_tokens: maxTokens
             }),
             signal: AbortSignal.timeout(15000)
         });
         const json = await res.json().catch(() => null);
         const text = json?.choices?.[0]?.message?.content;
         if (!res.ok || !text) {
-            return { ok: false, fallback: true, content: 'โมเดลฟรีกำลังหนาแน่นชั่วคราว กรุณาลองใหม่อีกครั้งหรือใช้คำสั่ง /gifts และ /stock ได้ตามปกติครับ' };
+            return { ok: false, fallback: true, tokensUsed: 0, content: 'โมเดลฟรีกำลังหนาแน่นชั่วคราว กรุณาลองใหม่อีกครั้งหรือใช้คำสั่ง /gifts และ /stock ได้ตามปกติครับ' };
         }
-        return { ok: true, content: String(text).trim() };
+        const reported = Number(json?.usage?.total_tokens || 0);
+        const tokensUsed = reported > 0 ? reported : Math.max(10, Math.ceil((String(prompt || '').length + String(text).length) / 3));
+        return { ok: true, content: String(text).trim(), tokensUsed };
     } catch {
-        return { ok: false, fallback: true, content: 'เชื่อมต่อ TokenRouter DeepSeek ไม่สำเร็จชั่วคราว สามารถใช้ /gifts, /stock หรือหน้าเว็บ Studio ได้ตามปกติครับ' };
+        return { ok: false, fallback: true, tokensUsed: 0, content: 'เชื่อมต่อ TokenRouter DeepSeek ไม่สำเร็จชั่วคราว สามารถใช้ /gifts, /stock หรือหน้าเว็บ Studio ได้ตามปกติครับ' };
     }
 }
 

@@ -327,6 +327,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [savingSiteConfig, setSavingSiteConfig] = useState(false);
 
   const [walletAdjustUserId, setWalletAdjustUserId] = useState('');
+  const [walletAdjustUserLabel, setWalletAdjustUserLabel] = useState('');
   const [confirmBotPower, setConfirmBotPower] = useState<null | 'stop' | 'restart'>(null);
   const [walletAdjustDelta, setWalletAdjustDelta] = useState('50');
   const [walletAdjustReason, setWalletAdjustReason] = useState('แอดมินปรับยอดเครดิตหน้าร้าน');
@@ -1411,7 +1412,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const cleanId = walletAdjustUserId.trim();
     const delta = Number(walletAdjustDelta);
     if (!/^\d{15,22}$/.test(cleanId)) {
-      showToast('กรุณากรอก Discord User ID ให้ถูกต้อง (ตัวเลข 15–22 หลัก)', 'warn');
+      showToast('กรุณาเลือกลูกค้าจากรายชื่อค้นหาก่อนปรับยอด', 'warn');
       return;
     }
     if (!Number.isFinite(delta) || delta === 0) {
@@ -1435,8 +1436,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         showToast(data?.error || 'ปรับยอด Wallet ไม่สำเร็จ', 'error');
         return;
       }
-      showToast(`ปรับยอด Wallet ของ ${cleanId} เป็น ฿${Number(data.balance || 0).toLocaleString('th-TH')} แล้ว`, 'success');
+      const label = walletAdjustUserLabel || `ลูกค้า #${cleanId.slice(-4)}`;
+      showToast(`ปรับยอด Wallet ของ ${label} เป็น ฿${Number(data.balance || 0).toLocaleString('th-TH')} แล้ว`, 'success');
       setWalletAdjustUserId('');
+      setWalletAdjustUserLabel('');
       loadOwnerConsole();
     } catch {
       showToast('ปรับยอด Wallet ไม่สำเร็จ', 'error');
@@ -3632,8 +3635,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <DiscordUserPicker
                     value={walletAdjustUserId}
                     authHeaders={adminHeaders}
-                    onChange={(uid) => setWalletAdjustUserId(uid)}
-                    placeholder="ค้นหาชื่อลูกค้า @username, ออเดอร์ หรือ ID"
+                    onChange={(uid, user) => {
+                      setWalletAdjustUserId(uid);
+                      setWalletAdjustUserLabel(user ? (user.displayName || (user.username ? `@${user.username}` : '')) : '');
+                    }}
+                    placeholder="ค้นหาชื่อลูกค้า @username หรือเลขออเดอร์ MV-..."
                   />
                   <input
                     type="number"
