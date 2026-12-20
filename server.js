@@ -20,14 +20,28 @@ import { createAdminUpgradeManager } from './lib/adminUpgrade.js';
 import { API_VERSION, APP_VERSION, SCHEMA_VERSION, getSystemVersionInfo } from './lib/version.js';
 import { buildDailySalesEmbed, buildDailySalesSummary, buildOrderTimelineSteps, getBangkokDateKey } from './lib/dailyReport.js';
 import { XP_COUPON_TIERS, getUserAvailableXp, redeemXpTier } from './lib/xpRedeem.js';
-import { AI_PLAN_PRESETS, createAiQuotaManager, extractGuildIdFromOrder, resolvePlanFromProductId } from './lib/aiQuota.js';
-import { createPlanManager, listPlans, resolvePlanByProductId } from './lib/plans.js';
+import { AI_PLAN_PRESETS, createAiQuotaManager } from './lib/aiQuota.js';
+import { createPlanManager, listPlans } from './lib/plans.js';
+import { createOrderFinalizer } from './lib/orderFinalize.js';
 import { createReviewManager } from './lib/reviews.js';
 import { createFreeUsageStore } from './lib/freeUsage.js';
 import { createAiAgent } from './lib/aiAgent.js';
 import { createCommunity } from './lib/community.js';
+import {
+  buildGiveawayTermsTh,
+  createPayoutLedger,
+  createSubmissionRoom,
+  creatorOsOverview,
+  evaluateAdvancedAffiliate,
+  evaluateGiveawayCompliance,
+  listCreatorTemplates,
+  renderCreatorTemplate
+} from './lib/creatorOs.js';
 import { aiRouter } from './lib/aiRouter.js';
+import { createMeovvAiService } from './lib/meovvAi.js';
+import { registerAgentSeaEndpoints } from './lib/agentSeaEndpoints.js';
 import { createAdminGuard } from './lib/adminGuard.js';
+import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
 import {
   LOW_STOCK_THRESHOLD,
   actorAuditIdentity,
@@ -93,6 +107,9 @@ attachSessionDb(store.db);
 const aiQuota = createAiQuotaManager(store.db);
 const adminUpgrade = createAdminUpgradeManager(store.db);
 const planManager = createPlanManager(store.db);
+// hook เดียวเปิดโควตา AI/สิทธิ์แพ็กหลังจ่ายครบ ใช้ร่วมกับร้านในแชท Discord
+// (bot/XM_SYSTEM/DiscordStoreV2.js) กันเปิดซ้ำในตัว เรียกซ้ำได้ทุกช่องทาง
+const orderFinalizer = createOrderFinalizer({ db: store.db, planManager, aiQuota });
 const reviewManager = createReviewManager(store.db, { ownerDiscordIds: String(process.env.ADMIN_DISCORD_IDS || '').split(',').map(x => x.trim()).filter(Boolean) });
 const freeUsage = createFreeUsageStore(store.db, { salt: process.env.FREE_USAGE_SALT || process.env.SESSION_SECRET || '' });
 const aiAgent = createAiAgent({ router: aiRouter });
@@ -110,6 +127,27 @@ function persistCommunity() {
   } catch {}
 }
 
+// Creator OS รอบสี่ ส่วน C: ห้องฝากผลงานอนุมัติ + payout ค้างจ่าย/อนุมัติ
+// (ไม่โอนเงินจริงในระบบ) เก็บ state แยกตารางเดียวกับรูปแบบ community_state
+const submissionRoom = createSubmissionRoom();
+const payoutLedger = createPayoutLedger();
+try {
+  store.db.exec("CREATE TABLE IF NOT EXISTS creator_os_state (id INTEGER PRIMARY KEY CHECK (id = 1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
+  const savedCreatorOs = store.db.prepare('SELECT state_json FROM creator_os_state WHERE id = 1').get();
+  if (savedCreatorOs?.state_json) {
+    const parsed = JSON.parse(savedCreatorOs.state_json);
+    if (parsed.submissions) submissionRoom.importState(parsed.submissions);
+    if (parsed.payout) payoutLedger.importState(parsed.payout);
+  }
+} catch {}
+function persistCreatorOs() {
+  try {
+    store.db.prepare("INSERT INTO creator_os_state (id, state_json, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at")
+      .run(JSON.stringify({ submissions: submissionRoom.exportState(), payout: payoutLedger.exportState() }), new Date().toISOString());
+    return true;
+  } catch { return false; }
+}
+
 const auth = createAuthManager(
   BOT_DATA_DIR,
   () => store.sanitizeBotConfig(store.readBotConfigRaw()).AdminID,
@@ -117,6 +155,16 @@ const auth = createAuthManager(
 );
 const bot = createBotManager(BOT_DIR, store);
 bot.setAiQuotaManager(aiQuota);
+bot.setOrderFinalizer(orderFinalizer);
+// meovv AI แกนเดียวเว็บ↔บอท: identity Discord/session เดิม โควตารายวัน
+// บทสนทนา/ความจำใน SQLite ชุดเดียวกัน บอท /ai ใช้ instance นี้ผ่าน RPC
+const meovvAi = createMeovvAiService({
+  db: store.db,
+  router: aiRouter,
+  quotaManager: aiQuota,
+  env: process.env
+});
+if (typeof bot.setMeovvAiService === 'function') bot.setMeovvAiService(meovvAi);
 
 function auditFromReq(req, action, targetType, targetId, summary) {
   try {
@@ -210,8 +258,8 @@ app.use(express.json({ limit: '256kb' }));
 app.use(cookieParser());
 app.use(applySecurityHeaders);
 
-// CSRF Origin protection for cookie-authenticated mutations on admin/bot endpoints
-app.use(['/api/admin', '/api/bot'], (req, res, next) => {
+// CSRF Origin protection for cookie-authenticated mutations on admin/bot/meovv-ai endpoints
+app.use(['/api/admin', '/api/bot', '/api/meovv-ai'], (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
     return res.status(403).json({ ok: false, error: 'Forbidden origin (CSRF protection)' });
@@ -355,6 +403,8 @@ app.get('/api/health', (_req, res) => {
 });
 
 const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
+// ถังพักรูปที่ล้างแล้ว อยู่นอก public จึงไม่ถูกเสิร์ฟ เลิกทำย้ายกลับได้จริง
+const UPLOADS_TRASH_DIR = path.join(BOT_DATA_DIR, 'upload-trash');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
 
@@ -431,6 +481,14 @@ function requireAdminOrGuildManager(req, res, guildId, staffPerm = '') {
   res.status(401).json({ ok: false, error: 'กรุณาปลดล็อกสิทธิ์ผู้ดูแล หรือเข้าสู่ระบบด้วย Discord ที่เป็นแอดมินของเซิร์ฟเวอร์นี้' });
   return { ok: false };
 }
+
+// Agent/Voice/SEA รอบสี่: Janitor วางแผนอนุมัติก่อนทำ, moderation copilot เสนออย่างเดียว,
+// voice ไทยเฉพาะเจ้าฟรี/ในเครื่อง, SKU SEA ไม่มุดภูมิภาค (ไม่มี endpoint โอนเงิน/ลบเซิร์ฟ/แบนหมู่)
+registerAgentSeaEndpoints(app, {
+  guardAdmin: (req, res, guildId) => requireAdminOrGuildManager(req, res, guildId),
+  router: aiRouter,
+  env: process.env
+});
 
 /* --- Page Workspaces & Firebase Client Config --- */
 app.get('/firebase-applet-config.json', (req, res, next) => {
@@ -1588,29 +1646,6 @@ function triggerOrderRoles(order) {
   return anyTriggered;
 }
 
-function maybeActivateAiPlanForOrder(order) {
-  if (!order || (order.status !== 'paid' && order.status !== 'delivered')) return null;
-  const candidatePlans = [];
-  const direct = resolvePlanFromProductId(order.productId);
-  if (direct) candidatePlans.push(direct);
-  if (Array.isArray(order.items)) {
-    for (const item of order.items) {
-      const p = resolvePlanFromProductId(item?.productId);
-      if (p) candidatePlans.push(p);
-    }
-  }
-  if (candidatePlans.length === 0) return null;
-  candidatePlans.sort((a, b) => b.monthlyTokenLimit - a.monthlyTokenLimit);
-  const guildId = extractGuildIdFromOrder(order);
-  if (!guildId) return { activated: false, reason: 'missing_guild_id', plan: candidatePlans[0] };
-  try {
-    const quota = aiQuota.activatePlan(guildId, candidatePlans[0].code);
-    return { activated: true, guildId, quota };
-  } catch {
-    return null;
-  }
-}
-
 async function finalizePaidOrderDelivery(updated) {
   let order = updated;
   let decosAutoDelivered = false;
@@ -1628,19 +1663,11 @@ async function finalizePaidOrderDelivery(updated) {
     }
   }
 
-  const aiPlanResult = maybeActivateAiPlanForOrder(order);
-  let planResult = null;
-  try {
-    const planItems = [order, ...(Array.isArray(order.items) ? order.items : [])].filter(item => resolvePlanByProductId(item?.productId));
-    for (const item of planItems) {
-      const subOrder = item === order ? order : { ...order, productId: item.productId, price: item.price, paidAmount: item.price };
-      planResult = planManager.activateFromOrder({ order: subOrder });
-      if (planResult?.aiQuotaPending && planResult.subscription?.guildId) {
-        aiQuota.activatePlan(planResult.subscription.guildId, planResult.aiQuota);
-        planManager.markAiQuotaApplied(planResult.subscription.id);
-      }
-    }
-  } catch {}
+  // เปิดโควตา AI/สิทธิ์แพ็กผ่าน hook ร่วมกับฝั่งแชท (idempotent กันเปิดซ้ำ)
+  const entitlementResult = orderFinalizer.finalizeOrderEntitlements(order);
+  if (entitlementResult.errors.length) {
+    console.error(`[finalize] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlementResult.errors.join(' | ')}`);
+  }
   const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
   if (order.status === 'paid' || order.status === 'delivered') {
     bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
@@ -1649,7 +1676,12 @@ async function finalizePaidOrderDelivery(updated) {
     }
   }
   broadcastOrderUpdate(order.ref);
-  return { order, decosAutoDelivered, decosNote, roleGrantTriggered, aiPlanResult, planResult };
+  return {
+    order, decosAutoDelivered, decosNote, roleGrantTriggered,
+    aiPlanResult: entitlementResult.aiPlanResult,
+    planResult: entitlementResult.planResult,
+    entitlementResult
+  };
 }
 
 app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) => {
@@ -1863,6 +1895,62 @@ app.post('/api/ai/agent', aiLimiter, async (req, res) => {
     res.json({ ok: true, ...result });
   } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
 });
+// --- meovv AI (เว็บ): แกนเดียวกับบอท /ai ---
+// ล็อกอิน Discord (session เดิม) = identity discord:<id> โควตาสมาชิก
+// แขก = hash จาก IP+UA+deviceId ที่ client ส่ง ไม่เก็บค่าดิบ
+function meovvAiCtx(req) {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  return {
+    discordUserId: session?.user?.id || '',
+    username: session?.user?.username || '',
+    ip: req.ip || req.socket?.remoteAddress || '',
+    userAgent: req.get('user-agent') || '',
+    deviceId: String(req.body?.deviceId || req.query?.deviceId || req.get('x-device-id') || '').slice(0, 128)
+  };
+}
+function sendMeovvAi(res, result) {
+  return res.status(result?.status || 200).json(result?.body || { ok: false, error: 'meovv AI ตอบไม่ได้ชั่วคราว' });
+}
+async function handleMeovvAi(req, res, run) {
+  try {
+    return sendMeovvAi(res, await run(meovvAiCtx(req)));
+  } catch {
+    return res.status(500).json({ ok: false, code: 'meovv_ai_error', error: 'meovv AI ขัดข้องชั่วคราว ลองใหม่อีกครั้ง' });
+  }
+}
+app.get('/api/meovv-ai/catalog', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.catalog(ctx)));
+app.get('/api/meovv-ai/me', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.me(ctx)));
+app.post('/api/meovv-ai/chat', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.chatWeb({
+  ...ctx,
+  message: req.body?.message,
+  personaId: req.body?.personaId,
+  modelId: req.body?.modelId,
+  conversationId: req.body?.conversationId,
+  compareModelId: req.body?.compareModelId,
+  webSearch: Boolean(req.body?.webSearch),
+  deepResearch: Boolean(req.body?.deepResearch),
+  mode: String(req.body?.mode || '').slice(0, 24),
+  memory: req.body?.memory
+})));
+app.post('/api/meovv-ai/image', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.imageWeb({
+  ...ctx,
+  prompt: req.body?.prompt,
+  width: req.body?.width,
+  height: req.body?.height,
+  seed: req.body?.seed
+})));
+app.get('/api/meovv-ai/conversations', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.conversations(ctx)));
+app.get('/api/meovv-ai/conversations/:id', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.getConversation({ ...ctx, conversationId: req.params.id })));
+app.delete('/api/meovv-ai/conversations/:id', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.deleteConversation({ ...ctx, conversationId: req.params.id })));
+app.get('/api/meovv-ai/memory', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.memories(ctx)));
+app.post('/api/meovv-ai/memory', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.addMemory({ ...ctx, content: req.body?.content })));
+app.delete('/api/meovv-ai/memory/:id', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.deleteMemory({ ...ctx, memoryId: req.params.id })));
+// ชื่อพหูพจน์ที่ client บางตัวใช้ ชี้ไปตัวเดียวกัน
+app.get('/api/meovv-ai/memories', (req, res) => handleMeovvAi(req, res, ctx => meovvAi.memories(ctx)));
+app.post('/api/meovv-ai/memories', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.addMemory({ ...ctx, content: req.body?.content })));
+app.delete('/api/meovv-ai/memories/:id', aiLimiter, (req, res) => handleMeovvAi(req, res, ctx => meovvAi.deleteMemory({ ...ctx, memoryId: req.params.id })));
+
 app.get('/api/community/works', (_req, res) => res.json({ ok: true, works: community.listWorks({ status: 'approved' }) }));
 app.post('/api/community/works', aiLimiter, (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
@@ -1875,6 +1963,202 @@ app.post('/api/community/works', aiLimiter, (req, res) => {
   } catch (err) { res.status(400).json({ ok: false, error: err.message, code: err.code || '' }); }
 });
 app.get('/api/community/giveaways', (_req, res) => res.json({ ok: true, giveaways: community.listGiveaways ? community.listGiveaways() : [] }));
+
+// --- Creator OS round 4 part C: Thai fandom templates, submission room,
+//     payout pending/approval (no real transfer), advanced affiliate preview,
+//     giveaway compliance kit (warning checklist, not legal advice) ---
+function creatorOsSession(req) {
+  return getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+}
+function creatorOsOwner(req) {
+  const actor = auth.getActorInfo(req);
+  return actor?.authenticated && actor?.isOwner ? actor : null;
+}
+function creatorOsMutationGuard(req, res) {
+  if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
+    res.status(403).json({ ok: false, error: 'Forbidden origin' });
+    return false;
+  }
+  return true;
+}
+function creatorOsReply(res, result, { persist = false } = {}) {
+  if (!result?.ok) return res.status(400).json({ ok: false, error: result?.reasonTh || 'ทำรายการไม่สำเร็จ', code: result?.code || '', result });
+  if (persist && !persistCreatorOs()) {
+    return res.status(500).json({ ok: false, error: 'บันทึกสถานะ Creator OS ไม่สำเร็จ กรุณาแจ้งทีมงาน', result });
+  }
+  return res.json({ ok: true, ...result });
+}
+app.get('/api/creator-os/overview', (req, res) => {
+  res.json({ ok: true, overview: creatorOsOverview({ planId: String(req.query.planId || 'free') }) });
+});
+app.get('/api/creator-os/templates', (req, res) => {
+  res.json({ ok: true, templates: listCreatorTemplates(String(req.query.category || '') || null) });
+});
+app.get('/api/creator-os/templates/:id', (req, res) => {
+  const result = renderCreatorTemplate(req.params.id, {
+    fandomName: String(req.query.fandomName || ''),
+    eventName: String(req.query.eventName || ''),
+    mainChannelName: String(req.query.mainChannelName || '')
+  });
+  if (!result.ok) return res.status(result.code === 'not_found' ? 404 : 400).json({ ok: false, error: result.reasonTh, code: result.code });
+  res.json({ ok: true, template: result.template });
+});
+app.post('/api/creator-os/compliance/check', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const input = req.body && typeof req.body === 'object' ? req.body : {};
+  res.json({
+    ok: true,
+    compliance: evaluateGiveawayCompliance(input),
+    termsDraftTh: buildGiveawayTermsTh(input)
+  });
+});
+app.get('/api/creator-os/submissions', (req, res) => {
+  const scope = String(req.query.scope || 'public');
+  if (scope === 'queue') {
+    if (!creatorOsOwner(req)) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านที่ปลดล็อกแล้วเท่านั้น' });
+    return res.json({ ok: true, submissions: submissionRoom.listQueue(), stats: submissionRoom.stats() });
+  }
+  if (scope === 'mine') {
+    const session = creatorOsSession(req);
+    if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+    return res.json({ ok: true, submissions: submissionRoom.listMine(session.user.id) });
+  }
+  res.json({
+    ok: true,
+    submissions: submissionRoom.listPublic({
+      category: String(req.query.category || ''),
+      kind: String(req.query.kind || '')
+    })
+  });
+});
+app.post('/api/creator-os/submissions', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อนฝากผลงาน' });
+  const body = req.body || {};
+  const result = submissionRoom.submit({
+    authorId: session.user.id,
+    authorName: session.user.username || '',
+    title: body.title, description: body.description, kind: body.kind,
+    category: body.category, url: body.url, license: body.license,
+    credit: body.credit, tags: body.tags, attestations: body.attestations,
+    payoutEligibleRequested: body.payoutEligibleRequested === true
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/submissions/:id/moderate', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const actor = creatorOsOwner(req);
+  if (!actor) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านที่ปลดล็อกแล้วเท่านั้น' });
+  const result = submissionRoom.moderate(req.params.id, {
+    moderatorId: String(actor.actorId || 'owner'),
+    decision: String(req.body?.decision || ''),
+    reason: String(req.body?.reason || '')
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/submissions/:id/resubmit', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const body = req.body || {};
+  const result = submissionRoom.resubmit(req.params.id, {
+    authorId: session.user.id,
+    title: body.title, description: body.description, url: body.url,
+    license: body.license, credit: body.credit, tags: body.tags,
+    attestations: body.attestations
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/submissions/:id/appeal', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const result = submissionRoom.appeal(req.params.id, {
+    authorId: session.user.id,
+    note: String(req.body?.note || '')
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.get('/api/creator-os/payout/me', (req, res) => {
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  res.json({
+    ok: true,
+    payee: payoutLedger.getPayee(session.user.id),
+    summary: payoutLedger.summary(session.user.id),
+    payouts: payoutLedger.listPayouts({ creatorId: session.user.id })
+  });
+});
+app.post('/api/creator-os/payout/profile', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const body = req.body || {};
+  // รับเฉพาะป้ายปิดบังปลายทาง — lib จะปฏิเสธเลขบัญชี/เบอร์เต็มเอง
+  const result = payoutLedger.registerPayee({
+    creatorId: session.user.id,
+    method: String(body.method || 'wallet_credit'),
+    maskedLabel: String(body.maskedLabel || ''),
+    displayName: String(body.displayName || session.user.username || ''),
+    consentPdpa: body.consentPdpa === true,
+    ageConfirmed18: body.ageConfirmed18 === true,
+    taxProfileStatus: String(body.taxProfileStatus || 'not_provided')
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/payout/request', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const result = payoutLedger.requestPayout({
+    creatorId: session.user.id,
+    amountThb: Number(req.body?.amountThb) || 0,
+    idempotencyKey: String(req.body?.idempotencyKey || '')
+  });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/payout/:id/review', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const actor = creatorOsOwner(req);
+  if (!actor) return res.status(401).json({ ok: false, error: 'เฉพาะเจ้าของร้านที่ปลดล็อกแล้วเท่านั้น' });
+  const reviewerId = String(actor.actorId || 'owner');
+  const decision = String(req.body?.decision || '');
+  // mark_paid_manual = ยืนยันว่าโอนภายนอกระบบแล้วด้วยมือ ไม่ใช่การโอนผ่านระบบนี้
+  const result = decision === 'mark_paid_manual'
+    ? payoutLedger.markPaidManual(req.params.id, {
+      reviewerId,
+      externalRefMasked: String(req.body?.externalRefMasked || ''),
+      attestedTransferredOutsideSystem: req.body?.attestedTransferredOutsideSystem === true
+    })
+    : payoutLedger.reviewPayout(req.params.id, {
+      reviewerId,
+      decision,
+      reason: String(req.body?.reason || '')
+    });
+  creatorOsReply(res, result, { persist: result.ok });
+});
+app.post('/api/creator-os/affiliate/evaluate', aiLimiter, (req, res) => {
+  if (!creatorOsMutationGuard(req, res)) return;
+  const session = creatorOsSession(req);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const body = req.body || {};
+  // ประเมินตัวอย่างเท่านั้น (previewOnly) ไม่เครดิตยอดจริงจากข้อมูลที่ผู้ใช้ส่งมา
+  const evaluation = evaluateAdvancedAffiliate({
+    order: {
+      status: 'delivered',
+      category: String(body.category || 'service'),
+      paidAmount: Number(body.paidAmountThb) || 0,
+      discordUserId: String(body.buyerDiscordId || ''),
+      referrerDiscordId: session.user.id
+    },
+    planId: String(body.planId || 'free'),
+    stats: body.stats && typeof body.stats === 'object' ? body.stats : {},
+    context: body.context && typeof body.context === 'object' ? body.context : {},
+    configInput: body.config && typeof body.config === 'object' ? body.config : {}
+  });
+  res.json({ ok: true, evaluation });
+});
 
 app.get('/api/store/reviews', (req, res) => {
   try {
@@ -2712,6 +2996,7 @@ app.post('/api/bot/guild-orders/:ref/status', (req, res) => {
   }
   try {
     const order = store.fulfillWebOrder(cleanRef, String(req.body?.status || ''));
+    orderFinalizer.finalizeOrderEntitlements(order);
     const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
     bot.notifyWebOrder(order, `เจ้าของเซิร์ฟอัปเดตออเดอร์ยศ (${guildId})`);
     if (order.status === 'delivered' || order.status === 'paid') {
@@ -2802,6 +3087,28 @@ app.post('/api/bot/tickets/:channelId/close', async (req, res) => {
   const out = await bot.closeTicketChannel(channelId, actorTag, targetGuildId);
   if (!out.ok) return res.status(400).json(out);
   auditFromReq(req, 'close_ticket', 'ticket', channelId, `ปิด Ticket #${channelId} (ลบห้อง: ${out.deleted ? 'สำเร็จ' : 'ไม่สำเร็จ'})`);
+  res.json({ ok: true, ...out, tickets: store.listTickets(targetGuildId) });
+});
+
+// เลิกทำปิด Ticket คืนจริง: ห้องเดิมยังอยู่ใช้ห้องเดิม ห้องถูกลบสร้างห้องใหม่
+// สิทธิ์/สรุปแชทเดิมครบ กดซ้ำหลังเปิดแล้วได้ห้องเดิม ไม่สร้างซ้ำ
+app.post('/api/bot/tickets/:channelId/reopen', async (req, res) => {
+  const channelId = String(req.params.channelId || '').replace(/[^0-9]/g, '');
+  const ticket = store.getTicketForReopen(channelId);
+  const targetGuildId = String(ticket?.guildId || req.body?.guildId || '').trim();
+  const gate = requireAdminOrGuildManager(req, res, targetGuildId, 'tickets');
+  if (!gate.ok) return;
+  if (!gate.isShopAdmin && !isAllowedRequestOrigin(req.headers.origin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  if (!ticket) return res.status(404).json({ ok: false, error: 'ไม่พบ Ticket นี้ในระบบ' });
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  const actorTag = session?.user?.username ? `@${session.user.username}` : 'Shop Admin';
+  const out = await bot.reopenTicketChannel(channelId, actorTag, targetGuildId);
+  if (!out.ok) return res.status(409).json(out);
+  auditFromReq(req, 'reopen_ticket', 'ticket', out.channelId,
+    `เลิกทำปิด Ticket เปิดกลับห้อง #${out.channelId}${out.recreated ? ' (สร้างห้องใหม่แทนห้องที่ลบไป)' : ''}${out.alreadyOpen ? ' (เปิดอยู่แล้ว)' : ''}`);
   res.json({ ok: true, ...out, tickets: store.listTickets(targetGuildId) });
 });
 
@@ -3149,6 +3456,7 @@ app.post('/api/admin/orders/bulk-status', auth.requirePermission('orders'), (req
   for (const rawRef of refs) {
     try {
       const order = store.fulfillWebOrder(String(rawRef), status, '');
+      orderFinalizer.finalizeOrderEntitlements(order);
       if (order.status === 'delivered') triggerOrderRoles(order);
       updated.push(order.ref);
       broadcastOrderUpdate(order.ref);
@@ -3269,21 +3577,22 @@ app.post('/api/admin/ai-quota/reset', auth.requireAdmin, (req, res) => {
   }
 });
 
+// ล้างรูปเก่า = ย้ายไปถังพักพร้อม manifest ไม่ลบถาวร เลิกทำย้ายกลับได้จริง
 app.post('/api/admin/uploads/cleanup', auth.requireAdmin, (_req, res) => {
   const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  let removed = 0;
-  try {
-    for (const file of fs.readdirSync(UPLOADS_DIR)) {
-      const fp = path.join(UPLOADS_DIR, file);
-      const st = fs.statSync(fp);
-      if (st.isFile() && st.mtimeMs < cutoff) {
-        fs.unlinkSync(fp);
-        removed++;
-      }
-    }
-  } catch {}
-  auditFromReq(_req, 'cleanup_uploads', 'storage', 'uploads', `ลบไฟล์อัปโหลดเก่ากว่า 30 วัน ${removed} ไฟล์`);
-  res.json({ ok: true, removed });
+  const out = cleanupOldUploads({ uploadsDir: UPLOADS_DIR, trashDir: UPLOADS_TRASH_DIR, cutoffMs: cutoff });
+  auditFromReq(_req, 'cleanup_uploads', 'storage', 'uploads', `ย้ายไฟล์อัปโหลดเก่ากว่า 30 วันไปถังพัก ${out.removed} ไฟล์ (batch ${out.batchId || '-'})`);
+  res.json({ ok: true, removed: out.removed, batchId: out.batchId });
+});
+
+app.post('/api/admin/uploads/cleanup/:batchId/undo', auth.requireAdmin, (req, res) => {
+  const out = restoreUploadCleanup({
+    uploadsDir: UPLOADS_DIR, trashDir: UPLOADS_TRASH_DIR, batchId: req.params.batchId
+  });
+  if (!out.ok) return res.status(404).json(out);
+  auditFromReq(req, 'undo_cleanup_uploads', 'storage', 'uploads',
+    `เลิกทำล้างรูปเก่า batch ${req.params.batchId}: คืน ${out.restored} ไฟล์${out.conflicts.length ? ` ชนชื่อไฟล์ใหม่ ${out.conflicts.length} ไฟล์ (ไม่เขียนทับ)` : ''}`);
+  res.json(out);
 });
 
 app.get('/api/admin/staff', auth.requireAdmin, (_req, res) => {
@@ -3368,6 +3677,15 @@ app.delete('/api/admin/arcade/plays/:id', auth.requirePermission('coupons'), (re
     auditFromReq(req, 'delete_arcade_play', 'arcade', String(req.params.id), `ลบรายการคะแนน Arcade #${req.params.id}`);
   }
   res.json({ ok: true, removed, overview: store.getAdminArcadeOverview() });
+});
+
+// เลิกทำลบคะแนน: คืนแถวเดิม id เดิมจากสำเนาใน admin_undo_archive
+app.post('/api/admin/arcade/plays/:id/restore', auth.requirePermission('coupons'), (req, res) => {
+  const out = store.restoreArcadePlay(req.params.id);
+  if (!out.ok) return res.status(409).json(out);
+  auditFromReq(req, 'restore_arcade_play', 'arcade', String(req.params.id),
+    `เลิกทำลบคะแนน Arcade #${req.params.id}${out.alreadyRestored ? ' (คืนไปแล้ว)' : ''}`);
+  res.json({ ...out, overview: store.getAdminArcadeOverview() });
 });
 
 app.post('/api/admin/arcade/bans', auth.requirePermission('coupons'), (req, res) => {
@@ -3575,6 +3893,15 @@ app.post('/api/admin/warranty-claims/:id/resolve', auth.requirePermission('claim
   }
 });
 
+// เลิกทำปฏิเสธเคลม: คืนสถานะ open จริงให้ตรวจใหม่ได้
+app.post('/api/admin/warranty-claims/:id/reopen', auth.requirePermission('claims'), (req, res) => {
+  const out = store.reopenRejectedWarrantyClaim(req.params.id);
+  if (!out.ok) return res.status(409).json(out);
+  auditFromReq(req, 'reopen_claim', 'claim', req.params.id,
+    `เลิกทำปฏิเสธคำขอเคลม #${req.params.id} คืนเป็น open${out.alreadyRestored ? ' (คืนไปแล้ว)' : ''}`);
+  res.json(out);
+});
+
 app.get('/api/bot/blueprint', auth.requireAdmin, (_req, res) => {
   res.json({ ok: true, blueprint: store.readBlueprint() });
 });
@@ -3701,19 +4028,12 @@ app.post('/api/admin/orders/:ref/status', auth.requirePermission('orders'), (req
       String(req.body?.status || ''),
       String(req.body?.serviceStatus || '')
     );
-    const aiPlanResult = maybeActivateAiPlanForOrder(order);
-  let planResult = null;
-  try {
-    const planItems = [order, ...(Array.isArray(order.items) ? order.items : [])].filter(item => resolvePlanByProductId(item?.productId));
-    for (const item of planItems) {
-      const subOrder = item === order ? order : { ...order, productId: item.productId, price: item.price, paidAmount: item.price };
-      planResult = planManager.activateFromOrder({ order: subOrder });
-      if (planResult?.aiQuotaPending && planResult.subscription?.guildId) {
-        aiQuota.activatePlan(planResult.subscription.guildId, planResult.aiQuota);
-        planManager.markAiQuotaApplied(planResult.subscription.id);
-      }
+    // hook ร่วมกับฝั่งแชท: แอดมินอนุมัติสลิป/เปลี่ยนสถานะก็เปิดสิทธิ์ครั้งเดียว
+    const entitlementResult = orderFinalizer.finalizeOrderEntitlements(order);
+    const aiPlanResult = entitlementResult.aiPlanResult;
+    if (entitlementResult.errors.length) {
+      console.error(`[finalize] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlementResult.errors.join(' | ')}`);
     }
-  } catch {}
     const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
     auditFromReq(req, 'order_status', 'order', order.ref, `เปลี่ยนสถานะออเดอร์ ${order.ref} เป็น ${order.status}`);
     bot.notifyWebOrder(order, 'แอดมินอัปเดตสถานะออเดอร์');

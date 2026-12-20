@@ -25,7 +25,11 @@ const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { HomePanel, resolveImageUrl } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
-const { askDeepSeek } = require('./XM_API/AI_Client');
+// meovv AI: บอทไม่เรียกโมเดลเองและไม่ถือ API key — ส่ง host RPC
+// meovv_ai_chat / meovv_ai_image / meovv_ai_quota ไปให้โฮสต์ (lib/botManager.js)
+// ใช้แกนเดียวกับเว็บ (lib/meovvAi.js + aiRouter + โควตา guild) identity คือ
+// Discord user id เดียวกับเว็บ ตัวเลือก persona/model ด้านล่างต้องตรงกับ
+// MEOVV_AI_PERSONAS / MEOVV_AI_MODELS ใน lib/meovvAi.js (มีเทสต์คุมไว้)
 
 const BLUEPRINT_PATH = path.join(__dirname, 'XM_DATA', 'blueprint.json');
 const GUILD_SETTINGS_PATH = path.join(__dirname, 'XM_DATA', 'guild_settings.json');
@@ -137,6 +141,49 @@ function callHostRpc(type, payload = {}, timeoutMs = 8000) {
             resolve({ ok: false, error: err.message });
         }
     });
+}
+
+// --- meovv AI (/ai) ตัวช่วยแสดงผล ---
+function meovvAiQuotaFooter(quota) {
+    if (!quota) return 'meovv AI • บัญชี Discord เดียวกับเว็บ';
+    return `แพ็ก ${quota.planName} • คงเหลือ ${Number(quota.remainingTokens || 0).toLocaleString()} / ${Number(quota.monthlyTokenLimit || 0).toLocaleString()} โทเคน`;
+}
+
+function meovvAiErrorEmbed(guildId, res, fallbackTitle = 'meovv AI ใช้ไม่ได้ชั่วคราว') {
+    const quotaFull = res?.code === 'quota_exhausted';
+    return new EmbedBuilder()
+        .setColor(0xef4444)
+        .setTitle(quotaFull ? 'โควตา meovv AI ประจำเซิร์ฟเวอร์เต็มแล้ว' : `🐱 ${fallbackTitle}`)
+        .setDescription(String(res?.error || 'ลองใหม่อีกครั้งในอีกสักครู่').slice(0, 3900))
+        .setFooter({ text: meovvAiQuotaFooter(res?.quota) });
+}
+
+// แปลงผลสร้างรูปจากโฮสต์เป็นไฟล์แนบจริง: base64 แนบตรง ๆ ส่วน url โหลดมา
+// แนบเป็นไฟล์ก่อน (ลิงก์ต้นทางหมดอายุได้) โหลดไม่สำเร็จค่อยฝังลิงก์ใน embed
+async function meovvAiImageAttachment(res) {
+    const ext = /jpe?g/i.test(String(res?.mimeType || '')) ? 'jpg'
+        : /webp/i.test(String(res?.mimeType || '')) ? 'webp' : 'png';
+    if (res?.imageBase64) {
+        const buffer = Buffer.from(String(res.imageBase64), 'base64');
+        if (buffer.length > 0 && buffer.length <= 24 * 1024 * 1024) {
+            return { file: new AttachmentBuilder(buffer, { name: `meovv-ai.${ext}` }), imageRef: `attachment://meovv-ai.${ext}` };
+        }
+        return null;
+    }
+    const url = String(res?.imageUrl || '').trim();
+    if (!/^https:\/\//i.test(url)) return null;
+    try {
+        const fetched = await fetch(url, { signal: AbortSignal.timeout(20000) });
+        const contentType = String(fetched.headers.get('content-type') || '');
+        if (fetched.ok && /^image\//i.test(contentType)) {
+            const buffer = Buffer.from(await fetched.arrayBuffer());
+            if (buffer.length > 0 && buffer.length <= 24 * 1024 * 1024) {
+                const urlExt = /jpe?g/i.test(contentType) ? 'jpg' : /webp/i.test(contentType) ? 'webp' : 'png';
+                return { file: new AttachmentBuilder(buffer, { name: `meovv-ai.${urlExt}` }), imageRef: `attachment://meovv-ai.${urlExt}` };
+            }
+        }
+    } catch {}
+    return { file: null, imageRef: url };
 }
 
 function loadStudioBlueprint() {
@@ -394,8 +441,36 @@ const commands = [
     new SlashCommandBuilder().setName('rank').setDescription('ดูเลเวลและ XP สะสมของคุณในเซิร์ฟเวอร์นี้')
         .addUserOption(o => o.setName('สมาชิก').setDescription('เลือกสมาชิกที่ต้องการดูอันดับ (เว้นว่างเพื่อดูของตัวเอง)').setRequired(false)),
     new SlashCommandBuilder().setName('leaderboard').setDescription('ดูอันดับเลเวลและ XP สูงสุดของเซิร์ฟเวอร์นี้'),
-    new SlashCommandBuilder().setName('ai').setDescription('ถามผู้ช่วยร้านค้าเรื่องสินค้าและจัดเซิร์ฟ Discord')
-        .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถามหรือแนวทางที่ต้องการ').setRequired(true)),
+    new SlashCommandBuilder().setName('ai').setDescription('meovv AI — คุย สร้างรูป และดูโควตา (บัญชีเดียวกับเว็บ)')
+        .addSubcommand(s => s.setName('chat').setDescription('คุยกับ meovv AI เลือก persona และโมเดลได้')
+            .addStringOption(o => o.setName('คำถาม').setDescription('พิมพ์คำถามหรือสิ่งที่อยากให้ช่วย').setRequired(true).setMaxLength(2000))
+            .addStringOption(o => o.setName('persona').setDescription('เลือกบุคลิก meovv AI (เว้นว่าง = ตัวล่าสุดของคุณ)').setRequired(false)
+                .addChoices(
+                    { name: '🐱 เมี๊ยว — ผู้ช่วยหลัก', value: 'meovv' },
+                    { name: '🛍️ ที่ปรึกษาร้านค้า', value: 'shop' },
+                    { name: '🏗️ สถาปนิกเซิร์ฟเวอร์', value: 'studio' },
+                    { name: '🎬 ครีเอเตอร์ T-pop / GL / BL', value: 'creator' },
+                    { name: '💻 โปรแกรมเมอร์คู่คิด', value: 'coder' }
+                ))
+            .addStringOption(o => o.setName('model').setDescription('เลือกโมเดลหลัก (เว้นว่าง = อัตโนมัติ)').setRequired(false)
+                .addChoices(
+                    { name: 'อัตโนมัติ (เร็ว/ฟรีก่อน)', value: 'auto' },
+                    { name: 'Gemini 2.5 Flash', value: 'gemini' },
+                    { name: 'Llama 3.3 70B', value: 'llama' },
+                    { name: 'GLM 4.7 Flash', value: 'glm' },
+                    { name: 'DeepSeek Flash', value: 'deepseek' }
+                )))
+        .addSubcommand(s => s.setName('image').setDescription('ให้ meovv AI สร้างรูปแล้วแนบไฟล์ให้เลย')
+            .addStringOption(o => o.setName('คำอธิบายรูป').setDescription('บรรยายรูปที่อยากได้ เช่น แมวส้มใส่หมวกชาวนา สไตล์พิกเซล').setRequired(true).setMaxLength(1000))
+            .addStringOption(o => o.setName('persona').setDescription('เลือกบุคลิก meovv AI (เว้นว่าง = ตัวล่าสุดของคุณ)').setRequired(false)
+                .addChoices(
+                    { name: '🐱 เมี๊ยว — ผู้ช่วยหลัก', value: 'meovv' },
+                    { name: '🛍️ ที่ปรึกษาร้านค้า', value: 'shop' },
+                    { name: '🏗️ สถาปนิกเซิร์ฟเวอร์', value: 'studio' },
+                    { name: '🎬 ครีเอเตอร์ T-pop / GL / BL', value: 'creator' },
+                    { name: '💻 โปรแกรมเมอร์คู่คิด', value: 'coder' }
+                )))
+        .addSubcommand(s => s.setName('quota').setDescription('ดูโควตา meovv AI คงเหลือของเซิร์ฟเวอร์นี้')),
     ...CatCards.commands,
     ...DiscordStoreV2.commands,
     ...CatActivity.commands,
@@ -1117,35 +1192,65 @@ function buildClient(withMembersIntent = true) {
 
         if (interaction.commandName === 'ai') {
             await interaction.deferReply({ flags });
-            const prompt = interaction.options.getString('คำถาม', true);
-            const quotaRes = await callHostRpc('check_ai_quota_ipc', { guildId: interaction.guildId }, 4000).catch(() => null);
-            if (quotaRes?.ok && quotaRes.allowed === false) {
+            const sub = interaction.options.getSubcommand();
+            // identity เดียวกับเว็บ: Discord user id + guild สำหรับโควตา
+            const identity = {
+                discordUserId: interaction.user.id,
+                guildId: interaction.guildId || '',
+                channelId: interaction.channelId || ''
+            };
+
+            if (sub === 'quota') {
+                const res = await callHostRpc('meovv_ai_quota', identity, 8000).catch(() => null);
+                if (!res?.ok) return interaction.editReply({ embeds: [meovvAiErrorEmbed(interaction.guildId, res, 'ดูโควตา meovv AI ไม่ได้')] });
+                const q = res.quota;
+                const personaLine = res.persona ? `${res.persona.emoji} persona ล่าสุดของคุณ: **${res.persona.label}**` : '';
+                const resetLine = q?.resetAt ? `\n• รีเซ็ตโควตา: <t:${Math.floor(Date.parse(q.resetAt) / 1000)}:D>` : '';
                 return interaction.editReply({
                     embeds: [new EmbedBuilder()
-                        .setColor(0xef4444)
-                        .setTitle('โควตา AI ประจำเซิร์ฟเวอร์เต็มแล้ว')
-                        .setDescription(quotaRes.error || 'โควตาโทเคนประจำเดือนของเซิร์ฟเวอร์นี้หมดแล้ว สามารถอัปเกรดแพ็ก AI เพิ่มได้ที่หน้าร้านค้า /store')]
+                        .setColor(getGuildEmbedColor(interaction.guildId))
+                        .setTitle('🐱 โควตา meovv AI')
+                        .setDescription((q
+                            ? `• แพ็ก: **${q.planName}**\n• ใช้ไป: **${Number(q.usedTokens || 0).toLocaleString()}** โทเคน\n• คงเหลือ: **${Number(q.remainingTokens || 0).toLocaleString()} / ${Number(q.monthlyTokenLimit || 0).toLocaleString()}** โทเคน${resetLine}\n• สร้างรูป: **${Number(res.imageTokenCost || 0).toLocaleString()}** โทเคน/รูป\n${personaLine}`
+                            : `เซิร์ฟเวอร์นี้ยังไม่ได้ผูกโควตา meovv AI\n${personaLine}`).slice(0, 3900))
+                        .setFooter({ text: 'ใช้ /ai chat คุย • /ai image สร้างรูป • บัญชีเดียวกับเว็บ' })]
                 });
             }
-            const maxTokens = quotaRes?.quota?.maxOutputTokens || 600;
-            const ans = await askDeepSeek(prompt, undefined, { maxTokens });
-            let activeQuota = quotaRes?.quota || null;
-            if (ans.ok && ans.tokensUsed > 0 && interaction.guildId) {
-                const consumed = await callHostRpc('consume_ai_quota_ipc', {
-                    guildId: interaction.guildId,
-                    tokensUsed: ans.tokensUsed
-                }, 4000).catch(() => null);
-                if (consumed?.ok && consumed.quota) activeQuota = consumed.quota;
+
+            if (sub === 'image') {
+                const prompt = interaction.options.getString('คำอธิบายรูป', true);
+                const persona = interaction.options.getString('persona') || '';
+                const res = await callHostRpc('meovv_ai_image', { ...identity, prompt, persona }, 120000).catch(() => null);
+                if (!res?.ok) return interaction.editReply({ embeds: [meovvAiErrorEmbed(interaction.guildId, res, 'สร้างรูปไม่สำเร็จ')] });
+                const attachment = await meovvAiImageAttachment(res);
+                if (!attachment) {
+                    return interaction.editReply({ embeds: [meovvAiErrorEmbed(interaction.guildId, { error: 'สร้างรูปสำเร็จแต่ไฟล์ใหญ่เกินส่งเข้า Discord ลองสร้างใหม่อีกครั้ง', quota: res.quota }, 'ส่งรูปไม่สำเร็จ')] });
+                }
+                const embed = new EmbedBuilder()
+                    .setColor(getGuildEmbedColor(interaction.guildId))
+                    .setTitle(`🎨 meovv AI สร้างรูปให้แล้ว`)
+                    .setDescription(String(prompt).slice(0, 500))
+                    .setImage(attachment.imageRef)
+                    .setFooter({ text: `${res.persona?.emoji || '🐱'} ${res.persona?.label || 'meovv AI'} • ${meovvAiQuotaFooter(res.quota)}` });
+                return interaction.editReply({
+                    embeds: [embed],
+                    ...(attachment.file ? { files: [attachment.file] } : {})
+                });
             }
-            const footerText = activeQuota
-                ? `แพ็ก ${activeQuota.planName} • คงเหลือ ${Number(activeQuota.remainingTokens || 0).toLocaleString()} / ${Number(activeQuota.monthlyTokenLimit || 0).toLocaleString()} โทเคน`
-                : 'พร้อมช่วยแนะนำสินค้าและตั้งค่าเซิร์ฟเวอร์';
+
+            // sub === 'chat'
+            const prompt = interaction.options.getString('คำถาม', true);
+            const persona = interaction.options.getString('persona') || '';
+            const model = interaction.options.getString('model') || '';
+            const res = await callHostRpc('meovv_ai_chat', { ...identity, prompt, persona, model }, 90000).catch(() => null);
+            if (!res?.ok) return interaction.editReply({ embeds: [meovvAiErrorEmbed(interaction.guildId, res)] });
+            const modelLabel = res.model?.actual || res.model?.label || '';
             return interaction.editReply({
                 embeds: [new EmbedBuilder()
                     .setColor(getGuildEmbedColor(interaction.guildId))
-                    .setTitle('💬 ผู้ช่วยร้านค้า meovv')
-                    .setDescription(ans.content.slice(0, 3900))
-                    .setFooter({ text: footerText })]
+                    .setTitle(`${res.persona?.emoji || '🐱'} meovv AI — ${res.persona?.label || 'ผู้ช่วยหลัก'}`)
+                    .setDescription(String(res.content || '').slice(0, 3900))
+                    .setFooter({ text: `${modelLabel ? `โมเดล ${modelLabel} • ` : ''}${meovvAiQuotaFooter(res.quota)}`.slice(0, 2048) })]
             });
         }
 
@@ -1890,6 +1995,67 @@ function buildClient(withMembersIntent = true) {
                 const res = await captureAndDeleteTicketChannel(ch, actorTag, '', msg.guildId);
                 if (!res.ok) return replyRpc(false, {}, res.deleteError || 'ปิด Ticket ไม่สำเร็จ');
                 return replyRpc(true, res);
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
+        if (msg.type === 'reopen_ticket') {
+            try {
+                // เลิกทำปิด Ticket: ต้องระบุ guild และห้องเดิม/ผู้เปิดต้องตรงเซิร์ฟนั้น
+                if (!/^\d{15,22}$/.test(String(msg.guildId || ''))) {
+                    return replyRpc(false, {}, 'ต้องระบุเซิร์ฟเวอร์ของ Ticket ก่อนเปิดห้องใหม่');
+                }
+                const guild = client.guilds.cache.get(String(msg.guildId))
+                    || await client.guilds.fetch(String(msg.guildId)).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'บอทไม่ได้อยู่ในเซิร์ฟเวอร์นี้');
+                const settings = loadGuildSettings(guild.id);
+                const topic = String(msg.topic || 'ติดต่อสอบถาม').slice(0, 60);
+                const openerId = /^\d{15,22}$/.test(String(msg.openerId || '')) ? String(msg.openerId) : '';
+                const actorTag = String(msg.actorTag || 'แอดมินร้าน');
+                const tail = Array.isArray(msg.transcriptTail) ? msg.transcriptTail.slice(-20) : [];
+                const summary = tail.length
+                    ? `\n\n**สรุปแชทเดิมก่อนปิด:**\n${tail.map(l => `> ${String(l).slice(0, 200)}`).join('\n')}`.slice(0, 1800)
+                    : '';
+                const reopenPayload = {
+                    content: openerId ? `<@${openerId}>` : undefined,
+                    embeds: [new EmbedBuilder()
+                        .setColor(settings.welcomeColor || config.Color || '#e12d84')
+                        .setAuthor({ name: 'SUPPORT TICKET — เปิดกลับ' })
+                        .setTitle(`🎫 ${topic}`)
+                        .setDescription(`Ticket นี้ถูกเปิดกลับโดย **${actorTag}** (เลิกทำปิด Ticket) คุยต่อในห้องนี้ได้เลยครับ${summary}`)
+                        .setTimestamp()],
+                    components: [new ActionRowBuilder().addComponents(
+                        new ButtonBuilder().setCustomId('meovv_ticket_close').setLabel('🔒 ปิด Ticket').setStyle(ButtonStyle.Danger)
+                    )]
+                };
+                // ห้องเดิมยังอยู่ (ปิดแบบ localOnly/ลบไม่สำเร็จ) ใช้ห้องเดิมเลย
+                const existing = await client.channels.fetch(msg.channelId).catch(() => null);
+                if (existing && String(existing.guildId || '') === String(msg.guildId) && existing.isTextBased()) {
+                    await existing.send(reopenPayload).catch(() => null);
+                    return replyRpc(true, { channelId: existing.id, recreated: false });
+                }
+                if (existing && String(existing.guildId || '') !== String(msg.guildId)) {
+                    return replyRpc(false, {}, 'ห้องนี้ไม่ได้อยู่ในเซิร์ฟเวอร์ที่เลือก');
+                }
+                // ห้องเดิมถูกลบไปแล้ว สร้างห้องใหม่สิทธิ์เดิมให้ผู้เปิด+ทีมงาน
+                const safeUser = String(msg.openerTag || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
+                const channelName = `ticket-${safeUser}-${(openerId || String(msg.channelId)).slice(-4)}`;
+                const { overwrites, staffRole } = openerId
+                    ? buildTicketOverwrites(guild, openerId, client.user.id, settings)
+                    : { overwrites: [
+                        { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                        { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels] }
+                    ], staffRole: null };
+                const ticketCh = await guild.channels.create({
+                    name: channelName,
+                    type: ChannelType.GuildText,
+                    parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
+                    permissionOverwrites: overwrites
+                });
+                if (staffRole) reopenPayload.content = `${reopenPayload.content || ''} <@&${staffRole.id}>`.trim();
+                await ticketCh.send(reopenPayload).catch(() => null);
+                return replyRpc(true, { channelId: ticketCh.id, recreated: true });
             } catch (err) {
                 return replyRpc(false, {}, err.message);
             }

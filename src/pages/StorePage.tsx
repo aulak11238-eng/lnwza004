@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Heart,
@@ -54,14 +54,15 @@ import type {
   XmDecosProduct
 } from '../types';
 import { CheckoutModal } from '../components/CheckoutModal';
-import { ArcadeHubModal } from '../components/ArcadeHubModal';
+const ArcadeHubModal = lazy(() => import('../components/ArcadeHubModal').then(m => ({ default: m.ArcadeHubModal })));
 import { MemberCardModal } from '../components/MemberCardModal';
-import { BundleBuilderModal } from '../components/BundleBuilderModal';
+const BundleBuilderModal = lazy(() => import('../components/BundleBuilderModal').then(m => ({ default: m.BundleBuilderModal })));
 import { DiscordPreviewModal } from '../components/DiscordPreviewModal';
 import { LiveEventBanner } from '../components/LiveEventBanner';
 import { HomeDemo } from '../components/HomeDemo';
 import { FreeLibrary } from '../components/FreeLibrary';
 import { PricingCompare } from '../components/PricingCompare';
+const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_GIF_URL } from '../components/AuthModal';
 import { resolveProductImage } from '../utils/productMedia';
@@ -1187,6 +1188,15 @@ export function StorePage() {
         onRequireLogin={() => openAuthModal()}
         showToast={showToast}
       />
+
+      {/* Creator OS: เทมเพลตแฟนด้อมไทยต้นฉบับ ห้องฝากผลงาน ตรวจเงื่อนไขแจกรางวัล ยอดค้างจ่าย */}
+      <Suspense fallback={<div className="h-40 rounded-3xl bg-white/[0.06] animate-pulse" aria-label="กำลังโหลด Creator OS" />}>
+        <CreatorOsPanel
+        loggedIn={Boolean(auth?.authenticated)}
+        onRequireLogin={() => openAuthModal()}
+          showToast={showToast}
+        />
+      </Suspense>
 
       {/* Official Store Quick-Tools Glass Strip */}
       <section className="glass-panel rounded-[24px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2962,15 +2972,19 @@ export function StorePage() {
         </div>
       )}
 
-      <ArcadeHubModal
+      {arcadeOpen && (
+        <Suspense fallback={null}>
+          <ArcadeHubModal
         open={arcadeOpen}
         onClose={() => setArcadeOpen(false)}
         onApplyCoupon={code => {
           setSavedGameCoupon(code);
           addSavedCoupon({ code, label: 'โค้ดส่วนลดที่เลือกใช้ล่าสุด', source: 'arcade' });
           showToast(`บันทึกโค้ด ${code} ไว้ใช้ในการสั่งซื้อแล้ว!`, 'success');
-        }}
-      />
+          }}
+          />
+        </Suspense>
+      )}
 
       <MemberCardModal
         open={memberCardOpen}
@@ -2980,11 +2994,11 @@ export function StorePage() {
         referralProfile={referralProfile}
       />
 
-      <BundleBuilderModal
-        open={bundleOpen}
-        onClose={() => setBundleOpen(false)}
-        products={products}
-      />
+      {bundleOpen && (
+        <Suspense fallback={null}>
+          <BundleBuilderModal open={bundleOpen} onClose={() => setBundleOpen(false)} products={products} />
+        </Suspense>
+      )}
 
       <DiscordPreviewModal
         open={Boolean(discordPreviewId)}

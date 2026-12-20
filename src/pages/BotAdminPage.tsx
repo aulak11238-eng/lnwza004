@@ -773,8 +773,31 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             } else {
               showToast(data.deleteError || 'ปิด Ticket แล้ว (ไม่สามารถลบห้องใน Discord อัตโนมัติ)', 'warn');
             }
-            showUndo('ปิด Ticket แล้ว หากกดเลิกทำจะคืนรายการบนหน้าจอชั่วคราว (ห้อง Discord ที่ลบแล้วสร้างกลับไม่ได้)', () => {
-              setTickets(snapshot);
+            showUndo('ปิด Ticket แล้ว กดเลิกทำเพื่อเปิดกลับจริง (ห้องถูกลบแล้วระบบสร้างห้องใหม่ให้)', async () => {
+              try {
+                const undoRes = await fetch(`/api/bot/tickets/${encodeURIComponent(channelId)}/reopen`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  credentials: 'include',
+                  body: JSON.stringify({ guildId: selectedGuildId })
+                });
+                const undoData = await undoRes.json().catch(() => null);
+                if (undoRes.ok && undoData?.ok) {
+                  if (Array.isArray(undoData.tickets)) setTickets(undoData.tickets);
+                  showToast(
+                    undoData.alreadyOpen
+                      ? 'Ticket นี้เปิดอยู่แล้ว'
+                      : undoData.recreated
+                        ? 'เปิด Ticket กลับแล้ว สร้างห้อง Discord ใหม่พร้อมสรุปแชทเดิมให้แล้ว'
+                        : 'เปิด Ticket กลับในห้องเดิมแล้ว',
+                    'success'
+                  );
+                } else {
+                  showToast(undoData?.error || 'เปิด Ticket กลับไม่สำเร็จ', 'error');
+                }
+              } catch {
+                showToast('เปิด Ticket กลับไม่สำเร็จ', 'error');
+              }
             });
           } else {
             showToast(data?.error || 'ปิด Ticket ไม่สำเร็จ', 'warn');
@@ -1267,7 +1290,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const snapshot = arcadeOverview;
     askConfirm({
       title: `ลบรายการคะแนน #${playId}?`,
-      description: 'รายการนี้จะหายจากตารางอันดับและประวัติรอบเล่น กดเลิกทำหลังลบเพื่อคืนรายการบนหน้าจอชั่วคราวได้ (เซิร์ฟเวอร์ไม่มี API สร้างคะแนนกลับ)',
+      description: 'รายการนี้จะหายจากตารางอันดับและประวัติรอบเล่น กดเลิกทำหลังลบเพื่อคืนรายการเดิมกลับเซิร์ฟเวอร์ได้จริง',
       confirmLabel: 'ยืนยันลบคะแนน',
       tone: 'danger',
       onConfirm: async () => {
@@ -1283,12 +1306,21 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         }
         if (data.overview) setArcadeOverview(data.overview);
         showToast('ลบรายการคะแนนออกจากตารางอันดับแล้ว', 'success');
-        if (snapshot) {
-          showUndo('ลบรายการคะแนนแล้ว', () => {
-            setArcadeOverview(snapshot);
-            showToast('คืนรายการคะแนนบนหน้าจอชั่วคราวแล้ว (โหลดหน้าใหม่รายการจะหายตามเซิร์ฟเวอร์)', 'info');
+        showUndo('ลบรายการคะแนนแล้ว', async () => {
+          const undoRes = await fetch(`/api/admin/arcade/plays/${playId}/restore`, {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include'
           });
-        }
+          const undoData = await undoRes.json().catch(() => null);
+          if (undoRes.ok && undoData?.ok) {
+            if (undoData.overview) setArcadeOverview(undoData.overview);
+            else if (snapshot) setArcadeOverview(snapshot);
+            showToast('คืนรายการคะแนนกลับเซิร์ฟเวอร์แล้ว', 'success');
+          } else {
+            showToast(undoData?.error || 'คืนรายการคะแนนไม่สำเร็จ', 'error');
+          }
+        });
       }
     });
   };
@@ -1766,7 +1798,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           : `อนุมัติเคลม #${claimId} และส่งคีย์ทดแทน?`,
       description:
         action === 'reject'
-          ? 'ลูกค้าจะไม่ได้รับคีย์ทดแทนจากคำขอนี้ กดเลิกทำหลังปฏิเสธเพื่อคืนรายการบนหน้าจอชั่วคราวได้'
+          ? 'ลูกค้าจะไม่ได้รับคีย์ทดแทนจากคำขอนี้ กดเลิกทำหลังปฏิเสธเพื่อคืนคำขอเป็นรอตรวจบนเซิร์ฟเวอร์ได้จริง'
           : action === 'approve_auto'
             ? 'ระบบจะดึงคีย์จากสต็อกสินค้าเดิมส่งให้ลูกค้าทันที'
             : 'ระบบจะส่งคีย์/ไอดีทดแทนที่กรอกไว้ให้ลูกค้าทันที',
@@ -1800,9 +1832,22 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           setClaimAdminNote('');
           void loadOwnerConsole();
           if (action === 'reject') {
-            showUndo('ปฏิเสธคำขอเคลมแล้ว', () => {
-              setWarrantyClaims(snapshot);
-              showToast('คืนคำขอเคลมบนหน้าจอชั่วคราวแล้ว (โหลดหน้าใหม่จะตรงตามเซิร์ฟเวอร์)', 'info');
+            showUndo('ปฏิเสธคำขอเคลมแล้ว', async () => {
+              const undoRes = await fetch(`/api/admin/warranty-claims/${claimId}/reopen`, {
+                method: 'POST',
+                headers: adminHeaders(),
+                credentials: 'include'
+              });
+              const undoData = await undoRes.json().catch(() => null);
+              if (undoRes.ok && undoData?.ok) {
+                setWarrantyClaims(prev =>
+                  prev.map(c => (c.id === claimId ? { ...c, status: 'open' } : c))
+                );
+                if (!snapshot.some(c => c.id === claimId)) void loadOwnerConsole();
+                showToast('คืนคำขอเคลมเป็นรอตรวจบนเซิร์ฟเวอร์แล้ว', 'success');
+              } else {
+                showToast(undoData?.error || 'คืนคำขอเคลมไม่สำเร็จ', 'error');
+              }
             });
           }
         } catch {
@@ -2107,12 +2152,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     });
   };
 
-  // ล้างรูปอัปโหลดเก่า 30 วัน (ไฟล์ที่ลบแล้วกู้กลับไม่ได้ จึงยืนยันชัดและไม่หลอกว่ามีเลิกทำ)
+  // ล้างรูปอัปโหลดเก่า 30 วัน: ย้ายไปถังพักบนเซิร์ฟเวอร์ กดเลิกทำย้ายกลับได้จริง
   const handleCleanupUploads = () => {
     askConfirm({
       title: 'ล้างรูปอัปโหลดเก่ากว่า 30 วัน?',
       description:
-        'ไฟล์รูปที่อัปโหลดไว้เกิน 30 วันจะถูกลบถาวรและกู้กลับไม่ได้ หากรูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด',
+        'ไฟล์รูปที่อัปโหลดไว้เกิน 30 วันจะถูกย้ายไปถังพักและเปิดจากเว็บไม่ได้ กดเลิกทำหลังล้างเพื่อย้ายไฟล์กลับที่เดิมได้ หากรูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด',
       confirmLabel: 'ยืนยันล้างรูปเก่า',
       tone: 'danger',
       requireText: 'ล้างรูปเก่า',
@@ -2127,7 +2172,27 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           });
           const data = await res.json().catch(() => null);
           if (res.ok && data?.ok) {
-            showToast(`ลบไฟล์อัปโหลดเก่ากว่า 30 วันแล้ว ${data.removed || 0} ไฟล์`, 'success');
+            showToast(`ย้ายไฟล์อัปโหลดเก่ากว่า 30 วันไปถังพักแล้ว ${data.removed || 0} ไฟล์`, 'success');
+            if (data.batchId && data.removed > 0) {
+              showUndo(`ล้างรูปเก่าแล้ว ${data.removed} ไฟล์`, async () => {
+                const undoRes = await fetch(
+                  `/api/admin/uploads/cleanup/${encodeURIComponent(data.batchId)}/undo`,
+                  { method: 'POST', headers: adminHeaders(), credentials: 'include' }
+                );
+                const undoData = await undoRes.json().catch(() => null);
+                if (undoRes.ok && undoData?.ok) {
+                  showToast(
+                    `คืนไฟล์รูปกลับที่เดิมแล้ว ${undoData.restored || 0} ไฟล์`
+                      + (undoData.conflicts?.length
+                        ? ` (ชนชื่อไฟล์ใหม่ ${undoData.conflicts.length} ไฟล์ เก็บไว้ในถังพัก ไม่เขียนทับ)`
+                        : ''),
+                    undoData.conflicts?.length ? 'warn' : 'success'
+                  );
+                } else {
+                  showToast(undoData?.error || 'คืนไฟล์รูปไม่สำเร็จ', 'error');
+                }
+              });
+            }
           } else {
             showToast(data?.error || 'ล้างรูปเก่าไม่สำเร็จ', 'error');
           }

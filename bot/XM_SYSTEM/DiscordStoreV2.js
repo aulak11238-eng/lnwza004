@@ -9,6 +9,10 @@
 //   lib/voucher.js    redeemTrueMoneyVoucher (รับซองเข้าบัญชีร้านจริง)
 //   lib/roleGuard.js  บล็อกยศสิทธิ์ผู้ดูแล (ผ่าน fulfillPaidOrder ใน lib)
 //   lib/affiliate.js  กฎรหัสแนะนำ (ผ่าน checkReferralCode ใน lib)
+//   lib/orderFinalize.js hook เดียวกับเว็บ เปิดโควตา AI/สิทธิ์แพ็กหลังจ่ายครบ
+//     (กันเปิดซ้ำในตัว) — แพ็ก AI/แผนที่จ่ายในแชทต้องผ่านจุดนี้เสมอ
+//   lib/slipImage.js  รับรูปสลิปจากไฟล์แนบ (/pay-slip) ถอด QR บนสลิปแล้ว
+//     ส่งให้ระบบตรวจเงินเดิมตัดสิน ถอด QR ไม่ได้ = รอแอดมินตรวจรูปมือ
 // บอทไม่ตัดสินยอดเงินเอง: ส่งของเฉพาะเมื่อระบบเดิมยืนยันออเดอร์ paid/delivered แล้ว
 // กันส่งซ้ำด้วย ledger ใน bot/XM_DATA/discord_store_v2.db (ไฟล์ *.db อยู่ใน .gitignore)
 const fs = require('fs');
@@ -29,12 +33,16 @@ let libsError = null;
 function loadLibs() {
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [v2, storeLib, payments, voucher, adminUpgrade] = await Promise.all([
+            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage] = await Promise.all([
                 import('../../lib/discordStoreV2.js'),
                 import('../../lib/store.js'),
                 import('../../lib/payments.js'),
                 import('../../lib/voucher.js'),
-                import('../../lib/adminUpgrade.js')
+                import('../../lib/adminUpgrade.js'),
+                import('../../lib/plans.js'),
+                import('../../lib/aiQuota.js'),
+                import('../../lib/orderFinalize.js'),
+                import('../../lib/slipImage.js')
             ]);
             const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR);
             return {
@@ -42,6 +50,12 @@ function loadLibs() {
                 store,
                 payments,
                 voucher,
+                slipImage,
+                finalizer: orderFinalize.createOrderFinalizer({
+                    db: store.db,
+                    planManager: plans.createPlanManager(store.db),
+                    aiQuota: aiQuotaLib.createAiQuotaManager(store.db)
+                }),
                 bans: adminUpgrade.createAdminUpgradeManager(store.db),
                 carts: v2.createCartStore(),
                 ledger: createLedger(v2)
@@ -84,7 +98,11 @@ const commands = [
     new SlashCommandBuilder().setName('store')
         .setDescription('🛍️ เปิดร้านค้าในแชท เลือกสินค้าใส่ตะกร้า จ่าย PromptPay/TrueMoney')
         .addUserOption(o => o.setName('ของขวัญให้').setDescription('ซื้อเป็นของขวัญให้เพื่อน (ของ/ยศเข้าบัญชีเพื่อน)').setRequired(false))
-        .addStringOption(o => o.setName('รหัสแนะนำ').setDescription('รหัสแนะนำของเพื่อน (ใช้รหัสตัวเองไม่ได้)').setRequired(false))
+        .addStringOption(o => o.setName('รหัสแนะนำ').setDescription('รหัสแนะนำของเพื่อน (ใช้รหัสตัวเองไม่ได้)').setRequired(false)),
+    new SlashCommandBuilder().setName('pay-slip')
+        .setDescription('🧾 แนบรูปสลิป PromptPay เพื่อชำระออเดอร์ร้านในแชท')
+        .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จากหน้าเช็กเอาต์ เช่น MV-XXXXXX').setRequired(true))
+        .addAttachmentOption(o => o.setName('รูปสลิป').setDescription('รูปสลิปจากแอปธนาคาร (.png .jpg .webp ไม่เกิน 5 MB)').setRequired(true))
 ];
 
 // ---------- ตัวช่วย ----------
@@ -173,6 +191,12 @@ let libsCache = null;
 // ใช้ทั้งหลังจ่ายในแชท และตอนผู้ใช้กดเช็กสถานะ (ลองให้ยศ/ส่ง DM ที่ค้างซ้ำให้เอง)
 async function onOrderPaid(libs, interaction, order) {
     const guild = interaction.guild || null;
+    // เปิดโควตา AI/สิทธิ์แพ็กผ่าน hook เดียวกับเว็บก่อนส่งของ/ให้ยศ
+    // idempotent: กดเช็กสถานะซ้ำไม่เปิดซ้ำ ไม่รีเซ็ตโทเคนที่ใช้ไป
+    const entitlement = libs.finalizer.finalizeOrderEntitlements(order, { guildId: guild?.id || interaction.guildId || '' });
+    if (entitlement.errors.length) {
+        console.error(`[DiscordStoreV2] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlement.errors.join(' | ')}`);
+    }
     const result = await libs.v2.fulfillPaidOrder({
         order,
         ledger: libs.ledger,
@@ -200,11 +224,17 @@ async function onOrderPaid(libs, interaction, order) {
     if (result.blockedRoles.length) {
         console.warn(`[DiscordStoreV2] ⛔ บล็อกยศสิทธิ์สูงออเดอร์ ${order.ref}: ${result.blockedRoles.map(r => r.reason).join(' | ')}`);
     }
+    result.entitlement = entitlement;
     return result;
 }
 
 function fulfillmentNote(result) {
     const notes = [];
+    for (const grant of result?.entitlement?.grants || []) {
+        if (grant.kind === 'plan') notes.push(`⭐ เปิดแพ็ก ${grant.planId} ให้เซิร์ฟเวอร์นี้แล้ว${grant.expiresAt ? ` (ถึง ${String(grant.expiresAt).slice(0, 10)})` : ''}`);
+        if (grant.kind === 'ai_pack') notes.push('🤖 เปิดโควตา AI ประจำเซิร์ฟเวอร์แล้ว');
+    }
+    for (const err of result?.entitlement?.errors || []) notes.push(`⏳ ${err}`);
     if (result?.grantedRoles?.length) notes.push('👑 ให้ยศผู้รับเรียบร้อยแล้ว');
     for (const blocked of result?.blockedRoles || []) notes.push(`⛔ ไม่ได้ให้ยศ: ${blocked.reason}`);
     for (const pending of result?.pendingRoles || []) notes.push(`⏳ ยศยังให้ไม่ได้: ${pending.reason} (กดเช็กสถานะเพื่อลองใหม่)`);
@@ -282,28 +312,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
             paidOrder = libs.store.recordVoucherOrderPayment(ref, redeemed.amount, redeemed.code, 'voucher');
         }
 
-        if (pendingReview) {
-            await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
-            return interaction.editReply(libs.v2.buildOrderStatusPayload({
-                order: paidOrder, viewerId: userId, accentColor: accentColor(),
-                deliveryNote: '🧾 รับสลิปแล้ว ระบบยังยืนยันยอดกับธนาคารอัตโนมัติไม่ได้ จึงรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
-            }));
-        }
-        const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
-        if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
-            await notifyAdmin(interaction, paidOrder, 'รับชำระบางส่วนจากร้านในแชท');
-            await interaction.editReply(libs.v2.buildOrderStatusPayload({
-                order: paidOrder, viewerId: userId, accentColor: accentColor(),
-                deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
-            }));
-            return sendCheckout(interaction, libs, paidOrder);
-        }
-        const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
-        await notifyAdmin(interaction, paidOrder, 'ชำระสำเร็จจากร้านในแชท');
-        return interaction.editReply(libs.v2.buildOrderStatusPayload({
-            order: paidOrder, viewerId: userId, accentColor: accentColor(),
-            deliveryNote: fulfillmentNote(fulfillment)
-        }));
+        return finishPayment(interaction, libs, paidOrder, pendingReview, userId);
     } catch (err) {
         const message = `❌ ${err.message || 'ชำระเงินไม่สำเร็จ กรุณาลองใหม่'}`;
         if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => null);
@@ -313,9 +322,103 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
     }
 }
 
+// ปิดงานหลังระบบเดิมตัดสินการชำระแล้ว ใช้ร่วมกันทุกช่องทางจ่ายในแชท
+// (ข้อความ QR / รูปสลิป / ซองอั่งเปา) จ่ายครบจึง finalize เปิดสิทธิ์+ส่งของ
+async function finishPayment(interaction, libs, paidOrder, pendingReview, userId) {
+    if (pendingReview) {
+        await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
+        return interaction.editReply(libs.v2.buildOrderStatusPayload({
+            order: paidOrder, viewerId: userId, accentColor: accentColor(),
+            deliveryNote: '🧾 รับสลิปแล้ว ระบบยังยืนยันยอดกับธนาคารอัตโนมัติไม่ได้ จึงรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
+        }));
+    }
+    const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
+    if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
+        await notifyAdmin(interaction, paidOrder, 'รับชำระบางส่วนจากร้านในแชท');
+        await interaction.editReply(libs.v2.buildOrderStatusPayload({
+            order: paidOrder, viewerId: userId, accentColor: accentColor(),
+            deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
+        }));
+        return sendCheckout(interaction, libs, paidOrder);
+    }
+    const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
+    await notifyAdmin(interaction, paidOrder, 'ชำระสำเร็จจากร้านในแชท');
+    return interaction.editReply(libs.v2.buildOrderStatusPayload({
+        order: paidOrder, viewerId: userId, accentColor: accentColor(),
+        deliveryNote: fulfillmentNote(fulfillment)
+    }));
+}
+
+// /pay-slip: รับรูปสลิปจากไฟล์แนบ Discord ถอด QR บนสลิปแล้วให้ระบบเดิมตัดสิน
+// ถอด QR ไม่ได้ไม่ตัดสินเงินเอง: เก็บรูปลง uploads เดียวกับเว็บแล้วรอแอดมินตรวจมือ
+async function handleSlipImageSubmit(interaction, libs) {
+    const userId = interaction.user.id;
+    const ref = String(interaction.options.getString('เลขออเดอร์') || '').trim();
+    const attachment = interaction.options.getAttachment('รูปสลิป');
+    const now = Date.now();
+    if (now - (paymentCooldown.get(userId) || 0) < 5000) {
+        return replyError(interaction, 'ส่งถี่เกินไป รอ 5 วินาทีแล้วลองใหม่');
+    }
+    paymentCooldown.set(userId, now);
+    if (!ref || !attachment) return replyError(interaction, 'กรุณาระบุเลขออเดอร์และแนบรูปสลิป');
+    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการชำระอยู่ รอสักครู่');
+    inFlightOrders.add(ref);
+    let savedPath = '';
+    try {
+        await interaction.deferReply(EPHEMERAL);
+        const check = libs.store.canAutoDeliverOrder(ref);
+        if (!check.ok) return interaction.editReply(`❌ ${check.error}`);
+        const order = check.order;
+        if (String(order.discordUserId) !== userId) {
+            return interaction.editReply('❌ ออเดอร์นี้ไม่ใช่ของคุณ จ่ายแทนกันไม่ได้');
+        }
+        const banned = banMessage(libs, userId);
+        if (banned) return interaction.editReply(`❌ ${banned}`);
+        const remaining = Math.max(0, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
+
+        // ตรวจชนิด/ขนาด/ไฟล์จริงก่อนแตะเงิน (lib/slipImage.js)
+        const downloaded = await libs.slipImage.downloadSlipImage({
+            name: attachment.name,
+            contentType: attachment.contentType,
+            size: attachment.size,
+            url: attachment.url,
+            proxyURL: attachment.proxyURL
+        });
+        const uploadsDir = path.join(ROOT_DIR, 'public', 'uploads');
+        fs.mkdirSync(uploadsDir, { recursive: true });
+        const filename = `slip_${Date.now()}_${require('crypto').randomBytes(8).toString('hex')}.${downloaded.ext}`;
+        savedPath = path.join(uploadsDir, filename);
+        fs.writeFileSync(savedPath, downloaded.buffer);
+        const slipImageUrl = `/uploads/${filename}`;
+
+        const { rawQr } = await libs.slipImage.extractSlipQr({
+            buffer: downloaded.buffer,
+            type: downloaded.type,
+            proxyURL: attachment.proxyURL
+        });
+        let result;
+        if (rawQr) {
+            const apiCheck = await libs.payments.verifySlipViaApi(rawQr, remaining);
+            result = libs.store.payOrderWithSlip(ref, rawQr, apiCheck, slipImageUrl, false);
+        } else {
+            // อ่าน QR จากรูปไม่ได้: ไม่เดายอด ส่งรูปให้แอดมินตรวจมือเหมือนเว็บ
+            result = libs.store.payOrderWithSlip(ref, '', null, slipImageUrl, true);
+        }
+        savedPath = ''; // รูปถูกผูกกับออเดอร์แล้ว ไม่ลบ
+        return finishPayment(interaction, libs, result.order, Boolean(result.pendingReview), userId);
+    } catch (err) {
+        if (savedPath) { try { fs.unlinkSync(savedPath); } catch {} }
+        const message = `❌ ${err.message || 'ตรวจรูปสลิปไม่สำเร็จ กรุณาลองใหม่'}`;
+        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => null);
+        return replyError(interaction, err.message || 'ตรวจรูปสลิปไม่สำเร็จ');
+    } finally {
+        inFlightOrders.delete(ref);
+    }
+}
+
 // ---------- Handle ----------
 async function Handle(interaction) {
-    const isStoreCommand = interaction.isChatInputCommand?.() && interaction.commandName === 'store';
+    const isStoreCommand = interaction.isChatInputCommand?.() && ['store', 'pay-slip'].includes(interaction.commandName);
     const customId = interaction.customId || '';
     const isStoreComponent = customId.startsWith('dsv2:');
     if (!isStoreCommand && !isStoreComponent) return;
@@ -331,6 +434,9 @@ async function Handle(interaction) {
     const guildId = interaction.guildId || '';
 
     try {
+        if (isStoreCommand && interaction.commandName === 'pay-slip') {
+            return handleSlipImageSubmit(interaction, libs);
+        }
         if (isStoreCommand) {
             const banned = banMessage(libs, userId);
             if (banned) return replyError(interaction, banned);

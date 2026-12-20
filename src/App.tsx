@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { LangProvider, useLang } from './context/LangContext';
 import { TopBar } from './components/TopBar';
@@ -8,10 +8,26 @@ import { ToastViewport } from './components/ToastViewport';
 import { PolicyModal, type PolicyTab } from './components/PolicyModal';
 import { CommandPalette } from './components/CommandPalette';
 import { StorePage } from './pages/StorePage';
-import { ServerBuilderPage } from './pages/ServerBuilderPage';
-import { CardStudioPage } from './pages/CardStudioPage';
-import { BotAdminPage } from './pages/BotAdminPage';
-import { GuildShopPage } from './pages/GuildShopPage';
+// หน้าใหญ่โหลดแยก chunk ตอนเปิดใช้จริง หน้าแรกไม่ต้องแบกโค้ดแอดมิน/สตูดิโอทั้งหมด
+const ServerBuilderPage = lazy(() => import('./pages/ServerBuilderPage').then(m => ({ default: m.ServerBuilderPage })));
+const CardStudioPage = lazy(() => import('./pages/CardStudioPage').then(m => ({ default: m.CardStudioPage })));
+const BotAdminPage = lazy(() => import('./pages/BotAdminPage').then(m => ({ default: m.BotAdminPage })));
+const GuildShopPage = lazy(() => import('./pages/GuildShopPage').then(m => ({ default: m.GuildShopPage })));
+const AiPage = lazy(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
+
+function PageLoading() {
+  return (
+    <div className="max-w-6xl mx-auto px-4 py-10" role="status" aria-label="กำลังโหลดหน้า">
+      <div className="h-8 w-56 rounded-xl bg-white/10 animate-pulse" />
+      <div className="mt-4 h-40 rounded-3xl bg-white/[0.06] animate-pulse" />
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
+        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
+        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
+      </div>
+    </div>
+  );
+}
 
 function Shell() {
   const { route } = useApp();
@@ -52,12 +68,15 @@ function Shell() {
 
       <main className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0">
         {route === 'store' && <StorePage />}
-        {route === 'builder' && <ServerBuilderPage />}
-        {route === 'studio' && <CardStudioPage />}
-        {route === 'bot' && <BotAdminPage initialTab="guild" />}
-        {route === 'invite' && <BotAdminPage initialTab="invite" />}
-        {route === 'admin' && <BotAdminPage initialTab="owner" />}
-        {route === 'guildShop' && <GuildShopPage />}
+        <Suspense fallback={<PageLoading />}>
+          {route === 'builder' && <ServerBuilderPage />}
+          {route === 'studio' && <CardStudioPage />}
+          {route === 'bot' && <BotAdminPage initialTab="guild" />}
+          {route === 'invite' && <BotAdminPage initialTab="invite" />}
+          {route === 'admin' && <BotAdminPage initialTab="owner" />}
+          {route === 'guildShop' && <GuildShopPage />}
+          {route === 'ai' && <AiPage />}
+        </Suspense>
       </main>
 
       <footer className="max-w-6xl w-full mx-auto px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 pt-6">

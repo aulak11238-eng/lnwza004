@@ -9,6 +9,7 @@ import {
   Sliders,
   Shield,
   Search,
+  Bot,
   Menu,
   X,
   ChevronRight
@@ -19,6 +20,7 @@ import type { AppRoute } from '../types';
 
 const DESKTOP_NAV: { id: AppRoute; label: string; icon: typeof Store; match?: AppRoute[] }[] = [
   { id: 'store', label: 'ร้านค้า', icon: Store },
+  { id: 'ai', label: 'meovv AI', icon: Bot },
   { id: 'builder', label: 'จัดเซิร์ฟ', icon: LayoutGrid },
   { id: 'studio', label: 'แต่งการ์ด', icon: Sparkles },
   { id: 'bot', label: 'บอทเซิร์ฟเวอร์', icon: Sliders, match: ['bot', 'invite'] }
@@ -86,10 +88,13 @@ export function TopBar() {
                     type="button"
                     data-active={active}
                     onClick={() => goRoute(item.id)}
-                    className="tactile-btn px-4 h-10 text-xs font-bold"
+                    className={`tactile-btn px-3 lg:px-4 h-10 text-[11px] lg:text-xs font-bold ${item.id === 'ai' && !active ? '!border-pink-400/60 !text-pink-200 shadow-[0_0_18px_rgba(225,45,132,0.35)]' : ''}`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className={`w-3.5 h-3.5 ${item.id === 'ai' && !active ? 'text-pink-300' : ''}`} />
                     <span>{item.label}</span>
+                    {item.id === 'ai' && !active && (
+                      <span className="hidden lg:inline rounded-full bg-pink-500 px-1.5 py-px text-[9px] font-extrabold leading-none text-white">ใหม่</span>
+                    )}
                   </button>
                 );
               })}
@@ -288,6 +293,7 @@ export function TopBar() {
             <div className="glass-panel-elevated rounded-[26px] p-3 space-y-1">
               {[
                 { id: 'store' as AppRoute, label: 'หน้าร้านค้า', icon: Store },
+                { id: 'ai' as AppRoute, label: 'meovv AI — แชท สร้างรูป ค้นคว้า', icon: Bot },
                 { id: 'builder' as AppRoute, label: 'จัดโครงห้องเซิร์ฟเวอร์', icon: LayoutGrid },
                 { id: 'studio' as AppRoute, label: 'สร้างการ์ดและแบนเนอร์', icon: Sparkles },
                 { id: 'bot' as AppRoute, label: 'ตั้งค่าบอทและคำสั่ง', icon: Sliders }
@@ -428,6 +434,17 @@ export function TopBar() {
           >
             <Store className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             {!cartDrawerOpen && route === 'store' && <span className="text-[11px] font-extrabold">ร้านค้า</span>}
+          </button>
+
+          <button
+            type="button"
+            data-active={!cartDrawerOpen && route === 'ai'}
+            onClick={() => goRoute('ai')}
+            aria-label="meovv AI"
+            className={`dock-pill ${route !== 'ai' ? '!border-pink-400/50 text-pink-200' : ''}`}
+          >
+            <Bot className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+            {!cartDrawerOpen && route === 'ai' && <span className="text-[11px] font-extrabold">AI</span>}
           </button>
 
           <button

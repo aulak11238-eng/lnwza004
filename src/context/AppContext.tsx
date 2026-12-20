@@ -82,6 +82,7 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (/^\/s\/\d{15,22}$/.test(clean)) return 'guildShop';
   if (clean === '/store') return 'store';
+  if (clean === '/ai') return 'ai';
   if (clean === '/builder') return 'builder';
   if (clean === '/studio') return 'studio';
   if (clean === '/bot') return 'bot';
@@ -89,6 +90,7 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   if (clean === '/admin') return 'admin';
   const params = new URLSearchParams(search);
   const view = params.get('view');
+  if (view === 'ai') return 'ai';
   if (view === 'security') return 'bot';
   if (view === 'studio') return 'studio';
   if (view === 'builder') return 'builder';
@@ -100,6 +102,8 @@ function routeToPath(route: AppRoute, guildShopId = ''): string {
   switch (route) {
     case 'guildShop':
       return guildShopId ? `/s/${guildShopId}` : '/store';
+    case 'ai':
+      return '/ai';
     case 'builder':
       return '/builder';
     case 'studio':

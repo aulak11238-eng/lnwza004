@@ -378,6 +378,12 @@ async function handleInteraction(interaction) {
             : 'ยังไม่มีการ์ดเลย รับเหรียญฟรีด้วย `/cat_daily` แล้วเปิดซองแรกด้วย `/cat_pack` 🐾';
         const setLines = summary.sets.map(s =>
             `${s.complete ? '🎉' : '▫️'} ชุด${s.label} **${s.ownedCount}/${s.total}**${s.complete ? ' ครบแล้ว!' : ` (โบนัสครบชุด +${s.bonusCoins} เหรียญ)`}`).join('\n');
+        const rewards = typeof store.getPlayerRewards === 'function'
+            ? store.getPlayerRewards(target.id) : { titles: [], badges: [] };
+        const rewardLines = [
+            rewards.badges.length ? `ตรา/เหรียญรางวัล: ${rewards.badges.map(b => b.badge).join(' ')}` : '',
+            rewards.titles.length ? `ฉายา: ${rewards.titles.map(t => `「${t.title}」`).join(' ')}` : ''
+        ].filter(Boolean).join('\n');
         const embed = new EmbedBuilder()
             .setColor(0xec4899)
             .setTitle(`🗂️ คอลเลกชันการ์ดแมวของ ${target.username}`)
@@ -386,6 +392,7 @@ async function handleInteraction(interaction) {
                 `ซีซัน${summary.season.label}: เก็บได้ ${summary.ownedInPool}/${summary.poolTotal} แบบในพูล`,
                 '',
                 ownedLines.slice(0, 2500),
+                rewardLines,
                 '',
                 '**ความคืบหน้าชุดการ์ด**',
                 setLines
@@ -543,4 +550,13 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands };
+// store ตัวเดียวกันทั้งระบบการ์ด: CatActivity เรียกตัวนี้เพื่อมอบรางวัล
+// battle pass/ซีซัน/raid/UGC เข้า DB เดียวกับคอลเลกชัน (ห้ามเปิด store แยก
+// ไม่งั้นรางวัลกับคอลเลกชันอยู่คนละฐานและกันจ่ายซ้ำข้ามกันไม่ได้)
+// เปิดไม่สำเร็จคืน null ให้ผู้เรียกค้างรางวัลเป็น pending ไว้ retry ไม่ใช่ทิ้ง
+async function getSharedStore() {
+    const lib = await loadLib();
+    return getStore(lib);
+}
+
+module.exports = { Handle, commands, getSharedStore };

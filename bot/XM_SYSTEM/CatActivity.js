@@ -1,9 +1,12 @@
 // Meow Claw Cards — LiveOps ในบอท: Season / Battle Pass / Guild Raid / UGC Contest
 // ตรรกะทั้งหมดอยู่ใน lib/catActivity.js (ESM, pure, deterministic ไม่มีสุ่มขาย)
 // ไฟล์นี้เป็นชั้น Discord + เก็บสถานะ LiveOps ใน bot/XM_DATA/cat_activity.json (สร้างตอนใช้ครั้งแรก)
-// รางวัลเหรียญอุ้งเท้า: บันทึกเป็น pending ledger เสมอ ถ้า parent ส่ง catCardStore เดียวกับ
-// ระบบการ์ดเข้ามาทาง init({ catCardStore }) จะจ่ายเหรียญผ่าน store นั้นทันที (ref ตรวจย้อนได้)
-// การ์ด/ฉายา/ตรารางวัลยังเป็น pending ให้ชั้นรวมระบบเป็นคนมอบ (store เดิมไม่มี API มอบการ์ด)
+// รางวัลทุกชิ้น (เหรียญ/การ์ด/ฉายา/ตรา-เหรียญรางวัล battle pass/จบซีซัน/raid/UGC):
+// บันทึกเป็น pending ledger ก่อนปิดสถานะเคลมเสมอ แล้วมอบจริงผ่าน store การ์ด
+// ตัวเดียวกันกับ CatCards (getSharedStore หรือ init({ catCardStore })) ด้วย
+// grantReward ที่ใช้ id รางวัลเป็นคีย์กันซ้ำใน transaction เดียว
+// มอบไม่สำเร็จ (store ปิด/พัง) = ค้าง pending ไว้ flush ใหม่ทุกคำสั่ง ไม่หาย
+// มอบสำเร็จแล้วตายก่อนบันทึก paid = retry เจอ alreadyGranted ไม่จ่ายซ้ำ
 // เหรียญอุ้งเท้าแยกจากเงินจริง ถอนไม่ได้ ไม่มีคำสั่งโอนเหรียญระหว่างผู้เล่นในไฟล์นี้
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +14,8 @@ const {
     SlashCommandBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits
 } = require('discord.js');
 
-const STATE_PATH = path.join(__dirname, '../XM_DATA', 'cat_activity.json');
+const STATE_PATH = process.env.CAT_ACTIVITY_STATE_PATH
+    || path.join(__dirname, '../XM_DATA', 'cat_activity.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 
 let libPromise = null;
@@ -20,10 +24,25 @@ const loadLib = () => {
     return libPromise;
 };
 
-// store การ์ดตัวเดียวกับ CatCards.js (parent เป็นคนส่งเข้ามาตอนต่อสาย เพื่อกันจ่ายซ้ำหลาย store)
+// store การ์ดตัวเดียวกับ CatCards.js: init ฉีดเข้ามาได้ (เทสต์/parent)
+// ถ้าไม่มีใครฉีด ดึง getSharedStore() จาก CatCards เอง จึงต่อสายจริงเสมอ
+// ไม่ต้องรอ parent เรียก init (เดิมไม่มีใครเรียก รางวัลเลยค้าง pending ตลอด)
 let catCardStore = null;
 function init({ catCardStore: store } = {}) {
     if (store) catCardStore = store;
+    // มอบรางวัลค้างจากรอบก่อนทันทีที่ต่อสาย ไม่รอคำสั่งถัดไป
+    flushPendingRewards().catch(err =>
+        console.error(`[CatActivity] ❌ flush รางวัลค้างไม่สำเร็จ: ${err.message}`));
+}
+async function resolveStore() {
+    if (catCardStore) return catCardStore;
+    try {
+        const shared = await require('./CatCards').getSharedStore();
+        if (shared) catCardStore = shared;
+    } catch (err) {
+        console.error(`[CatActivity] ❌ เปิด store การ์ดร่วมไม่สำเร็จ: ${err.message}`);
+    }
+    return catCardStore;
 }
 
 // ---------- สถานะ LiveOps (JSON ไฟล์เดียว เขียนแบบ atomic) ----------
@@ -50,29 +69,77 @@ function saveState() {
     fs.renameSync(tmp, STATE_PATH);
 }
 
-// บันทึกรางวัลลง ledger ก่อนจ่ายเสมอ (กันจ่ายซ้ำถ้าโปรเซสตายกลางทาง)
-function recordRewards(rewards) {
+// มอบรางวัล pending ทุกชิ้นที่ยังไม่ granted เข้า store การ์ดตัวเดียวกัน
+// - แถวเก่า paid:true (เหรียญจ่ายไปแล้วสมัยก่อน แต่การ์ด/ฉายา/ตรายังไม่เคยได้)
+//   มอบเฉพาะส่วนที่ขาดด้วย id เดิม เหรียญไม่จ่ายซ้ำ
+// - แถวอื่นมอบครบทุกส่วนใน grantReward transaction เดียว
+// - store ใช้ไม่ได้/มอบพัง = แถวยัง pending ไว้ flush รอบหน้า ไม่ทิ้ง
+async function flushPendingRewards() {
     const state = loadState();
-    const recorded = [];
-    for (const r of rewards) {
-        if (state.pendingRewards.some(p => p.id === r.id)) continue; // idempotent ด้วย id คงที่
-        const row = { paid: false, at: new Date().toISOString(), ...r };
-        state.pendingRewards.push(row);
-        recorded.push(row);
+    const pending = state.pendingRewards.filter(r => !r.granted);
+    if (!pending.length) return { granted: 0, stillPending: 0 };
+    const store = await resolveStore();
+    if (!store || typeof store.grantReward !== 'function') {
+        return { granted: 0, stillPending: pending.length };
+    }
+    let granted = 0;
+    for (const row of pending) {
+        // แถวเก่าที่เหรียญจ่ายแล้วและไม่มีการ์ด/ฉายา/ตราค้าง = ปิดได้เลย
+        if (row.paid && !row.cardId && !row.title && !row.badge) {
+            row.granted = true;
+            row.grantedAt = new Date().toISOString();
+            granted += 1;
+            continue;
+        }
+        try {
+            const res = store.grantReward({
+                id: row.id,
+                userId: row.userId,
+                kind: row.kind || 'reward',
+                coins: row.paid ? 0 : (row.coins || 0),
+                cardId: row.cardId || null,
+                title: row.title || null,
+                badge: row.badge || null
+            });
+            // รางวัลว่าง (ไม่มีส่วนประกอบเลย) ถือว่าปิดได้ ไม่ค้างตลอดไป
+            if (res?.ok || (!row.coins && !row.cardId && !row.title && !row.badge)) {
+                row.paid = true;
+                row.granted = true;
+                row.grantedAt = new Date().toISOString();
+                granted += 1;
+            } else {
+                console.error(`[CatActivity] ❌ มอบรางวัล ${row.id} ไม่สำเร็จ: ${res?.reason || 'ไม่ทราบสาเหตุ'} (ค้าง pending ไว้ retry)`);
+            }
+        } catch (err) {
+            console.error(`[CatActivity] ❌ มอบรางวัล ${row.id} พัง: ${err.message} (ค้าง pending ไว้ retry)`);
+        }
     }
     saveState();
-    // จ่ายเหรียญผ่าน store การ์ดถ้าต่อสายไว้แล้ว การ์ด/ฉายายังคง pending
-    if (catCardStore) {
-        for (const row of recorded) {
-            if (row.coins > 0) {
-                const res = catCardStore.addCoins(row.userId, row.coins, { reason: row.kind, ref: row.id });
-                if (res?.ok) row.paid = true;
-            }
-        }
-        saveState();
-    }
-    return recorded;
+    return { granted, stillPending: state.pendingRewards.filter(r => !r.granted).length };
 }
+
+// บันทึกรางวัลลง ledger ก่อนปิดสถานะเคลม/ปิดรอบเสมอ แล้ว flush ทันที
+// ตายหลังบันทึกแต่ก่อนปิดเคลม = เคลมใหม่ได้ id เดิม dedupe + grant กันซ้ำ
+// คืนแถวรางวัล (รวมแถวเดิมถ้า id ซ้ำ) ให้ผู้เรียกบอกผู้ใช้ได้ว่ามอบแล้วหรือค้าง
+async function recordRewards(rewards) {
+    const state = loadState();
+    const rows = [];
+    for (const r of rewards) {
+        let row = state.pendingRewards.find(p => p.id === r.id);
+        if (!row) {
+            row = { paid: false, granted: false, at: new Date().toISOString(), ...r };
+            state.pendingRewards.push(row);
+        }
+        rows.push(row);
+    }
+    saveState();
+    await flushPendingRewards();
+    return rows;
+}
+
+const pendingNote = rows => (rows.some(r => !r.granted)
+    ? '\n⏳ รางวัลบันทึกค้างไว้ในระบบแล้ว จะมอบเข้าบัญชีอัตโนมัติเมื่อระบบการ์ดกลับมา (ไม่หาย ไม่ต้องเคลมซ้ำ)'
+    : '');
 
 function passStateFor(lib, userId) {
     const state = loadState();
@@ -169,16 +236,19 @@ async function handleSeason(lib, interaction) {
             claimedSeasonIds: state.claimedSeasonEnds[interaction.user.id] || []
         });
         if (!result.ok) return reply(interaction, `🍂 ${result.reason}`);
-        state.claimedSeasonEnds[interaction.user.id] = result.claimedSeasonIds;
-        saveState();
-        recordRewards([{
+        // บันทึก+มอบรางวัลก่อนปิดเคลม ตายกลางทางเคลมใหม่ได้ id เดิม ไม่หายไม่ซ้ำ
+        const rows = await recordRewards([{
             id: `season_end:${prev.id}:${interaction.user.id}`,
             userId: interaction.user.id, kind: 'season_end',
             coins: result.reward.coins, title: result.reward.title, badge: result.reward.badge
         }]);
+        state.claimedSeasonEnds[interaction.user.id] = result.claimedSeasonIds;
+        saveState();
         return reply(interaction,
             `🎉 เคลมรางวัลจบซีซัน ${prev.id} แล้ว: 🪙 ${result.reward.coins} เหรียญอุ้งเท้า`
-            + (result.reward.title ? ` + ฉายา「${result.reward.title}」` : ''));
+            + (result.reward.title ? ` + ฉายา「${result.reward.title}」` : '')
+            + (result.reward.badge ? ` + ตรา ${result.reward.badge}` : '')
+            + pendingNote(rows));
     }
     const embed = new EmbedBuilder()
         .setColor(0xec4899)
@@ -206,21 +276,24 @@ async function handlePass(lib, interaction) {
     if (sub === 'claim') {
         const state = loadState();
         const result = lib.claimPassRewards(passStateFor(lib, userId));
-        state.passes[userId] = result.state;
-        saveState();
         if (!result.granted.length) {
+            state.passes[userId] = result.state;
+            saveState();
             return reply(interaction, `🎟️ ยังไม่มีรางวัลรอเคลม (เลเวล ${result.level}) ทำเควสเก็บ XP ต่อได้เลย`);
         }
+        // บันทึก+มอบรางวัลก่อนปิดขั้นเคลม ตายกลางทางเคลมใหม่ได้ id เดิม ไม่หายไม่ซ้ำ
         const seasonId = result.state.seasonId;
-        recordRewards(result.granted.map(g => ({
+        const rows = await recordRewards(result.granted.map(g => ({
             id: `pass:${seasonId}:${g.track}:${g.level}:${userId}`,
             userId, kind: 'pass_reward',
             coins: g.reward.coins || 0, cardId: g.reward.cardId || null,
             title: g.reward.title || null, badge: g.reward.badge || null
         })));
+        state.passes[userId] = result.state;
+        saveState();
         const lines = result.granted.map(g =>
             `${g.track === 'premium' ? '✨ พรีเมียม' : '🐾 ฟรี'} เลเวล ${g.level}: ${lib.describeReward(g.reward)}`);
-        return reply(interaction, `🎉 เคลมรางวัล pass แล้ว:\n${lines.join('\n')}`);
+        return reply(interaction, `🎉 เคลมรางวัล pass แล้ว:\n${lines.join('\n')}${pendingNote(rows)}`);
     }
     const summary = lib.passSummary(passStateFor(lib, userId));
     const nextRows = lib.PASS_REWARDS
@@ -276,7 +349,8 @@ async function handleRaid(lib, interaction) {
         return interaction.reply({ embeds: [embed], ...EPHEMERAL });
     }
     if (sub === 'attack') {
-        const collection = catCardStore?.getPlayer(interaction.user.id)?.collection || {};
+        const sharedStore = await resolveStore();
+        const collection = sharedStore?.getPlayer(interaction.user.id)?.collection || {};
         const result = lib.attackRaid(raid, {
             userId: interaction.user.id,
             accountCreatedAtMs: accountCreatedAtMs(interaction),
@@ -295,15 +369,15 @@ async function handleRaid(lib, interaction) {
         if (!isAdmin(interaction)) return reply(interaction, '⚔️ เฉพาะแอดมินปิด raid ได้');
         const result = lib.finalizeRaid(raid);
         if (!result.ok) return reply(interaction, `⚔️ ${result.reason}`);
-        state.raids[guildId] = result.raid;
-        saveState();
-        recordRewards(result.rewards.map(r => ({
+        const rows = await recordRewards(result.rewards.map(r => ({
             id: `raid:${result.raid.id}:${r.userId}`,
             userId: r.userId, kind: 'raid_reward', coins: r.coins
         })));
+        state.raids[guildId] = result.raid;
+        saveState();
         const lines = result.rewards.map(r => `<@${r.userId}> ดาเมจ ${r.damage} → 🪙 ${r.coins}`);
         return reply(interaction,
-            `🏁 ปิด raid (${result.status}) กองรางวัล ${result.poolCoins} เหรียญอุ้งเท้า:\n${lines.join('\n') || 'ไม่มีผู้ร่วมตี'}`);
+            `🏁 ปิด raid (${result.status}) กองรางวัล ${result.poolCoins} เหรียญอุ้งเท้า:\n${lines.join('\n') || 'ไม่มีผู้ร่วมตี'}${pendingNote(rows)}`);
     }
     return reply(interaction, '⚔️ คำสั่งย่อยไม่ถูกต้อง');
 }
@@ -399,14 +473,14 @@ async function handleUgc(lib, interaction) {
         if (!isAdmin(interaction)) return reply(interaction, '🎨 เฉพาะแอดมินปิดประกวดได้');
         const result = lib.finalizeContest(contest);
         if (!result.ok) return reply(interaction, `🎨 ${result.reason}`);
-        state.contests[guildId] = result.contest;
-        saveState();
-        recordRewards(result.rewards.map(r => ({
+        const rows = await recordRewards(result.rewards.map(r => ({
             id: `ugc:${result.contest.id}:${r.rank}:${r.userId}`,
             userId: r.userId, kind: 'ugc_reward', coins: r.coins, title: r.title
         })));
+        state.contests[guildId] = result.contest;
+        saveState();
         const lines = result.ranking.map(r => `${r.rank}. **${r.title}** โดย <@${r.userId}> · ${r.votes} โหวต`);
-        return reply(interaction, `🏁 ผลประกวด「${contest.theme}」:\n${lines.join('\n') || 'ไม่มีผลงานที่ผ่านการอนุมัติ'}`);
+        return reply(interaction, `🏁 ผลประกวด「${contest.theme}」:\n${lines.join('\n') || 'ไม่มีผลงานที่ผ่านการอนุมัติ'}${pendingNote(rows)}`);
     }
     return reply(interaction, '🎨 คำสั่งย่อยไม่ถูกต้อง');
 }
@@ -414,6 +488,9 @@ async function handleUgc(lib, interaction) {
 async function Handle(interaction) {
     if (!interaction.isChatInputCommand() || !COMMAND_NAMES.has(interaction.commandName)) return;
     try {
+        // มอบรางวัลค้างจากรอบก่อนก่อนเสมอ (store กลับมาเมื่อไรได้ของเมื่อนั้น)
+        await flushPendingRewards().catch(err =>
+            console.error(`[CatActivity] ❌ flush รางวัลค้างไม่สำเร็จ: ${err.message}`));
         const lib = await loadLib();
         if (interaction.commandName === 'cat_season') return await handleSeason(lib, interaction);
         if (interaction.commandName === 'cat_pass') return await handlePass(lib, interaction);
@@ -431,4 +508,8 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands, init, unlockPremiumForUser, grantQuestXpForUser };
+module.exports = {
+    Handle, commands, init, unlockPremiumForUser, grantQuestXpForUser,
+    // เปิดให้เทสต์/coordinator ตรวจรางวัลค้างและสั่ง flush เองได้
+    recordRewards, flushPendingRewards
+};
