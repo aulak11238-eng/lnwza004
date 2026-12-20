@@ -666,6 +666,12 @@ async function Handle(interaction) {
                 });
                 return interaction.update(payload).catch(() => interaction.reply(payload));
             }
+            case 'help': {
+                const order = libs.store.getOrderRaw(arg);
+                if (!order || (userId !== String(order.discordUserId) && userId !== v2.recipientIdForOrder(order))) return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ');
+                const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+                return interaction.reply({ content: `จ่ายแล้วสิทธิ์ไม่มา คีย์หาย หรือยอดไม่เข้า กดเปิดตั๋วได้เลย ทีมงานเห็นเลขออเดอร์ \`${order.ref}\` จากข้อความนี้`, components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('meovv_ticket_open:ออเดอร์มีปัญหา').setLabel('คุยกับทีมงาน').setEmoji('🎫').setStyle(ButtonStyle.Primary))], ...EPHEMERAL });
+            }
             default:
                 return;
         }

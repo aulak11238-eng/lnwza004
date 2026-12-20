@@ -13,7 +13,10 @@ const {
     ButtonStyle,
     StringSelectMenuBuilder,
     ChannelSelectMenuBuilder,
-    AttachmentBuilder
+    AttachmentBuilder,
+    ModalBuilder,
+    TextInputBuilder,
+    TextInputStyle
 } = require('discord.js');
 const config = require('./config.json');
 const Shop = require('./XM_SYSTEM/Shop');
@@ -43,9 +46,13 @@ const guildInvitesCache = new Map();
 let automodApi = null;
 let engagementApi = null;
 let polishApi = null;
+let controlPanelApi = null;
+let autoSetupApi = null;
 import('../lib/automod.js').then(m => { automodApi = m; }).catch(() => {});
 import('../lib/engagement.js').then(m => { engagementApi = m; }).catch(() => {});
 import('../lib/discordPolish.js').then(m => { polishApi = m; }).catch(() => {});
+const controlPanelReady = import('../lib/controlPanel.js').then(m => { controlPanelApi = m; return m; }).catch(() => null);
+const autoSetupReady = import('../lib/autoSetup.js').then(m => { autoSetupApi = m; return m; }).catch(() => null);
 
 // ตัวตรวจยศอันตราย (เฟส 0 ส่วน B): บอทต้องไม่แจกยศสิทธิ์ผู้ดูแลอัตโนมัติ
 // โหลด helper จาก lib/roleGuard.js ถ้าโหลดไม่สำเร็จให้ใช้มาสก์สำรองด้านล่าง
@@ -717,6 +724,7 @@ function buildClient(withMembersIntent = true) {
     client.on('guildCreate', g => {
         emitGuildsUpdate();
         if (withMembersIntent) syncGuildInvites(g).catch(() => null);
+        autoSetupGuild(g, 'shop').catch(err => console.error('[autoSetup]', g.id, err.message));
     });
     client.on('guildDelete', () => emitGuildsUpdate());
     client.on('inviteCreate', inv => {
@@ -1126,6 +1134,185 @@ function buildClient(withMembersIntent = true) {
             || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
     }
 
+
+    async function controlPanelPayload(interaction, systemId = '') {
+        await controlPanelReady;
+        const settings = loadGuildSettings(interaction.guildId);
+        const opts = {
+            guildName: interaction.guild?.name || '', ownerId: interaction.user.id,
+            settings, extras: { productCount: Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0 },
+            isAdmin: canManageGuildPanel(interaction),
+            webUrl: /^https:\/\//i.test(process.env.WEB_URL || '') ? process.env.WEB_URL : ''
+        };
+        return systemId && controlPanelApi
+            ? controlPanelApi.buildSystemPanelPayload({ systemId, ...opts })
+            : controlPanelApi?.buildControlPanelPayload(opts);
+    }
+
+    async function postPanelIfMissing(channel, marker, payload) {
+        if (!channel?.isTextBased()) return false;
+        const recent = await channel.messages.fetch({ limit: 30 }).catch(() => null);
+        const found = recent && [...recent.values()].some(m => m.author?.id === client.user.id
+            && JSON.stringify(m.components || []).includes(marker));
+        if (found) return false;
+        await channel.send(payload);
+        return true;
+    }
+
+    async function autoSetupGuild(guild, templateId = 'shop') {
+        await Promise.all([controlPanelReady, autoSetupReady]);
+        if (!guild || !autoSetupApi) throw new Error('ระบบตั้งค่าอัตโนมัติยังโหลดไม่เสร็จ');
+        const tpl = autoSetupApi.SETUP_TEMPLATES[templateId] || autoSetupApi.SETUP_TEMPLATES.shop;
+        const settings = loadGuildSettings(guild.id);
+        const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+        if (!me?.permissions?.has(PermissionFlagsBits.ManageChannels) || !me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            throw new Error('บอทไม่มีสิทธิ์สร้างห้องหรือยศ เจ้าของต้องให้สิทธิ์ Manage Channels และ Manage Roles แล้วกดลองใหม่');
+        }
+        const findRole = (id, name) => guild.roles.cache.get(id) || guild.roles.cache.find(r => r.name === name && !r.managed);
+        const makeRole = async (id, name, color, perms) => findRole(id, name) || guild.roles.create({ name, color, permissions: perms, reason: 'meovv ตั้งค่าอัตโนมัติ' });
+        const memberRole = await makeRole(settings.autoRoleId, tpl.memberRole, 0x94a3b8, []);
+        const customerRole = await makeRole('', tpl.customerRole, 0x22c55e, []);
+        const staffRole = await makeRole(settings.staffRoleId, tpl.staffRole, 0xf59e0b,
+            [PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ModerateMembers]);
+        const rooms = {};
+        for (const [key, name, visibility, topic] of tpl.rooms) {
+            const marker = `meovv:auto:${key}`;
+            let room = guild.channels.cache.find(c => c.type === ChannelType.GuildText && String(c.topic || '').includes(marker))
+                || guild.channels.cache.find(c => c.type === ChannelType.GuildText && c.name === name);
+            if (!room) {
+                const overwrites = visibility === 'staff'
+                    ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, { id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }]
+                    : visibility === 'member'
+                        ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, { id: memberRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }, { id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }]
+                        : [];
+                room = await guild.channels.create({ name, type: ChannelType.GuildText, topic: `${topic} · ${marker}`, permissionOverwrites: overwrites, reason: 'meovv ตั้งค่าอัตโนมัติ' });
+            }
+            rooms[key] = room;
+        }
+        let ticketCategory = guild.channels.cache.get(settings.ticketCategoryId);
+        if (!ticketCategory || ticketCategory.type !== ChannelType.GuildCategory) {
+            ticketCategory = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === '🎫・ห้องตั๋ว')
+                || await guild.channels.create({ name: '🎫・ห้องตั๋ว', type: ChannelType.GuildCategory, reason: 'meovv ตั้งค่าอัตโนมัติ' });
+        }
+        const patch = {
+            autoRoleId: memberRole.id, staffRoleId: staffRole.id,
+            welcomeChannelId: rooms.welcome.id, welcomeEnabled: true,
+            ticketCategoryId: ticketCategory.id, ticketLogChannelId: rooms.alerts.id,
+            paymentLogChannelId: rooms.alerts.id,
+            automod: { ...(settings.automod || {}), enabled: true, antiInvite: true, antiSpam: true, antiRaid: true, minAccountAgeDays: 1, antiRaidAction: 'log', logChannelId: rooms.alerts.id }
+        };
+        const rpc = await callHostRpc('save_guild_settings_ipc', { guildId: guild.id, patch });
+        if (!rpc?.ok) throw new Error(rpc?.error || 'บันทึกค่าตั้งค่าอัตโนมัติไม่สำเร็จ');
+        const nextSettings = rpc.settings || { ...settings, ...patch };
+        await postPanelIfMissing(rooms.verify, 'meovv_verify', {
+            embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle('🛡️ ยืนยันตัวตน').setDescription('กดปุ่มเดียว รับยศสมาชิกและเข้าห้องต่าง ๆ ได้เลย')],
+            components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`meovv_verify:${memberRole.id}`).setLabel('ยืนยันตัวตน').setEmoji('✅').setStyle(ButtonStyle.Success))]
+        });
+        if (rooms.shop) {
+            const { safeItems } = await partitionRoleShopItems(guild, nextSettings.roleShopItems);
+            await postPanelIfMissing(rooms.shop, 'role_shop', RoleShop.RoleShopPanel(guild.id, { ...nextSettings, roleShopItems: safeItems }));
+        }
+        await postPanelIfMissing(rooms.ticket, 'meovv_ticket_open', {
+            embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle('🎫 ติดต่อทีมงาน').setDescription('กดปุ่มเดียว เปิดห้องคุยส่วนตัวกับทีมงาน')],
+            components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('meovv_ticket_open:ติดต่อสอบถาม').setLabel('เปิดตั๋ว').setEmoji('🎫').setStyle(ButtonStyle.Primary))]
+        });
+        if (rooms.cards) await postPanelIfMissing(rooms.cards, 'cc_open', {
+            embeds: [new EmbedBuilder().setColor(0xe12d84).setTitle('🐾 การ์ดลูมาดริฟต์').setDescription('กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
+            components: [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji('🐾').setStyle(ButtonStyle.Primary),
+                new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
+            )]
+        });
+        const owner = await guild.fetchOwner().catch(() => null);
+        const summary = `⚡ **meovv ตั้งค่าให้แล้ว (${tpl.labelTh})**\nห้อง ยศ แผงยืนยันตัวตน ร้าน ตั๋ว การ์ด และกัน raid พร้อมใช้ กดปุ่มอย่างเดียว\nเหลือเจ้าของทำเอง: กรอกเบอร์รับเงินเมื่อพร้อมขายจริง และกดให้ยศ **${staffRole.name}** กับคนที่ไว้ใจเอง`;
+        const templateRow = new ActionRowBuilder().addComponents(
+            ...Object.values(autoSetupApi.SETUP_TEMPLATES).map(t => new ButtonBuilder()
+                .setCustomId(`cp_template:${t.id}`).setLabel(`ใช้แบบ${t.labelTh}`).setEmoji(t.emoji)
+                .setStyle(t.id === tpl.id ? ButtonStyle.Success : ButtonStyle.Secondary))
+        );
+        await postPanelIfMissing(rooms.staff, 'cp_template:', { content: summary, components: [templateRow] });
+        if (owner) await owner.send(`${summary}\nเซิร์ฟเวอร์: **${guild.name}**`).catch(() => null);
+        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings };
+    }
+
+    async function handleControlPanel(interaction) {
+        const id = String(interaction.customId || '');
+        if (id.startsWith('cp_template:')) {
+            if (!canManageGuildPanel(interaction)) return interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const result = await autoSetupGuild(interaction.guild, id.split(':')[1]);
+            return interaction.editReply(`✅ ตั้งค่าแบบ${result.template.labelTh}ให้แล้ว ห้องและแผงพร้อมใช้ ไม่สร้างของซ้ำ`);
+        }
+        if (!id.startsWith('cp:') || !controlPanelApi) return false;
+        if (!controlPanelApi.isOwnerAction(id, interaction.user.id)) {
+            await interaction.reply({ content: 'แผงนี้เป็นของคนอื่น กดเปิดแผงของตัวเองจากปุ่มแผงหลักนะ', flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const intent = controlPanelApi.parseIntent(id);
+        if (!intent) return true;
+        const adminSystems = new Set(['verify', 'guard', 'settings']);
+        if ((intent.kind === 'setup' || adminSystems.has(intent.systemId)) && !canManageGuildPanel(interaction)) {
+            await interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        if (intent.kind === 'home' || intent.kind === 'refresh') {
+            await interaction.update(await controlPanelPayload(interaction, intent.systemId || ''));
+            return true;
+        }
+        if (intent.kind === 'open') {
+            await interaction.update(await controlPanelPayload(interaction, intent.systemId));
+            return true;
+        }
+        if (intent.kind === 'setup') {
+            await interaction.deferUpdate();
+            const result = await autoSetupGuild(interaction.guild, 'shop');
+            await interaction.followUp({ content: `✅ ตั้งค่าทั้งหมดแบบ${result.template.labelTh}ให้แล้ว เหลือกรอกเบอร์รับเงินกับให้ยศทีมงานเอง`, flags: MessageFlags.Ephemeral });
+            return true;
+        }
+        const key = `${intent.systemId}.${intent.actionId}`;
+        const replyPanel = async systemId => interaction.update(await controlPanelPayload(interaction, systemId));
+        if (key === 'settings.auto_setup') {
+            await interaction.deferUpdate();
+            await autoSetupGuild(interaction.guild, 'shop');
+            await interaction.followUp({ content: '✅ ตั้งค่าทั้งหมดให้แล้ว', flags: MessageFlags.Ephemeral });
+        } else if (key.startsWith('guard.preset_') || key === 'guard.turn_off') {
+            const preset = key.split('_').pop();
+            const settings = loadGuildSettings(interaction.guildId);
+            const patch = key === 'guard.turn_off'
+                ? { automod: { ...(settings.automod || {}), enabled: false, antiRaid: false } }
+                : { automod: { ...(settings.automod || {}), ...controlPanelApi.guardPresetPatch(preset, settings.automod?.logChannelId)?.automod } };
+            await callHostRpc('save_guild_settings_ipc', { guildId: interaction.guildId, patch });
+            await replyPanel('guard');
+        } else if (key === 'shop.post_panel' || key === 'verify.post_panel' || key === 'ticket.post_panel') {
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            await autoSetupGuild(interaction.guild, 'shop');
+            await interaction.editReply('✅ วางแผงที่ขาดให้แล้ว ไม่สร้างห้องหรือแผงซ้ำ');
+        } else if (key === 'shop.set_phone' || key === 'settings.money') {
+            await interaction.showModal(new ModalBuilder().setCustomId('cp_modal:phone').setTitle('ตั้งเบอร์รับเงิน')
+                .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()
+                    .setCustomId('phone').setLabel('เบอร์รับเงินซองอั่งเปา').setStyle(TextInputStyle.Short).setRequired(true))));
+        } else if (key === 'support.ask' || key === 'ai.chat' || key === 'ai.image') {
+            const mode = key === 'ai.image' ? 'image' : key === 'ai.chat' ? 'chat' : 'support';
+            await interaction.showModal(new ModalBuilder().setCustomId(`cp_modal:${mode}`).setTitle(mode === 'image' ? 'สร้างรูป' : 'ถาม meovv')
+                .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()
+                    .setCustomId('text').setLabel(mode === 'image' ? 'อยากได้รูปอะไร' : 'พิมพ์คำถาม').setStyle(TextInputStyle.Paragraph).setRequired(true))));
+        } else if (key === 'ticket.open_ticket' || key === 'support.open_ticket') {
+            await interaction.reply({ content: 'กดปุ่มเปิดตั๋วด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId('meovv_ticket_open:ติดต่อสอบถาม').setLabel('เปิดตั๋ว').setEmoji('🎫').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
+        } else if (key === 'cat.open_pack' || key === 'cat.daily' || key === 'cat.coins') {
+            const map = { 'cat.open_pack': 'cc_open', 'cat.daily': 'cc_daily', 'cat.coins': 'cc_coins' };
+            await interaction.reply({ content: 'กดปุ่มการ์ดด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId(map[key]).setLabel('ทำต่อ').setEmoji('🐾').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
+        } else if (key === 'shop.open_catalog' || key === 'shop.my_balance') {
+            await interaction.reply({ content: 'กดปุ่มร้านด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
+                new ButtonBuilder().setCustomId(key === 'shop.my_balance' ? 'meovv_guild_bal' : 'meovv_test_panel').setLabel(key === 'shop.my_balance' ? 'เช็กเงิน' : 'เปิดร้าน').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
+        } else {
+            await replyPanel(intent.systemId);
+        }
+        return true;
+    }
+
     function mainPanelPayload(guildId) {
         return {
             embeds: [new EmbedBuilder()
@@ -1472,6 +1659,27 @@ function buildClient(withMembersIntent = true) {
     }
 
     async function StudioActions(interaction) {
+        if (interaction.isModalSubmit() && String(interaction.customId || '').startsWith('cp_modal:')) {
+            const mode = interaction.customId.split(':')[1];
+            if (mode === 'phone') {
+                if (!canManageGuildPanel(interaction)) return interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
+                const phone = interaction.fields.getTextInputValue('phone').replace(/\D/g, '');
+                if (!/^0[689]\d{8}$/.test(phone)) return interaction.reply({ content: 'เบอร์ไม่ถูกต้อง กรอกเบอร์มือถือไทย 10 หลัก', flags: MessageFlags.Ephemeral });
+                const rpc = await callHostRpc('save_guild_settings_ipc', { guildId: interaction.guildId, patch: { walletPhone: phone } });
+                return interaction.reply({ content: rpc?.ok ? '✅ บันทึกเบอร์รับเงินแล้ว ร้านขายจริงได้เลย' : `❌ ${rpc?.error || 'บันทึกไม่สำเร็จ'}`, flags: MessageFlags.Ephemeral });
+            }
+            const text = interaction.fields.getTextInputValue('text').slice(0, 1000);
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const rpc = await callHostRpc(mode === 'image' ? 'meovv_ai_image' : 'meovv_ai_chat', {
+                discordUserId: interaction.user.id, guildId: interaction.guildId || '', channelId: interaction.channelId || '', prompt: text
+            }, 60000);
+            return interaction.editReply(rpc?.ok ? String(rpc.content || rpc.text || rpc.answer || 'ทำเสร็จแล้ว เปิดหน้า meovv AI เพื่อดูผลเต็มได้เลย').slice(0, 1900)
+                : `ตอนนี้ตอบไม่ได้: ${rpc?.error || 'ลองใหม่อีกครั้ง'}`);
+        }
+        if (interaction.isButton() && (String(interaction.customId || '').startsWith('cp:') || String(interaction.customId || '').startsWith('cp_template:'))) {
+            await handleControlPanel(interaction);
+            return;
+        }
         if (interaction.isChannelSelectMenu() && interaction.customId === 'meovv_ar_log_channel') {
             if (!canManageGuildPanel(interaction)) {
                 return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags: MessageFlags.Ephemeral });
@@ -1540,11 +1748,11 @@ function buildClient(withMembersIntent = true) {
         const id = String(interaction.customId || '');
 
         if (id === 'meovv_panel_main') {
-            return interaction.reply({ ...mainPanelPayload(interaction.guildId), flags: MessageFlags.Ephemeral });
+            return interaction.reply({ ...(await controlPanelPayload(interaction)), flags: MessageFlags.Ephemeral });
         }
 
         if (id === 'meovv_panel_back') {
-            return interaction.update(mainPanelPayload(interaction.guildId));
+            return interaction.update(await controlPanelPayload(interaction));
         }
 
         if (id.startsWith('meovv_ar:')) {
