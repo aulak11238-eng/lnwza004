@@ -40,7 +40,7 @@ import {
 import { payoutAdminQueue, payoutPublicTransparency, payoutSlaView, payoutZeroBacklogPlan } from './lib/payoutOps.js';
 import { createCheckoutTrust } from './lib/checkoutTrust.js';
 import { buildPublicStatus, createLedgerPromotion } from './lib/ledgerPromotion.js';
-import { buildRobotsTxt, buildSitemap, createAnalytics, productJsonLd } from './lib/analyticsOps.js';
+import { buildRobotsTxt, buildSitemap, createAnalytics, productJsonLd, resolvePublicBaseUrl } from './lib/analyticsOps.js';
 import { aiProviderDashboard, buildExceptionCenter, safeCsv } from './lib/opsCenter.js';
 import { aiRouter } from './lib/aiRouter.js';
 import { createMeovvAiService } from './lib/meovvAi.js';
@@ -49,7 +49,7 @@ import { createAdminGuard } from './lib/adminGuard.js';
 import { listTemplates, blueprintFromSentence, createDemoState, demoReducer, demoView } from './lib/onboarding.js';
 import { createPublicShop, buildPublicShopPage } from './lib/publicShop.js';
 import { collectProofStats } from './lib/proofStats.js';
-import { createAiSupport } from './lib/aiSupport.js';
+import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
 import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
 import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
@@ -132,20 +132,8 @@ const adminGuard = createAdminGuard({ env: process.env });
 const publicShop = createPublicShop(store.db);
 const aiSupport = createAiSupport(store.db, { router: aiRouter });
 const antiRaid = createAntiRaid(store.db);
-// ฐานความรู้กลางของร้าน ใส่ครั้งเดียวตอนยังว่าง เจ้าของเติมเพิ่มได้จากแอดมิน
-try {
-  if (!aiSupport.stats({ guildId: 'meovvverse' }).sources) {
-    for (const [title, text] of [
-      ['เริ่มใช้งาน', 'เริ่มใช้งานใช้เวลาประมาณ 3 นาที เลือกแบบสำเร็จรูปหรือพิมพ์ประโยคเดียวให้จัดโครงเซิร์ฟเวอร์ แล้วเชิญบอทเข้าเซิร์ฟเวอร์ของคุณ'],
-      ['ราคาแพ็ก', 'แพ็กฟรีใช้ได้เลย ไม่ต้องใช้บัตร แพ็ก Pro ราคา 149 บาทต่อ 30 วัน แพ็ก Studio ราคา 399 บาทต่อ 30 วัน ซื้อเป็นครั้ง ๆ ไม่หักเงินอัตโนมัติ'],
-      ['สิทธิ์บอท', 'บอทไม่ขอสิทธิ์ Administrator ขอเฉพาะสิทธิ์ที่ต้องใช้ เช่น จัดการห้อง จัดการยศ ส่งข้อความ และใช้คำสั่ง'],
-      ['เกมการ์ดแมว', 'เกมการ์ดแมวเล่นใน Discord เปิดซอง สะสมการ์ด แลกกับเพื่อน เหรียญในเกมถอนเป็นเงินจริงไม่ได้'],
-      ['หน้าร้านสาธารณะ', 'หน้าร้านสาธารณะแชร์ลิงก์ได้ที่ /shop/ชื่อร้าน ลูกค้าเห็นสินค้า รีวิวจริง และคูปองที่ร้านเปิดเผย']
-    ]) {
-      aiSupport.ingestKnowledge({ guildId: 'meovvverse', sourceType: 'manual', title, text });
-    }
-  }
-} catch {}
+// ฐานความรู้กลางของร้าน เติมทุกครั้งที่เปิดระบบ เนื้อหาเดิมไม่สร้างซ้ำ
+try { seedSupportKnowledge(aiSupport); } catch {}
 try {
   store.db.exec("CREATE TABLE IF NOT EXISTS community_state (id INTEGER PRIMARY KEY CHECK (id = 1), state_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
   const savedCommunity = store.db.prepare('SELECT state_json FROM community_state WHERE id = 1').get();
@@ -460,7 +448,7 @@ app.post('/api/admin/ledger/mode', (req, res) => {
 
 app.get('/sitemap.xml', (_req, res) => {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  const baseUrl = resolvePublicBaseUrl();
   res.send(appendSeoEntriesToSitemapXml(buildSitemap({
     baseUrl,
     products: store.listPublicStock()
@@ -469,7 +457,7 @@ app.get('/sitemap.xml', (_req, res) => {
 app.get('/robots.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.send(buildRobotsTxt({
-    baseUrl: process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio'
+    baseUrl: resolvePublicBaseUrl()
   }));
 });
 app.post('/api/analytics/event', aiLimiter, (req, res) => {
@@ -490,7 +478,7 @@ app.get('/api/admin/analytics-ops', (req, res) => {
   res.json({ ok: true, analytics: analytics.summary({ sinceMs: Date.now() - days * 86_400_000 }) });
 });
 app.get('/api/discovery/products', (_req, res) => {
-  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  const baseUrl = resolvePublicBaseUrl();
   res.json({
     ok: true,
     products: store.listPublicStock().map(product => productJsonLd({ baseUrl, product }))
@@ -564,7 +552,7 @@ app.get('/api/public-shop/:slug', (req, res) => {
   if (!profile || profile.isPublic === false) {
     return res.status(404).json({ ok: false, error: 'ไม่พบหน้าร้านนี้' });
   }
-  const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+  const baseUrl = resolvePublicBaseUrl();
   const page = buildPublicShopPage({
     profile,
     products: store.listPublicStock(),
@@ -654,7 +642,7 @@ app.post('/api/admin/anti-raid/config', aiLimiter, (req, res) => {
 });
 for (const slug of SEO_SLUGS) {
   app.get(`/${slug}`, (_req, res) => {
-    const baseUrl = process.env.APP_URL || process.env.WEB_URL || 'https://meovvverse.ai.studio';
+    const baseUrl = resolvePublicBaseUrl();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.send(renderSeoHtml(slug, baseUrl));
   });

@@ -1160,16 +1160,17 @@ export function AiPage() {
   const [memoryDraft, setMemoryDraft] = useState('');
   const [localMemories, setLocalMemories] = useState<string[]>(() => loadJson<string[]>(LOCAL_MEMORY_KEY, []));
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
-  const [settings, setSettings] = useState<Settings>(() =>
-    loadJson<Settings>(SETTINGS_KEY, {
-      modelId: FALLBACK_MODELS[1].id,
-      personaId: FALLBACK_PERSONAS[0].id,
-      compareOn: false,
-      compareModelId: FALLBACK_MODELS[6].id,
-      mode: 'chat',
-      autoRead: false
-    })
-  );
+  const [settings, setSettings] = useState<Settings>(() => {
+    const saved = loadJson<Partial<Settings>>(SETTINGS_KEY, {});
+    return {
+      modelId: typeof saved.modelId === 'string' ? saved.modelId : '',
+      personaId: typeof saved.personaId === 'string' && saved.personaId ? saved.personaId : FALLBACK_PERSONAS[0].id,
+      compareOn: saved.compareOn === true,
+      compareModelId: typeof saved.compareModelId === 'string' ? saved.compareModelId : '',
+      mode: ['chat', 'web', 'deep', 'image'].includes(saved.mode || '') ? (saved.mode as ChatMode) : 'chat',
+      autoRead: saved.autoRead === true
+    };
+  });
 
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);

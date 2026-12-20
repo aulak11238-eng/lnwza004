@@ -96,6 +96,7 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   if (clean === '/bot') return 'bot';
   if (clean === '/invite') return 'invite';
   if (clean === '/admin') return 'admin';
+  if (clean === '/status') return 'status';
   const params = new URLSearchParams(search);
   const view = params.get('view');
   if (view === 'ai') return 'ai';
@@ -103,6 +104,7 @@ function pathToRoute(pathname: string, search: string): AppRoute {
   if (view === 'studio') return 'studio';
   if (view === 'builder') return 'builder';
   if (view === 'admin') return 'admin';
+  if (view === 'status') return 'status';
   return 'store';
 }
 
@@ -124,6 +126,8 @@ function routeToPath(route: AppRoute, guildShopId = '', publicShopSlug = ''): st
       return '/invite';
     case 'admin':
       return '/admin';
+    case 'status':
+      return '/status';
     default:
       return '/store';
   }

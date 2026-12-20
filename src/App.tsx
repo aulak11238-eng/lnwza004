@@ -15,6 +15,7 @@ const BotAdminPage = lazy(() => import('./pages/BotAdminPage').then(m => ({ defa
 const GuildShopPage = lazy(() => import('./pages/GuildShopPage').then(m => ({ default: m.GuildShopPage })));
 const AiPage = lazy(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
 const PublicShopPage = lazy(() => import('./pages/PublicShopPage').then(m => ({ default: m.PublicShopPage })));
+const StatusPage = lazy(() => import('./pages/StatusPage').then(m => ({ default: m.StatusPage })));
 
 function PageLoading() {
   return (
@@ -31,7 +32,7 @@ function PageLoading() {
 }
 
 function Shell() {
-  const { route, publicShopSlug } = useApp();
+  const { route, publicShopSlug, navigate } = useApp();
   const { lang, toggleLang, t } = useLang();
   const [policyOpen, setPolicyOpen] = useState(false);
   const [policyTab, setPolicyTab] = useState<PolicyTab>('terms');
@@ -78,6 +79,7 @@ function Shell() {
           {route === 'guildShop' && <GuildShopPage />}
           {route === 'ai' && <AiPage />}
           {route === 'publicShop' && <PublicShopPage slug={publicShopSlug} />}
+          {route === 'status' && <StatusPage />}
         </Suspense>
       </main>
 
@@ -90,6 +92,9 @@ function Shell() {
             </button>
             <button type="button" onClick={() => openPalette('xp')} className="hover:text-white transition-colors cursor-pointer">
               {t('แลก XP', 'XP')}
+            </button>
+            <button type="button" onClick={() => navigate('status')} className="hover:text-white transition-colors cursor-pointer">
+              {t('สถานะระบบ', 'Status')}
             </button>
             <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex hover:text-white transition-colors cursor-pointer font-mono text-[11px] text-zinc-500">
               Ctrl+K
