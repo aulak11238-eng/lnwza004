@@ -281,7 +281,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'luxury_shop',
     category: 'shop',
     label: 'ร้านค้าพรีเมียม & ตั๋วสั่งซื้อ',
-    summary: '5 หมวด · 14 ห้อง · 5 ยศ — กรอบ 『 』 พร้อม verify, ticket, เครดิตลูกค้า และห้องบันทึกยอดขาย',
+    summary: '5 หมวด · 12 ห้อง · 5 ยศ — กรอบ 『 』 พร้อม verify, ticket, เครดิตลูกค้า และห้องบันทึกยอดขาย',
     blueprint: {
       themeColor: '#e12d84',
       cats: [
@@ -336,7 +336,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'cozy_cafe',
     category: 'community',
     label: 'คอมมูนิตี้คาเฟ่ & นั่งชิล',
-    summary: '5 หมวด · 13 ห้อง · 5 ยศ — สไตล์ละมุน 「 」 เหมาะกับสายคุยเล่น ฟังเพลง ดูหนัง และทำกิจกรรม',
+    summary: '4 หมวด · 13 ห้อง · 5 ยศ — สไตล์ละมุน 「 」 เหมาะกับสายคุยเล่น ฟังเพลง ดูหนัง และทำกิจกรรม',
     blueprint: {
       themeColor: '#f472b6',
       cats: [
@@ -387,7 +387,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'esports_clan',
     category: 'gaming',
     label: 'แคลนเกม & Esports 5v5',
-    summary: '5 หมวด · 14 ห้อง · 5 ยศ — กรอบคม 【 】 จัดห้อง Scrim, LFG, ห้องเสียง Squad และโค้ชทีม',
+    summary: '4 หมวด · 13 ห้อง · 5 ยศ — กรอบคม 【 】 จัดห้อง Scrim, LFG, ห้องเสียง Squad และโค้ชทีม',
     blueprint: {
       themeColor: '#ef4444',
       cats: [
@@ -438,7 +438,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'creator_studio',
     category: 'community',
     label: 'ครีเอเตอร์ & สตรีมเมอร์',
-    summary: '5 หมวด · 13 ห้อง · 5 ยศ — ห้องแจ้งไลฟ์สด Fan Art แชทสมาชิก Sub/Membership และมอดูเลเตอร์',
+    summary: '4 หมวด · 12 ห้อง · 5 ยศ — ห้องแจ้งไลฟ์สด Fan Art แชทสมาชิก Sub/Membership และมอดูเลเตอร์',
     blueprint: {
       themeColor: '#a855f7',
       cats: [
@@ -488,7 +488,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'fivem_roleplay',
     category: 'gaming',
     label: 'เซิร์ฟ Roleplay (FiveM / Town)',
-    summary: '5 หมวด · 14 ห้อง · 6 ยศ — โครงเมือง RP ตรวจ Whitelist แจ้งประกาศเมือง หน่วยงาน และสภา',
+    summary: '4 หมวด · 12 ห้อง · 5 ยศ — โครงเมือง RP ตรวจ Whitelist แจ้งประกาศเมือง หน่วยงาน และสภา',
     blueprint: {
       themeColor: '#38bdf8',
       cats: [
@@ -538,7 +538,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'middleman_market',
     category: 'shop',
     label: 'ตลาดกลางซื้อขาย & ตัวกลาง',
-    summary: '5 หมวด · 13 ห้อง · 5 ยศ — มีห้องตรวจคนโกง-แบล็กลิสต์ คิวตัวกลาง ตั๋วปลอดภัย และห้องเครดิต',
+    summary: '4 หมวด · 10 ห้อง · 4 ยศ — มีห้องตรวจคนโกง-แบล็กลิสต์ คิวตัวกลาง ตั๋วปลอดภัย และห้องเครดิต',
     blueprint: {
       themeColor: '#10b981',
       cats: [
@@ -634,7 +634,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'study_cowork',
     category: 'work',
     label: 'กลุ่มติวหนังสือ & Focus Room',
-    summary: '4 หมวด · 11 ห้อง · 4 ยศ — จัดห้องเงียบ Pomodoro No-Mic แชร์ชีทสรุป และพี่เลี้ยงติว',
+    summary: '4 หมวด · 9 ห้อง · 4 ยศ — จัดห้องเงียบ Pomodoro No-Mic แชร์ชีทสรุป และพี่เลี้ยงติว',
     blueprint: {
       themeColor: '#34d399',
       cats: [
@@ -680,7 +680,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'mmorpg_raid',
     category: 'gaming',
     label: 'กิลด์ MMORPG & Raid Boss',
-    summary: '4 หมวด · 12 ห้อง · 5 ยศ — ห้องจัด Build ตัวละคร ตารางบอส แบ่งปาร์ตี้ Raid 3 ทีม และนายกอง',
+    summary: '4 หมวด · 10 ห้อง · 4 ยศ — ห้องจัด Build ตัวละคร ตารางบอส แบ่งปาร์ตี้ Raid 3 ทีม และนายกอง',
     blueprint: {
       themeColor: '#f59e0b',
       cats: [
@@ -727,7 +727,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'private_friends',
     category: 'community',
     label: 'เซิร์ฟแก๊งเพื่อนส่วนตัว',
-    summary: '4 หมวด · 9 ห้อง · 3 ยศ — กระชับ คลีน น่ารัก ครบทั้งห้องคุย มีม แชร์จอ และนัดเล่นเกม',
+    summary: '4 หมวด · 7 ห้อง · 3 ยศ — กระชับ คลีน น่ารัก ครบทั้งห้องคุย มีม แชร์จอ และนัดเล่นเกม',
     blueprint: {
       themeColor: '#818cf8',
       cats: [

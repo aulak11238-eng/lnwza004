@@ -302,7 +302,7 @@ async function handleInteraction(interaction) {
 
         // ปุ่มส่วนตัว: เฉพาะเจ้าของผลเท่านั้นที่กดได้
         const ownerId = parts[1] || '';
-        if (ownerId !== user.id) {
+        if (ownerId && ownerId !== user.id) {
             return interaction.reply({ content: 'ปุ่มนี้เป็นของเจ้าของซองเท่านั้น ใช้คำสั่ง `/cat_pack` เปิดของตัวเองได้เลย ✨', ...EPHEMERAL });
         }
         if (action === 'cc_open') {
@@ -326,6 +326,26 @@ async function handleInteraction(interaction) {
                 : `❌ ${result.reason}`;
             return interaction.update(coinsPayload(lib, user.id, result.state, note))
                 .catch(() => interaction.reply({ ...coinsPayload(lib, user.id, result.state, note), ...EPHEMERAL }));
+        }
+        if (action === 'cc_collection') {
+            const state = readPlayer(store, user.id);
+            const summary = lib.collectionSummary(state);
+            const owned = Object.entries(state.collection)
+                .filter(([id]) => lib.CARD_BY_ID[id])
+                .map(([id, n]) => `${cardLine(lib, lib.CARD_BY_ID[id])}${n > 1 ? ` ×${n}` : ''}`);
+            const embed = new EmbedBuilder().setColor(0xec4899)
+                .setTitle(`🗂️ คอลเลกชันการ์ดลูมาดริฟต์ของ ${user.username}`)
+                .setDescription([`สะสม **${summary.unique}** แบบ · รวม **${summary.total}** ใบ · คะแนน **${summary.score}**`, '', owned.join('\n') || 'ยังไม่มีการ์ดเลย กดปุ่มเปิดซองได้เลย'].join('\n').slice(0, 4000))
+                .setTimestamp();
+            return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+        }
+        if (action === 'cc_top') {
+            const ranked = store.rankCollectors(10);
+            const medals = ['🥇', '🥈', '🥉'];
+            const lines = ranked.length
+                ? ranked.map((r, i) => `${medals[i] || `**#${i + 1}**`} <@${r.userId}> — **${r.score}** คะแนน · ${r.unique} แบบ · ${r.total} ใบ`).join('\n')
+                : 'ยังไม่มีนักสะสมเลย เปิดซองแรกแล้วขึ้นอันดับกัน';
+            return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle('🏆 อันดับนักสะสม Luma Drift Cards').setDescription(lines).setTimestamp()], ...EPHEMERAL });
         }
         if (action === 'cc_share') {
             const pullId = parts[2] || '';

@@ -829,14 +829,7 @@ function buildClient(withMembersIntent = true) {
                 } catch {}
             }
 
-            if (settings.autoRoleId) {
-                const role = member.guild.roles.cache.get(settings.autoRoleId) || await member.guild.roles.fetch(settings.autoRoleId).catch(() => null);
-                if (role) {
-                    const guard = await checkGrantableRole(role, member.guild.id);
-                    if (guard.ok) await member.roles.add(role, 'meovv Auto Role').catch(() => null);
-                    else console.warn(`⛔ บล็อก Auto Role: ${guard.reason}`);
-                }
-            }
+            // ไม่แจกยศสมาชิกตอนเข้าเซิร์ฟเวอร์ สมาชิกต้องกดปุ่มยืนยันตัวตนเองก่อน
             if (settings.welcomeEnabled && settings.welcomeChannelId) {
                 const ch = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
                 if (ch && ch.isTextBased()) {
@@ -1149,6 +1142,11 @@ function buildClient(withMembersIntent = true) {
             : controlPanelApi?.buildControlPanelPayload(opts);
     }
 
+    async function updateControlPanel(interaction, systemId = '') {
+        const payload = await controlPanelPayload(interaction, systemId);
+        return interaction.update(controlPanelApi.panelUpdatePayload(payload));
+    }
+
     async function postPanelIfMissing(channel, marker, payload) {
         if (!channel?.isTextBased()) return false;
         const recent = await channel.messages.fetch({ limit: 30 }).catch(() => null);
@@ -1257,11 +1255,11 @@ function buildClient(withMembersIntent = true) {
             return true;
         }
         if (intent.kind === 'home' || intent.kind === 'refresh') {
-            await interaction.update(await controlPanelPayload(interaction, intent.systemId || ''));
+            await updateControlPanel(interaction, intent.systemId || '');
             return true;
         }
         if (intent.kind === 'open') {
-            await interaction.update(await controlPanelPayload(interaction, intent.systemId));
+            await updateControlPanel(interaction, intent.systemId);
             return true;
         }
         if (intent.kind === 'setup') {
@@ -1271,7 +1269,7 @@ function buildClient(withMembersIntent = true) {
             return true;
         }
         const key = `${intent.systemId}.${intent.actionId}`;
-        const replyPanel = async systemId => interaction.update(await controlPanelPayload(interaction, systemId));
+        const replyPanel = async systemId => updateControlPanel(interaction, systemId);
         if (key === 'settings.auto_setup') {
             await interaction.deferUpdate();
             await autoSetupGuild(interaction.guild, 'shop');
@@ -1300,10 +1298,10 @@ function buildClient(withMembersIntent = true) {
         } else if (key === 'ticket.open_ticket' || key === 'support.open_ticket') {
             await interaction.reply({ content: 'กดปุ่มเปิดตั๋วด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId('meovv_ticket_open:ติดต่อสอบถาม').setLabel('เปิดตั๋ว').setEmoji('🎫').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
-        } else if (key === 'cat.open_pack' || key === 'cat.daily' || key === 'cat.coins') {
-            const map = { 'cat.open_pack': 'cc_open', 'cat.daily': 'cc_daily', 'cat.coins': 'cc_coins' };
+        } else if (key.startsWith('cat.')) {
+            const map = { 'cat.open_pack': 'cc_open', 'cat.daily': 'cc_daily', 'cat.coins': 'cc_coins', 'cat.collection': 'cc_collection', 'cat.top': 'cc_top' };
             await interaction.reply({ content: 'กดปุ่มการ์ดด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId(map[key]).setLabel('ทำต่อ').setEmoji('🐾').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
+                new ButtonBuilder().setCustomId(`${map[key]}:${interaction.user.id}`).setLabel('ทำต่อ').setEmoji('🐾').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
         } else if (key === 'shop.open_catalog' || key === 'shop.my_balance') {
             await interaction.reply({ content: 'กดปุ่มร้านด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId(key === 'shop.my_balance' ? 'meovv_guild_bal' : 'meovv_test_panel').setLabel(key === 'shop.my_balance' ? 'เช็กเงิน' : 'เปิดร้าน').setStyle(ButtonStyle.Primary))], flags: MessageFlags.Ephemeral });
@@ -1748,11 +1746,11 @@ function buildClient(withMembersIntent = true) {
         const id = String(interaction.customId || '');
 
         if (id === 'meovv_panel_main') {
-            return interaction.reply({ ...(await controlPanelPayload(interaction)), flags: MessageFlags.Ephemeral });
+            return interaction.reply(controlPanelApi.panelReplyPayload(await controlPanelPayload(interaction)));
         }
 
         if (id === 'meovv_panel_back') {
-            return interaction.update(await controlPanelPayload(interaction));
+            return updateControlPanel(interaction);
         }
 
         if (id.startsWith('meovv_ar:')) {
@@ -1863,8 +1861,17 @@ function buildClient(withMembersIntent = true) {
 
         if (id === 'meovv_verify' || id.startsWith('meovv_verify:')) {
             const targetRoleId = id.includes(':') ? id.split(':')[1] : '';
-            const r = (/^\d{15,22}$/.test(String(targetRoleId || '')) && (interaction.guild?.roles.cache.get(targetRoleId) || await interaction.guild?.roles.fetch(targetRoleId).catch(() => null)))
-                || interaction.guild?.roles.cache.find(x => x.name.toLowerCase().includes('member'));
+            const configuredRoleId = loadGuildSettings(interaction.guildId).autoRoleId || '';
+            const wantedRoleId = /^\d{15,22}$/.test(String(targetRoleId || '')) ? targetRoleId : configuredRoleId;
+            const r = /^\d{15,22}$/.test(String(wantedRoleId || ''))
+                ? (interaction.guild?.roles.cache.get(wantedRoleId) || await interaction.guild?.roles.fetch(wantedRoleId).catch(() => null))
+                : null;
+            if (!r) {
+                return interaction.reply({
+                    content: 'ยังไม่ได้ตั้งยศสมาชิกสำหรับยืนยันตัวตน หรือยศที่ตั้งไว้หายไปแล้ว แจ้งแอดมินเซิร์ฟเวอร์ให้ตั้งค่าใหม่ก่อนนะ',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
             if (r) {
                 const guard = await checkGrantableRole(r, interaction.guild.id);
                 if (!guard.ok) {

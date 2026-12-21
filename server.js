@@ -23,6 +23,7 @@ import { XP_COUPON_TIERS, getUserAvailableXp, redeemXpTier } from './lib/xpRedee
 import { AI_PLAN_PRESETS, createAiQuotaManager } from './lib/aiQuota.js';
 import { createPlanManager, listPlans } from './lib/plans.js';
 import { createOrderFinalizer } from './lib/orderFinalize.js';
+import { createPostPayQueue } from './lib/postPayQueue.js';
 import { createReviewManager } from './lib/reviews.js';
 import { createFreeUsageStore } from './lib/freeUsage.js';
 import { createAiAgent } from './lib/aiAgent.js';
@@ -125,6 +126,7 @@ const planManager = createPlanManager(store.db);
 // hook เดียวเปิดโควตา AI/สิทธิ์แพ็กหลังจ่ายครบ ใช้ร่วมกับร้านในแชท Discord
 // (bot/XM_SYSTEM/DiscordStoreV2.js) กันเปิดซ้ำในตัว เรียกซ้ำได้ทุกช่องทาง
 const orderFinalizer = createOrderFinalizer({ db: store.db, planManager, aiQuota });
+const postPayQueue = createPostPayQueue(store.db);
 const reviewManager = createReviewManager(store.db, { ownerDiscordIds: String(process.env.ADMIN_DISCORD_IDS || '').split(',').map(x => x.trim()).filter(Boolean) });
 const freeUsage = createFreeUsageStore(store.db, { salt: process.env.FREE_USAGE_SALT || process.env.SESSION_SECRET || '' });
 const checkoutTrust = createCheckoutTrust(store.db);
@@ -1314,7 +1316,7 @@ app.get('/api/store/my-orders', (req, res) => {
   if (!session?.user?.id) {
     return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord เพื่อดูประวัติคำสั่งซื้อ' });
   }
-  res.json({ ok: true, orders: store.listUserWebOrders(session.user.id) });
+  res.json({ ok: true, orders: store.listUserWebOrders(session.user.id).map(o => ({ ...o, postPayJobs: postPayQueue.listForOrder(o.ref) })) });
 });
 
 app.get('/api/store/wallet', (req, res) => {
@@ -2030,11 +2032,29 @@ async function finalizePaidOrderDelivery(updated) {
   if (entitlementResult.errors.length) {
     console.error(`[finalize] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlementResult.errors.join(' | ')}`);
   }
-  const roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
+  // คิวงานหลังจ่ายแยกชิ้น เก็บถาวร ชิ้นพังลองซ้ำเฉพาะชิ้นนั้น
+  let roleGrantTriggered = false;
   if (order.status === 'paid' || order.status === 'delivered') {
-    bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
-    if (order.giftDiscordId && order.giftDiscordId !== order.discordUserId && order.status === 'delivered') {
-      bot.sendCustomerOrderDm(order, '🎁 คุณได้รับของขวัญจากร้าน meovv!', order.giftDiscordId);
+    postPayQueue.enqueue(order.ref);
+    for (const job of postPayQueue.listForOrder(order.ref).filter(j => j.state !== 'done')) {
+      await postPayQueue.runJob(job, async () => {
+        if (job.kind === 'role_grant') {
+          roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
+          return { triggered: roleGrantTriggered };
+        }
+        if (job.kind === 'customer_dm') {
+          bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
+          if (order.giftDiscordId && order.giftDiscordId !== order.discordUserId && order.status === 'delivered') {
+            bot.sendCustomerOrderDm(order, '🎁 คุณได้รับของขวัญจากร้าน meovv!', order.giftDiscordId);
+          }
+          return { sent: true };
+        }
+        if (job.kind === 'key_send') {
+          return { delivered: order.status === 'delivered', hasItem: Boolean(order.deliveredItem) };
+        }
+        // ห้องส่งมอบคือหน้าของที่ฉันซื้อ ลูกค้ากลับมาดูคีย์และสถานะงานเองได้
+        return { room: 'my_orders', path: '/store?tab=orders' };
+      });
     }
   }
   broadcastOrderUpdate(order.ref);
