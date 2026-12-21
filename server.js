@@ -22,6 +22,7 @@ import {
 } from './lib/paymentTarget.js';
 import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure, blueprintPromptSystemBlock, enforcePromptOnBlueprint } from './lib/analyze.js';
 import { bannerImageUrl } from './lib/banners.js';
+import { toComponentsV2 } from './lib/componentsV2.js';
 import { PANEL_BANNER_URL, PANEL_THUMBNAIL_URL, cardImageUrl } from './lib/freeImages.js';
 import { normalizeStudioImageUrl, shouldRefreshRoleShopPanel } from './lib/discordSync.js';
 import { applySecurityHeaders, computeBlueprintDiff, isTrustedCookieMutation, isValidDiscordId } from './lib/security.js';
@@ -5218,13 +5219,17 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
     const avatarUrl = publicOrigin
       ? bannerImageUrl('cosmos', 1200, 400)
       : undefined;
-    const resp = await fetch(safeWebhookUrl, {
+    // แผงที่ส่งผ่าน webhook ก็เป็น Components V2 เหมือนแผงจากบอท
+    // ต้องเติม with_components=true ไม่งั้น Discord ทิ้งคอมโพเนนต์เงียบ ๆ
+    const v2Payload = toComponentsV2({ embeds: formattedEmbeds });
+    const resp = await fetch(`${safeWebhookUrl}?with_components=true`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         username,
         avatar_url: avatarUrl,
-        embeds: formattedEmbeds
+        flags: v2Payload.flags,
+        components: v2Payload.components
       }),
       signal: AbortSignal.timeout(10000)
     });

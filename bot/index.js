@@ -23,6 +23,8 @@ const {
     TextInputStyle,
     AuditLogEvent
 } = require('discord.js');
+// แผงทุกใบออกเป็น Components V2 จากจุดส่งเดียว ปุ่มเดิมอยู่ครบ
+require('./componentsV2.js').installComponentsV2(require('discord.js'));
 const config = require('./config.js');
 const Shop = require('./XM_SYSTEM/Shop');
 const Stock = require('./XM_SYSTEM/Stock');
@@ -79,6 +81,11 @@ const guildCleanupReady = import('../lib/guildCleanup.js')
     .then(m => { guildCleanupApi = m; return m; }).catch(() => null);
 let bannersApi = null;
 const bannersReady = import('../lib/banners.js').then(m => { bannersApi = m; return m; }).catch(() => null);
+// ทะเบียนอิโมจิร้านค้าเคลื่อนไหว (lib/animatedEmoji.js) โหลดแบบเดียวกับ
+// โมดูล lib ตัวอื่น โหลดไม่สำเร็จบอทใช้รายการสำรอง ticket/sparkles ต่อ
+let animatedEmojiApi = null;
+const animatedEmojiReady = import('../lib/animatedEmoji.js')
+    .then(m => { animatedEmojiApi = m; return m; }).catch(() => null);
 // กันแผง/การ์ดซ้ำ: ล็อกเรียงคิวตามห้อง+ชนิดแผง (lib/panelDedupe.js)
 let panelDedupeApi = null;
 let panelLock = null;
@@ -828,57 +835,257 @@ const ANIMATED_EMOJI_FILES = {
     // ใช้ไฟล์ WebP เคลื่อนไหวต้นฉบับจาก Google ชุดเดียวกันแทน
     // ขนาดเล็กกว่าเพดานและยังขยับ ไม่สร้างหรือแก้รูปเอง
     ticket: { name: 'meovv_ticket', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.webp' },
-    sparkles: { name: 'meovv_sparkles', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif' },
-    cat: { name: 'meovv_cat', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif' }
+    sparkles: { name: 'meovv_sparkles', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif' }
 };
-async function ensureGuildAnimatedEmoji(guild, kind = 'ticket') {
-    const def = ANIMATED_EMOJI_FILES[kind];
-    if (!guild?.emojis || !def) return null;
-    const findExisting = () => [...(guild.emojis.cache?.values() || [])]
-        .find(e => e?.animated
-            && String(e.name || '').toLowerCase() === def.name) || null;
-    let existing = findExisting();
-    if (existing) return existing;
-    if (guild.emojis.fetch) {
-        await guild.emojis.fetch().catch(() => null);
-        existing = findExisting();
-        if (existing) return existing;
+// เพดานไฟล์อิโมจิของ Discord 256 KiB ทะเบียนร้านค้าคัดไฟล์เล็กสุดไว้แล้ว
+// ตัวไหนเกินเพดานจะไม่พยายามอัปโหลดเลย กัน Discord ปฏิเสธกลางชุด
+const SHOP_EMOJI_MAX_BYTES = 262144;
+// ตัวหลักที่ปุ่มแผงหลักใช้จริง ช่องอิโมจิเหลือน้อยต้องได้ตัวพวกนี้ก่อน
+// ตัวรองหยุดไว้ก่อนเมื่อช่องหมด ไม่แย่งช่องของตัวหลัก
+const SHOP_EMOJI_PRIORITY = ['ticket', 'sparkles', 'money', 'package', 'check', 'free'];
+
+function normalizeShopEmojiEntry(entry) {
+    const id = String(entry?.id || '').trim().toLowerCase();
+    const url = String(entry?.uploadUrl || entry?.url || '').trim();
+    if (!/^[a-z0-9_]{1,32}$/.test(id) || !/^https:\/\//i.test(url)) return null;
+    const uploadBytes = Number(entry?.uploadBytes) || 0;
+    if (uploadBytes > SHOP_EMOJI_MAX_BYTES) return null;
+    const guildName = String(entry?.guildName || entry?.name || '').trim().toLowerCase();
+    return {
+        id,
+        name: /^[a-z0-9_]{2,32}$/.test(guildName) ? guildName : `meovv_${id}`,
+        url,
+        uploadBytes
+    };
+}
+
+// ทะเบียนหลักคือ SHOP_ANIMATED_EMOJI ใน lib/animatedEmoji.js
+// โหลดทะเบียนไม่สำเร็จหรือทะเบียนว่าง ใช้รายการเดิม ticket/sparkles
+// แทน แผงหลักยังได้ปุ่มขยับสองตัวสำคัญ ไม่พังทั้งงานเพราะทะเบียนหาย
+function shopEmojiRegistry() {
+    const list = animatedEmojiApi?.SHOP_ANIMATED_EMOJI;
+    if (Array.isArray(list) && list.length) {
+        const seen = new Set();
+        const entries = [];
+        for (const raw of list) {
+            const entry = normalizeShopEmojiEntry(raw);
+            if (!entry || seen.has(entry.id)) continue;
+            seen.add(entry.id);
+            entries.push(entry);
+        }
+        if (entries.length) return { entries, loaded: true };
     }
-    const state = await refreshBotPermissionState(guild).catch(() => null);
-    // อัปโหลดอิโมจิใหม่ต้องมีสิทธิ์สร้างการแสดงความรู้สึก
-    // มีแค่จัดการอิโมจิ ช่องอิโมจิว่างก็อัปโหลดไม่ได้ตามที่กดจริงเจอ
-    const canCreate = Boolean(state?.me?.permissions?.has?.(
-        PermissionFlagsBits.CreateGuildExpressions));
-    if (!canCreate || typeof guild.emojis.create !== 'function') return null;
+    return {
+        entries: Object.entries(ANIMATED_EMOJI_FILES)
+            .map(([id, def]) => ({ id, name: def.name, url: def.url, uploadBytes: 0 })),
+        loaded: false
+    };
+}
+
+function findGuildAnimatedEmojiByName(guild, name) {
+    if (!guild?.emojis?.cache || !name) return null;
+    return [...guild.emojis.cache.values()]
+        .find(e => e?.animated
+            && String(e.name || '').toLowerCase() === String(name).toLowerCase()) || null;
+}
+
+// อัปโหลดอิโมจิเคลื่อนไหวหนึ่งตัว คืนสถานะละเอียดให้ตัวอัปโหลดทั้งชุด
+// นับผลแยกได้: มีอยู่แล้ว / อัปโหลดใหม่ / ไม่มีสิทธิ์ / ช่องเต็ม / พัง
+// opts ใช้ตอนอัปโหลดทั้งชุด: ดึงรายการอิโมจิและตรวจสิทธิ์ครั้งเดียวพอ
+// ไม่ต้องถาม Discord ซ้ำทุกตัวจนชนเพดานการเรียก
+async function ensureGuildAnimatedEmojiDetailed(guild, kind = 'ticket', opts = {}) {
+    if (!guild?.emojis) return { emoji: null, status: 'failed' };
+    await animatedEmojiReady;
+    const def = shopEmojiRegistry().entries.find(entry => entry.id === kind);
+    if (!def) return { emoji: null, status: 'failed' };
+    let existing = findGuildAnimatedEmojiByName(guild, def.name);
+    if (existing) return { emoji: existing, status: 'existing' };
+    if (!opts.skipFetch && guild.emojis.fetch) {
+        await guild.emojis.fetch().catch(() => null);
+        existing = findGuildAnimatedEmojiByName(guild, def.name);
+        if (existing) return { emoji: existing, status: 'existing' };
+    }
+    let canCreate = opts.canCreate;
+    if (canCreate === undefined) {
+        const state = await refreshBotPermissionState(guild).catch(() => null);
+        // อัปโหลดอิโมจิใหม่ต้องมีสิทธิ์สร้างการแสดงความรู้สึก
+        // มีแค่จัดการอิโมจิ ช่องอิโมจิว่างก็อัปโหลดไม่ได้ตามที่กดจริงเจอ
+        canCreate = Boolean(state?.me?.permissions?.has?.(
+            PermissionFlagsBits.CreateGuildExpressions));
+    }
+    if (!canCreate || typeof guild.emojis.create !== 'function') {
+        return { emoji: null, status: 'no_permission' };
+    }
     try {
         const res = await fetch(def.url, { signal: AbortSignal.timeout(10000) });
-        if (!res.ok) return null;
+        if (!res.ok) return { emoji: null, status: 'failed' };
         const buffer = Buffer.from(await res.arrayBuffer());
-        if (!buffer.length || buffer.length > 256 * 1024) return null;
-        const created = await guild.emojis.create({
-            attachment: buffer,
-            name: def.name,
-            reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
-        }).catch(() => null);
-        if (!created) return null;
+        if (!buffer.length || buffer.length > SHOP_EMOJI_MAX_BYTES) {
+            return { emoji: null, status: 'failed' };
+        }
+        let created = null;
+        try {
+            created = await guild.emojis.create({
+                attachment: buffer,
+                name: def.name,
+                reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
+            });
+        } catch (err) {
+            // 30008 คือช่องอิโมจิเต็มตามที่ Discord ตอบจริง
+            const full = Number(err?.code) === 30008
+                || /maximum number of emojis/i.test(String(err?.message || ''));
+            return { emoji: null, status: full ? 'full' : 'failed' };
+        }
+        if (!created) return { emoji: null, status: 'failed' };
         if (!created.animated) {
             // Discord รับไฟล์แต่เก็บเป็นภาพนิ่ง ปุ่มจะไม่ขยับ
             // ลบเฉพาะอิโมจิที่บอทเพิ่งสร้างใบนี้ ไม่แตะอิโมจิเดิมของใคร
             if (typeof created.delete === 'function') {
                 await created.delete('meovv อิโมจิที่อัปโหลดไม่เคลื่อนไหว').catch(() => null);
             }
-            return null;
+            return { emoji: null, status: 'failed' };
         }
-        return created;
+        return { emoji: created, status: 'uploaded' };
     } catch {
-        return null;
+        return { emoji: null, status: 'failed' };
     }
 }
+
+async function ensureGuildAnimatedEmoji(guild, kind = 'ticket') {
+    const result = await ensureGuildAnimatedEmojiDetailed(guild, kind)
+        .catch(() => ({ emoji: null }));
+    return result.emoji || null;
+}
+
+function shopEmojiSummaryTh(summary) {
+    const parts = [
+        `อัปโหลดใหม่ ${summary.uploaded} ตัว`,
+        `มีอยู่แล้ว ${summary.existing} ตัว`
+    ];
+    if (summary.skippedFull) {
+        parts.push(`ข้าม ${summary.skippedFull} ตัวเพราะช่องอิโมจิเคลื่อนไหวเต็ม`);
+    }
+    if (summary.skippedNoPermission) {
+        parts.push(`ข้าม ${summary.skippedNoPermission} ตัวเพราะบอทยังไม่มีสิทธิ์สร้างการแสดงความรู้สึก`);
+    }
+    if (summary.skippedFailed) {
+        parts.push(`อัปโหลดไม่สำเร็จ ${summary.skippedFailed} ตัว`);
+    }
+    let text = `อิโมจิร้านค้าเคลื่อนไหวจาก Google Noto (CC BY 4.0): ${parts.join(' ')}`;
+    if (!summary.registryLoaded) {
+        text += ' ทะเบียนอิโมจิร้านค้าโหลดไม่สำเร็จ รอบนี้เตรียมตัวหลัก ticket กับ sparkles ให้ก่อน';
+    }
+    if (summary.skippedNoPermission) {
+        text += ' เจ้าของเติมสิทธิ์ให้ยศบอทแล้วกดตั้งค่าทั้งหมดอีกครั้ง ปุ่มยังใช้อิโมจิธรรมดาไปก่อน';
+    } else if (summary.skippedFull) {
+        text += ' เจ้าของลบอิโมจิเคลื่อนไหวที่ไม่ได้ใช้ในตั้งค่าเซิร์ฟเวอร์ > อิโมจิ แล้วกดตั้งค่าทั้งหมดอีกครั้ง ตัวที่ข้ามจะตามมาเอง';
+    } else if (summary.skippedFailed) {
+        text += ' กดตั้งค่าทั้งหมดอีกครั้งได้ ปุ่มตัวที่ยังไม่มีใช้อิโมจิธรรมดาไปก่อน';
+    }
+    return text;
+}
+
+// อัปโหลดชุดอิโมจิร้านค้าทั้งชุดเข้าเซิร์ฟเวอร์ตอนตั้งค่าทั้งหมดและตอน
+// สร้างจากแบบร่าง ข้ามตัวที่มีอยู่แล้ว อัปโหลดเรียงทีละตัวกันชนเพดาน
+// Discord ตัวหลักมาก่อนเสมอ ช่องเหลือไม่พอตัวรองหยุดไว้ก่อน
+// อิโมจิพังตัวเดียวหรือทั้งชุดต้องไม่ทำให้งานตั้งค่าทั้งงานพังตาม
+const shopEmojiSetLocks = new Map();
+function ensureGuildShopEmojiSet(guild) {
+    const empty = {
+        total: 0, uploaded: 0, existing: 0, skippedFull: 0,
+        skippedNoPermission: 0, skippedFailed: 0, registryLoaded: false, textTh: ''
+    };
+    if (!guild?.emojis) return Promise.resolve(empty);
+    const lockKey = String(guild.id || '');
+    if (lockKey && shopEmojiSetLocks.has(lockKey)) {
+        return shopEmojiSetLocks.get(lockKey);
+    }
+    const run = ensureGuildShopEmojiSetInner(guild).catch(() => ({
+        ...empty,
+        skippedFailed: 1,
+        textTh: 'อิโมจิร้านค้าเคลื่อนไหว: อัปโหลดรอบนี้ไม่สำเร็จ กดตั้งค่าทั้งหมดอีกครั้งได้ ปุ่มยังใช้อิโมจิธรรมดาไปก่อน'
+    }));
+    if (lockKey) {
+        shopEmojiSetLocks.set(lockKey, run);
+        run.finally(() => {
+            if (shopEmojiSetLocks.get(lockKey) === run) shopEmojiSetLocks.delete(lockKey);
+        }).catch(() => null);
+    }
+    return run;
+}
+
+async function ensureGuildShopEmojiSetInner(guild) {
+    await animatedEmojiReady;
+    const registry = shopEmojiRegistry();
+    // ตัวหลักตามลำดับที่ปุ่มแผงใช้จริงก่อน ตัวรองตามลำดับในทะเบียน
+    const ordered = [
+        ...SHOP_EMOJI_PRIORITY
+            .map(id => registry.entries.find(entry => entry.id === id))
+            .filter(Boolean),
+        ...registry.entries.filter(entry => !SHOP_EMOJI_PRIORITY.includes(entry.id))
+    ];
+    const summary = {
+        total: ordered.length, uploaded: 0, existing: 0, skippedFull: 0,
+        skippedNoPermission: 0, skippedFailed: 0,
+        registryLoaded: registry.loaded, textTh: ''
+    };
+    if (guild.emojis.fetch) await guild.emojis.fetch().catch(() => null);
+    const missing = ordered.filter(entry => !findGuildAnimatedEmojiByName(guild, entry.name));
+    summary.existing = ordered.length - missing.length;
+    if (!missing.length) {
+        summary.textTh = shopEmojiSummaryTh(summary);
+        return summary;
+    }
+    const state = await refreshBotPermissionState(guild).catch(() => null);
+    const canCreate = Boolean(state?.me?.permissions?.has?.(
+        PermissionFlagsBits.CreateGuildExpressions));
+    if (!canCreate || typeof guild.emojis.create !== 'function') {
+        summary.skippedNoPermission = missing.length;
+        summary.textTh = shopEmojiSummaryTh(summary);
+        return summary;
+    }
+    // ช่องอิโมจิเคลื่อนไหวที่เหลือจริง นับจากอิโมจิเคลื่อนไหวทุกตัวในเซิร์ฟ
+    const animatedLimit = Number(guild.maximumEmojis) || 50;
+    const animatedCount = [...(guild.emojis.cache?.values() || [])]
+        .filter(emoji => emoji?.animated).length;
+    let slotsLeft = Math.max(0, animatedLimit - animatedCount);
+    for (const entry of missing) {
+        if (slotsLeft <= 0) {
+            summary.skippedFull++;
+            continue;
+        }
+        // เรียงทีละตัว ไม่ยิงพร้อมกันทั้งชุดกันชนเพดาน Discord
+        const result = await ensureGuildAnimatedEmojiDetailed(guild, entry.id, {
+            skipFetch: true, canCreate: true
+        }).catch(() => ({ emoji: null, status: 'failed' }));
+        if (result.status === 'uploaded') {
+            summary.uploaded++;
+            slotsLeft--;
+        } else if (result.status === 'existing') {
+            summary.existing++;
+        } else if (result.status === 'full') {
+            summary.skippedFull++;
+            slotsLeft = 0;
+        } else if (result.status === 'no_permission') {
+            summary.skippedNoPermission++;
+        } else {
+            summary.skippedFailed++;
+        }
+    }
+    // ดึงรายการล่าสุดเข้าแคช แผงที่วางต่อจากนี้จะได้หยิบตัวที่เพิ่ง
+    // อัปโหลดไปใช้บนปุ่มทันที ไม่ต้องรอแคชอัปเดตเอง
+    if (summary.uploaded && guild.emojis.fetch) {
+        await guild.emojis.fetch().catch(() => null);
+    }
+    summary.textTh = shopEmojiSummaryTh(summary);
+    return summary;
+}
+
 function guildAnimatedEmojiRef(guild, kind = 'ticket') {
-    const def = ANIMATED_EMOJI_FILES[kind];
-    if (!guild?.emojis?.cache || !def) return null;
-    const found = [...guild.emojis.cache.values()]
-        .find(e => e?.animated && String(e.name || '').toLowerCase() === def.name);
+    // ชื่อในเซิร์ฟเวอร์เป็น meovv_<id> เสมอตามทะเบียน ประกอบปุ่มได้เลย
+    // แม้ทะเบียนยังโหลดไม่เสร็จ ไม่ต้องรอโหลดก่อนวาดแผง
+    const def = shopEmojiRegistry().entries.find(entry => entry.id === kind);
+    const found = findGuildAnimatedEmojiByName(guild, def?.name || `meovv_${kind}`);
     return found ? { id: found.id, name: found.name, animated: true } : null;
 }
 function animatedButtonEmoji(guild, kind, fallback) {
@@ -1109,10 +1316,9 @@ function wrapInteractionReplies(interaction, transform) {
 async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
     // เตรียมอิโมจิเคลื่อนไหวประจำเซิร์ฟเวอร์ก่อนวางแผงทุกใบ ทางนี้เดิม
     // ไม่เคยเตรียมเลย แผงจากแบบร่างจึงได้ปุ่มนิ่งแม้เซิร์ฟเวอร์มีตัวขยับ
-    await Promise.all([
-        ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null),
-        ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null)
-    ]);
+    // อัปโหลดชุดอิโมจิร้านค้าเคลื่อนไหวทั้งชุดก่อนวางแผงทุกใบ
+    // อิโมจิพังไม่ทำให้งานสร้างแบบร่างพัง สรุปผลแนบไปกับผลลัพธ์
+    const shopEmoji = await ensureGuildShopEmojiSet(guild).catch(() => null);
     const roleMap = new Map();
     const totalRoles = (bp.roles || []).length;
     const totalCats = (bp.cats || []).length;
@@ -1299,10 +1505,14 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
         }
     }
 
-    onProgress(totalSteps, totalSteps, panelErrors.length
+    onProgress(totalSteps, totalSteps, (panelErrors.length
         ? `สร้างห้องและยศแล้ว แต่แผงยังวางไม่ได้ ${panelErrors.length} ใบ: ${panelErrors.join(' / ')}`
-        : `สร้างสำเร็จ (${createdCats} หมวด, ${createdChannels} ห้อง, ${createdRoles} ยศใหม่)`);
-    return { createdCats, createdChannels, createdRoles, createdItems, panelErrors };
+        : `สร้างสำเร็จ (${createdCats} หมวด, ${createdChannels} ห้อง, ${createdRoles} ยศใหม่)`)
+        + (shopEmoji?.textTh ? `\n${shopEmoji.textTh}` : ''));
+    return {
+        createdCats, createdChannels, createdRoles, createdItems, panelErrors,
+        shopEmoji, shopEmojiSummary: shopEmoji?.textTh || ''
+    };
 }
 
 function buildWelcomePayload(memberOrUser, guild, settings) {
@@ -1355,7 +1565,11 @@ function getGuildEmbedColor(guildId) {
 }
 
 // ชุดข้อความถามตอบตัวเดียว แผงหลักกดครั้งเดียวเห็นหัวข้อเลย
-function faqMenuPayload(guildId) {
+function faqMenuPayload(guildOrId) {
+    // รับตัวเซิร์ฟเวอร์เพื่อหยิบอิโมจิร้านค้าเคลื่อนไหวบนปุ่ม
+    // ส่งมาแค่รหัสเซิร์ฟเวอร์ก็ยังใช้ได้ ปุ่มตกไปอิโมจิธรรมดาแทน
+    const guild = guildOrId && typeof guildOrId === 'object' ? guildOrId : null;
+    const guildId = guild ? guild.id : guildOrId;
     return {
         embeds: [new EmbedBuilder()
             .setColor(getGuildEmbedColor(guildId))
@@ -1365,10 +1579,10 @@ function faqMenuPayload(guildId) {
             .setThumbnail(panelThumbnailUrl())],
         components: [
             new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('meovv_faq:buy').setLabel('วิธีสั่งซื้อ').setEmoji('🛍️').setStyle(ButtonStyle.Secondary),
-                new ButtonBuilder().setCustomId('meovv_faq:topup').setLabel('วิธีเติมเงิน').setEmoji('💳').setStyle(ButtonStyle.Secondary),
-                new ButtonBuilder().setCustomId('meovv_faq:warranty').setLabel('เงื่อนไขประกัน').setEmoji('🛡️').setStyle(ButtonStyle.Secondary),
-                new ButtonBuilder().setCustomId('meovv_faq:contact').setLabel('ติดต่อทีมงาน').setEmoji('💬').setStyle(ButtonStyle.Secondary)
+                new ButtonBuilder().setCustomId('meovv_faq:buy').setLabel('วิธีสั่งซื้อ').setEmoji(animatedButtonEmoji(guild, 'package', '🛍️')).setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId('meovv_faq:topup').setLabel('วิธีเติมเงิน').setEmoji(animatedButtonEmoji(guild, 'money', '💳')).setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId('meovv_faq:warranty').setLabel('เงื่อนไขประกัน').setEmoji(animatedButtonEmoji(guild, 'lock', '🛡️')).setStyle(ButtonStyle.Secondary),
+                new ButtonBuilder().setCustomId('meovv_faq:contact').setLabel('ติดต่อทีมงาน').setEmoji(animatedButtonEmoji(guild, 'ticket', '💬')).setStyle(ButtonStyle.Secondary)
             ),
             new ActionRowBuilder().addComponents(
                 new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
@@ -2712,8 +2926,8 @@ function buildClient(withMembersIntent = true) {
                 new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('gc:test_create_channel').setLabel('สร้างห้องใช้งาน').setEmoji('🧪').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('gc:test_create_role').setLabel('สร้างยศใช้งาน').setEmoji('🧪').setStyle(ButtonStyle.Success),
-                    new ButtonBuilder().setCustomId('gc:test_delete_channel').setLabel('ลบห้องใช้งาน').setStyle(ButtonStyle.Danger),
-                    new ButtonBuilder().setCustomId('gc:test_delete_role').setLabel('ลบยศใช้งาน').setStyle(ButtonStyle.Danger)
+                    new ButtonBuilder().setCustomId('gc:test_delete_channel').setLabel('ลบห้องใช้งาน').setEmoji(animatedButtonEmoji(guild, 'x', '🗑️')).setStyle(ButtonStyle.Danger),
+                    new ButtonBuilder().setCustomId('gc:test_delete_role').setLabel('ลบยศใช้งาน').setEmoji(animatedButtonEmoji(guild, 'x', '🗑️')).setStyle(ButtonStyle.Danger)
                 ),
                 new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('gc:open').setLabel('รีเฟรช').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
@@ -3272,9 +3486,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const keptText = kept.length
             ? `\nชื่อซ้ำที่ยังเก็บไว้ให้เจ้าของตัดสิน:\n${kept.map(line => `• ${line}`).join('\n')}\nห้องที่มีข้อความของสมาชิกและยศที่มีคนถืออยู่ ระบบไม่ลบเองเด็ดขาด เจ้าของเลือกได้: เก็บไว้ทั้งคู่แล้วเปลี่ยนชื่อห้องซ้ำให้ต่างกัน หรือลบห้องซ้ำจากปุ่มลบห้องในแผงหลักและยืนยันเอง (ข้อความในห้องนั้นหายถาวร) ยศซ้ำให้ย้ายคนถือไปยศหลักก่อน ตรวจครบแล้วค่อยลบยศซ้ำจากปุ่มลบยศ`
             : '';
-        if (!errors.length) return `${doneText}${renamedText}${refreshedText}${removedText}${keptText}`;
+        const shopEmojiText = result?.shopEmojiSummary
+            ? `\n${result.shopEmojiSummary}` : '';
+        if (!errors.length) return `${doneText}${shopEmojiText}${renamedText}${refreshedText}${removedText}${keptText}`;
         const lines = errors.map(e => `• ${e.labelTh}: ${e.error}`);
-        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${renamedText}${refreshedText}${removedText}${keptText}`;
+        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${shopEmojiText}${renamedText}${refreshedText}${removedText}${keptText}`;
     }
 
     // ปุ่มแก้สิทธิ์ใต้ข้อความสรุปตั้งค่า: ขาดสิทธิ์จริงมีปุ่มเติมสิทธิ์
@@ -3637,8 +3853,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // ทั้งที่แผงถูกตัดสินว่าเก่าเพราะปุ่มไม่ขยับและกำลังจะรีเฟรช
         if (kind === 'ticket') {
             await ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null);
-        } else if (kind === 'welcome' || kind === 'verify' || kind === 'cards') {
+        } else if (kind === 'welcome' || kind === 'verify') {
             await ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null);
+        } else if (kind === 'cards' || kind === 'faq' || kind === 'antiraid' || kind === 'cleanup' || kind === 'shop_home') {
+            // แผงพวกนี้ใช้ปุ่มอิโมจิร้านค้าหลายตัว เตรียมทั้งชุดก่อนประกอบ
+            // แผงเก่าที่ปุ่มยังนิ่งรีเฟรชแล้วปุ่มขยับทันทีในรอบเดียวกัน
+            await ensureGuildShopEmojiSet(guild).catch(() => null);
         }
         const settings = context.settings || loadGuildSettings(guild.id);
         const ownerInteraction = {
@@ -3733,8 +3953,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                     components: [new ActionRowBuilder().addComponents(
                         new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
-                        new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
-                        new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
+                        new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji(animatedButtonEmoji(guild, 'free', '🎁')).setStyle(ButtonStyle.Success),
+                        new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji(animatedButtonEmoji(guild, 'money', '👛')).setStyle(ButtonStyle.Secondary)
                     )]
                 };
             case 'template': {
@@ -3771,7 +3991,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             }
             case 'shop_home': {
                 if (!HomePanel) return null;
-                const payload = HomePanel();
+                const payload = HomePanel(guild, animatedButtonEmoji);
                 if (payload?.embeds?.[0]?.setImage) {
                     payload.embeds[0].setImage(panelBannerUrl());
                     payload.embeds[0].setThumbnail(panelThumbnailUrl());
@@ -3779,7 +3999,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 return payload;
             }
             case 'faq':
-                return faqMenuPayload(guild.id);
+                return faqMenuPayload(guild);
             default:
                 return null;
         }
@@ -4198,12 +4418,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         for (const key of [...setupRepairErrors.keys()]) {
             if (key.startsWith(`${guild.id}:`)) setupRepairErrors.delete(key);
         }
-        const [freshBotState, , ticketEmoji, sparklesEmoji] = await Promise.all([
+        const [freshBotState, , shopEmoji] = await Promise.all([
             refreshBotPermissionState(guild),
             guild.channels.fetch().catch(() => null),
-            ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null),
-            ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null)
+            // อัปโหลดชุดอิโมจิร้านค้าเคลื่อนไหวทั้งชุดก่อนวางแผง
+            // พังเพราะอิโมจิอย่างเดียวงานตั้งค่าที่เหลือทำต่อครบ
+            ensureGuildShopEmojiSet(guild).catch(() => null)
         ]);
+        const ticketEmoji = guildAnimatedEmojiRef(guild, 'ticket');
         const me = freshBotState.me;
         // แยกประตูสิทธิ์ตามขั้น: ขาดสิทธิ์สร้างยศอย่างเดียวไม่ล้มทั้งงาน
         // ห้องและแผงเดิมที่ทำได้ทำต่อ ขั้นที่ขาดสิทธิ์จดไว้บอกเจ้าของ
@@ -4257,17 +4479,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 error: permissionDiag.fixTh.split('\n').find(line => line.includes('ลากยศบอท')) || permissionDiag.fixTh
             });
         }
-        // มีสิทธิ์สร้างแล้วแต่ยังอัปโหลดไม่ได้ บอกจำนวนช่องจริง
-        // ช่องว่างอยู่ห้ามสรุปว่าเต็ม ขาดสิทธิ์ตัววินิจฉัยด้านบนบอกแล้ว
-        if (!ticketEmoji && freshBotState.has?.CreateGuildExpressions) {
+        // สรุปชุดอิโมจิร้านค้าบอกจำนวนที่อัปโหลด มีอยู่แล้ว และที่ข้าม
+        // เพราะช่องเต็มหรือไม่มีสิทธิ์ไว้ในข้อความตั้งค่าแล้ว เหลือกรณีเดียว
+        // ที่ต้องเตือนแยก: มีสิทธิ์ ช่องยังว่าง แต่ตั๋วยังอัปโหลดไม่ได้
+        if (!ticketEmoji && freshBotState.has?.CreateGuildExpressions
+            && !shopEmoji?.skippedFull && !shopEmoji?.skippedNoPermission) {
             const animatedCount = [...(guild.emojis.cache?.values() || [])]
                 .filter(emoji => emoji?.animated).length;
             const animatedLimit = Number(guild.maximumEmojis) || 50;
             errors.push({
                 labelTh: 'อิโมจิตั๋วเคลื่อนไหว',
-                error: animatedCount >= animatedLimit
-                    ? `ช่องอิโมจิเคลื่อนไหวเต็มแล้ว ${animatedCount}/${animatedLimit} เจ้าของลบอิโมจิเคลื่อนไหวที่ไม่ได้ใช้ในตั้งค่าเซิร์ฟเวอร์ > อิโมจิ แล้วกดตั้งค่าทั้งหมดอีกครั้ง ปุ่มเปิดตั๋วจะขยับทันที`
-                    : `บอทมีสิทธิ์สร้างการแสดงความรู้สึกแล้ว แต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวจาก Google Noto ไม่ได้ ช่องอิโมจิเคลื่อนไหวยังว่าง ${animatedCount}/${animatedLimit} ไม่ได้เต็ม เจ้าของกดตั้งค่าทั้งหมดอีกครั้ง ถ้ายังไม่ได้ให้ตรวจว่ายศบอทมีสิทธิ์สร้างการแสดงความรู้สึกจริง`
+                error: `บอทมีสิทธิ์สร้างการแสดงความรู้สึกแล้ว แต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวจาก Google Noto ไม่ได้ ช่องอิโมจิเคลื่อนไหวยังว่าง ${animatedCount}/${animatedLimit} ไม่ได้เต็ม เจ้าของกดตั้งค่าทั้งหมดอีกครั้ง ถ้ายังไม่ได้ให้ตรวจว่ายศบอทมีสิทธิ์สร้างการแสดงความรู้สึกจริง`
             });
         }
         // ชื่อเก่าของห้อง/ยศระบบเปลี่ยนเป็นชื่อใช้งานจริงก่อนตั้งค่าต่อ
@@ -4472,8 +4694,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                 components: [new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
-                    new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
-                    new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
+                    new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji(animatedButtonEmoji(guild, 'free', '🎁')).setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji(animatedButtonEmoji(guild, 'money', '👛')).setStyle(ButtonStyle.Secondary)
                 )]
             }));
         const owner = await guild.fetchOwner().catch(() => null);
@@ -4583,7 +4805,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 ? `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=${invitePermissions}&scope=bot%20applications.commands&guild_id=${guild.id}&disable_guild_select=true`
                 : ''
         };
-        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates, renamedLegacy: legacyRename.renamed, refreshedPanels: panelRefresh.refreshed || [], permissionFix };
+        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates, renamedLegacy: legacyRename.renamed, refreshedPanels: panelRefresh.refreshed || [], permissionFix, shopEmoji, shopEmojiSummary: shopEmoji?.textTh || '' };
     }
 
     async function handleControlPanel(interaction) {
@@ -4659,13 +4881,13 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         components: [new ActionRowBuilder().addComponents(ticketOpenButton(interaction.guild))]
                     }, { pin: true });
                 } else if (roomDef.key === 'cards') {
-                    await ensureGuildAnimatedEmoji(interaction.guild, 'sparkles').catch(() => null);
+                    await ensureGuildShopEmojiSet(interaction.guild).catch(() => null);
                     panelResult = await postPanelIfMissing(room, 'cc_open', {
                         embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                         components: [new ActionRowBuilder().addComponents(
                             new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(interaction.guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
-                            new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
-                            new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
+                            new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji(animatedButtonEmoji(interaction.guild, 'free', '🎁')).setStyle(ButtonStyle.Success),
+                            new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji(animatedButtonEmoji(interaction.guild, 'money', '👛')).setStyle(ButtonStyle.Secondary)
                         )]
                     });
                 }
@@ -4965,7 +5187,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         } else if (key === 'support.faq') {
             // ตอบรับทันทีก่อนประกอบเมนูถามตอบ กดแล้วเห็นเมนูเลย
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            await interaction.editReply(faqMenuPayload(interaction.guildId));
+            await interaction.editReply(faqMenuPayload(interaction.guild));
         } else if (key === 'ai.quota') {
             // ตอบรับก่อนถามโฮสต์เรื่องโควตา เดิมรอคำตอบก่อนตอบรับ
             // โฮสต์ช้าเกินสามวินาทีปุ่มเลยหมดเวลาทั้งที่เช็กได้
@@ -5002,14 +5224,16 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     }
 
     function antiRaidPanelPayload(guildId, automodInput) {
+        const guild = client.guilds.cache.get(guildId) || null;
         const am = automodInput && typeof automodInput === 'object' ? automodInput : {};
         const state = (on) => on ? '✅ เปิด' : '⏸️ ปิด';
         const minDays = Math.max(0, Math.floor(Number(am.minAccountAgeDays) || 0));
         const kickNew = am.antiRaidAction === 'kick';
         const logId = String(am.logChannelId || '').trim();
-        const toggleBtn = (action, label, on) => new ButtonBuilder()
+        const toggleBtn = (action, label, on, emojiKind, fallback) => new ButtonBuilder()
             .setCustomId(`meovv_ar:${action}`)
             .setLabel(`${label}: ${on ? 'เปิด' : 'ปิด'}`)
+            .setEmoji(animatedButtonEmoji(guild, emojiKind, fallback))
             .setStyle(on ? ButtonStyle.Success : ButtonStyle.Secondary);
         return {
             embeds: [new EmbedBuilder()
@@ -5029,10 +5253,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 .setThumbnail(panelThumbnailUrl())],
             components: [
                 new ActionRowBuilder().addComponents(
-                    toggleBtn('toggle_enabled', 'ออโต้มอด', Boolean(am.enabled)),
-                    toggleBtn('toggle_invite', 'กันลิงก์เชิญ', Boolean(am.antiInvite)),
-                    toggleBtn('toggle_spam', 'กันสแปม', Boolean(am.antiSpam)),
-                    toggleBtn('toggle_new_account', 'กันบัญชีใหม่', Boolean(am.antiRaid))
+                    toggleBtn('toggle_enabled', 'ออโต้มอด', Boolean(am.enabled), 'lock', '🛡️'),
+                    toggleBtn('toggle_invite', 'กันลิงก์เชิญ', Boolean(am.antiInvite), 'bell', '🔔'),
+                    toggleBtn('toggle_spam', 'กันสแปม', Boolean(am.antiSpam), 'warning', '⚠️'),
+                    toggleBtn('toggle_new_account', 'กันบัญชีใหม่', Boolean(am.antiRaid), 'eyes', '👀')
                 ),
                 new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('meovv_ar:cycle_age')
@@ -5093,16 +5317,16 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     new ButtonBuilder().setLabel('เชิญบอท').setEmoji('🤖').setStyle(ButtonStyle.Link).setURL(`${webUrl}/invite`)
                 );
             }
-            row.addComponents(new ButtonBuilder().setCustomId('xm_balance').setLabel('เช็คเงิน').setEmoji('👛').setStyle(ButtonStyle.Secondary));
+            row.addComponents(new ButtonBuilder().setCustomId('xm_balance').setLabel('เช็คเงิน').setEmoji(animatedButtonEmoji(interaction.guild, 'money', '👛')).setStyle(ButtonStyle.Secondary));
             if (row.components.length < 5) {
-                row.addComponents(new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('ถาม-ตอบ').setEmoji('📘').setStyle(ButtonStyle.Secondary));
+                row.addComponents(new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('ถาม-ตอบ').setEmoji(animatedButtonEmoji(interaction.guild, 'bulb', '📘')).setStyle(ButtonStyle.Secondary));
             }
             const rows = [row];
             if (canManageGuildPanel(interaction)) {
                 rows.push(new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('meovv_panel_main').setLabel('แผงควบคุม').setEmoji('🎛️').setStyle(ButtonStyle.Primary),
-                    new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji('🛡️').setStyle(ButtonStyle.Secondary),
-                    new ButtonBuilder().setCustomId('gc:open').setLabel('ลบห้อง/ยศ').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
+                    new ButtonBuilder().setCustomId('meovv_panel_main').setLabel('แผงควบคุม').setEmoji(animatedButtonEmoji(interaction.guild, 'chart', '🎛️')).setStyle(ButtonStyle.Primary),
+                    new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji(animatedButtonEmoji(interaction.guild, 'lock', '🛡️')).setStyle(ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('gc:open').setLabel('ลบห้อง/ยศ').setEmoji(animatedButtonEmoji(interaction.guild, 'x', '🗑️')).setStyle(ButtonStyle.Secondary)
                 ));
             }
             return interaction.reply({ embeds: [embed], components: rows, flags });
@@ -5709,7 +5933,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         if (id === 'meovv_faq_menu') {
             // ตอบรับก่อนประกอบเมนู กดแล้วเห็นสถานะเปลี่ยนทันที
             await ackFaqInteraction(interaction);
-            return interaction.editReply({ content: null, ...faqMenuPayload(interaction.guildId) });
+            return interaction.editReply({ content: null, ...faqMenuPayload(interaction.guild) });
         }
 
         if (id.startsWith('meovv_faq:')) {
@@ -5867,9 +6091,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const built = await autoBuildFromBlueprint(interaction.guild, bp);
             await logAdminAction(interaction.guild, interaction.user, 'สร้างเซิร์ฟเวอร์จาก Studio Blueprint');
             return interaction.followUp({
-                content: built.panelErrors?.length
+                content: (built.panelErrors?.length
                     ? `⚠️ สร้างหมวดหมู่ ห้อง และยศแล้ว แต่แผงยังวางไม่ได้\n${built.panelErrors.join('\n')}`
-                    : '✅ สร้างหมวดหมู่ ห้อง และยศทั้งหมดเรียบร้อย!',
+                    : '✅ สร้างหมวดหมู่ ห้อง และยศทั้งหมดเรียบร้อย!')
+                    + (built.shopEmojiSummary ? `\n${built.shopEmojiSummary}` : ''),
                 flags: MessageFlags.Ephemeral
             });
         }
@@ -6576,12 +6801,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             new ButtonBuilder()
                                 .setCustomId(`meovv_order_approve:${d.ref}`)
                                 .setLabel('อนุมัติและส่งของ')
-                                .setEmoji('✅')
+                                .setEmoji(animatedButtonEmoji(ch.guild, 'check', '✅'))
                                 .setStyle(ButtonStyle.Success),
                             new ButtonBuilder()
                                 .setCustomId(`meovv_order_reject:${d.ref}`)
                                 .setLabel('ปฏิเสธสลิป')
-                                .setEmoji('❌')
+                                .setEmoji(animatedButtonEmoji(ch.guild, 'x', '❌'))
                                 .setStyle(ButtonStyle.Danger)
                         )
                     );
