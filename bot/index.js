@@ -62,6 +62,9 @@ let storeV2Api = null;
 const storeV2Ready = import('../lib/discordStoreV2.js').then(m => { storeV2Api = m; return m; }).catch(() => null);
 let discordSyncApi = null;
 const discordSyncReady = import('../lib/discordSync.js').then(m => { discordSyncApi = m; return m; }).catch(() => null);
+let guildCleanupApi = null;
+const guildCleanupReady = import('../lib/guildCleanup.js')
+    .then(m => { guildCleanupApi = m; return m; }).catch(() => null);
 let bannersApi = null;
 const bannersReady = import('../lib/banners.js').then(m => { bannersApi = m; return m; }).catch(() => null);
 
@@ -1451,6 +1454,437 @@ function buildClient(withMembersIntent = true) {
             || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
     }
 
+    // ---------- ลบห้อง/ยศแบบดูก่อนลบ (กติกาเดียวกับเว็บ lib/guildCleanup.js) ----------
+    // ปุ่มชุดนี้เฉพาะเจ้าของเซิร์ฟเวอร์หรือคนมีสิทธิ์ผู้ดูแล/จัดการเซิร์ฟเวอร์
+    // ในเซิร์ฟนี้จริง เป็นแอดมินร้านอย่างเดียวไม่พอ
+    let guildCleanupService = null;
+    const cleanupPreviewItems = new Map(); // previewId -> รายการที่คนนั้นขอดูไว้
+    const cleanupInFlight = new Set();
+    async function cleanupApi() {
+        await guildCleanupReady;
+        if (guildCleanupApi && !guildCleanupService) {
+            guildCleanupService = guildCleanupApi.createGuildCleanupService();
+        }
+        return guildCleanupApi;
+    }
+    function canDeleteGuildItems(interaction) {
+        if (!interaction.guild) return false;
+        return interaction.guild.ownerId === interaction.user.id
+            || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+            || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild);
+    }
+    async function actorCanDeleteInGuild(guild, actorId) {
+        if (!guild || !/^\d{15,22}$/.test(String(actorId || ''))) return false;
+        if (guild.ownerId === String(actorId)) return true;
+        const member = guild.members.cache.get(String(actorId))
+            || await guild.members.fetch(String(actorId)).catch(() => null);
+        return Boolean(member && (member.permissions.has(PermissionFlagsBits.Administrator)
+            || member.permissions.has(PermissionFlagsBits.ManageGuild)));
+    }
+
+    async function buildCleanupSnapshot(guild) {
+        const [chCol, roleCol] = await Promise.all([
+            guild.channels.fetch().catch(() => guild.channels.cache),
+            guild.roles.fetch().catch(() => guild.roles.cache)
+        ]);
+        // นับคนถือยศให้ตรงก่อนบอกผลกระทบ นับไม่ได้ให้บอกว่าไม่รู้จำนวน
+        let membersKnown = guild.members.cache.size >= (guild.memberCount || 0);
+        if (!membersKnown) {
+            membersKnown = await guild.members.fetch()
+                .then(col => col.size >= (guild.memberCount || 0))
+                .catch(() => false);
+        }
+        const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+        const roleIds = new Set([...roleCol.values()].filter(Boolean).map(r => r.id));
+        return {
+            guildId: guild.id,
+            guildName: guild.name,
+            ownerId: guild.ownerId || '',
+            systemChannelId: guild.systemChannelId || '',
+            rulesChannelId: guild.rulesChannelId || '',
+            publicUpdatesChannelId: guild.publicUpdatesChannelId || '',
+            afkChannelId: guild.afkChannelId || '',
+            bot: {
+                id: client.user?.id || '',
+                highestRolePosition: botMember?.roles?.highest?.position ?? null,
+                roleIds: botMember ? [...botMember.roles.cache.keys()] : [],
+                permissions: botMember?.permissions?.bitfield?.toString() ?? null
+            },
+            channels: [...chCol.values()].filter(Boolean).map(ch => ({
+                id: ch.id,
+                name: ch.name,
+                type: ch.type,
+                parentId: ch.parentId || '',
+                topic: ch.topic || '',
+                position: ch.rawPosition ?? 0,
+                overwriteRoleIds: ch.permissionOverwrites?.cache
+                    ? [...ch.permissionOverwrites.cache.keys()].filter(id => roleIds.has(id))
+                    : []
+            })),
+            roles: [...roleCol.values()].filter(Boolean).map(r => ({
+                id: r.id,
+                name: r.name,
+                position: r.position,
+                permissions: r.permissions.bitfield.toString(),
+                managed: Boolean(r.managed),
+                memberCount: membersKnown ? r.members.size : null,
+                color: r.hexColor
+            })),
+            settings: loadGuildSettings(guild.id),
+            setupRoomIds: loadBotLocalSettings(guild.id).setupRoomIds || {}
+        };
+    }
+
+    async function deleteCleanupItemInGuild(guild, item, actorTag) {
+        const reason = `meovv ลบห้อง/ยศโดย ${actorTag || 'แอดมินเซิร์ฟเวอร์'}`;
+        if (item.kind === 'role') {
+            const role = guild.roles.cache.get(item.id)
+                || await guild.roles.fetch(item.id).catch(() => null);
+            if (!role) {
+                const err = new Error('Unknown Role');
+                err.code = 10011;
+                throw err;
+            }
+            await role.delete(reason);
+            return;
+        }
+        const channel = guild.channels.cache.get(item.id)
+            || await guild.channels.fetch(item.id).catch(() => null);
+        if (!channel) {
+            const err = new Error('Unknown Channel');
+            err.code = 10003;
+            throw err;
+        }
+        await channel.delete(reason);
+    }
+
+    // บันทึกสองที่: audit log บนเว็บกับห้องบันทึกแอดมินในเซิร์ฟ
+    async function auditCleanupFromBot(guild, actor, entry) {
+        await callHostRpc('guild_cleanup_audit_ipc', {
+            guildId: guild.id,
+            actorId: actor?.id || '',
+            actorTag: actor?.tag || '',
+            action: entry.action,
+            summary: entry.summary
+        }, 5000).catch(() => null);
+        if (actor?.id) {
+            await logAdminAction(guild, { id: actor.id }, entry.summary).catch(() => null);
+        }
+    }
+
+    // ลบจากเว็บ (เว็บตรวจ preview/ยืนยันมาแล้ว) หรือย้อนกลับของที่สร้าง
+    // บอทยังตรวจสิทธิ์คนสั่ง สิทธิ์บอท และของห้ามลบจากสภาพล่าสุดเอง
+    async function runCleanupDelete(guild, items, actor, { auditHere = false } = {}) {
+        const api = await cleanupApi();
+        if (!api) return { ok: false, error: 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง' };
+        const snapshot = await buildCleanupSnapshot(guild);
+        const service = api.createGuildCleanupService();
+        const preview = service.preview(snapshot, items, { actorId: actor?.id || '' });
+        if (!preview.ok) return preview;
+        return api.executeCleanup({
+            service,
+            snapshot,
+            items,
+            actor: actor ? { ...actor, canManageGuild: true } : null,
+            confirmation: {
+                previewId: preview.previewId,
+                confirmCode: preview.confirmCode,
+                doubleConfirmed: true,
+                confirmMembers: true
+            },
+            deleteItem: item => deleteCleanupItemInGuild(guild, item, actor?.tag),
+            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry) : null
+        });
+    }
+
+    async function createTestResourceInGuild(guild, kind, actor, { auditHere = false } = {}) {
+        const api = await cleanupApi();
+        if (!api) return { ok: false, error: 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง' };
+        const snapshot = await buildCleanupSnapshot(guild);
+        return api.ensureTestResource({
+            snapshot,
+            kind,
+            actor: actor ? { ...actor, canManageGuild: true } : null,
+            createItem: async (item) => {
+                const reason = `meovv ของทดสอบโดย ${actor?.tag || 'แอดมินเซิร์ฟเวอร์'}`;
+                if (item.kind === 'role') {
+                    const role = await guild.roles.create({
+                        name: item.name, permissions: [], mentionable: false, reason
+                    });
+                    return { id: role.id, name: role.name };
+                }
+                const channel = await guild.channels.create({
+                    name: item.name, type: ChannelType.GuildText, topic: item.topic, reason
+                });
+                return { id: channel.id, name: channel.name };
+            },
+            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry) : null
+        });
+    }
+
+    async function cleanupPanelPayload(interaction) {
+        const api = await cleanupApi();
+        const guild = interaction.guild;
+        const snapshot = await buildCleanupSnapshot(guild);
+        const testRoom = api?.findTestResource(snapshot, 'channel');
+        const testRole = api?.findTestResource(snapshot, 'role');
+        const roomCount = snapshot.channels.filter(c => c.type !== ChannelType.GuildCategory).length;
+        const embed = new EmbedBuilder()
+            .setColor(getGuildEmbedColor(guild.id))
+            .setTitle('🗑️ ลบห้อง / ลบยศ')
+            .setDescription([
+                'เลือกห้องหรือยศจากเมนูด้านล่าง ระบบจะบอกก่อนว่าของชิ้นนั้นใช้อยู่ตรงไหน ลบแล้วอะไรหาย ค่อยให้กดยืนยัน',
+                '',
+                `ตอนนี้มีห้อง ${roomCount} ห้อง ยศ ${snapshot.roles.length} ยศ`,
+                `ห้องทดสอบ: ${testRoom ? `<#${testRoom.id}> มีอยู่แล้ว` : 'ยังไม่มี กดสร้างด้านล่างได้เลย'}`,
+                `ยศทดสอบ: ${testRole ? `<@&${testRole.id}> มีอยู่แล้ว` : 'ยังไม่มี กดสร้างด้านล่างได้เลย'}`,
+                '',
+                'ลบไม่ได้เด็ดขาด: ห้องสุดท้าย, @everyone, ยศผู้ดูแล, ยศจัดการเซิร์ฟเวอร์, ยศสูงกว่าหรือเท่ายศบอท และยศของบอทเอง',
+                'ห้องระบบสำคัญจะเตือนแรงและให้ยืนยันสองชั้น ยศมีคนถืออยู่จะบอกจำนวนคนก่อนลบ'
+            ].join('\n'))
+            .setFooter({ text: 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินที่จัดการเซิร์ฟเวอร์นี้ได้' });
+        return {
+            embeds: [embed],
+            components: [
+                new ActionRowBuilder().addComponents(
+                    new ChannelSelectMenuBuilder()
+                        .setCustomId('gc:pick_channel')
+                        .setPlaceholder('เลือกห้องหรือหมวดหมู่ที่จะลบ...')
+                        .setChannelTypes(
+                            ChannelType.GuildText, ChannelType.GuildAnnouncement,
+                            ChannelType.GuildVoice, ChannelType.GuildStageVoice,
+                            ChannelType.GuildForum, ChannelType.GuildCategory
+                        )
+                ),
+                new ActionRowBuilder().addComponents(
+                    new RoleSelectMenuBuilder()
+                        .setCustomId('gc:pick_role')
+                        .setPlaceholder('เลือกยศที่จะลบ...')
+                ),
+                new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('gc:test_create_channel').setLabel('สร้างห้องทดสอบ').setEmoji('🧪').setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId('gc:test_create_role').setLabel('สร้างยศทดสอบ').setEmoji('🧪').setStyle(ButtonStyle.Success),
+                    new ButtonBuilder().setCustomId('gc:test_delete_channel').setLabel('ลบห้องทดสอบ').setStyle(ButtonStyle.Danger),
+                    new ButtonBuilder().setCustomId('gc:test_delete_role').setLabel('ลบยศทดสอบ').setStyle(ButtonStyle.Danger)
+                ),
+                new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('gc:open').setLabel('รีเฟรช').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                )
+            ]
+        };
+    }
+
+    function cleanupPreviewPayload(interaction, api, preview) {
+        const lines = api.buildPreviewLines(preview);
+        const embed = new EmbedBuilder()
+            .setColor(preview.blockedCount && !preview.deletableCount ? 0xef4444 : 0xf59e0b)
+            .setTitle(preview.deletableCount ? 'ดูก่อนลบจริง' : 'รายการนี้ลบไม่ได้')
+            .setDescription(lines.join('\n').slice(0, 3900))
+            .setFooter({ text: 'รายการนี้หมดอายุใน 5 นาที คนที่ขอดูเป็นคนกดยืนยันเอง' });
+        const buttons = [];
+        if (preview.deletableCount) {
+            const label = preview.requiresMemberAck
+                ? `ยืนยันลบ (${preview.memberAckText})`.slice(0, 80)
+                : preview.requiresDoubleConfirm ? 'เข้าใจแล้ว ไปยืนยันชั้นสุดท้าย' : 'ยืนยันลบ';
+            buttons.push(new ButtonBuilder()
+                .setCustomId(api.cleanupButtonId('confirm', preview))
+                .setLabel(label)
+                .setStyle(ButtonStyle.Danger));
+        }
+        buttons.push(new ButtonBuilder()
+            .setCustomId('gc:cancel').setLabel('ยกเลิก กลับไปเลือกใหม่').setStyle(ButtonStyle.Secondary));
+        return { embeds: [embed], components: [new ActionRowBuilder().addComponents(...buttons)] };
+    }
+
+    async function showCleanupPreview(interaction, items) {
+        const api = await cleanupApi();
+        if (!api) {
+            return interaction.reply({ content: 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง', flags: MessageFlags.Ephemeral });
+        }
+        const snapshot = await buildCleanupSnapshot(interaction.guild);
+        const preview = api && guildCleanupService.preview(snapshot, items, { actorId: interaction.user.id });
+        if (!preview.ok) {
+            return interaction.reply({ content: preview.error, flags: MessageFlags.Ephemeral });
+        }
+        cleanupPreviewItems.set(preview.previewId, {
+            guildId: interaction.guildId,
+            actorId: interaction.user.id,
+            items,
+            requiresDoubleConfirm: preview.requiresDoubleConfirm,
+            requiresMemberAck: preview.requiresMemberAck,
+            memberAckText: preview.memberAckText,
+            names: preview.items.filter(i => i.exists).map(i => i.name)
+        });
+        if (cleanupPreviewItems.size > 200) {
+            cleanupPreviewItems.delete(cleanupPreviewItems.keys().next().value);
+        }
+        const payload = cleanupPreviewPayload(interaction, api, preview);
+        return interaction.message
+            ? interaction.update(payload)
+            : interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+    }
+
+    async function handleCleanupInteraction(interaction) {
+        const api = await cleanupApi();
+        const parsed = api?.parseCleanupButton(interaction.customId);
+        if (!parsed) return false;
+        if (!canDeleteGuildItems(interaction)) {
+            await interaction.reply({
+                content: 'ลบห้องหรือยศได้เฉพาะเจ้าของเซิร์ฟเวอร์หรือคนที่มีสิทธิ์ผู้ดูแล/จัดการเซิร์ฟเวอร์ในเซิร์ฟนี้',
+                flags: MessageFlags.Ephemeral
+            });
+            return true;
+        }
+        const guild = interaction.guild;
+        const actor = {
+            id: interaction.user.id,
+            tag: interaction.user.tag || interaction.user.username,
+            canManageGuild: true
+        };
+
+        if (parsed.action === 'open' || parsed.action === 'cancel' || parsed.action === 'back') {
+            const payload = await cleanupPanelPayload(interaction);
+            if (interaction.message) await interaction.update(payload);
+            else await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+            return true;
+        }
+
+        if (parsed.action === 'pick_channel' || parsed.action === 'pick_role') {
+            const pickedId = String(interaction.values?.[0] || '');
+            if (!/^\d{15,22}$/.test(pickedId)) {
+                await interaction.reply({ content: 'เลือกไม่ถูกต้อง ลองเลือกอีกครั้ง', flags: MessageFlags.Ephemeral });
+                return true;
+            }
+            let kind = parsed.action === 'pick_role' ? 'role' : 'channel';
+            if (kind === 'channel') {
+                const channel = guild.channels.cache.get(pickedId)
+                    || await guild.channels.fetch(pickedId).catch(() => null);
+                if (channel?.type === ChannelType.GuildCategory) kind = 'category';
+            }
+            await showCleanupPreview(interaction, [{ kind, id: pickedId }]);
+            return true;
+        }
+
+        if (parsed.action === 'test_create_channel' || parsed.action === 'test_create_role') {
+            const kind = parsed.action.endsWith('role') ? 'role' : 'channel';
+            await interaction.deferUpdate();
+            const out = await createTestResourceInGuild(guild, kind, actor, { auditHere: true });
+            const payload = await cleanupPanelPayload(interaction);
+            const note = !out.ok ? `❌ ${out.error}`
+                : out.created
+                    ? (kind === 'role' ? `✅ สร้างยศทดสอบ <@&${out.resource.id}> แล้ว ลองลบจากปุ่มด้านล่างได้เลย` : `✅ สร้างห้องทดสอบ <#${out.resource.id}> แล้ว ลองลบจากปุ่มด้านล่างได้เลย`)
+                    : (kind === 'role' ? `ยศทดสอบ <@&${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ` : `ห้องทดสอบ <#${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ`);
+            payload.embeds[0].setDescription(`${note}\n\n${payload.embeds[0].data.description}`);
+            await interaction.editReply(payload);
+            return true;
+        }
+
+        if (parsed.action === 'test_delete_channel' || parsed.action === 'test_delete_role') {
+            const kind = parsed.action.endsWith('role') ? 'role' : 'channel';
+            const snapshot = await buildCleanupSnapshot(guild);
+            const found = api.findTestResource(snapshot, kind);
+            if (!found) {
+                const payload = await cleanupPanelPayload(interaction);
+                payload.embeds[0].setDescription(
+                    `${kind === 'role' ? 'ยศทดสอบ' : 'ห้องทดสอบ'}ไม่มีอยู่แล้ว กดสร้างใหม่ด้านล่างได้เลย\n\n${payload.embeds[0].data.description}`);
+                if (interaction.message) await interaction.update(payload);
+                else await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+                return true;
+            }
+            await showCleanupPreview(interaction, [{ kind: found.kind, id: found.id }]);
+            return true;
+        }
+
+        if (parsed.action === 'confirm' || parsed.action === 'confirm2') {
+            const stored = cleanupPreviewItems.get(parsed.previewId);
+            if (!stored || stored.guildId !== interaction.guildId || stored.actorId !== interaction.user.id) {
+                await interaction.reply({
+                    content: 'รายการนี้หมดอายุหรือเป็นของคนอื่น กดเลือกห้องหรือยศใหม่อีกครั้ง',
+                    flags: MessageFlags.Ephemeral
+                });
+                return true;
+            }
+            // ชั้นแรกของของสำคัญ: เตือนซ้ำให้เห็นชัดก่อนกดชั้นสุดท้าย
+            if (parsed.action === 'confirm' && stored.requiresDoubleConfirm) {
+                const embed = new EmbedBuilder()
+                    .setColor(0xef4444)
+                    .setTitle('⚠️ ยืนยันชั้นสุดท้าย')
+                    .setDescription([
+                        `กำลังจะลบ: ${stored.names.join(', ')}`,
+                        stored.memberAckText ? `ยศมีคนใช้อยู่: ${stored.memberAckText} ลบแล้วยศหายจากตัวทุกคนทันที` : '',
+                        'ห้องระบบสำคัญลบแล้วระบบที่ผูกไว้จะหยุดทำงานจนกว่าจะตั้งห้องใหม่แทน ข้อความในห้องกู้คืนไม่ได้',
+                        'แน่ใจจริง ๆ ค่อยกดปุ่มแดงด้านล่าง'
+                    ].filter(Boolean).join('\n'));
+                await interaction.update({
+                    embeds: [embed],
+                    components: [new ActionRowBuilder().addComponents(
+                        new ButtonBuilder()
+                            .setCustomId(api.cleanupButtonId('confirm2', parsed))
+                            .setLabel('ยืนยันลบจริง ๆ')
+                            .setStyle(ButtonStyle.Danger),
+                        new ButtonBuilder()
+                            .setCustomId('gc:cancel').setLabel('ยกเลิก').setStyle(ButtonStyle.Secondary)
+                    )]
+                });
+                return true;
+            }
+            const lockKey = `${interaction.guildId}:${parsed.previewId}`;
+            if (cleanupInFlight.has(lockKey)) {
+                await interaction.reply({ content: 'กำลังลบอยู่ รอสักครู่', flags: MessageFlags.Ephemeral });
+                return true;
+            }
+            cleanupInFlight.add(lockKey);
+            try {
+                await interaction.deferUpdate();
+                const snapshot = await buildCleanupSnapshot(guild);
+                const result = await api.executeCleanup({
+                    service: guildCleanupService,
+                    snapshot,
+                    items: stored.items,
+                    actor,
+                    confirmation: {
+                        previewId: parsed.previewId,
+                        confirmCode: parsed.confirmCode,
+                        doubleConfirmed: parsed.action === 'confirm2' || !stored.requiresDoubleConfirm,
+                        confirmMembers: true
+                    },
+                    deleteItem: item => deleteCleanupItemInGuild(guild, item, actor.tag),
+                    audit: entry => auditCleanupFromBot(guild, actor, entry)
+                });
+                const lines = !result.ok
+                    ? [`❌ ${result.error}`]
+                    : [
+                        ...result.deleted.map(d => d.kind === 'role' ? `✅ ลบยศ "${d.name}" แล้ว` : `✅ ลบห้อง #${d.name} แล้ว`),
+                        ...result.alreadyGone.map(d => `${d.kind === 'role' ? `ยศ "${d.name}"` : `ห้อง #${d.name}`} ไม่มีอยู่แล้ว ไม่ต้องลบซ้ำ`),
+                        ...result.skipped.map(d => `⛔ ข้าม "${d.name}": ${d.reason}`),
+                        ...result.errors.map(d => `❌ ลบ "${d.name}" ไม่สำเร็จ: ${d.error}`)
+                    ];
+                const embed = new EmbedBuilder()
+                    .setColor(result.ok && !result.errors.length ? 0x22c55e : 0xef4444)
+                    .setTitle('ผลการลบ')
+                    .setDescription(lines.join('\n').slice(0, 3900) || 'ไม่มีรายการที่ลบ');
+                await interaction.editReply({
+                    embeds: [embed],
+                    components: [
+                        new ActionRowBuilder().addComponents(
+                            new ButtonBuilder().setCustomId('gc:open').setLabel('ลบอย่างอื่นต่อ').setEmoji('🗑️').setStyle(ButtonStyle.Primary),
+                            new ButtonBuilder().setCustomId('gc:test_create_channel').setLabel('สร้างห้องทดสอบ').setEmoji('🧪').setStyle(ButtonStyle.Success),
+                            new ButtonBuilder().setCustomId('gc:test_create_role').setLabel('สร้างยศทดสอบ').setEmoji('🧪').setStyle(ButtonStyle.Success)
+                        ),
+                        new ActionRowBuilder().addComponents(
+                            new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                        )
+                    ]
+                }).catch(() => null);
+            } finally {
+                cleanupInFlight.delete(lockKey);
+            }
+            return true;
+        }
+        return true;
+    }
+
 
     // หาห้องระบบจากรหัสที่บอทบันทึกไว้ เครื่องหมายเก่าในหัวข้อ หรือชื่อห้องมาตรฐาน
     // รองรับทั้งห้องรุ่นเก่า (หัวข้อมีรหัสระบบ) และรุ่นใหม่ (หัวข้อไทยล้วน)
@@ -2444,7 +2878,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (canManageGuildPanel(interaction)) {
                 rows.push(new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('meovv_panel_main').setLabel('แผงควบคุม').setEmoji('🎛️').setStyle(ButtonStyle.Primary),
-                    new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji('🛡️').setStyle(ButtonStyle.Secondary)
+                    new ButtonBuilder().setCustomId('meovv_ar:open').setLabel('กัน raid / ออโต้มอด').setEmoji('🛡️').setStyle(ButtonStyle.Secondary),
+                    new ButtonBuilder().setCustomId('gc:open').setLabel('ลบห้อง/ยศ').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
                 ));
             }
             return interaction.reply({ embeds: [embed], components: rows, flags });
@@ -2831,6 +3266,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             await interaction.reply({ content: 'กำลังปิดห้องส่งมอบครับ', flags: MessageFlags.Ephemeral }).catch(() => null);
             await interaction.channel?.delete('meovv ปิดห้องส่งมอบตามคำขอลูกค้า').catch(() => null);
             return;
+        }
+        if (String(interaction.customId || '').startsWith('gc:')) {
+            if (await handleCleanupInteraction(interaction)) return;
         }
         if ((interaction.isRoleSelectMenu() || interaction.isChannelSelectMenu())
             && String(interaction.customId || '').startsWith('cp_pick:')) {
@@ -3558,28 +3996,88 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             }
         }
 
+        if (msg.type === 'guild_cleanup_snapshot') {
+            try {
+                const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'บอทไม่ได้อยู่ในเซิร์ฟเวอร์นี้');
+                return replyRpc(true, { snapshot: await buildCleanupSnapshot(guild) });
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
+        if (msg.type === 'guild_cleanup_delete') {
+            try {
+                const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'บอทไม่ได้อยู่ในเซิร์ฟเวอร์นี้');
+                // เว็บตรวจ preview กับรหัสยืนยันมาแล้ว บอทตรวจซ้ำว่าคนสั่ง
+                // ดูแลเซิร์ฟนี้จริง ไม่เชื่อชื่อที่ส่งมาอย่างเดียว
+                if (!await actorCanDeleteInGuild(guild, msg.actorId)) {
+                    return replyRpc(false, {}, 'คนสั่งลบไม่ได้ดูแลเซิร์ฟเวอร์นี้จริง ลบให้ไม่ได้');
+                }
+                const actor = { id: String(msg.actorId), tag: String(msg.actorTag || '') };
+                const result = await runCleanupDelete(guild, msg.items, actor);
+                if (!result.ok) return replyRpc(false, {}, result.error || 'ลบไม่สำเร็จ');
+                return replyRpc(true, result);
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
+        if (msg.type === 'guild_cleanup_test_resource') {
+            try {
+                const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
+                if (!guild) return replyRpc(false, {}, 'บอทไม่ได้อยู่ในเซิร์ฟเวอร์นี้');
+                if (!await actorCanDeleteInGuild(guild, msg.actorId)) {
+                    return replyRpc(false, {}, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินที่จัดการเซิร์ฟเวอร์นี้ได้เท่านั้น');
+                }
+                const api = await cleanupApi();
+                if (!api) return replyRpc(false, {}, 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง');
+                const kind = msg.kind === 'role' ? 'role' : 'channel';
+                if (msg.action === 'status') {
+                    const snapshot = await buildCleanupSnapshot(guild);
+                    const resource = api.findTestResource(snapshot, kind);
+                    return replyRpc(true, { exists: Boolean(resource), resource });
+                }
+                const actor = { id: String(msg.actorId), tag: String(msg.actorTag || '') };
+                const out = await createTestResourceInGuild(guild, kind, actor);
+                if (!out.ok) return replyRpc(false, {}, out.error || 'สร้างของทดสอบไม่สำเร็จ');
+                return replyRpc(true, out);
+            } catch (err) {
+                return replyRpc(false, {}, err.message);
+            }
+        }
+
         if (msg.type === 'delete_guild_items') {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
-                await guild.channels.fetch().catch(() => null);
-                await guild.roles.fetch().catch(() => null);
                 const mode = msg.mode === 'archive' ? 'archive' : 'delete';
                 const items = Array.isArray(msg.items) ? msg.items : [];
-                const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
-                const botHighestPos = botMember?.roles?.highest?.position ?? 0;
 
-                const deleted = [];
+                // โหมดลบ (ย้อนกลับของที่ระบบสร้าง): ใช้ตัวตรวจชุดเดียวกับ
+                // แผงลบห้อง/ยศ ของห้ามลบถูกข้าม ห้องสุดท้ายไม่ถูกลบ
+                // ของหายไปแล้วตอบว่าหายไปแล้ว กดซ้ำไม่พัง
+                if (mode === 'delete') {
+                    const result = await runCleanupDelete(guild, items, null);
+                    if (!result.ok) return replyRpc(false, {}, result.error || 'ลบไม่สำเร็จ');
+                    return replyRpc(true, { mode, archived: [], ...result });
+                }
+
+                // โหมดซ่อนเก็บ: ย้ายห้องเข้าหมวดเก็บของเก่าและปิดไม่ให้
+                // สมาชิกทั่วไปเห็น ไม่ลบอะไรทิ้ง ยศซ่อนเก็บไม่ได้
+                await guild.channels.fetch().catch(() => null);
+                await guild.roles.fetch().catch(() => null);
+                const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
                 const archived = [];
                 const skipped = [];
                 const errors = [];
-
                 const channelItems = items.filter(x => x && x.kind === 'channel' && /^\d{15,22}$/.test(String(x.id || '')));
                 const categoryItems = items.filter(x => x && x.kind === 'category' && /^\d{15,22}$/.test(String(x.id || '')));
                 const roleItems = items.filter(x => x && x.kind === 'role' && /^\d{15,22}$/.test(String(x.id || '')));
 
                 let archiveCategory = null;
-                if (mode === 'archive' && channelItems.length > 0) {
+                if (channelItems.length > 0) {
                     archiveCategory = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === '📦-archive') || null;
                     if (!archiveCategory) {
                         archiveCategory = await guild.channels.create({
@@ -3599,20 +4097,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         skipped.push({ id: String(item.id), kind: 'channel', name: item.name || '', reason: 'ไม่พบห้องแล้ว' });
                         continue;
                     }
-                    const nonCategoryCount = guild.channels.cache.filter(c => c.type !== ChannelType.GuildCategory).size;
-                    if (mode === 'delete' && nonCategoryCount <= 1) {
-                        skipped.push({ id: ch.id, kind: 'channel', name: ch.name, reason: 'ไม่ลบห้องสุดท้ายของเซิร์ฟเวอร์' });
-                        continue;
-                    }
                     try {
-                        if (mode === 'archive' && archiveCategory) {
-                            await ch.setParent(archiveCategory.id, { lockPermissions: false });
-                            await ch.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
-                            archived.push({ id: ch.id, kind: 'channel', name: ch.name });
-                        } else {
-                            await ch.delete('meovv Server Builder Safe Undo');
-                            deleted.push({ id: ch.id, kind: 'channel', name: ch.name });
-                        }
+                        await ch.setParent(archiveCategory.id, { lockPermissions: false });
+                        await ch.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
+                        archived.push({ id: ch.id, kind: 'channel', name: ch.name });
                     } catch (err) {
                         errors.push({ id: ch.id, kind: 'channel', name: ch.name, error: err.message });
                     }
@@ -3625,20 +4113,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         continue;
                     }
                     if (cat.name === '📦-archive') {
-                        skipped.push({ id: cat.id, kind: 'category', name: cat.name, reason: 'ข้ามหมวดหมู่ Archive' });
+                        skipped.push({ id: cat.id, kind: 'category', name: cat.name, reason: 'ข้ามหมวดหมู่เก็บของเก่า' });
                         continue;
                     }
-                    const hasChildren = guild.channels.cache.some(c => c.parentId === cat.id);
                     try {
-                        if (mode === 'archive') {
-                            await cat.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
-                            archived.push({ id: cat.id, kind: 'category', name: cat.name });
-                        } else if (hasChildren) {
-                            skipped.push({ id: cat.id, kind: 'category', name: cat.name, reason: 'ยังมีห้องค้างอยู่ในหมวดนี้' });
-                        } else {
-                            await cat.delete('meovv Server Builder Safe Undo');
-                            deleted.push({ id: cat.id, kind: 'category', name: cat.name });
-                        }
+                        await cat.permissionOverwrites.edit(guild.id, { ViewChannel: false }).catch(() => null);
+                        archived.push({ id: cat.id, kind: 'category', name: cat.name });
                     } catch (err) {
                         errors.push({ id: cat.id, kind: 'category', name: cat.name, error: err.message });
                     }
@@ -3646,39 +4126,18 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
                 for (const item of roleItems) {
                     const role = guild.roles.cache.get(String(item.id));
-                    if (!role) {
-                        skipped.push({ id: String(item.id), kind: 'role', name: item.name || '', reason: 'ไม่พบยศแล้ว' });
-                        continue;
-                    }
-                    if (role.id === guild.id) {
-                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ห้ามลบยศ @everyone' });
-                        continue;
-                    }
-                    if (role.managed) {
-                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'เป็นยศที่ระบบ/บอทจัดการ' });
-                        continue;
-                    }
-                    if (role.position >= botHighestPos) {
-                        skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ยศอยู่สูงกว่าหรือเท่ากับยศบอท' });
-                        continue;
-                    }
-                    try {
-                        if (mode === 'archive') {
-                            skipped.push({ id: role.id, kind: 'role', name: role.name, reason: 'ยศไม่สามารถย้ายเข้า Archive ได้ (เลือกโหมดลบทิ้งแทน)' });
-                        } else {
-                            await role.delete('meovv Server Builder Safe Undo');
-                            deleted.push({ id: role.id, kind: 'role', name: role.name });
-                        }
-                    } catch (err) {
-                        errors.push({ id: role.id, kind: 'role', name: role.name, error: err.message });
-                    }
+                    skipped.push({
+                        id: String(item.id), kind: 'role', name: role?.name || item.name || '',
+                        reason: role ? 'ยศซ่อนเก็บไม่ได้ เลือกโหมดลบแทน' : 'ไม่พบยศแล้ว'
+                    });
                 }
 
                 return replyRpc(true, {
                     mode,
                     archiveCategoryId: archiveCategory?.id || null,
-                    deleted,
+                    deleted: [],
                     archived,
+                    alreadyGone: [],
                     skipped,
                     errors
                 });
@@ -3686,7 +4145,6 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 return replyRpc(false, {}, err.message);
             }
         }
-
         if (msg.type === 'search_guild_members') {
             try {
                 const query = String(msg.query || '').trim();

@@ -1,7 +1,7 @@
-// Luma Drift Cards — LiveOps ในบอท: Season / Battle Pass / Guild Raid / UGC Contest
+// Luma Drift Cards — กิจกรรมต่อเนื่อง ในบอท: ซีซัน / บัตรผ่านซีซัน / ตีบอสเซิร์ฟเวอร์ / ประกวดผลงานสมาชิก
 // ตรรกะทั้งหมดอยู่ใน lib/catActivity.js (ESM, pure, ผลคงที่ทุกครั้ง ไม่มีสุ่มขาย)
-// ไฟล์นี้เป็นชั้น Discord + เก็บสถานะ LiveOps ใน bot/XM_DATA/cat_activity.json (สร้างตอนใช้ครั้งแรก)
-// รางวัลทุกชิ้น (เหรียญ/การ์ด/ฉายา/ตรา-เหรียญรางวัล battle pass/จบซีซัน/raid/UGC):
+// ไฟล์นี้เป็นชั้น Discord + เก็บสถานะ กิจกรรมต่อเนื่อง ใน bot/XM_DATA/cat_activity.json (สร้างตอนใช้ครั้งแรก)
+// รางวัลทุกชิ้น (เหรียญ/การ์ด/ฉายา/ตรา-เหรียญรางวัล บัตรผ่านซีซัน/จบซีซัน/raid/UGC):
 // บันทึกเป็น pending สมุดบัญชี ก่อนปิดสถานะเคลมเสมอ แล้วมอบจริงผ่าน store การ์ด
 // ตัวเดียวกันกับ CatCards (getSharedStore หรือ init({ catCardStore })) ด้วย
 // grantReward ที่ใช้ id รางวัลเป็นคีย์กันซ้ำใน transaction เดียว
@@ -45,7 +45,7 @@ async function resolveStore() {
     return catCardStore;
 }
 
-// ---------- สถานะ LiveOps (JSON ไฟล์เดียว เขียนแบบ atomic) ----------
+// ---------- สถานะ กิจกรรมต่อเนื่อง (JSON ไฟล์เดียว เขียนแบบไม่ให้ไฟล์ขาดกลางทาง) ----------
 let stateCache = null;
 function loadState() {
     if (stateCache) return stateCache;
@@ -182,7 +182,7 @@ const commands = [
         .addSubcommand(s => s.setName('view').setDescription('ดูซีซันปัจจุบัน'))
         .addSubcommand(s => s.setName('claim_end').setDescription('เคลมรางวัลจบซีซันก่อนหน้า')),
     new SlashCommandBuilder().setName('cat_pass')
-        .setDescription('🎟️ Battle Pass การ์ดลูมาดริฟต์ รางวัลระบุชัดทุกขั้น ไม่ขายสุ่ม')
+        .setDescription('🎟️ บัตรผ่านซีซัน การ์ดลูมาดริฟต์ รางวัลระบุชัดทุกขั้น ไม่ขายสุ่ม')
         .addSubcommand(s => s.setName('view').setDescription('ดูเลเวล XP และรางวัลที่รอเคลม'))
         .addSubcommand(s => s.setName('claim').setDescription('เคลมรางวัล pass ทุกขั้นที่ถึงเลเวลแล้ว'))
         .addSubcommand(s => s.setName('checkin').setDescription('เช็กอินเควสประจำวัน รับ XP pass')),
@@ -301,7 +301,7 @@ async function handlePass(lib, interaction) {
         .map(r => `เลเวล ${r.level} (${r.xpRequired} XP): ฟรี ${lib.describeReward(r.free)} · พรีเมียม ${lib.describeReward(r.premium)}`);
     const embed = new EmbedBuilder()
         .setColor(0x38bdf8)
-        .setTitle(`🎟️ Battle Pass ซีซัน ${summary.seasonId}${summary.premium ? ' ✨ พรีเมียม' : ''}`)
+        .setTitle(`🎟️ บัตรผ่านซีซัน ซีซัน ${summary.seasonId}${summary.premium ? ' ✨ พรีเมียม' : ''}`)
         .setDescription(
             `เลเวล **${summary.level}/${summary.maxLevel}** · XP ${summary.xp}`
             + (summary.xpToNextLevel ? ` · อีก ${summary.xpToNextLevel} XP ถึงเลเวลถัดไป` : ' · เลเวลสูงสุดแล้ว')

@@ -1291,7 +1291,7 @@ export function StorePage() {
       />
 
       {/* เครื่องมือครีเอเตอร์ */}
-      <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลด Creator OS" />}>
+      <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดเครื่องมือครีเอเตอร์" />}>
         <CreatorOsPanel
         loggedIn={Boolean(auth?.authenticated)}
         onRequireLogin={() => openAuthModal()}
@@ -2553,7 +2553,7 @@ export function StorePage() {
           const product = products.find(item => item.id === `plan_${tier}_30d`);
           if (product) {
             addAndOpenCart(product);
-            showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ระบุ Guild ID ในหมายเหตุตอนสั่งซื้อ`, 'success');
+            showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ระบุรหัสเซิร์ฟเวอร์ในหมายเหตุตอนสั่งซื้อ`, 'success');
           } else {
             setTab('catalog');
             scrollToCatalog();

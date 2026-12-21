@@ -181,7 +181,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       setTlError(
         t(
           'กรอกรหัสลับใบเสร็จที่ได้รับตอนสั่งซื้อด้วย หรือเข้าสู่ระบบด้วยบัญชีที่สั่งซื้อ',
-          'Enter the receipt secret from your order, or sign in with the buyer account'
+          'Enter the receipt code from your order, or sign in with the buyer account'
         )
       );
       return;
@@ -196,7 +196,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setTlError(t('ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ตรง ลองตรวจอีกครั้ง', 'Order not found, or the receipt secret does not match'));
+        setTlError(t('ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ตรง ลองตรวจอีกครั้ง', 'Order not found, or the receipt code does not match'));
         return;
       }
       setTlData(data);
@@ -350,7 +350,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <p className="text-[11px] text-zinc-500">
               {auth?.authenticated
                 ? t('ล็อกอินอยู่ เช็กออเดอร์ของบัญชีนี้ได้เลยโดยไม่ต้องกรอกรหัสลับ', 'Signed in: your own orders need no secret')
-                : t('ต้องใช้เลขออเดอร์คู่กับรหัสลับใบเสร็จ คนอื่นเดาเลขออเดอร์อย่างเดียวเช็กแทนไม่ได้', 'Order number plus receipt secret are both required')}
+                : t('ต้องใช้เลขออเดอร์คู่กับรหัสลับใบเสร็จ คนอื่นเดาเลขออเดอร์อย่างเดียวเช็กแทนไม่ได้', 'Order number plus receipt code are both required')}
             </p>
             {tlError && <div className="text-xs text-rose-300">{tlError}</div>}
             {tlData && (

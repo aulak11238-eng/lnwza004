@@ -1578,7 +1578,7 @@ export function CardStudioPage() {
               <div>
                 <h2 className="text-base font-extrabold text-white">นำเข้า หรือคัดลอก Embed JSON</h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  รองรับโค้ดรูปแบบ Discohook และ Discord Webhook JSON
+                  รองรับโค้ดรูปแบบ Discohook และไฟล์ JSON สำหรับส่งการ์ดเข้า Discord
                 </p>
               </div>
               <button

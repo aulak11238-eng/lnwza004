@@ -9,6 +9,7 @@ import { ensureCuratedGifAssets } from './lib/gifs.js';
 import { createAuthManager } from './lib/auth.js';
 import { createStoreManager } from './lib/store.js';
 import { createBotManager } from './lib/botManager.js';
+import { createGuildCleanupService, executeCleanup, buildPreviewLines } from './lib/guildCleanup.js';
 import { getAiConfig, callDeepSeek, fallbackChatReply, fallbackBlueprint, ensureVoiceChannelsWhenRequested } from './lib/ai.js';
 import { redeemTrueMoneyVoucher } from './lib/voucher.js';
 import { createRateLimiter } from './lib/rateLimit.js';
@@ -192,7 +193,7 @@ function persistCommunity() {
   } catch {}
 }
 
-// Creator OS รอบสี่ ส่วน C: ห้องฝากผลงานอนุมัติ + payout ค้างจ่าย/อนุมัติ
+// เครื่องมือครีเอเตอร์ รอบสี่ ส่วน C: ห้องฝากผลงานอนุมัติ + ยอดค้างจ่ายและอนุมัติ
 // (ไม่โอนเงินจริงในระบบ) เก็บ state แยกตารางเดียวกับรูปแบบ community_state
 const submissionRoom = createSubmissionRoom();
 const payoutLedger = createPayoutLedger();
@@ -219,6 +220,8 @@ const auth = createAuthManager(
   (discordUserId) => store.getStaffRecord(discordUserId)
 );
 const bot = createBotManager(BOT_DIR, store);
+// preview ลบห้อง/ยศเก็บในโปรเซสเว็บ ออกรหัสยืนยันผูกคนขอไว้ 5 นาที
+const guildCleanup = createGuildCleanupService();
 bot.setAiQuotaManager(aiQuota);
 bot.setOrderFinalizer(orderFinalizer);
 // meovv AI แกนเดียวเว็บ↔บอท: identity Discord/session เดิม โควตารายวัน
@@ -271,7 +274,7 @@ function isShopOwner(req) {
 // เบอร์รับเงินบน API สาธารณะและฝั่งลูกค้า: ใช้ publicReceiverPhoneInfo ปิดบังเสมอ
 // ไม่ว่าใครล็อกอินอยู่ เบอร์เต็มเห็นเฉพาะหน้าแอดมินเจ้าของร้าน/แอดมินเซิร์ฟเท่านั้น
 
-// เช็กออเดอร์รหัสสั้น: rate limit + ต้องมี receipt secret (หรือเจ้าของออเดอร์/
+// เช็กออเดอร์รหัสสั้น: rate limit + ต้องมี รหัสลับใบเสร็จ (หรือเจ้าของออเดอร์/
 // เจ้าของร้านที่ล็อกอินตรง) ไม่หลุดข้อมูลลูกค้า และไม่บอกว่าออเดอร์มีอยู่จริงไหม
 // เมื่อ secret ไม่ตรง/ไม่พบออเดอร์ (ตอบข้อความเดียวกัน)
 function guardOrderLookup(req, res, rawRef, secret, sessionUserId) {
@@ -1041,6 +1044,38 @@ function requireAdminOrGuildManager(req, res, guildId, staffPerm = '') {
   }
   res.status(401).json({ ok: false, error: 'กรุณาปลดล็อกสิทธิ์ผู้ดูแล หรือเข้าสู่ระบบด้วย Discord ที่เป็นแอดมินของเซิร์ฟเวอร์นี้' });
   return { ok: false };
+}
+
+// ลบห้อง/ยศใช้เกณฑ์เข้มกว่าหน้าตั้งค่าทั่วไป: คนสั่งต้องเป็นเจ้าของ
+// เซิร์ฟเวอร์หรือมีสิทธิ์ผู้ดูแล/จัดการเซิร์ฟเวอร์ในเซิร์ฟนั้นจริง
+// ปลดล็อกแอดมินร้านอย่างเดียวไม่พอ บอทจะตรวจซ้ำในเซิร์ฟอีกชั้น
+function requireGuildManagerActor(req, res, guildId) {
+  const cleanId = String(guildId || '').trim();
+  if (!/^\d{15,22}$/.test(cleanId)) {
+    res.status(400).json({ ok: false, error: 'กรุณาเลือกเซิร์ฟเวอร์ Discord ที่ถูกต้อง' });
+    return { ok: false };
+  }
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  const managed = session?.guilds ? filterManagedGuilds(session.guilds, [], '') : [];
+  const guild = managed.find(g => g.id === cleanId);
+  if (!session?.user?.id || !guild) {
+    const actor = auth.getActorInfo(req);
+    res.status(actor.authenticated ? 403 : 401).json({
+      ok: false,
+      code: 'guild_manager_required',
+      error: 'ลบห้องหรือยศได้เฉพาะเจ้าของเซิร์ฟเวอร์หรือคนที่มีสิทธิ์ผู้ดูแล/จัดการเซิร์ฟเวอร์ในเซิร์ฟนี้ เข้าสู่ระบบ Discord บัญชีที่ดูแลเซิร์ฟนี้ก่อน'
+    });
+    return { ok: false };
+  }
+  return {
+    ok: true,
+    guild,
+    actor: {
+      id: String(session.user.id),
+      tag: String(session.user.username || session.user.id),
+      canManageGuild: true
+    }
+  };
 }
 
 // Agent/Voice/SEA รอบสี่: Janitor วางแผนอนุมัติก่อนทำ, moderation copilot เสนออย่างเดียว,
@@ -2600,7 +2635,7 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
 });
 
 
-// --- Commerce OS round 2: plans, free library usage, AI agent, community ---
+// --- รอบสอง: แพ็ก ห้องสมุดฟรี ผู้ช่วย AI ชุมชน ---
 app.get('/api/plans', (_req, res) => res.json({ ok: true, plans: listPlans() }));
 app.get('/api/store/my-plan', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
@@ -2767,7 +2802,7 @@ app.post('/api/community/works', aiLimiter, (req, res) => {
 });
 app.get('/api/community/giveaways', (_req, res) => res.json({ ok: true, giveaways: community.listGiveaways ? community.listGiveaways() : [] }));
 
-// --- Creator OS round 4 part C: Thai fandom templates, submission room,
+// --- เครื่องมือครีเอเตอร์ round 4 part C: แบบแฟนด้อมไทย ห้องฝากผลงาน,
 //     payout pending/approval (no real transfer), advanced affiliate preview,
 //     giveaway compliance kit (warning checklist, not legal advice) ---
 function creatorOsSession(req) {
@@ -2787,7 +2822,7 @@ function creatorOsMutationGuard(req, res) {
 function creatorOsReply(res, result, { persist = false } = {}) {
   if (!result?.ok) return res.status(400).json({ ok: false, error: result?.reasonTh || 'ทำรายการไม่สำเร็จ', code: result?.code || '', result });
   if (persist && !persistCreatorOs()) {
-    return res.status(500).json({ ok: false, error: 'บันทึกสถานะ Creator OS ไม่สำเร็จ กรุณาแจ้งทีมงาน', result });
+    return res.status(500).json({ ok: false, error: 'บันทึกสถานะเครื่องมือครีเอเตอร์ไม่สำเร็จ กรุณาแจ้งทีมงาน', result });
   }
   return res.json({ ok: true, ...result });
 }
@@ -3697,24 +3732,101 @@ app.post('/api/bot/deploy-history/:id/undo', async (req, res) => {
   if (!out.ok) return res.status(400).json(out);
   const doneIds = [
     ...(Array.isArray(out.deleted) ? out.deleted.map(x => String(x.id)) : []),
-    ...(Array.isArray(out.archived) ? out.archived.map(x => String(x.id)) : [])
+    ...(Array.isArray(out.archived) ? out.archived.map(x => String(x.id)) : []),
+    ...(Array.isArray(out.alreadyGone) ? out.alreadyGone.map(x => String(x.id)) : [])
   ];
   const updatedEntry = adminUpgrade.markDeployItemsUndone(entry.id, doneIds, mode);
   auditFromReq(req, mode === 'archive' ? 'archive_deploy_items' : 'undo_deploy_items', 'guild', entry.guildId, `${mode === 'archive' ? 'Archive' : 'ลบ'} ${doneIds.length} รายการจาก Deploy #${entry.id}`);
   res.json({ ok: true, result: out, entry: updatedEntry });
 });
 
+// ลบห้อง/ยศแบบดูก่อนลบ: ขอ preview ก่อน เห็นผลกระทบและรหัสยืนยัน
+// แล้วค่อยส่งลบพร้อมรหัสหรือชื่อเป๊ะ ๆ ห้องระบบสำคัญยืนยันสองชั้น
+// ยศมีคนถืออยู่ต้องยืนยันจำนวนคน โหมดซ่อนเก็บ (archive) ใช้ทางเดิม
+async function guildCleanupSnapshot(guildId) {
+  const out = await bot.guildCleanupSnapshot(guildId);
+  if (!out.ok || !out.snapshot) return out;
+  // ค่าตั้งบนเว็บสดกว่ากระจกฝั่งบอท ใช้ของเว็บตัดสินว่าผูกระบบอะไรไว้
+  return { ...out, snapshot: { ...out.snapshot, settings: store.getGuildSettings(guildId) } };
+}
+
+app.post('/api/bot/guild-cleanup/preview', async (req, res) => {
+  const guildId = String(req.body?.guildId || '').trim();
+  const gate = requireGuildManagerActor(req, res, guildId);
+  if (!gate.ok) return;
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (!items.length) return res.status(400).json({ ok: false, error: 'เลือกห้อง หมวดหมู่ หรือยศที่จะดูก่อนลบ' });
+  const snap = await guildCleanupSnapshot(guildId);
+  if (!snap.ok) return res.status(400).json(snap);
+  const preview = guildCleanup.preview(snap.snapshot, items, { actorId: gate.actor.id });
+  if (!preview.ok) return res.status(400).json(preview);
+  res.json({ ok: true, preview: { ...preview, lines: buildPreviewLines(preview) } });
+});
+
 app.post('/api/bot/guild-cleanup', async (req, res) => {
   const guildId = String(req.body?.guildId || '').trim();
-  const gate = requireAdminOrGuildManager(req, res, guildId);
-  if (!gate.ok) return;
   const mode = req.body?.mode === 'archive' ? 'archive' : 'delete';
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (!items.length) return res.status(400).json({ ok: false, error: 'กรุณาเลือกห้อง หมวดหมู่ หรือยศที่ต้องการจัดการ' });
-  const out = await bot.deleteGuildItems(guildId, items, mode);
+
+  if (mode === 'archive') {
+    const gate = requireAdminOrGuildManager(req, res, guildId);
+    if (!gate.ok) return;
+    const out = await bot.deleteGuildItems(guildId, items, mode);
+    if (!out.ok) return res.status(400).json(out);
+    auditFromReq(req, 'guild_cleanup_archive', 'guild', guildId, `ซ่อนเก็บ ${out.archived?.length || 0} รายการ (Cleanup Mode)`);
+    return res.json({ ok: true, result: out });
+  }
+
+  const gate = requireGuildManagerActor(req, res, guildId);
+  if (!gate.ok) return;
+  const snap = await guildCleanupSnapshot(guildId);
+  if (!snap.ok) return res.status(400).json(snap);
+  const result = await executeCleanup({
+    service: guildCleanup,
+    snapshot: snap.snapshot,
+    items,
+    actor: gate.actor,
+    confirmation: {
+      previewId: req.body?.previewId,
+      confirmCode: req.body?.confirmCode,
+      confirmName: req.body?.confirmName,
+      confirmNames: req.body?.confirmNames,
+      doubleConfirmed: req.body?.doubleConfirmed === true,
+      confirmMembers: req.body?.confirmMembers === true
+    },
+    // ลบทีละชิ้นผ่านบอท บอทตรวจสิทธิ์คนสั่ง สิทธิ์บอท และของห้ามลบ
+    // จากสภาพล่าสุดอีกชั้น ของหายไปแล้วตอบว่าหายไปแล้ว ไม่พัง
+    deleteItem: async (item) => {
+      const out = await bot.guildCleanupDelete(guildId, [item], gate.actor);
+      if (!out.ok) throw new Error(out.error || 'ลบไม่สำเร็จ');
+      if (out.skipped?.length) throw new Error(out.skipped[0].reason || 'รายการนี้ลบไม่ได้');
+      if (out.errors?.length) throw new Error(out.errors[0].error || 'ลบไม่สำเร็จ');
+    },
+    audit: (entry) => auditFromReq(req, entry.action, 'guild', guildId, entry.summary)
+  });
+  if (!result.ok) return res.status(400).json(result);
+  res.json({ ok: true, result });
+});
+
+// ห้องทดสอบ/ยศทดสอบ: สร้างหรือใช้ของเดิม กดซ้ำไม่สร้างซ้ำ
+// ลบของทดสอบใช้ preview + ยืนยันทางเดียวกับของจริงด้านบน
+// ลบแล้วกดสร้างอีกครั้งได้ของใหม่ทันที
+app.post('/api/bot/guild-cleanup/test-resource', async (req, res) => {
+  const guildId = String(req.body?.guildId || '').trim();
+  const gate = requireGuildManagerActor(req, res, guildId);
+  if (!gate.ok) return;
+  const kind = req.body?.kind === 'role' ? 'role' : 'channel';
+  const action = req.body?.action === 'status' ? 'status' : 'create';
+  const out = await bot.guildCleanupTestResource(guildId, kind, action, gate.actor);
   if (!out.ok) return res.status(400).json(out);
-  auditFromReq(req, mode === 'archive' ? 'guild_cleanup_archive' : 'guild_cleanup_delete', 'guild', guildId, `${mode === 'archive' ? 'Archive' : 'ลบ'} ${(out.deleted?.length || 0) + (out.archived?.length || 0)} รายการ (Cleanup Mode)`);
-  res.json({ ok: true, result: out });
+  if (action === 'create' && out.created) {
+    auditFromReq(req,
+      kind === 'role' ? 'guild_cleanup_test_role_create' : 'guild_cleanup_test_channel_create',
+      'guild', guildId,
+      kind === 'role' ? `สร้างยศทดสอบ "${out.resource?.name || ''}"` : `สร้างห้องทดสอบ #${out.resource?.name || ''}`);
+  }
+  res.json(out);
 });
 
 app.get('/api/bot/deploy-jobs/:jobId', (req, res) => {
@@ -4160,7 +4272,7 @@ app.post('/api/admin/backup-db', auth.requireAdmin, (req, res) => {
   }
 });
 
-app.post('/api/admin/restore-db', auth.requireAdmin, express.json({ limit: '15mb' }), (req, res) => {
+app.post('/api/admin/restore-db', auth.requireAdmin, express.json({ limit: '25mb' }), (req, res) => {
   try {
     const unwrapped = unwrapBackupSnapshot(req.body?.snapshot, req.body?.password);
     const out = store.previewOrRestoreBackup(unwrapped.snapshot, Boolean(req.body?.apply));
@@ -4433,10 +4545,25 @@ app.post('/api/admin/uploads/cleanup', auth.requireAdmin, (_req, res) => {
   // ตั้งค่าเซิร์ฟ ร้านสาธารณะ คำขอเคลม และไฟล์ตั้งค่าบอทที่อ่านได้
   const references = [store.exportBackupSnapshot()];
   try { references.push(fs.readFileSync(path.join(BOT_DIR, 'config.json'), 'utf8')); } catch {}
+  try {
+    const tables = store.db.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+    ).all();
+    for (const { name } of tables) {
+      const cols = store.db.prepare(`PRAGMA table_info(${JSON.stringify(name)})`).all()
+        .filter(c => /TEXT|CHAR|CLOB/i.test(String(c.type || 'TEXT')));
+      for (const col of cols) {
+        const rows = store.db.prepare(
+          `SELECT ${JSON.stringify(col.name)} AS v FROM ${JSON.stringify(name)} WHERE ${JSON.stringify(col.name)} LIKE '%/uploads/%' LIMIT 5000`
+        ).all();
+        for (const r of rows) references.push(String(r.v || ''));
+      }
+    }
+  } catch {}
   const out = cleanupOldUploads({
     uploadsDir: UPLOADS_DIR, trashDir: UPLOADS_TRASH_DIR, cutoffMs: cutoff,
     references, evidenceComplete: true,
-    evidenceSources: ['backup-snapshot', 'bot-config']
+    evidenceSources: ['backup-snapshot', 'bot-config', 'sqlite-text-columns']
   });
   if (!out.ok) return res.status(400).json(out);
   auditFromReq(_req, 'cleanup_uploads', 'storage', 'uploads', `ย้ายไฟล์อัปโหลดเก่ากว่า 30 วันไปถังพัก ${out.removed} ไฟล์ (batch ${out.batchId || '-'})`);
@@ -4645,7 +4772,7 @@ app.post('/api/admin/stock/:id/reveal-keys', auth.requirePermission('stock'), (r
   return res.json({ ok: true, product: { ...product, itemsMasked: false, itemCount: product.items?.length || 0 } });
 });
 
-// เติมคีย์สุ่ม crypto เข้าสต็อก (ตอบกลับแบบ mask + audit)
+// เติมคีย์สุ่ม crypto เข้าสต็อก (ตอบกลับแบบ mask และบันทึกการกระทำ)
 app.post('/api/admin/stock/:id/generate-keys', auth.requirePermission('stock'), (req, res) => {
   try {
     const out = store.generateStockKeysForProduct(req.params.id, req.body?.count);
@@ -4703,7 +4830,7 @@ app.get('/api/admin/orders', auth.requirePermission('orders'), (_req, res) => {
   res.json({ ok: true, orders });
 });
 
-// แสดง receipt secret / คีย์ที่ส่งมอบแล้ว เฉพาะแอดมินปลดล็อกแล้ว + audit
+// แสดง รหัสลับใบเสร็จ / คีย์ที่ส่งมอบแล้ว เฉพาะแอดมินปลดล็อกแล้ว และบันทึกการกระทำ
 app.post('/api/admin/orders/:ref/reveal-secret', auth.requirePermission('orders'), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const order = store.getOrderRaw(req.params.ref);
@@ -4895,7 +5022,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err?.name === 'TimeoutError' ? 'การเชื่อมต่อ Discord Webhook หมดเวลา (กรุณาลองใหม่)' : (err?.message || 'ส่งผ่าน Webhook ไม่สำเร็จ') });
+    res.status(500).json({ ok: false, error: err?.name === 'TimeoutError' ? 'การเชื่อมต่อ Discord หมดเวลา (กรุณาลองใหม่)' : (err?.message || 'ส่งการ์ดเข้า Discord ไม่สำเร็จ') });
   }
 });
 

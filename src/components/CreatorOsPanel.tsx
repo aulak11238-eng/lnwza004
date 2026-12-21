@@ -218,7 +218,7 @@ export function CreatorOsPanel({
     'w-full rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-white/30';
 
   return (
-    <section aria-label="Creator OS" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
+    <section aria-label="เครื่องมือครีเอเตอร์" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
       <div className="space-y-1.5">
         <h2 className="text-lg sm:text-xl font-extrabold text-white inline-flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-rose-300" />

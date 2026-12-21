@@ -230,11 +230,31 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
     setPendingConfirm(null);
     setCleanupBusy(true);
     try {
+      let previewId = '';
+      let confirmCode = '';
+      if (mode === 'delete') {
+        const previewRes = await fetch('/api/bot/guild-cleanup/preview', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guildId, items: picked })
+        });
+        const previewData = await previewRes.json().catch(() => ({}));
+        if (!previewRes.ok || !previewData.ok) {
+          onNotify(previewData.error || 'ตรวจผลกระทบก่อนลบไม่สำเร็จ', 'err');
+          return;
+        }
+        previewId = previewData.preview?.previewId || '';
+        confirmCode = previewData.preview?.confirmCode || '';
+      }
       const res = await fetch('/api/bot/guild-cleanup', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guildId, mode, items: picked })
+        body: JSON.stringify({
+          guildId, mode, items: picked, previewId, confirmCode,
+          doubleConfirmed: true, confirmMembers: true
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {

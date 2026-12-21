@@ -68,6 +68,7 @@ import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
 import { SectionSkeleton } from '../components/LoadingSkeleton';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
+import { GuildCleanupPanel } from '../components/GuildCleanupPanel';
 import {
   AdminConfirmModal,
   AdminEmptyState,
@@ -3029,6 +3030,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     { id: 'admin-guild-coupons', label: 'คูปองประจำเซิร์ฟ', keywords: 'คูปอง coupon ส่วนลด', tab: 'guild' },
     { id: 'admin-guild-grants', label: 'สิทธิ์ยศมีกำหนดเวลา', keywords: 'ยศ หมดอายุ', tab: 'guild' },
     { id: 'admin-guild-autoreply', label: 'ตอบกลับอัตโนมัติ', keywords: 'ตอบกลับ คำสั่ง', tab: 'guild' },
+    { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
     { id: 'admin-owner-analytics', label: 'สรุปยอดขาย', keywords: 'ยอดขาย กราฟ วันนี้ หลังบ้านร้าน', tab: 'owner', ownerOnly: true },
     { id: 'admin-owner-hub', label: 'งานด่วนและข้อมูลลูกค้า', keywords: 'คิวงาน ลูกค้า แบน ค้นหา', tab: 'owner', perm: 'orders' },
     { id: 'admin-owner-customers', label: 'รายชื่อลูกค้า', keywords: 'ลูกค้า ค้นหา แบน กระเป๋าเงิน', tab: 'owner', perm: 'orders' },
@@ -4556,6 +4558,21 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   )}
                 </div>
               </div>
+            </div>
+
+            {/* ลบห้อง/ยศ ตรวจผลกระทบก่อนลบ สร้างของทดสอบและสร้างใหม่ได้ในแผงเดียว */}
+            <div id="admin-guild-cleanup" className="scroll-mt-32 min-w-0">
+              <GuildCleanupPanel
+                guildId={selectedGuildId}
+                botPresent={Boolean(selectedGuild?.botPresent)}
+                channels={resources.textChannels}
+                categories={resources.categories}
+                roles={resources.roles}
+                settings={settings}
+                loading={guildLoading}
+                onChanged={loadGuildData}
+                onNotify={showToast}
+              />
             </div>
           </div>
         )
