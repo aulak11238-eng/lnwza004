@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BadgeCheck, Copy, Flame, Share2, ShoppingBag, Star, TicketPercent, Timer } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { FreeImage } from '../components/FreeImage';
+import { productImageUrl } from '../../lib/freeImages.js';
 
 /** หน้าร้านสาธารณะ /shop/:slug */
 
@@ -26,7 +28,7 @@ const DATE_TIME_TH = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', tim
 function ProductCard({ product: p, badge, onBuy }: { product: ShopProduct; badge?: string; onBuy: (p: ShopProduct) => void }) {
   return (
     <article className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-2 min-w-0">
-      {p.image ? <img src={p.image} alt={p.title} width={800} height={600} className="w-full aspect-[4/3] object-cover rounded-2xl" loading="lazy" /> : null}
+      <FreeImage src={p.image || productImageUrl(p.id, 800, 600)} alt={p.title} width={800} height={600} className="w-full aspect-[4/3] object-cover rounded-2xl" loading="lazy" />
       {badge && <div className="text-[10px] font-extrabold text-rose-300 inline-flex items-center gap-1"><Flame className="w-3 h-3" aria-hidden="true" />{badge}</div>}
       <h3 className="text-sm font-extrabold text-white break-words">{p.title}</h3>
       {p.description && <p className="text-xs text-zinc-400 leading-relaxed line-clamp-3 break-words">{p.description}</p>}

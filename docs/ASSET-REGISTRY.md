@@ -12,6 +12,9 @@
 - รูปที่เจ้าของร้านหรือลูกค้าอัปโหลดเองยังใช้ตามเดิม เพราะเป็นไฟล์ของเจ้าของงานนั้น ไม่ใช่รูปตั้งต้นของระบบ
 - API สร้างรูปตามคำสั่งผู้ใช้เป็นคนละเรื่องกับรูปตั้งต้น Pollinations ไม่เปิดเองโดยปริยาย เพราะสิทธิ์เชิงพาณิชย์ขึ้นกับโมเดลและอาจมีลายน้ำ เจ้าของต้องตรวจเงื่อนไขโมเดลแล้วเปิดเองในที่เก็บลับ
 - ลิงก์รูปตั้งต้นรุ่นเก่า เช่น `/banner/*.svg` `/cards/luma/*.png` และ `/brand/*` ถูกพาไปรูปแจกฟรีชุดนี้ แผงเดิมจึงไม่ค้างรูปวาดเองหรือกรอบพัง
+- ไฟล์ย่อของ Wikimedia ใช้เฉพาะขนาดมาตรฐาน 120 250 330 500 960 1280 1920 และ 3840 พิกเซล ขนาดอื่นอย่าง 600 หรือ 1200 ตอบ 400 ตรวจจริงแล้วทุกใบ โค้ดจึงปัดขึ้นไปขนาดมาตรฐานถัดไปเสมอ เช่น การ์ดขอ 600 ได้ 960 แผงขอ 1200 ได้ 1280 ภาพใหญ่กว่าที่ขอเล็กน้อยจึงคม ไม่เบลอ
+- รูปหลักโหลดพัง เว็บสลับไปรูปสำรองในทะเบียนเองตามลำดับ `nebula` `auroraCc0` `catGalaxy` `blackCatCc0` `spiralGalaxy` `omegaNebula` โดยข้ามใบที่เป็นรูปหลักอยู่ สำรองจึงสลับแหล่ง Pexels กับ Wikimedia กัน แหล่งหนึ่งล่มอีกแหล่งยังเสิร์ฟต่อ รูปที่เจ้าของอัปโหลดเองพังก็ตกไปชุดสำรองเดียวกัน ไม่โชว์กรอบแตก
+- ตรวจลิงก์ไฟล์ตรงครบ 38 ใบเมื่อ 22 ธันวาคม 2026 ตอบ 200 ทุกใบทั้งขนาดแผง 1200×400 และการ์ด 600×840 หลังแก้ขนาด Wikimedia อิโมจิเคลื่อนไหว Google Noto 20 ตัวตอบ 200 ทุกตัว หน้าแหล่ง Pexels กันบอทจึงตอบ 403 กับเครื่องตรวจ แต่ไฟล์ภาพตรงตอบ 200 และเลขภาพในลิงก์ตรงกับหน้าแหล่งทุกใบ
 
 ## รูปตั้งต้นทุกใบ
 
@@ -40,7 +43,7 @@
 | `clockStars` | Starry Night Over a Clock | John Fernald | [Pexels License](https://www.pexels.com/license/) | การ์ดหอระฆังดาว | https://www.pexels.com/photo/starry-night-over-a-clock-6185081/ | https://images.pexels.com/photos/6185081/pexels-photo-6185081.jpeg |
 | `gamingSetup` | A Gaming Computer Set Up | Ron Lach | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์และชุดโค้ดตกแต่ง | https://www.pexels.com/photo/a-gaming-computer-set-up-7858743/ | https://images.pexels.com/photos/7858743/pexels-photo-7858743.jpeg |
 | `gamingRoom` | Minimalist Interior Design of Room with Desktop Gaming Computer on Table | Isabella Mendes | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์ Pro | https://www.pexels.com/photo/minimalist-interior-design-of-room-with-desktop-gaming-computer-on-table-13071304/ | https://images.pexels.com/photos/13071304/pexels-photo-13071304.jpeg |
-| `streamDesk` | A Desktop Computer and Microphone on the Desk | Maurício Mascaro | [Pexels License](https://www.pexels.com/license/) | สินค้าชุมชนและแผงช่วยเหลือ | https://www.pexels.com/photo/a-desktop-computer-and-microphone-on-the-desk-6489046/ | https://images.pexels.com/photos/6489046/pexels-photo-6489046.jpeg |
+| `streamDesk` | A Desktop Computer and Microphone on the Desk | Maurício Mascaro | [Pexels License](https://www.pexels.com/license/) | สินค้าชุมชน แผงช่วยเหลือ และแผงเปิดตั๋วทั้งเว็บและ Discord | https://www.pexels.com/photo/a-desktop-computer-and-microphone-on-the-desk-6489046/ | https://images.pexels.com/photos/6489046/pexels-photo-6489046.jpeg |
 | `aiHand` | Robot Pointing on a Wall | Tara Winstead | [Pexels License](https://www.pexels.com/license/) | สินค้า AI Pro และแผง AI | https://www.pexels.com/photo/robot-pointing-on-a-wall-8386440/ | https://images.pexels.com/photos/8386440/pexels-photo-8386440.jpeg |
 | `aiRobot` | White AI Robot on the Stairs | Kindel Media | [Pexels License](https://www.pexels.com/license/) | สินค้า AI Starter | https://www.pexels.com/photo/white-ai-robot-on-the-stairs-9026285/ | https://images.pexels.com/photos/9026285/pexels-photo-9026285.jpeg |
 | `aiPortrait` | Portrait of a Humanoid Robot | igovar | [Pexels License](https://www.pexels.com/license/) | สินค้า AI ระดับสูง | https://www.pexels.com/photo/portrait-of-a-humanoid-robot-18799044/ | https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg |
@@ -113,6 +116,19 @@
 | `glow` | `galaxies` |
 | `home-mascot` | `catGalaxy` |
 | `shop-mascot` | `catSign` |
+
+## แผงประจำห้องใช้รูปใบไหน
+
+ทุกแผงมีภาพใหญ่จากทะเบียน รูปย่อแผงตั๋วใช้อิโมจิตั๋วเคลื่อนไหวของ Google Noto ด้านล่าง แผงอื่นใช้อิโมจิแมวเคลื่อนไหวตัวเดียวกันกับรูปย่อแผงหลัก
+
+| แผง | รหัสภาพ | จุดที่วาง |
+| --- | --- | --- |
+| แผงหลักและคู่มือเริ่มต้น | `catGalaxy` | ห้องทีมงานและแผงควบคุม |
+| แผงห้องต้อนรับ | `catBangkokNight` | ห้องต้อนรับ |
+| แผงยืนยันตัวตน | `galaxies` | ห้องยืนยันตัวตน |
+| แผงร้านและร้านยศ | `catSign` | ห้องหน้าร้าน |
+| แผงเปิดตั๋ว | `streamDesk` | ห้องติดต่อทีมงาน คำสั่ง `/ticket` และหน้าต่างติดต่อทีมงานบนเว็บ |
+| แผงการ์ด | `spiralGalaxy` | ห้องการ์ด |
 
 ## อิโมจิเคลื่อนไหว
 

@@ -19,7 +19,7 @@ test('การ์ดที่เฉลยแล้วล้างเบลอ�
 });
 
 test('รูปการ์ดทุกใบมีขนาดและสัดส่วนกันจอกระตุก', () => {
-  const imgs = page.match(/<img[\s\S]*?\/>/g) || [];
+  const imgs = page.match(/<FreeImage[\s\S]*?\/>/g) || [];
   assert.ok(imgs.length >= 6, `เจอรูป ${imgs.length} ใบ`);
   for (const img of imgs) {
     assert.match(img, /width=\{\d+\}/, img.slice(0, 80));

@@ -22,6 +22,7 @@ import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import { BANNER_IMAGE_KEYS, freeImageUrl } from '../../lib/freeImages.js';
 import { uploadImageFile } from '../utils/imageUpload';
+import { FreeImage } from '../components/FreeImage';
 import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import { parseDiscordEmbedJson } from '../utils/embedJson';
 import { displayLegacyTestName } from '../utils/displayNames';
@@ -1690,7 +1691,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={b.url} alt={b.label} width={1200} height={400} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
+                  <FreeImage src={b.url} alt={b.label} width={1200} height={400} loading="lazy" className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {b.label}
                   </div>
@@ -1707,7 +1708,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={g.url} alt={g.label} width={512} height={512} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
+                  <FreeImage src={g.url} alt={g.label} width={512} height={512} loading="lazy" className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {g.label}
                   </div>

@@ -48,7 +48,7 @@ const KIND_META: Record<FreeItem['kind'], { label: string; icon: typeof Gift }> 
   card_pack: { label: 'แพ็กการ์ดตัวอย่างฟรี', icon: Layers },
   banner_pack: { label: 'แบนเนอร์ตัวอย่างฟรี', icon: ImageIcon },
   emoji_pack: { label: 'อีโมจิแมวของเรา', icon: Smile },
-  ai_trial: { label: 'โควตา AI ทดลองฟรี', icon: Sparkles }
+  ai_trial: { label: 'โควตา AI ฟรี', icon: Sparkles }
 };
 
 function loadUsage(): UsageState {
@@ -61,7 +61,7 @@ function loadUsage(): UsageState {
 
 /**
  * คลังของฟรีบนหน้าแรก — ดึงคนด้วยของต้นฉบับที่ใช้ได้จริงทันที (เทมเพลตเซิร์ฟ 10 แบบ
- * จากตัวจัดเซิร์ฟจริง การ์ด/แบนเนอร์ตัวอย่าง อีโมจิแมว โควตา AI ทดลอง)
+ * จากตัวจัดเซิร์ฟจริง การ์ด/แบนเนอร์ตัวอย่าง อีโมจิแมว โควตา AI ฟรี)
  * ปลดล็อกด้วยล็อกอิน/ติดตั้งบอทเท่านั้น ไม่มีการแลกปั่นสมาชิก
  *
  * ยอดใช้ตอนนี้เก็บใน localStorage ของเครื่องนี้เท่านั้น (กันนับซ้ำรายผู้ใช้ต่อวัน
@@ -185,7 +185,7 @@ export function FreeLibrary({
             คลังของฟรี กดใช้ได้เลย
           </h2>
           <p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
-            เทมเพลตเซิร์ฟ การ์ด แบนเนอร์ อีโมจิแมว และโควตา AI ทดลอง ใช้ฟรีได้ทันที บางชิ้นแค่ล็อกอินหรือติดตั้งบอทก่อน
+            เทมเพลตเซิร์ฟ การ์ด แบนเนอร์ อีโมจิแมว และโควตา AI ฟรี ใช้ได้ทันที บางชิ้นแค่ล็อกอินหรือติดตั้งบอทก่อน
           </p>
         </div>
         <div className="text-xs text-zinc-300 shrink-0 sm:text-right">

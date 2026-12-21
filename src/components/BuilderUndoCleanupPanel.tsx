@@ -374,12 +374,12 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
                 {diff.toCreateRoles.length > 0 && (
                   <div className="space-y-1 text-emerald-200/90">
                     {diff.toCreateRoles.map((r, i) => (
-                      <div key={i}>+ {r.name}</div>
+                      <div key={i}>+ {displayLegacyTestName(r.name)}</div>
                     ))}
                   </div>
                 )}
                 {diff.toSkipRoles.length > 0 && (
-                  <div className="pt-1 text-zinc-500">ข้ามที่มีอยู่แล้ว: {diff.toSkipRoles.join(', ')}</div>
+                  <div className="pt-1 text-zinc-500">ข้ามที่มีอยู่แล้ว: {diff.toSkipRoles.map(n => displayLegacyTestName(n)).join(', ')}</div>
                 )}
               </div>
 
@@ -586,7 +586,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
                   <span className="uppercase text-[9px] px-1 rounded bg-white/10 text-zinc-300">
                     {item.kind === 'role' ? 'ยศ' : item.kind === 'category' ? 'หมวด' : 'ห้อง'}
                   </span>
-                  <span className="truncate">{item.name}</span>
+                  <span className="truncate">{displayLegacyTestName(item.name)}</span>
                 </label>
               );
             })}

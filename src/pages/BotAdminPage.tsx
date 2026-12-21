@@ -3250,7 +3250,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
             {auth?.authenticated
-              ? 'เชิญบอทเข้าเซิร์ฟ ทดลองคำสั่ง ตั้งชื่อเล่นบอท สียศ เบอร์รับเงิน และเปิดหน้าร้านขายยศแยกเฉพาะเซิร์ฟของคุณ'
+              ? 'เชิญบอทเข้าเซิร์ฟ กดใช้คำสั่ง ตั้งชื่อเล่นบอท สียศ เบอร์รับเงิน และเปิดหน้าร้านขายยศแยกเฉพาะเซิร์ฟของคุณ'
               : 'เชิญบอทเข้าเซิร์ฟเวอร์ Discord ดูคำสั่งทั้งหมด และเข้าสู่ระบบเพื่อตั้งค่าบอทในเซิร์ฟที่คุณดูแล'}
           </p>
         </div>
@@ -5578,7 +5578,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <div className="text-lg font-mono font-extrabold text-white tabular-nums">
                     {arcadeOverview.todayStats.totalPlays}
                   </div>
-                  <div className="text-[10px] text-zinc-500">ทดลองเล่น {arcadeOverview.todayStats.practicePlays} รอบ</div>
+                  <div className="text-[10px] text-zinc-500">เล่นจำลอง {arcadeOverview.todayStats.practicePlays} รอบ</div>
                 </div>
                 <div className="rounded-2xl bg-black/35 border border-white/10 p-3">
                   <div className="text-[11px] text-zinc-400">เครดิตที่แจกวันนี้</div>
@@ -5718,7 +5718,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         </div>
                         <div className="flex items-center gap-2 font-mono">
                           {p.rewardType === 'practice' ? (
-                            <span className="text-zinc-500">ทดลองเล่น</span>
+                            <span className="text-zinc-500">เล่นจำลอง</span>
                           ) : p.rewardCode ? (
                             <span className="text-amber-300">{p.rewardCode}</span>
                           ) : (

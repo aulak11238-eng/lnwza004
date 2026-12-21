@@ -836,7 +836,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
         ) : !auth?.authenticated && arcadeConfig.requireLoginForRewards ? (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-2.5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">
             <span>
-              <strong>โหมดทดลองเล่น:</strong> เข้าสู่ระบบ Discord ก่อนเล่นเพื่อรับเงินเข้ากระเป๋าและคูปองส่วนลดข้ามเครื่อง
+              <strong>โหมดจำลอง:</strong> เล่นได้เลย แต่ยังไม่มีเงินจริงเข้ากระเป๋าและไม่ได้คูปองจริง เข้าสู่ระบบ Discord ก่อนเล่นเพื่อรับเงินและคูปองส่วนลดข้ามเครื่อง
             </span>
             <button
               type="button"

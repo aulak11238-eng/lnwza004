@@ -33,6 +33,16 @@ const panelBannerUrl = (env = process.env) => freeImages?.PANEL_BANNER_URL || pu
 // แหล่งที่มาและเครดิตดูที่ lib/animatedEmoji.js
 const ANIMATED_CAT_EMOJI_URL = 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif';
 const panelThumbnailUrl = () => ANIMATED_CAT_EMOJI_URL;
+// อิโมจิตั๋วเคลื่อนไหวต้นฉบับจาก Google Noto Animated Emoji ชุดเดียวกัน
+// ใช้เป็นรูปย่อแผงเปิดตั๋ว สัญญาอนุญาต CC BY 4.0 เครดิตอยู่ในทะเบียนรูป
+const ANIMATED_TICKET_EMOJI_URL = 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.gif';
+const ticketPanelThumbnailUrl = () => ANIMATED_TICKET_EMOJI_URL;
+// รูปใหญ่ประจำแผงแต่ละใบจากทะเบียนกลาง แผงตั๋วใช้ภาพโต๊ะช่วยเหลือ
+// โหลดทะเบียนไม่ได้ตกไปรูปหัวแผงเดิม ไม่ปล่อยแผงไม่มีรูป
+const panelImageUrl = (panel, env = process.env) =>
+    freeImages?.panelImageUrl?.(panel, 1200, 400) || panelBannerUrl(env);
+const ticketPanelImageUrl = (env = process.env) =>
+    freeImages?.TICKET_PANEL_IMAGE_URL || panelImageUrl('ticket', env);
 
 // พาธรูปของเว็บเราเอง แปลงเป็นลิงก์ที่ Discord โหลดได้จริงเสมอ
 // คืน null เมื่อเป็นรูปของเว็บเราแต่ใช้ไม่ได้ ให้ชั้นแผงตกไปรูปสำรอง
@@ -124,4 +134,4 @@ const BalanceEmbed = (user, balance) => new EmbedBuilder().setColor(config.Color
     .setAuthor({ name: user.username, iconURL: user.displayAvatarURL() })
     .setDescription(`\`\`ยอดเงิน ${balance.toFixed(2)} บ.\`\``);
 
-module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, PANEL_BANNER_PATH, PANEL_THUMBNAIL_PATH };
+module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ANIMATED_TICKET_EMOJI_URL, PANEL_BANNER_PATH, PANEL_THUMBNAIL_PATH };
