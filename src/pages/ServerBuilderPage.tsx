@@ -784,6 +784,9 @@ export function ServerBuilderPage() {
       : CURATED_SERVER_BLUEPRINTS.filter(p => p.category === presetCategory);
 
   const totalChannels = blueprint.cats.reduce((s, c) => s + c.chs.length, 0);
+  const deployPercent = deployJob
+    ? Math.min(100, Math.max(0, Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)))
+    : 0;
   const blueprintDiff = liveGuildSnapshot ? computeBlueprintDiff(blueprint, liveGuildSnapshot) : null;
 
   return (
@@ -820,18 +823,21 @@ export function ServerBuilderPage() {
         >
           <input
             type="text"
+            autoComplete="off"
+            aria-label="บอกแนวเซิร์ฟที่อยากได้"
             value={blueprintPrompt}
             onChange={e => setBlueprintPrompt(e.target.value)}
-            placeholder="เช่น ร้านขายคีย์ ห้องรีวิว"
+            placeholder="เช่น ร้านขายคีย์ ห้องรีวิว…"
             className="flex-1 min-w-0 bg-transparent border-0 outline-none px-2 py-2 text-sm text-white placeholder:text-zinc-400"
           />
           <button
             type="submit"
             disabled={generatingBlueprint}
+            aria-busy={generatingBlueprint}
             className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             <Wand2 className="w-4 h-4" />
-            <span>{generatingBlueprint ? 'กำลังจัดโครง...' : 'สร้างโครงห้อง'}</span>
+            <span>{generatingBlueprint ? 'กำลังจัดโครง…' : 'สร้างโครงห้อง'}</span>
           </button>
         </form>
 
@@ -849,7 +855,7 @@ export function ServerBuilderPage() {
                   value={blueprint.themeColor || '#e12d84'}
                   onChange={e => setBlueprint(prev => ({ ...prev, themeColor: e.target.value }))}
                   aria-label="สีธีมเซิร์ฟเวอร์"
-                  className="w-6 h-6 rounded-full bg-transparent border border-white/20 cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-transparent border border-white/20 cursor-pointer shrink-0"
                 />
               </label>
             </div>
@@ -860,8 +866,9 @@ export function ServerBuilderPage() {
                   <button
                     key={c.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setPresetCategory(c.id)}
-                    className={`relative px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    className={`relative min-h-[40px] px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
                       active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
@@ -890,6 +897,7 @@ export function ServerBuilderPage() {
                 <button
                   key={p.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => {
                     setActivePreset(p.id);
                     setBlueprint(JSON.parse(JSON.stringify(p.blueprint)));
@@ -927,6 +935,7 @@ export function ServerBuilderPage() {
                   <button
                     key={st.id}
                     type="button"
+                    aria-pressed={decorStyle === st.id}
                     onClick={() => handleApplyDecor(st.id, smallCapsEnabled)}
                     className={`text-left rounded-xl px-3 py-2 border transition-colors cursor-pointer space-y-0.5 ${
                       decorStyle === st.id
@@ -947,8 +956,9 @@ export function ServerBuilderPage() {
                     <button
                       key={pal.id}
                       type="button"
+                      aria-pressed={paletteId === pal.id}
                       onClick={() => handleApplyColorPalette(pal.id)}
-                      className={`px-2.5 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                      className={`min-h-[40px] px-3 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                         paletteId === pal.id
                           ? 'bg-white/14 border-white/35 text-white'
                           : 'hover:bg-white/[0.06] border-white/10 text-zinc-300'
@@ -957,6 +967,7 @@ export function ServerBuilderPage() {
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: pal.themeColor }}
+                        aria-hidden="true"
                       />
                       <span>{pal.label}</span>
                     </button>
@@ -988,10 +999,12 @@ export function ServerBuilderPage() {
             <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
               <input
                 type="text"
+                autoComplete="off"
+                aria-label="ชื่อแบบโครงเซิร์ฟที่จะบันทึก"
                 value={blueprintSaveName}
                 onChange={e => setBlueprintSaveName(e.target.value)}
-                placeholder="ตั้งชื่อแบบเพื่อบันทึก..."
-                className="glass-input rounded-full px-3.5 py-1.5 text-xs w-full sm:w-52"
+                placeholder="ตั้งชื่อแบบเพื่อบันทึก…"
+                className="glass-input min-w-0 rounded-full px-3.5 py-1.5 text-xs w-full sm:w-52"
               />
               <button
                 type="button"
@@ -1097,7 +1110,8 @@ export function ServerBuilderPage() {
                 <input
                   type="file"
                   accept="application/json,.json"
-                  className="hidden"
+                  aria-label="นำเข้าแบบโครงเซิร์ฟจากไฟล์ JSON"
+                  className="sr-only"
                   onChange={e => {
                     const file = e.target.files?.[0];
                     handleImportBlueprintJson(file);
@@ -1507,6 +1521,7 @@ export function ServerBuilderPage() {
             ) : (
               <div className="space-y-3">
                 <select
+                  aria-label="เลือกเซิร์ฟเวอร์ที่จะสร้างโครงสร้าง"
                   value={selectedGuildId}
                   onChange={e => setSelectedGuildId(e.target.value)}
                   disabled={!authChecked}
@@ -1529,11 +1544,12 @@ export function ServerBuilderPage() {
                   <button
                     type="button"
                     disabled={auditing}
+                    aria-busy={auditing}
                     onClick={handleAuditGuild}
                     className="btn-glass py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>{auditing ? 'กำลังตรวจ...' : 'ตรวจสุขภาพเซิร์ฟ'}</span>
+                    <span>{auditing ? 'กำลังตรวจ…' : 'ตรวจสุขภาพเซิร์ฟ'}</span>
                   </button>
                   <button
                     type="button"
@@ -1563,6 +1579,7 @@ export function ServerBuilderPage() {
                 <button
                   type="button"
                   disabled={deploying}
+                  aria-busy={deploying}
                   onClick={() => {
                     if (!selectedGuildId) {
                       openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนส่งโครงสร้างเข้า Discord');
@@ -1574,7 +1591,7 @@ export function ServerBuilderPage() {
                   className="btn-glow-white w-full py-2.5 px-4 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {deploying ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
-                  <span>{deploying ? 'กำลังสร้างใน Discord...' : 'สร้างโครงสร้างนี้เข้า Discord'}</span>
+                  <span>{deploying ? 'กำลังสร้างใน Discord…' : 'สร้างโครงสร้างนี้เข้า Discord'}</span>
                 </button>
 
                 {(deployJob || deployStatus) && (
@@ -1583,16 +1600,16 @@ export function ServerBuilderPage() {
                       <span className="text-zinc-200 font-semibold truncate">{deployStatus}</span>
                       {deployJob && (
                         <span className="font-mono tabular-nums text-emerald-300 font-bold shrink-0">
-                          {Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)}%
+                          {deployPercent}%
                         </span>
                       )}
                     </div>
                     {deployJob && (
                       <>
-                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-label="ความคืบหน้าการสร้างโครงสร้าง" aria-valuemin={0} aria-valuemax={100} aria-valuenow={deployPercent}>
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-300 transition-[width]"
-                            style={{ width: `${Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)}%` }}
+                            className="h-full w-full origin-left rounded-full bg-gradient-to-r from-emerald-400 to-sky-300 transition-transform"
+                            style={{ transform: `scaleX(${deployPercent / 100})` }}
                           />
                         </div>
                         {deployJob.logs.length > 0 && (

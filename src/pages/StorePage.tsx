@@ -611,6 +611,14 @@ export function StorePage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [decosProducts]);
 
+  const decosCollectionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of decosProducts) {
+      if (item.collection) counts.set(item.collection, (counts.get(item.collection) || 0) + 1);
+    }
+    return counts;
+  }, [decosProducts]);
+
   const filteredDecosProducts = useMemo(() => {
     return decosProducts.filter(item => {
       if (decosTypeFilter !== 'all' && item.type !== decosTypeFilter) return false;
@@ -632,10 +640,10 @@ export function StorePage() {
     });
   }, [products, category, query]);
 
-  const favoriteProducts = useMemo(
-    () => products.filter(p => favorites.includes(p.id)),
-    [products, favorites]
-  );
+  const favoriteProducts = useMemo(() => {
+    const favoriteIds = new Set(favorites);
+    return products.filter(p => favoriteIds.has(p.id));
+  }, [products, favorites]);
 
   const handleSubmitReview = async () => {
     if (!revOrderRef.trim() || !revComment.trim()) {
@@ -1087,7 +1095,7 @@ export function StorePage() {
             type="button"
             onClick={() => setAnnouncementDismissed(true)}
             aria-label="ปิดประกาศหน้าร้าน"
-            className="text-zinc-400 hover:text-white p-1 cursor-pointer shrink-0"
+            className="inline-flex w-9 h-9 -mr-1.5 items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1163,14 +1171,16 @@ export function StorePage() {
                   setQuery(e.target.value);
                   if (tab !== 'catalog') setTab('catalog');
                 }}
-                placeholder="ค้นหาสินค้า คีย์ หรือบริการ..."
+                placeholder="ค้นหาสินค้า คีย์ หรือบริการ…"
+                aria-label="ค้นหาสินค้า คีย์ หรือบริการ"
+                autoComplete="off"
                 className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-1.5 sm:py-2 pr-2"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
-                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
                 >
                   ล้าง
                 </button>
@@ -1180,7 +1190,7 @@ export function StorePage() {
             {query.trim() && (
               <p className="text-xs text-zinc-300" role="status">
                 {loading
-                  ? 'กำลังค้นหา...'
+                  ? 'กำลังค้นหา…'
                   : filteredProducts.length > 0
                     ? `พบ ${filteredProducts.length} รายการสำหรับ "${query.trim()}"`
                     : `ไม่พบ "${query.trim()}" ลองคำอื่น เช่น คีย์ แพ็ก AI จัดเซิร์ฟ`}
@@ -1363,8 +1373,9 @@ export function StorePage() {
                     key={f.id}
                     type="button"
                     data-active={decosTypeFilter === f.id}
+                    aria-pressed={decosTypeFilter === f.id}
                     onClick={() => setDecosTypeFilter(f.id)}
-                    className="tactile-btn px-3.5 py-2 text-[13px] font-bold"
+                    className="tactile-btn min-h-[40px] px-3.5 py-2 text-[13px] font-bold"
                   >
                     {f.label}
                   </button>
@@ -1376,7 +1387,7 @@ export function StorePage() {
                     type="button"
                     aria-pressed={decosCollectionFilter === 'all'}
                     onClick={() => setDecosCollectionFilter('all')}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    className={`shrink-0 min-h-[40px] rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                       decosCollectionFilter === 'all'
                         ? 'bg-white text-zinc-950 border border-white'
                         : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
@@ -1385,7 +1396,7 @@ export function StorePage() {
                     ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length} ชิ้น)`}
                   </button>
                   {decosCollections.map(col => {
-                    const count = decosProducts.filter(item => item.collection === col).length;
+                    const count = decosCollectionCounts.get(col) || 0;
                     const active = decosCollectionFilter === col;
                     return (
                       <button
@@ -1393,7 +1404,7 @@ export function StorePage() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => setDecosCollectionFilter(col)}
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                        className={`shrink-0 min-h-[40px] rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
                           active
                             ? 'bg-white text-zinc-950 border border-white'
                             : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
@@ -1663,8 +1674,9 @@ export function StorePage() {
                     <button
                       type="button"
                       onClick={() => toggleFavorite(product.id)}
-                      aria-label={`บันทึก ${product.title} ในรายการโปรด`}
-                      className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      aria-pressed={isFav}
+                      aria-label={isFav ? `เอา ${product.title} ออกจากรายการโปรด` : `บันทึก ${product.title} ในรายการโปรด`}
+                      className={`absolute top-2.5 right-2.5 w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                         isFav
                           ? 'bg-rose-500 text-white'
                           : 'bg-black/45 text-zinc-200 hover:bg-black/70'
@@ -1713,6 +1725,8 @@ export function StorePage() {
                           <button
                             type="button"
                             disabled={restockBusyId === product.id}
+                            aria-pressed={isAlertSubscribed}
+                            aria-busy={restockBusyId === product.id}
                             onClick={() => handleToggleRestockAlert(product)}
                             className={`px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                               isAlertSubscribed
@@ -1766,10 +1780,10 @@ export function StorePage() {
                       : 'สะสมยอดเพื่อรับส่วนลดถาวร'}
                   </div>
                 </div>
-                <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden" role="progressbar" aria-label="ความคืบหน้าระดับสมาชิก" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(loyaltyProfile.progressPercent)}>
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-300 transition-[width]"
-                    style={{ width: `${loyaltyProfile.progressPercent}%` }}
+                    className="h-full w-full origin-left rounded-full bg-gradient-to-r from-rose-400 to-amber-300 transition-transform"
+                    style={{ transform: `scaleX(${Math.min(100, Math.max(0, loyaltyProfile.progressPercent)) / 100})` }}
                   />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-300 font-mono tabular-nums">
@@ -1955,18 +1969,23 @@ export function StorePage() {
               <div className="flex gap-2">
                 <input
                   type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="ลิงก์ซองอั่งเปา TrueMoney"
                   value={topupVoucher}
                   onChange={e => setTopupVoucher(e.target.value)}
-                  placeholder="วางลิงก์ซอง TrueMoney..."
-                  className="glass-input flex-1 rounded-full px-4 py-2.5 text-xs"
+                  placeholder="วางลิงก์ซอง TrueMoney…"
+                  className="glass-input flex-1 min-w-0 rounded-full px-4 py-2.5 text-xs"
                 />
                 <button
                   type="button"
                   disabled={topupBusy}
+                  aria-busy={topupBusy}
                   onClick={handleTopupWallet}
                   className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  {topupBusy ? 'กำลังเติม...' : 'เติมเงิน'}
+                  {topupBusy ? 'กำลังเติม…' : 'เติมเงิน'}
                 </button>
               </div>
             </div>
@@ -1976,17 +1995,23 @@ export function StorePage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="เลขออเดอร์"
                   value={lookupRef}
                   onChange={e => setLookupRef(e.target.value)}
-                  placeholder="เลขออเดอร์ เช่น MV-..."
-                  className="glass-input rounded-full px-4 py-2.5 text-xs font-mono"
+                  placeholder="เลขออเดอร์ เช่น MV-…"
+                  className="glass-input min-w-0 rounded-full px-4 py-2.5 text-xs font-mono"
                 />
                 <input
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="รหัสใบเสร็จ"
                   value={lookupSecret}
                   onChange={e => setLookupSecret(e.target.value)}
                   placeholder="รหัสใบเสร็จ (Receipt Secret)"
-                  className="glass-input rounded-full px-4 py-2.5 text-xs font-mono"
+                  className="glass-input min-w-0 rounded-full px-4 py-2.5 text-xs font-mono"
                 />
               </div>
               <button
@@ -2081,7 +2106,7 @@ export function StorePage() {
                           type="button"
                           aria-label={`ลบเลขออเดอร์ ${item.ref}`}
                           onClick={() => setRecentOrders(removeRecentOrderRef(item.ref))}
-                          className="text-zinc-500 hover:text-rose-300 p-1 cursor-pointer shrink-0"
+                          className="inline-flex w-9 h-9 items-center justify-center rounded-full text-zinc-500 hover:text-rose-300 hover:bg-white/10 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2109,6 +2134,8 @@ export function StorePage() {
                   <input
                     type="text"
                     readOnly
+                    aria-label="ลิงก์ชวนเพื่อนของคุณ"
+                    onFocus={e => e.currentTarget.select()}
                     value={`${typeof window !== 'undefined' ? window.location.origin : ''}/store?ref=${referralProfile.code}`}
                     className="glass-input flex-1 min-w-[180px] rounded-full px-3.5 py-1.5 text-[11px] font-mono text-sky-100"
                   />
@@ -3033,6 +3060,9 @@ export function StorePage() {
             <div className="space-y-3 text-xs">
               <input
                 type="text"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="เลขออเดอร์ที่ชำระแล้ว"
                 value={revOrderRef}
                 onChange={e => setRevOrderRef(e.target.value.toUpperCase())}
                 placeholder="เลขออเดอร์ที่ชำระแล้ว เช่น MV-A1B2C3"
@@ -3040,6 +3070,9 @@ export function StorePage() {
               />
               <input
                 type="text"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="รหัสใบเสร็จ"
                 value={revSecret}
                 onChange={e => setRevSecret(e.target.value)}
                 placeholder="รหัสใบเสร็จ (Receipt Secret)"
@@ -3047,6 +3080,8 @@ export function StorePage() {
               />
               <input
                 type="text"
+                autoComplete="nickname"
+                aria-label="ชื่อที่จะแสดงในรีวิว"
                 value={revAuthor}
                 onChange={e => setRevAuthor(e.target.value)}
                 placeholder="ชื่อที่จะแสดงในรีวิว (เว้นว่างได้)"
@@ -3059,8 +3094,10 @@ export function StorePage() {
                     <button
                       key={n}
                       type="button"
+                      aria-label={`ให้ ${n} ดาว`}
+                      aria-pressed={revRating === n}
                       onClick={() => setRevRating(n)}
-                      className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                      className={`w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                         revRating >= n ? 'text-amber-300' : 'text-zinc-600'
                       }`}
                     >
@@ -3071,19 +3108,21 @@ export function StorePage() {
               </div>
               <textarea
                 rows={3}
+                aria-label="ข้อความรีวิว"
                 value={revComment}
                 onChange={e => setRevComment(e.target.value)}
-                placeholder="บอกเล่าประสบการณ์หลังใช้งานสินค้าหรือบริการ..."
+                placeholder="บอกเล่าประสบการณ์หลังใช้งานสินค้าหรือบริการ…"
                 className="glass-input w-full rounded-2xl p-3.5"
               />
             </div>
             <button
               type="button"
               disabled={revSubmitting}
+              aria-busy={revSubmitting}
               onClick={handleSubmitReview}
               className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
             >
-              {revSubmitting ? 'กำลังส่งรีวิว...' : 'ยืนยันส่งรีวิว'}
+              {revSubmitting ? 'กำลังส่งรีวิว…' : 'ยืนยันส่งรีวิว'}
             </button>
           </div>
         </div>
@@ -3163,18 +3202,20 @@ export function StorePage() {
               </div>
               <textarea
                 rows={3}
+                aria-label="อธิบายปัญหาที่พบ"
                 value={claimReason}
                 onChange={e => setClaimReason(e.target.value)}
-                placeholder="อธิบายปัญหาที่พบ เช่น คีย์ใช้งานไม่ได้ / ยศหลุดก่อนกำหนด..."
+                placeholder="อธิบายปัญหาที่พบ เช่น คีย์ใช้งานไม่ได้ / ยศหลุดก่อนกำหนด…"
                 className="glass-input w-full rounded-2xl p-3.5"
               />
               <label className="btn-glass w-full py-2.5 px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                <span>{claimUploading ? 'กำลังอัปโหลด...' : claimProofUrl ? 'เปลี่ยนภาพหลักฐานแล้ว ✓' : 'แนบภาพหลักฐาน (ถ้ามี)'}</span>
+                <span>{claimUploading ? 'กำลังอัปโหลด…' : claimProofUrl ? 'เปลี่ยนภาพหลักฐานแล้ว ✓' : 'แนบภาพหลักฐาน (ถ้ามี)'}</span>
                 <input
                   type="file"
                   accept="image/*"
-                  className="hidden"
+                  aria-label="แนบภาพหลักฐาน"
+                  className="sr-only"
                   onChange={e => {
                     handleUploadClaimProof(e.target.files?.[0] || null);
                     e.currentTarget.value = '';
@@ -3185,10 +3226,11 @@ export function StorePage() {
             <button
               type="button"
               disabled={claimSubmitting}
+              aria-busy={claimSubmitting}
               onClick={handleSubmitWarrantyClaim}
               className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
             >
-              {claimSubmitting ? 'กำลังส่งคำขอ...' : 'ยืนยันส่งคำขอเคลม'}
+              {claimSubmitting ? 'กำลังส่งคำขอ…' : 'ยืนยันส่งคำขอเคลม'}
             </button>
           </div>
         </div>

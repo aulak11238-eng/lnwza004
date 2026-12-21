@@ -20,12 +20,41 @@ interface ShopPage {
   shareUrl?: string;
 }
 
+const NUMBER_TH = new Intl.NumberFormat('th-TH');
+const DATE_TIME_TH = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+
+function ProductCard({ product: p, badge, onBuy }: { product: ShopProduct; badge?: string; onBuy: (p: ShopProduct) => void }) {
+  return (
+    <article className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-2 min-w-0">
+      {p.image ? <img src={p.image} alt={p.title} width={800} height={600} className="w-full aspect-[4/3] object-cover rounded-2xl" loading="lazy" /> : null}
+      {badge && <div className="text-[10px] font-extrabold text-rose-300 inline-flex items-center gap-1"><Flame className="w-3 h-3" aria-hidden="true" />{badge}</div>}
+      <h3 className="text-sm font-extrabold text-white break-words">{p.title}</h3>
+      {p.description && <p className="text-xs text-zinc-400 leading-relaxed line-clamp-3 break-words">{p.description}</p>}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <div className="font-mono tabular-nums font-extrabold text-white">฿{NUMBER_TH.format(Number(p.price))}</div>
+        <button type="button" onClick={() => onBuy(p)} aria-label={`ซื้อ ${p.title}`}
+          className="btn-glass min-h-[40px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+          <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" /> ซื้อ
+        </button>
+      </div>
+      {typeof p.soldCount === 'number' && p.soldCount > 0 && (
+        <div className="text-[11px] text-zinc-500">ขายแล้ว {NUMBER_TH.format(p.soldCount)} ชิ้น จากออเดอร์จริง</div>
+      )}
+      {p.dropEndsAt && (
+        <div className="text-[11px] text-amber-200 inline-flex items-center gap-1">
+          <Timer className="w-3 h-3" aria-hidden="true" /> drop ถึง {DATE_TIME_TH.format(new Date(p.dropEndsAt))}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export function PublicShopPage({ slug }: { slug: string }) {
   const { addToCart, showToast, navigate } = useApp();
   const [page, setPage] = useState<ShopPage | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const ref = new URLSearchParams(window.location.search).get('ref') || '';
+  const [ref] = useState(() => new URLSearchParams(window.location.search).get('ref') || '');
 
   useEffect(() => {
     let alive = true;
@@ -44,7 +73,7 @@ export function PublicShopPage({ slug }: { slug: string }) {
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-3">
         <h1 className="text-xl font-extrabold text-white">ไม่พบหน้าร้านนี้</h1>
         <p className="text-sm text-zinc-400">{error || 'ลิงก์อาจเปลี่ยนหรือร้านปิดชั่วคราว'}</p>
-        <button type="button" onClick={() => navigate('store')} className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer">ไปหน้าร้านหลัก</button>
+        <button type="button" onClick={() => navigate('store')} className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-bold cursor-pointer">ไปหน้าร้านหลัก</button>
       </div>
     );
   }
@@ -75,51 +104,27 @@ export function PublicShopPage({ slug }: { slug: string }) {
     showToast(`เพิ่ม ${p.title} ลงตะกร้าแล้ว`, 'success');
   };
 
-  const card = (p: ShopProduct, badge?: string) => (
-    <article key={p.id} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-2 min-w-0">
-      {p.image ? <img src={p.image} alt={p.title} className="w-full aspect-[4/3] object-cover rounded-2xl" loading="lazy" /> : null}
-      {badge && <div className="text-[10px] font-extrabold text-rose-300 inline-flex items-center gap-1"><Flame className="w-3 h-3" />{badge}</div>}
-      <h3 className="text-sm font-extrabold text-white">{p.title}</h3>
-      {p.description && <p className="text-xs text-zinc-400 leading-relaxed line-clamp-3">{p.description}</p>}
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <div className="font-mono font-extrabold text-white">฿{Number(p.price).toLocaleString('th-TH')}</div>
-        <button type="button" onClick={() => buy(p)}
-          className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
-          <ShoppingBag className="w-3.5 h-3.5" /> ซื้อ
-        </button>
-      </div>
-      {typeof p.soldCount === 'number' && p.soldCount > 0 && (
-        <div className="text-[11px] text-zinc-500">ขายแล้ว {p.soldCount.toLocaleString('th-TH')} ชิ้น จากออเดอร์จริง</div>
-      )}
-      {p.dropEndsAt && (
-        <div className="text-[11px] text-amber-200 inline-flex items-center gap-1">
-          <Timer className="w-3 h-3" /> drop ถึง {new Date(p.dropEndsAt).toLocaleString('th-TH')}
-        </div>
-      )}
-    </article>
-  );
-
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
       <header className="glass-panel rounded-[28px] p-6 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            {profile.avatarUrl && <img src={profile.avatarUrl} alt="" className="w-14 h-14 rounded-2xl object-cover border border-white/15" />}
+            {profile.avatarUrl && <img src={profile.avatarUrl} alt="" width={56} height={56} className="w-14 h-14 rounded-2xl object-cover border border-white/15 shrink-0" />}
             <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-1.5">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-1.5 break-words">
                 {profile.displayName || profile.name}
                 {profile.verified && <BadgeCheck className="w-5 h-5 text-[#5865F2]" aria-label="ร้านยืนยันแล้ว" />}
               </h1>
               <div className="text-xs text-zinc-400">/shop/{profile.slug}</div>
               {avg !== null && reviewCount > 0 ? (
                 <div className="text-xs text-amber-200 inline-flex items-center gap-1 mt-1">
-                  <Star className="w-3.5 h-3.5 fill-current" /> {avg.toFixed(1)} จาก {reviewCount.toLocaleString('th-TH')} รีวิวจริง
+                  <Star className="w-3.5 h-3.5 fill-current" /> {avg.toFixed(1)} จาก {NUMBER_TH.format(reviewCount)} รีวิวจริง
                 </div>
               ) : <div className="text-xs text-zinc-500 mt-1">ยังไม่มีรีวิวจากออเดอร์จริง</div>}
             </div>
           </div>
           <button type="button" onClick={() => void share()}
-            className="btn-glass px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+            className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
             <Share2 className="w-3.5 h-3.5" /> แชร์ร้าน
           </button>
         </div>
@@ -128,8 +133,8 @@ export function PublicShopPage({ slug }: { slug: string }) {
           <div className="flex flex-wrap gap-2">
             {(page.publicCoupons || page.coupons || []).map(c => (
               <button key={c.code} type="button"
-                onClick={() => { void navigator.clipboard.writeText(c.code).then(() => showToast(`คัดลอกคูปอง ${c.code} แล้ว`, 'success')); }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-xs font-bold text-emerald-100 cursor-pointer">
+                onClick={() => { void navigator.clipboard.writeText(c.code).then(() => showToast(`คัดลอกคูปอง ${c.code} แล้ว`, 'success')).catch(() => showToast(`คัดลอกไม่สำเร็จ พิมพ์โค้ด ${c.code} เองได้เลย`, 'warn')); }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-bold text-emerald-100 cursor-pointer">
                 <TicketPercent className="w-3.5 h-3.5" /> {c.code}{c.labelTh ? ` · ${c.labelTh}` : ''} <Copy className="w-3 h-3" />
               </button>
             ))}
@@ -143,19 +148,19 @@ export function PublicShopPage({ slug }: { slug: string }) {
       {!!drops.length && (
         <section aria-label="Live drop" className="space-y-3">
           <h2 className="text-base font-extrabold text-white">Live drop ตอนนี้</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{drops.map(p => card(p, 'LIVE DROP'))}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{drops.map(p => <ProductCard key={p.id} product={p} badge="LIVE DROP" onBuy={buy} />)}</div>
         </section>
       )}
       {!!best.length && (
         <section aria-label="สินค้าขายดี" className="space-y-3">
           <h2 className="text-base font-extrabold text-white">สินค้าขายดีจากออเดอร์จริง</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{best.map(p => card(p, 'ขายดี'))}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{best.map(p => <ProductCard key={p.id} product={p} badge="ขายดี" onBuy={buy} />)}</div>
         </section>
       )}
       <section aria-label="สินค้าทั้งหมด" className="space-y-3">
         <h2 className="text-base font-extrabold text-white">สินค้าทั้งหมด</h2>
         {products.length
-          ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{products.map(p => card(p))}</div>
+          ? <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{products.map(p => <ProductCard key={p.id} product={p} onBuy={buy} />)}</div>
           : <p className="text-sm text-zinc-400">ร้านนี้ยังไม่มีสินค้าพร้อมขาย</p>}
       </section>
 
@@ -165,7 +170,7 @@ export function PublicShopPage({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {reviewList.slice(0, 8).map((r, i) => (
               <blockquote key={i} className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-1">
-                <div className="text-amber-300 text-xs">{'★'.repeat(Math.max(0, Math.min(5, Math.round(r.rating))))}</div>
+                <div className="text-amber-300 text-xs" role="img" aria-label={`คะแนน ${Math.max(0, Math.min(5, Math.round(r.rating)))} จาก 5 ดาว`}>{'★'.repeat(Math.max(0, Math.min(5, Math.round(r.rating))))}</div>
                 <p className="text-sm text-zinc-200 leading-relaxed">{r.text || r.comment || ''}</p>
               </blockquote>
             ))}

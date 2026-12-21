@@ -1,4 +1,4 @@
-import { useState} from 'react';
+import { useEffect, useRef, useState} from 'react';
 import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2, X, ZoomIn} from 'lucide-react';
 
 /**
@@ -162,6 +162,19 @@ const [templateId, setTemplateId] = useState(DEMO_TEMPLATES[0].id);
 const [scenario, setScenario] = useState<DemoScenario>('structure');
 const [panelReply, setPanelReply] = useState('');
 const [zoomCard, setZoomCard] = useState(false);
+const revealTimer = useRef<number | undefined>(undefined);
+
+useEffect(() => () => window.clearTimeout(revealTimer.current), []);
+
+// ภาพขยายกด Esc ปิดได้ ไม่ต้องเล็งปุ่มปิดอย่างเดียว
+useEffect(() => {
+if (!zoomCard) return;
+const onKeyDown = (e: KeyboardEvent) => {
+if (e.key === 'Escape') setZoomCard(false);
+};
+window.addEventListener('keydown', onKeyDown);
+return () => window.removeEventListener('keydown', onKeyDown);
+}, [zoomCard]);
 
 const template = DEMO_TEMPLATES.find(t => t.id === templateId)?? DEMO_TEMPLATES[0];
 
@@ -169,7 +182,8 @@ const openPack = () => {
 const next = drawCat();
 setRevealing(true);
 setCard(next);
-window.setTimeout(() => setRevealing(false), 650);
+window.clearTimeout(revealTimer.current);
+revealTimer.current = window.setTimeout(() => setRevealing(false), 650);
 setOpened(count => count + 1);
 setBestRank(rank => Math.max(rank, next.rarityRank));
 };
@@ -207,7 +221,7 @@ aria-live="polite"
 {card? (
 <>
 <button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-xl">
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} width={600} height={840} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition-[transform,filter] duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
 <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white"><ZoomIn className="w-3 h-3" />ขยาย</span>
 </button>
 <div className="text-base font-bold text-white">{card.name}</div>
@@ -218,7 +232,7 @@ aria-live="polite"
 </>
 ): (
 <>
-<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg" />
+<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" width={600} height={840} className="img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg" />
 <div className="text-base font-bold text-white">ยังไม่ได้เปิดซอง</div>
 <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-[300px]">
 สุ่มชมภาพการ์ดต้นฉบับ 24 แบบจากชุดลูมาดริฟต์
@@ -260,7 +274,7 @@ type="button"
 role="tab"
 aria-selected={scenario === tab.id}
 onClick={() => setScenario(tab.id)}
-className={`relative px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+className={`relative min-h-[40px] px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
 scenario === tab.id ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
 }`}
 >
@@ -282,7 +296,7 @@ type="button"
 role="tab"
 aria-selected={templateId === tpl.id}
 onClick={() => setTemplateId(tpl.id)}
-className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
 templateId === tpl.id
 ? 'bg-white text-zinc-950'
 : 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'
@@ -298,7 +312,7 @@ templateId === tpl.id
 {template.prompt}
 </p>
 <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-white/10 pb-2.5">
-<img src="/brand/meovv-avatar.svg" alt="" className="h-6 w-6 rounded-lg shrink-0" />
+<img src="/brand/meovv-avatar.svg" alt="" width={24} height={24} className="h-6 w-6 rounded-lg shrink-0" />
 <span>{template.serverName}</span>
 </div>
 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -341,7 +355,7 @@ className="inline-flex items-center gap-1.5 text-xs text-zinc-300"
 <p className="text-xs text-zinc-300 leading-relaxed">สมาชิกกดปุ่มได้เอง ไม่ต้องพิมพ์คำสั่ง ลองกดดูข้อความตอบกลับ</p>
 <div className="flex flex-wrap gap-2">
 {PANEL_BUTTONS.map(btn => (
-<button key={btn.id} type="button" onClick={() => setPanelReply(btn.reply)} className="rounded-lg bg-[#5865F2] hover:bg-[#4752c4] px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors">
+<button key={btn.id} type="button" aria-pressed={panelReply === btn.reply} onClick={() => setPanelReply(btn.reply)} className="min-h-[40px] rounded-lg bg-[#5865F2] hover:bg-[#4752c4] px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors">
 {btn.label}
 </button>
 ))}
@@ -383,15 +397,15 @@ className="btn-glass w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-full text
 </div>
 
 {zoomCard && card && (
-<div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85 backdrop-blur-md" role="dialog" aria-label={`การ์ด ${card.name} ขนาดใหญ่`} onClick={() => setZoomCard(false)}>
+<div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={`การ์ด ${card.name} ขนาดใหญ่`} onClick={() => setZoomCard(false)}>
 <div className="relative w-full max-w-sm" onClick={e => e.stopPropagation()}>
 <span className="card-rarity-badge">{card.rarity}</span>
-<img src={card.image} alt={card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
+<img src={card.image} alt={card.name} width={600} height={840} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
 <div className="mt-3 text-center space-y-1">
 <div className="text-lg font-extrabold text-white">{card.name}</div>
 <p className="text-xs text-zinc-300 leading-relaxed">{card.blurb}</p>
 </div>
-<button type="button" onClick={() => setZoomCard(false)} aria-label="ปิดภาพขยาย" className="btn-glass absolute -top-3 -right-3 w-9 h-9 rounded-full flex items-center justify-center cursor-pointer">
+<button type="button" onClick={() => setZoomCard(false)} aria-label="ปิดภาพขยาย" className="btn-glass absolute -top-3 -right-3 w-10 h-10 rounded-full flex items-center justify-center cursor-pointer">
 <X className="w-4 h-4" />
 </button>
 </div>

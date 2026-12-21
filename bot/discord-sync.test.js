@@ -822,3 +822,273 @@ test('โฟลเดอร์สลิปส่วนตัวใช้โฟ�
         else process.env.MEOVV_PRIVATE_SLIPS_DIR = beforePrivate;
     }
 });
+
+// อาการจริงรุ่น 2.31.0: กดถัดไป/ตะกร้า/ใส่ตะกร้า/รีวิวในร้านแชทแล้ว
+// ข้อความไม่เปลี่ยน ต้นเหตุคือตอบรับ deferUpdate ก่อนแล้วเรียก update()
+// ทีหลัง ซึ่ง discord.js จริงปฏิเสธว่าตอบไปแล้ว ตัวจำลองเดิมไม่มี
+// deferUpdate เลยจับอาการนี้ไม่ได้ ตัวจำลองชุดนี้เลียนแบบ discord.js จริง:
+// ตอบรับแล้ว update/reply ซ้ำต้องพัง แก้ข้อความเดิมใช้ editReply เท่านั้น
+function realisticInteraction({ customId = '', userId = BUYER, channel, message = null, fields = {}, modal = false, id = '', editReplyFails = false }) {
+    const calls = {
+        deferUpdate: 0, deferReply: [], update: [], reply: [],
+        editReply: [], followUp: [], showModal: []
+    };
+    const interaction = {
+        id,
+        guildId: GUILD,
+        channel,
+        channelId: CHANNEL_ID,
+        message,
+        customId,
+        deferred: false,
+        replied: false,
+        user: { id: userId, username: userId === ADMIN ? 'admin' : 'buyer', bot: false },
+        guild: {
+            id: GUILD,
+            ownerId: ADMIN,
+            members: {
+                fetch: async memberId => ({ user: { id: String(memberId), username: 'member', bot: false } })
+            }
+        },
+        memberPermissions: {
+            has: perm => userId === ADMIN && perm === PermissionFlagsBits.Administrator
+        },
+        fields: { getTextInputValue: name => fields[name] || '' },
+        isChatInputCommand: () => false,
+        isButton: () => !modal,
+        isModalSubmit: () => modal,
+        isUserSelectMenu: () => false,
+        isStringSelectMenu: () => false,
+        deferUpdate: async () => {
+            if (interaction.deferred || interaction.replied) throw new Error('InteractionAlreadyReplied');
+            interaction.deferred = true;
+            calls.deferUpdate += 1;
+        },
+        deferReply: async payload => {
+            if (interaction.deferred || interaction.replied) throw new Error('InteractionAlreadyReplied');
+            interaction.deferred = true;
+            calls.deferReply.push(payload);
+        },
+        update: async payload => {
+            if (interaction.deferred || interaction.replied) throw new Error('InteractionAlreadyReplied');
+            interaction.replied = true;
+            calls.update.push(payload);
+            return payload;
+        },
+        reply: async payload => {
+            if (interaction.deferred || interaction.replied) throw new Error('InteractionAlreadyReplied');
+            interaction.replied = true;
+            calls.reply.push(payload);
+            return payload;
+        },
+        editReply: async payload => {
+            if (!interaction.deferred && !interaction.replied) throw new Error('InteractionNotReplied');
+            if (editReplyFails) throw new Error('Unknown Message');
+            interaction.replied = true;
+            calls.editReply.push(payload);
+            return payload;
+        },
+        followUp: async payload => {
+            if (!interaction.deferred && !interaction.replied) throw new Error('InteractionNotReplied');
+            calls.followUp.push(payload);
+            return payload;
+        },
+        showModal: async payload => { calls.showModal.push(payload); return payload; },
+        client: {
+            channels: { fetch: async () => channel },
+            users: { fetch: async memberId => ({ id: String(memberId), username: 'member', bot: false }) }
+        }
+    };
+    return { interaction, calls };
+}
+
+test('ร้านแชทกดจริง: ถัดไป ใส่ตะกร้า ตะกร้า รีวิว ตอบรับทันทีแล้วหน้าเปลี่ยนทุกปุ่ม', async () => {
+    const libs = await DiscordStoreV2.loadLibs();
+    assert.ok(libs, 'โหลดระบบร้านต้องสำเร็จ');
+    for (let i = 0; i < 12; i++) {
+        libs.store.upsertStockProduct({
+            id: `lane2_prod_${i}`, title: `สินค้าสายสอง ${i}`, category: 'digital',
+            price: 10 + i, unlimited: true, items: []
+        });
+    }
+    const buyer = '888888888888888888';
+    const channel = fakeChannel();
+    const ephemeralPanel = { id: '800000000000000090', flags: MessageFlags.Ephemeral };
+    const press = async customId => {
+        const made = realisticInteraction({ customId, userId: buyer, channel, message: ephemeralPanel });
+        await DiscordStoreV2.Handle(made.interaction);
+        return made.calls;
+    };
+
+    // กดถัดไปจากแผงเก่าสองใบติดกัน ต้องเดินจากหน้าปัจจุบันในที่เก็บจริง
+    // ไม่ใช่เลขหน้าที่ฝังอยู่ในข้อความเก่าใบเดิม
+    let calls = await press(`dsv2:page:${buyer}:next`);
+    assert.equal(calls.deferUpdate, 1, 'ต้องตอบรับทันทีก่อนโหลดข้อมูล');
+    assert.match(payloadText(calls.editReply[0]), /หน้า 2\//, 'กดถัดไปแล้วหน้าต้องเปลี่ยน');
+    assert.equal(calls.followUp.length, 0, 'ห้ามมีข้อความผิดพลาดตามหลัง');
+    calls = await press(`dsv2:page:${buyer}:next`);
+    assert.match(payloadText(calls.editReply[0]), /หน้า 3\//, 'กดถัดไปจากแผงเก่าอีกใบต้องเดินต่อจากหน้าปัจจุบัน');
+    // ปุ่มเก่าแบบเลขหน้า (แผงรุ่นก่อน) กดแล้วต้องไม่ย้อนไปเลขค้างในข้อความ
+    calls = await press(`dsv2:page:${buyer}:1`);
+    assert.match(payloadText(calls.editReply[0]), /หน้า 2\//, 'ปุ่มเก่าเลขหน้าต้องตีความเป็นทิศจากหน้าปัจจุบัน');
+
+    // ใส่ตะกร้าจากแผงเก่า กดซ้ำต้องเห็นจำนวนล่าสุดจากตะกร้าจริง
+    calls = await press(`dsv2:add:${buyer}:lane2_prod_0`);
+    assert.match(payloadText(calls.editReply[0]), /ตะกร้า \(1\)/, 'ใส่ตะกร้าแล้วปุ่มตะกร้าต้องโชว์จำนวนใหม่');
+    calls = await press(`dsv2:add:${buyer}:lane2_prod_0`);
+    assert.match(payloadText(calls.editReply[0]), /ตะกร้า \(2\)/, 'กดใส่ซ้ำจากแผงเก่าต้องนับต่อจากตะกร้าจริง');
+
+    calls = await press(`dsv2:cart:${buyer}:`);
+    assert.match(payloadText(calls.editReply[0]), /ตะกร้าของคุณ/);
+    assert.match(payloadText(calls.editReply[0]), /สินค้าสายสอง 0.*× 2/s, 'ตะกร้าต้องโชว์จำนวนล่าสุด');
+
+    calls = await press(`dsv2:reviews:${buyer}:`);
+    assert.match(payloadText(calls.editReply[0]), /รีวิวจากผู้ซื้อจริง/, 'กดรีวิวแล้วหน้าต้องเปลี่ยน');
+    assert.equal(calls.followUp.length, 0);
+});
+
+test('ร้านแชท: แก้ข้อความเดิมไม่ได้ ต้องส่งข้อความส่วนตัวใหม่สถานะล่าสุดพร้อมบอกสั้น ๆ', async () => {
+    const buyer = '888888888888888888';
+    const channel = fakeChannel();
+    const made = realisticInteraction({
+        customId: `dsv2:cart:${buyer}:`, userId: buyer, channel,
+        message: { id: '800000000000000091', flags: MessageFlags.Ephemeral },
+        editReplyFails: true
+    });
+    await DiscordStoreV2.Handle(made.interaction);
+    assert.equal(made.calls.deferUpdate, 1);
+    assert.ok(made.calls.followUp.length >= 2, 'ต้องมีข้อความบอกสั้น ๆ และแผงใหม่ตามหลัง');
+    assert.match(payloadText(made.calls.followUp[0]), /แผงเดิมแก้ไม่ได้/);
+    const panel = payloadText(made.calls.followUp[made.calls.followUp.length - 1]);
+    assert.match(panel, /ตะกร้าของคุณ/);
+    assert.match(panel, /สินค้าสายสอง 0.*× 2/s, 'แผงใหม่ต้องเป็นสถานะล่าสุดจากตะกร้าจริง');
+});
+
+test('ร้านแชท: ปุ่มเก่าบนข้อความส่วนตัวสถานะค้าง อ่านสถานะปัจจุบัน ไม่เปิดฟอร์มค้าง', async () => {
+    const libs = await DiscordStoreV2.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '999999999999999998';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'สินค้าทดสอบสายสอง',
+        price: 59, testModeOn: true, idempotencyKey: 'lane2-stale-panel'
+    });
+    assert.ok(created.ok, created.reason);
+    const ref = created.order.ref;
+    libs.testStore.submitTestSlip({ ref, guildId: GUILD, buyerId: buyer, slipNote: 'จำลอง', testModeOn: true });
+    const decided = libs.testStore.decideTestOrder({
+        ref, guildId: GUILD, approve: true, actorId: ADMIN, testModeOn: true
+    });
+    assert.ok(decided.ok, decided.reason);
+
+    const channel = fakeChannel();
+    // แผงเก่ายังโชว์ปุ่มส่งสลิปจำลอง ทั้งที่ใบอนุมัติไปแล้ว
+    const slipPress = realisticInteraction({
+        customId: `dsv2:test_slip:${buyer}:${ref}`, userId: buyer, channel,
+        message: { id: '800000000000000092', flags: MessageFlags.Ephemeral }
+    });
+    await DiscordStoreV2.Handle(slipPress.interaction);
+    assert.equal(slipPress.calls.showModal.length, 0, 'สถานะปัจจุบันอนุมัติแล้ว ห้ามเปิดฟอร์มส่งสลิปค้าง');
+    assert.match(payloadText(slipPress.calls.reply[0]), /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+
+    // กดอนุมัติซ้ำจากแผงเก่า ต้องแก้ข้อความเดิมเป็นสถานะล่าสุด ไม่เงียบ
+    const approvePress = realisticInteraction({
+        customId: `dsv2:test_approve:${buyer}:${ref}`, userId: ADMIN, channel,
+        message: { id: '800000000000000093', flags: MessageFlags.Ephemeral }
+    });
+    await DiscordStoreV2.Handle(approvePress.interaction);
+    assert.equal(approvePress.calls.deferUpdate, 1);
+    assert.match(payloadText(approvePress.calls.editReply[0]), /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+});
+
+test('ร้านแชท: ส่งฟอร์มแล้วตอบรับทันที แผงตะกร้าใหม่แทนข้อความรอ ไม่ค้างเงียบ', async () => {
+    const buyer = '888888888888888887';
+    const channel = fakeChannel();
+    const made = realisticInteraction({
+        customId: `dsv2:coupon_submit:${buyer}:`, userId: buyer, channel, modal: true,
+        fields: { coupon_code: 'LANE2TEST' }
+    });
+    await DiscordStoreV2.Handle(made.interaction);
+    assert.equal(made.calls.deferReply.length, 1, 'ส่งฟอร์มต้องตอบรับทันทีก่อนโหลดข้อมูล');
+    assert.match(payloadText(made.calls.editReply[0]), /ตะกร้าของคุณ/);
+});
+
+test('แผงโหมดทดสอบกดจริง: แผงส่วนตัวแก้เดิม แผงสาธารณะตอบส่วนตัว ไม่แก้ทับสาธารณะ', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const channel = fakeChannel();
+
+    const panelPress = realisticInteraction({
+        customId: 'meovv_test_panel', userId: ADMIN, channel,
+        message: { id: '800000000000000094', flags: MessageFlags.Ephemeral }
+    });
+    await TestMode.Handle(panelPress.interaction);
+    assert.equal(panelPress.calls.deferUpdate, 1, 'ปุ่มแผงส่วนตัวต้องตอบรับทันที');
+    assert.equal(panelPress.calls.editReply.length, 1, 'ต้องแก้แผงเดิมให้เห็นสถานะล่าสุด');
+    assert.equal(panelPress.calls.update.length, 0, 'ตอบรับแล้วห้ามเรียก update ซ้ำ');
+
+    const buyer = '999999999999999997';
+    const orderPress = realisticInteraction({
+        customId: 'meovv_test_order', userId: buyer, channel,
+        message: { id: '800000000000000095', flags: 0 }
+    });
+    await TestMode.Handle(orderPress.interaction);
+    assert.equal(orderPress.calls.deferReply.length, 1, 'ปุ่มสาธารณะต้องตอบรับส่วนตัวทันที');
+    assert.equal(orderPress.calls.update.length, 0, 'ห้ามแก้ทับแผงสาธารณะ');
+    assert.equal(orderPress.calls.editReply.length, 1, 'ผลลัพธ์ต้องมาทางข้อความส่วนตัว');
+    assert.equal(channel.sent.length, 1, 'ข้อความออเดอร์สาธารณะต้องมีใบเดียว');
+});
+
+// อาการจริงสี่จุดจากกดจริง: ปุ่มการ์ดสามปุ่มรหัสซ้ำ ตั้งค่าค้างเจ็ดขั้น
+// ห้องติดต่อทีมงาน/ห้องทีมงานซ้ำ และปุ่มถามตอบช้าจนหมดเวลา
+// bot/index.js โหลดแยกไม่ได้ จึงตรวจสายไฟจากซอร์สตรง ๆ ร่วมกับ
+// เทสต์ตรรกะใน lib ที่จำลองพฤติกรรมจริงไว้แล้ว
+test('สายไฟบอท: ปุ่มซ้ำถอดเลขท้ายก่อนตัวรับ แผงทุกทางแยกเลขท้ายก่อนส่ง', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.match(src, /stripDuplicateButtonSuffix\(String\(interaction\.customId/);
+    assert.match(src, /interaction\.customId = customId/);
+    assert.match(src, /uniqueComponentCustomIds\(rawPayload\)/);
+    assert.match(src, /uniqueComponentCustomIds\(\{ components \}\)/);
+    // ปุ่มลิงก์ใช้ไม่ได้ถูกนับและบอกผู้ส่ง ไม่หายเงียบ
+    assert.match(src, /droppedButtonsTh/);
+    // ทุกทางตอบกลับแยกเลขท้ายปุ่มซ้ำก่อนส่ง ไม่ว่าแผงมาจากตัวจัดการตัวไหน
+    assert.match(src, /ทุกทางตอบกลับแยกเลขท้ายปุ่มซ้ำก่อนส่งจริง/);
+});
+
+test('สายไฟบอท: ปุ่มถามตอบตอบรับทันที ไม่รอโหลดไฟล์คำตอบ', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    const faqAt = src.indexOf("if (id.startsWith('meovv_faq:'))");
+    const faqBlock = src.slice(faqAt, faqAt + 700);
+    assert.ok(faqAt > 0);
+    assert.match(faqBlock, /await ackFaqInteraction\(interaction\)/);
+    assert.doesNotMatch(faqBlock, /await polishReady/);
+    assert.match(faqBlock, /faqAnswerPayload\(interaction\.guildId, key\)/);
+    assert.match(src, /FAQ_FALLBACK_ITEMS/);
+    // เมนูถามตอบจากแผงหลักและปุ่มโควตา ตอบรับก่อนงานช้าเช่นกัน
+    const supportFaqAt = src.indexOf("key === 'support.faq'");
+    assert.match(src.slice(supportFaqAt, supportFaqAt + 400), /deferReply/);
+    const quotaAt = src.indexOf("key === 'ai.quota'");
+    const quotaBlock = src.slice(quotaAt, quotaAt + 700);
+    assert.ok(quotaBlock.indexOf('defer') < quotaBlock.indexOf('callHostRpc'),
+        'ต้องตอบรับก่อนถามโฮสต์เรื่องโควตา');
+});
+
+test('สายไฟบอท: ซ่อมสิทธิ์ห้องระบบไม่กลืนผล ขั้นติดสิทธิ์บอกห้องและทางแก้', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.match(src, /recordSetupRepairError\(room, repaired \? '' : blockedTh\)/);
+    assert.match(src, /takeSetupRepairErrors\(guild\.id\)/);
+    assert.match(src, /setupBlocked\[stepId\]/);
+    assert.match(src, /Manage Channels/);
+    // ห้องสาธารณะที่ถูกปิดสิทธิ์ไว้ก็ซ่อม ไม่ข้ามเพราะชื่อแบบห้อง
+    assert.doesNotMatch(src, /if \(preProven && visibility !== 'public'\)/);
+    assert.doesNotMatch(src, /if \(categoryDef\.visibility !== 'public'\) \{\s*await ensureBotCanUseRoom\(category/);
+});
+
+test('สายไฟบอท: ห้องซ้ำบอกห้องหลักที่เก็บไว้ ตั๋วส่วนตัวไม่เข้าแผนเก็บกวาด', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.match(src, /recordSetupDuplicateReport\(guild\.id, key, duplicateReport\)/);
+    assert.match(src, /ห้องหลักที่เก็บไว้คือ/);
+    assert.match(src, /takeSetupDuplicateReports\(guild\.id\)/);
+    assert.match(src, /botCanSee: botCanSeeRoom\(c, client\.user\?\.\id/);
+    // ห้องชื่อแต่งที่ซ้ำก็ถูกบอก ไม่ใช่เฉพาะชื่อมาตรฐานเป๊ะ
+    assert.match(src, /setupRoomKeyFromDecoratedName\(channel\.name\)/);
+});

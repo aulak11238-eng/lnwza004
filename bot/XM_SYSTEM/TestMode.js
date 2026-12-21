@@ -583,6 +583,94 @@ function isEphemeralMessage(message) {
     return Boolean(Number(flags) & MessageFlags.Ephemeral);
 }
 
+const STALE_PANEL_NOTE = 'แผงเดิมแก้ไม่ได้ (อาจเป็นข้อความเก่า) เปิดแผงล่าสุดให้ใหม่ด้านล่างนี้ครับ กดต่อจากแผงใหม่ได้เลย';
+
+// ทุกการกดตอบรับทันทีก่อนโหลดระบบหรือซิงก์ข้อความสาธารณะ กันหมดเวลา
+// 3 วินาทีแล้วแผงค้างสถานะเก่า ตอบรับไปแล้วเรียก update()/reply() ซ้ำ
+// ไม่ได้ discord.js ปฏิเสธว่าตอบไปแล้ว ผลลัพธ์จึงแก้ข้อความเดิมด้วย
+// editReply แก้เดิมไม่ได้ค่อยส่งข้อความส่วนตัวใหม่พร้อมปุ่มล่าสุด
+function installResponseRouting(interaction) {
+    if (!interaction || interaction.__meovvTestRouting) return;
+    interaction.__meovvTestRouting = true;
+    const originalReply = typeof interaction.reply === 'function'
+        ? interaction.reply.bind(interaction) : null;
+    const originalUpdate = typeof interaction.update === 'function'
+        ? interaction.update.bind(interaction) : null;
+    const originalEditReply = typeof interaction.editReply === 'function'
+        ? interaction.editReply.bind(interaction) : null;
+
+    const freshPrivate = async payload => {
+        if (typeof interaction.followUp === 'function'
+            && (interaction.deferred || interaction.replied)) {
+            await interaction.followUp({ content: STALE_PANEL_NOTE, ...EPHEMERAL }).catch(() => null);
+            return interaction.followUp({ ...payload, ...EPHEMERAL });
+        }
+        if (originalReply && !interaction.deferred && !interaction.replied) {
+            return originalReply({ ...payload, ...EPHEMERAL });
+        }
+        throw new Error('ส่งแผงล่าสุดให้ไม่ได้');
+    };
+    const editOriginal = async payload => {
+        const { flags, ...rest } = (payload && typeof payload === 'object') ? payload : {};
+        const result = await originalEditReply(
+            (payload && typeof payload === 'object') ? rest : payload);
+        interaction.__meovvTestAnswered = true;
+        return result;
+    };
+    if (originalEditReply) interaction.editReply = editOriginal;
+
+    const showPanel = async payload => {
+        if ((interaction.deferred || interaction.replied) && originalEditReply) {
+            try {
+                return await editOriginal(payload);
+            } catch {
+                return freshPrivate(payload);
+            }
+        }
+        if (originalUpdate) {
+            try {
+                const result = await originalUpdate(payload);
+                interaction.__meovvTestAnswered = true;
+                return result;
+            } catch {
+                return freshPrivate(payload);
+            }
+        }
+        return freshPrivate(payload);
+    };
+    if (originalUpdate) interaction.update = showPanel;
+    if (originalReply) {
+        interaction.reply = async payload => {
+            if (!interaction.deferred && !interaction.replied) return originalReply(payload);
+            if (interaction.__meovvTestDeferredKind === 'reply'
+                && !interaction.__meovvTestAnswered && originalEditReply) {
+                try {
+                    return await editOriginal(payload);
+                } catch {
+                    return interaction.followUp(payload);
+                }
+            }
+            return interaction.followUp(payload);
+        };
+    }
+}
+
+async function ackInteraction(interaction, kind) {
+    installResponseRouting(interaction);
+    if (interaction.deferred || interaction.replied) return;
+    try {
+        if (kind === 'update' && typeof interaction.deferUpdate === 'function') {
+            interaction.__meovvTestDeferredKind = 'update';
+            await interaction.deferUpdate();
+        } else if (typeof interaction.deferReply === 'function') {
+            interaction.__meovvTestDeferredKind = 'reply';
+            await interaction.deferReply(EPHEMERAL);
+        }
+    } catch {
+        interaction.__meovvTestDeferredKind = '';
+    }
+}
+
 // ใบไม่อยู่ในฐานเครื่องนี้แต่อยู่บนข้อความสาธารณะที่กดมา รับเข้าฐาน
 // ก่อนทำขั้นต่อไป ข้อความเฉพาะตัวจะได้ไม่บอกไม่พบทั้งที่ใบอยู่ตรงหน้า
 function adoptOrderFromMessage(libs, interaction, ref) {
@@ -756,6 +844,11 @@ async function handleAction(interaction, libs, action, arg = '') {
             if (String(target.buyerId) !== String(interaction.user.id)) {
                 return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้'));
             }
+            // แผงเก่าสถานะค้าง: ใบเดินไปขั้นอื่นแล้วโชว์สถานะล่าสุดแทนเปิดฟอร์ม
+            if (target.status !== 'awaiting_slip') {
+                return reply(orderPayload(freshTestOrder(libs, target),
+                    'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง', libs.discordSync));
+            }
             return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
                 { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
             ]));
@@ -801,8 +894,18 @@ async function Handle(interaction) {
     const isModal = interaction.isModalSubmit?.() && customId.startsWith('meovv_test_');
     const isUserSelect = interaction.isUserSelectMenu?.() && customId === 'meovv_test_grant_user';
     if (!isCommand && !isButton && !isModal && !isUserSelect) return;
+    installResponseRouting(interaction);
     if (!interaction.guildId) {
         return interaction.reply({ content: '🧪 โหมดทดสอบใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
+    }
+    // ตอบรับทันทีก่อนโหลดระบบ/ซิงก์ข้อความสาธารณะ ยกเว้นปุ่มและเมนูที่
+    // ต้องเปิดฟอร์ม เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
+    const opensModal = isUserSelect
+        || ['meovv_test_grant', 'meovv_test_approve', 'meovv_test_reject'].includes(customId)
+        || customId.startsWith('meovv_test_slip:');
+    if (!opensModal) {
+        const editInPlace = (isButton || isModal) && isEphemeralMessage(interaction.message);
+        await ackInteraction(interaction, editInPlace ? 'update' : 'reply');
     }
     const libs = await loadLibs();
     if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
@@ -961,9 +1064,11 @@ async function Handle(interaction) {
         console.error(`[TestMode] ❌ ${err.message}`);
         const payload = { content: DISABLED_MESSAGE, ...EPHEMERAL };
         try {
-            if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
             return await interaction.reply(payload);
         } catch {
+            if (interaction.replied || interaction.deferred) {
+                return await interaction.followUp(payload).catch(() => undefined);
+            }
             return undefined;
         }
     }
@@ -971,9 +1076,14 @@ async function Handle(interaction) {
 
 // แผงหลักกดโหมดทดสอบครั้งเดียวเห็นแผงเลย ไม่ส่งปุ่มกลางทางให้กดซ้ำ
 async function showPanel(interaction) {
+    await ackInteraction(interaction, 'reply');
     const libs = await loadLibs();
     if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
     return interaction.reply({ ...panelPayload(libs, interaction), ...EPHEMERAL });
 }
+
+// อุ่นระบบตั้งแต่บอทเริ่ม ปุ่มเปิดฟอร์มตอบรับด้วยการเปิดฟอร์มเอง
+// ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
+void loadLibs();
 
 module.exports = { Handle, commands, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };

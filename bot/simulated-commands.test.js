@@ -780,3 +780,25 @@ test('ฐานข้อมูลการ์ดเปิดพลาดชั�
     const status = await CatCards.getCardDbStatus();
     assert.equal(status.ready, true);
 });
+
+// จำลองกดปุ่มการ์ดชนิดเดียวกันสามใบ: รหัสไม่ซ้ำตอนส่ง และตัวรับ
+// อ่านหัวข้อตั๋วกับรหัสยศเดิมได้ทุกใบ ไม่ใช่พังใบที่สองเป็นต้นไป
+test('การ์ดปุ่มซ้ำสามใบ กดทุกใบตัวรับอ่านค่าเดิม', () => {
+    const {
+        createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix
+    } = require('./studioCardButtons.js');
+    const unique = createUniqueCustomId();
+    const roleId = '123456789012345678';
+    const pressed = [
+        { action: 'ticket', topic: 'ติดต่อสอบถาม' },
+        { action: 'ticket', topic: 'ติดต่อสอบถาม' },
+        { action: 'ticket', topic: 'ติดต่อสอบถาม' },
+        { action: 'verify', roleId },
+        { action: 'verify', roleId },
+        { action: 'verify', roleId }
+    ].map(button => studioButtonCustomId(button, unique));
+    assert.equal(new Set(pressed).size, pressed.length, 'Discord ต้องรับทั้งข้อความ');
+    const readBack = pressed.map(id => stripDuplicateButtonSuffix(id).split(':')[1]);
+    assert.deepEqual(readBack,
+        ['ติดต่อสอบถาม', 'ติดต่อสอบถาม', 'ติดต่อสอบถาม', roleId, roleId, roleId]);
+});

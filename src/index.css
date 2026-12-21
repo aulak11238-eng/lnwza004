@@ -612,3 +612,23 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .admin-page[data-admin-focus="true"] .grid:has(> #admin-owner-audit) {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* ปุ่มบนจอสัมผัสสูงพอแตะ ไม่ต้องเล็งเป๊ะ ส่วนเมาส์คงขนาดเดิมไว้ */
+@media (pointer: coarse) {
+  button { min-height: 40px; }
+}
+button, summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* เลื่อนในหน้าต่างลอยแล้วไม่ลากหน้าเว็บข้างหลังไปด้วย */
+[role="dialog"] { overscroll-behavior: contain; }
+/* ปุ่มเลือกไฟล์กด Tab ถึงได้ และเห็นวงโฟกัสที่ตัวป้าย */
+label:has(> input[type="file"]:focus-visible) {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+/* ช่องกรอกที่กำลังพิมพ์อยู่เห็นชัดกว่าเดิม ไม่พึ่งแค่สีขอบ */
+.glass-input:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16); }
+/* หัวข้อพับในสตูดิโอการ์ดแตะง่ายขึ้น */
+.fold-section > summary { min-height: 40px; }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Save,
   Send,
@@ -445,6 +445,38 @@ interface AdminNavItem {
   ownerOnly?: boolean;
   perm?: string;
 }
+
+// เมนูทุกแท็บรวมชุดเดียว ช่องค้นหาจะค้นข้ามแท็บตามสิทธิ์ที่เห็นได้
+// ค้น "สินค้า" หรือ "สต็อก" จากแท็บตั้งค่าเซิร์ฟก็ต้องเจอเมนูสินค้าและสต็อกคีย์
+const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  { id: 'admin-guild-server', label: 'เลือกเซิร์ฟเวอร์', keywords: 'เซิร์ฟเวอร์ สิทธิ์ บันทึก ตั้งค่าเฉพาะเซิร์ฟ', tab: 'guild' },
+  { id: 'admin-guild-identity', label: 'ชื่อบอทและร้านขายยศ', keywords: 'ชื่อบอท เบอร์รับเงิน ยศที่ขาย กระเป๋าเงิน', tab: 'guild' },
+  { id: 'admin-guild-welcome', label: 'ต้อนรับและตั๋วช่วยเหลือ', keywords: 'ต้อนรับ welcome ticket ตั๋ว', tab: 'guild' },
+  { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
+  { id: 'admin-guild-analytics', label: 'สถิติประจำเซิร์ฟ', keywords: 'สถิติ รายได้', tab: 'guild' },
+  { id: 'admin-guild-automod', label: 'ดูแลแชทอัตโนมัติและแต้มเลเวล', keywords: 'automod xp เลเวล เชิญเพื่อน กันสแปม', tab: 'guild' },
+  { id: 'admin-guild-orders', label: 'คำสั่งซื้อยศ', keywords: 'ออเดอร์ยศ สลิป อนุมัติ', tab: 'guild' },
+  { id: 'admin-guild-coupons', label: 'คูปองประจำเซิร์ฟ', keywords: 'คูปอง coupon ส่วนลด', tab: 'guild' },
+  { id: 'admin-guild-grants', label: 'สิทธิ์ยศมีกำหนดเวลา', keywords: 'ยศ หมดอายุ', tab: 'guild' },
+  { id: 'admin-guild-autoreply', label: 'ตอบกลับอัตโนมัติ', keywords: 'ตอบกลับ คำสั่ง', tab: 'guild' },
+  { id: 'admin-owner-analytics', label: 'สรุปยอดขาย', keywords: 'ยอดขาย กราฟ วันนี้ หลังบ้านร้าน', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-hub', label: 'งานด่วนและข้อมูลลูกค้า', keywords: 'คิวงาน ลูกค้า แบน ค้นหา', tab: 'owner', perm: 'orders' },
+  { id: 'admin-owner-customers', label: 'รายชื่อลูกค้า', keywords: 'ลูกค้า ค้นหา แบน กระเป๋าเงิน', tab: 'owner', perm: 'orders' },
+  { id: 'admin-owner-quota', label: 'โควตา AI', keywords: 'โควตา ai อัปเกรด รีเซ็ต แพ็ก', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-bot', label: 'สถานะบอทหลัก', keywords: 'บอท เปิด ปิด รีสตาร์ต', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-coupons', label: 'เบอร์รับเงินและคูปอง', keywords: 'คูปอง coupon เบอร์รับเงิน', tab: 'owner', perm: 'coupons' },
+  { id: 'admin-owner-arcade', label: 'เกมแจกรางวัลของร้าน', keywords: 'อาร์เคด เกม รางวัล แบน', tab: 'owner', perm: 'coupons' },
+  { id: 'admin-owner-economy', label: 'เช็คอินและแนะนำเพื่อน', keywords: 'เช็คอิน โบนัส แนะนำเพื่อน', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-season', label: 'รางวัลซีซัน', keywords: 'ซีซัน รางวัล', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-site', label: 'ประกาศหน้าร้าน', keywords: 'ประกาศ ปรับปรุง', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-wallet', label: 'ปรับเครดิตกระเป๋าเงิน', keywords: 'กระเป๋าเงิน เติมเครดิต ปรับยอด ลูกค้า', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-stock', label: 'สินค้าและสต็อกคีย์', keywords: 'สินค้า สต็อก คีย์ สต็อกคีย์ เพิ่มสินค้า', tab: 'owner', perm: 'stock' },
+  { id: 'admin-owner-claims', label: 'เคลมประกัน', keywords: 'เคลม ประกัน คีย์ทดแทน', tab: 'owner', perm: 'claims' },
+  { id: 'admin-owner-orders', label: 'คำสั่งซื้อ', keywords: 'ออเดอร์ สลิป ส่งมอบ คืนเงิน', tab: 'owner', perm: 'orders' },
+  { id: 'admin-owner-staff', label: 'ทีมงานและสิทธิ์', keywords: 'ทีมงาน สิทธิ์ บทบาท', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-audit', label: 'บันทึกการทำงาน', keywords: 'ประวัติ บันทึก ย้อนหลัง', tab: 'owner', ownerOnly: true },
+  { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง', tab: 'invite' }
+];
 
 const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
   pending_payment: { label: 'รอชำระเงิน', cls: 'text-zinc-300' },
@@ -3023,7 +3055,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     });
   };
 
-  const filteredAdminOrders = adminOrders.filter(o => {
+  const filteredAdminOrders = useMemo(() => adminOrders.filter(o => {
     if (adminOrderFilter === 'service' && o.category !== 'service') return false;
     if (adminOrderFilter !== 'all' && adminOrderFilter !== 'service' && o.status !== adminOrderFilter) return false;
     const q = adminOrderQuery.trim().toLowerCase();
@@ -3031,7 +3063,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     return [o.ref, o.title, o.contact, o.discordUserId, o.slipRef, o.giftDiscordId]
       .filter(Boolean)
       .some(val => String(val).toLowerCase().includes(q));
-  });
+  }), [adminOrders, adminOrderFilter, adminOrderQuery]);
 
   const adminOrderTotalPages = Math.max(1, Math.ceil(filteredAdminOrders.length / ADMIN_PAGE_SIZE));
   const safeAdminOrderPage = Math.min(adminOrderPage, adminOrderTotalPages);
@@ -3084,8 +3116,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const todaySales = (analytics?.dailySeries || []).find(d => String(d.date).slice(0, 10) === todayKey) || null;
 
   // สรุปลูกค้าจากออเดอร์ที่โหลดมาแล้ว (อัปเดตทันทีเมื่อออเดอร์เปลี่ยน ไม่ต้องค้นซ้ำ)
-  const bannedCustomerIds = new Set(storeBans.map(b => b.discordUserId));
-  const customerRows = (() => {
+  const customerRows = useMemo(() => {
+    const bannedCustomerIds = new Set(storeBans.map(b => b.discordUserId));
     const map = new Map<
       string,
       {
@@ -3130,8 +3162,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       map.set(id, row);
     }
     return [...map.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
-  })();
-  const filteredCustomers = customerRows.filter(c => {
+  }, [adminOrders, storeBans]);
+  const filteredCustomers = useMemo(() => customerRows.filter(c => {
     if (customerStatusFilter === 'banned' && !c.banned) return false;
     if (
       customerStatusFilter !== 'all' &&
@@ -3142,7 +3174,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const q = customerQuery.trim().toLowerCase();
     if (!q) return true;
     return [c.id, c.label, c.contact, c.lastRef].some(v => String(v).toLowerCase().includes(q));
-  });
+  }), [customerRows, customerStatusFilter, customerQuery]);
   const customerTotalPages = Math.max(1, Math.ceil(filteredCustomers.length / ADMIN_PAGE_SIZE));
   const safeCustomerPage = Math.min(customerPage, customerTotalPages);
   const pagedCustomers = filteredCustomers.slice(
@@ -3150,37 +3182,6 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     safeCustomerPage * ADMIN_PAGE_SIZE
   );
 
-  // เมนูทุกแท็บรวมชุดเดียว ช่องค้นหาจะค้นข้ามแท็บตามสิทธิ์ที่เห็นได้
-  // ค้น "สินค้า" หรือ "สต็อก" จากแท็บตั้งค่าเซิร์ฟก็ต้องเจอเมนูสินค้าและสต็อกคีย์
-  const allAdminNavItems: AdminNavItem[] = [
-    { id: 'admin-guild-server', label: 'เลือกเซิร์ฟเวอร์', keywords: 'เซิร์ฟเวอร์ สิทธิ์ บันทึก ตั้งค่าเฉพาะเซิร์ฟ', tab: 'guild' },
-    { id: 'admin-guild-identity', label: 'ชื่อบอทและร้านขายยศ', keywords: 'ชื่อบอท เบอร์รับเงิน ยศที่ขาย กระเป๋าเงิน', tab: 'guild' },
-    { id: 'admin-guild-welcome', label: 'ต้อนรับและตั๋วช่วยเหลือ', keywords: 'ต้อนรับ welcome ticket ตั๋ว', tab: 'guild' },
-    { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
-    { id: 'admin-guild-analytics', label: 'สถิติประจำเซิร์ฟ', keywords: 'สถิติ รายได้', tab: 'guild' },
-    { id: 'admin-guild-automod', label: 'ดูแลแชทอัตโนมัติและแต้มเลเวล', keywords: 'automod xp เลเวล เชิญเพื่อน กันสแปม', tab: 'guild' },
-    { id: 'admin-guild-orders', label: 'คำสั่งซื้อยศ', keywords: 'ออเดอร์ยศ สลิป อนุมัติ', tab: 'guild' },
-    { id: 'admin-guild-coupons', label: 'คูปองประจำเซิร์ฟ', keywords: 'คูปอง coupon ส่วนลด', tab: 'guild' },
-    { id: 'admin-guild-grants', label: 'สิทธิ์ยศมีกำหนดเวลา', keywords: 'ยศ หมดอายุ', tab: 'guild' },
-    { id: 'admin-guild-autoreply', label: 'ตอบกลับอัตโนมัติ', keywords: 'ตอบกลับ คำสั่ง', tab: 'guild' },
-    { id: 'admin-owner-analytics', label: 'สรุปยอดขาย', keywords: 'ยอดขาย กราฟ วันนี้ หลังบ้านร้าน', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-hub', label: 'งานด่วนและข้อมูลลูกค้า', keywords: 'คิวงาน ลูกค้า แบน ค้นหา', tab: 'owner', perm: 'orders' },
-    { id: 'admin-owner-customers', label: 'รายชื่อลูกค้า', keywords: 'ลูกค้า ค้นหา แบน กระเป๋าเงิน', tab: 'owner', perm: 'orders' },
-    { id: 'admin-owner-quota', label: 'โควตา AI', keywords: 'โควตา ai อัปเกรด รีเซ็ต แพ็ก', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-bot', label: 'สถานะบอทหลัก', keywords: 'บอท เปิด ปิด รีสตาร์ต', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-coupons', label: 'เบอร์รับเงินและคูปอง', keywords: 'คูปอง coupon เบอร์รับเงิน', tab: 'owner', perm: 'coupons' },
-    { id: 'admin-owner-arcade', label: 'เกมแจกรางวัลของร้าน', keywords: 'อาร์เคด เกม รางวัล แบน', tab: 'owner', perm: 'coupons' },
-    { id: 'admin-owner-economy', label: 'เช็คอินและแนะนำเพื่อน', keywords: 'เช็คอิน โบนัส แนะนำเพื่อน', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-season', label: 'รางวัลซีซัน', keywords: 'ซีซัน รางวัล', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-site', label: 'ประกาศหน้าร้าน', keywords: 'ประกาศ ปรับปรุง', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-wallet', label: 'ปรับเครดิตกระเป๋าเงิน', keywords: 'กระเป๋าเงิน เติมเครดิต ปรับยอด ลูกค้า', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-stock', label: 'สินค้าและสต็อกคีย์', keywords: 'สินค้า สต็อก คีย์ สต็อกคีย์ เพิ่มสินค้า', tab: 'owner', perm: 'stock' },
-    { id: 'admin-owner-claims', label: 'เคลมประกัน', keywords: 'เคลม ประกัน คีย์ทดแทน', tab: 'owner', perm: 'claims' },
-    { id: 'admin-owner-orders', label: 'คำสั่งซื้อ', keywords: 'ออเดอร์ สลิป ส่งมอบ คืนเงิน', tab: 'owner', perm: 'orders' },
-    { id: 'admin-owner-staff', label: 'ทีมงานและสิทธิ์', keywords: 'ทีมงาน สิทธิ์ บทบาท', tab: 'owner', ownerOnly: true },
-    { id: 'admin-owner-audit', label: 'บันทึกการทำงาน', keywords: 'ประวัติ บันทึก ย้อนหลัง', tab: 'owner', ownerOnly: true },
-    { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง', tab: 'invite' }
-  ];
   const canSeeNavItem = (item: AdminNavItem) => {
     if (item.tab === 'owner' && !showOwnerTab) return false;
     if (item.tab === 'guild' && !auth?.authenticated) return false;
@@ -3191,7 +3192,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
     return true;
   };
-  const visibleNavItems = allAdminNavItems.filter(canSeeNavItem);
+  const visibleNavItems = ADMIN_NAV_ITEMS.filter(canSeeNavItem);
   const navSearching = navQuery.trim().length > 0;
   const filteredNavItems = navSearching
     ? searchAdminNavItems(visibleNavItems, navQuery)
@@ -3257,7 +3258,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             role="tab"
             aria-selected={effectiveSubTab === 'guild'}
             onClick={() => setSubTab('guild')}
-            className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               effectiveSubTab === 'guild'
                 ? 'border-[#e12d84] text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -3270,7 +3271,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             role="tab"
             aria-selected={effectiveSubTab === 'invite'}
             onClick={() => setSubTab('invite')}
-            className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               effectiveSubTab === 'invite'
                 ? 'border-[#e12d84] text-white'
                 : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -3285,7 +3286,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               role="tab"
               aria-selected={effectiveSubTab === 'owner'}
               onClick={() => setSubTab('owner')}
-              className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 effectiveSubTab === 'owner'
                   ? 'border-[#e12d84] text-white'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -3304,10 +3305,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="text"
+              type="search"
+              autoComplete="off"
               value={navQuery}
               onChange={e => setNavQuery(e.target.value)}
-              placeholder="ค้นเมนู เช่น สินค้า สต็อก ออเดอร์"
+              placeholder="ค้นเมนู เช่น สินค้า สต็อก ออเดอร์…"
               aria-label="ค้นหาเมนูและส่วนงานแอดมิน"
               className="glass-input w-full rounded-xl pl-9 pr-3.5 py-2 text-xs"
             />
@@ -3440,9 +3442,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <div className="flex-1 min-w-0">
                   <label className="block text-[11px] text-zinc-400 mb-1.5">เลือกเซิร์ฟเวอร์ที่ต้องการตั้งค่า</label>
                   <select
+                    aria-label="เลือกเซิร์ฟเวอร์ที่ต้องการตั้งค่า"
                     value={selectedGuildId}
                     onChange={e => setSelectedGuildId(e.target.value)}
-                    className="glass-input w-full sm:max-w-sm rounded-full px-4 py-2.5 text-xs font-semibold"
+                    className="glass-input w-full min-w-0 sm:max-w-sm rounded-full px-4 py-2.5 text-xs font-semibold"
                   >
                     {(auth.managedGuilds || []).map(g => (
                       <option key={g.id} value={g.id}>
@@ -3465,11 +3468,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <button
                     type="button"
                     disabled={savingGuild}
+                    aria-busy={savingGuild}
                     onClick={handleSaveGuildSettings}
                     className="btn-glow-white px-6 py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />
-                    <span>{savingGuild ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่าเซิร์ฟนี้'}</span>
+                    <span>{savingGuild ? 'กำลังบันทึก…' : 'บันทึกการตั้งค่าเซิร์ฟนี้'}</span>
                   </button>
                 </div>
               </div>
@@ -3906,7 +3910,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp,image/gif"
-                      className="hidden"
+                      className="sr-only"
                       onChange={e => {
                         handleUploadWelcomeImg(e.target.files?.[0] || null);
                         e.currentTarget.value = '';
@@ -4903,7 +4907,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <input
                     type="file"
                     accept="application/json,.json"
-                    className="hidden"
+                    className="sr-only"
                     onChange={e => {
                       void handleUploadBackupPreview(e.target.files?.[0] || null);
                       e.currentTarget.value = '';
@@ -6375,7 +6379,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp,image/gif"
-                        className="hidden"
+                        className="sr-only"
                         onChange={async e => {
                           const file = e.target.files?.[0] || null;
                           e.currentTarget.value = '';
@@ -6424,7 +6428,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           <input
                             type="file"
                             accept=".txt,.csv,text/plain,text/csv"
-                            className="hidden"
+                            className="sr-only"
                             onChange={async e => {
                               const file = e.target.files?.[0];
                               e.currentTarget.value = '';

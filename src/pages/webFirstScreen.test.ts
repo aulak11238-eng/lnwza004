@@ -66,3 +66,36 @@ test('โครงรอโหลดไม่เทาเต็มจอแล�
   assert.doesNotMatch(store, /skeleton-block aspect-\[4\/3\]/);
   assert.match(store, /n > 2 \? 'hidden sm:block'/);
 });
+
+test('ปุ่มแตะง่าย โฟกัสเห็นชัด และไม่สร้างรายการเดิมใหม่ทุกครั้งที่วาดหน้า', () => {
+  const css = read('src/index.css');
+  // จอสัมผัสปุ่มสูงพอแตะ เลื่อนในหน้าต่างลอยไม่ลากหน้าหลัง
+  assert.match(css, /@media \(pointer: coarse\) \{\s*button \{ min-height: 40px; \}/);
+  assert.match(css, /\[role="dialog"\] \{ overscroll-behavior: contain; \}/);
+  assert.match(css, /label:has\(> input\[type="file"\]:focus-visible\)/);
+
+  // ช่องเลือกไฟล์ในหน้าหลักกด Tab ถึงได้ ไม่ซ่อนสนิท
+  for (const rel of [
+    'src/pages/StorePage.tsx',
+    'src/pages/CardStudioPage.tsx',
+    'src/pages/ServerBuilderPage.tsx',
+    'src/pages/BotAdminPage.tsx'
+  ]) {
+    assert.doesNotMatch(read(rel), /type="file"[^>]*className="hidden"/, `${rel} ยังซ่อนช่องเลือกไฟล์จากคีย์บอร์ด`);
+  }
+
+  // ปุ่มสลับสถานะบอกตัวที่เลือกอยู่ ไม่พึ่งสีอย่างเดียว
+  assert.match(read('src/pages/StorePage.tsx'), /aria-pressed=\{isFav\}/);
+  assert.match(read('src/pages/StorePage.tsx'), /aria-label=\{`ให้ \$\{n\} ดาว`\}/);
+  assert.match(read('src/pages/CardStudioPage.tsx'), /aria-pressed=\{sendMode === 'bot'\}/);
+  assert.match(read('src/pages/ServerBuilderPage.tsx'), /aria-pressed=\{isSelected\}/);
+
+  // ภาพขยายหน้าแรกกด Esc ปิดได้
+  assert.match(read('src/components/HomeDemo.tsx'), /e\.key === 'Escape'\) setZoomCard\(false\)/);
+
+  // รายการเมนูแอดมินและการ์ดร้านสาธารณะไม่สร้างใหม่ทุกครั้งที่วาดหน้า
+  assert.match(read('src/pages/BotAdminPage.tsx'), /const ADMIN_NAV_ITEMS: AdminNavItem\[\] = \[/);
+  assert.doesNotMatch(read('src/pages/BotAdminPage.tsx'), /const allAdminNavItems/);
+  assert.match(read('src/pages/PublicShopPage.tsx'), /function ProductCard\(/);
+  assert.doesNotMatch(read('src/pages/PublicShopPage.tsx'), /const card = \(p: ShopProduct/);
+});

@@ -5141,7 +5141,9 @@ app.post('/api/bot/send-embed', async (req, res) => {
     messageId: result.messageId || '',
     edited: Boolean(result.edited),
     imageAttached: Boolean(result.imageAttached),
-    imageFallbackTh: result.imageFallbackTh || ''
+    imageFallbackTh: result.imageFallbackTh || '',
+    droppedButtons: Number(result.droppedButtons) || 0,
+    droppedButtonsTh: result.droppedButtonsTh || ''
   });
 });
 

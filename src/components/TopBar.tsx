@@ -28,6 +28,14 @@ const DESKTOP_NAV: { id: AppRoute; label: string; icon: typeof Store; match?: Ap
   { id: 'bot', label: 'บอทเซิร์ฟเวอร์', icon: Sliders, match: ['bot', 'invite'] }
 ];
 
+const MOBILE_NAV: { id: AppRoute; label: string; icon: typeof Store }[] = [
+  { id: 'store', label: 'หน้าร้านค้า', icon: Store },
+  { id: 'ai', label: 'meovv AI — แชท สร้างรูป ค้นคว้า', icon: Bot },
+  { id: 'builder', label: 'จัดโครงห้องเซิร์ฟเวอร์', icon: LayoutGrid },
+  { id: 'studio', label: 'สร้างการ์ดและแบนเนอร์', icon: Sparkles },
+  { id: 'bot', label: 'ตั้งค่าบอทและคำสั่ง', icon: Sliders }
+];
+
 export function TopBar() {
   const {
     route,
@@ -145,7 +153,7 @@ export function TopBar() {
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
-              aria-label="เปิดตะกร้าสินค้า"
+              aria-label={cartCount > 0 ? `เปิดตะกร้าสินค้า มี ${cartCount} รายการ` : 'เปิดตะกร้าสินค้า'}
               title="ตะกร้าสินค้า"
               className="relative inline-flex items-center justify-center w-9 h-9 rounded-full text-zinc-300 hover:text-white hover:bg-white/[0.07] cursor-pointer transition-colors"
             >
@@ -180,7 +188,7 @@ export function TopBar() {
                   onClick={logoutDiscord}
                   title="ออกจากระบบ"
                   aria-label="ออกจากระบบ Discord"
-                  className="p-1.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="inline-flex w-8 h-8 items-center justify-center rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
@@ -232,7 +240,7 @@ export function TopBar() {
                 setMobileMenuOpen(false);
                 setCartDrawerOpen(true);
               }}
-              aria-label="เปิดตะกร้าสินค้า"
+              aria-label={cartCount > 0 ? `เปิดตะกร้าสินค้า มี ${cartCount} รายการ` : 'เปิดตะกร้าสินค้า'}
               className="relative w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 cursor-pointer"
             >
               <ShoppingBag className="w-[18px] h-[18px]" />
@@ -320,13 +328,7 @@ export function TopBar() {
             </div>
 
             <nav aria-label="เมนูมือถือ" className="glass-panel-elevated rounded-[26px] p-2 space-y-1 shrink-0">
-              {[
-                { id: 'store' as AppRoute, label: 'หน้าร้านค้า', icon: Store },
-                { id: 'ai' as AppRoute, label: 'meovv AI — แชท สร้างรูป ค้นคว้า', icon: Bot },
-                { id: 'builder' as AppRoute, label: 'จัดโครงห้องเซิร์ฟเวอร์', icon: LayoutGrid },
-                { id: 'studio' as AppRoute, label: 'สร้างการ์ดและแบนเนอร์', icon: Sparkles },
-                { id: 'bot' as AppRoute, label: 'ตั้งค่าบอทและคำสั่ง', icon: Sliders }
-              ].map(item => {
+              {MOBILE_NAV.map(item => {
                 const Icon = item.icon;
                 const active = route === item.id || (item.id === 'bot' && route === 'invite');
                 return (

@@ -32,7 +32,7 @@ const CatCards = require('./XM_SYSTEM/CatCards');
 const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const TestMode = require('./XM_SYSTEM/TestMode');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
-const { createUniqueCustomId, studioButtonCustomId } = require('./studioCardButtons.js');
+const { createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix } = require('./studioCardButtons.js');
 const { resolveImageUrl } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
 // meovv AI: บอทไม่เรียกโมเดลเองและไม่ถือ API key — ส่ง host RPC
@@ -437,11 +437,16 @@ async function pinPanelMessage(message) {
 
 // วางแผงแบบไม่ซ้อน: เจอแผงเดิมของบอทแก้ข้อความเดิมให้เป็นปัจจุบัน
 // และลบแผงซ้ำที่เป็นของบอทเองทิ้ง ไม่แตะข้อความของคนอื่นเด็ดขาด
-async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, options = {}) {
+async function postOrUpdatePanelMessage(channel, botUserId, markers, rawPayload, options = {}) {
     if (!channel?.isTextBased?.()) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: false, found: false, pinned: false };
     // กุญแจห้อง + ชนิดแผง: กดส่งพร้อมกันกี่ทางก็เรียงคิวทำทีละทาง
     // ทางหลังสแกนเห็นแผงของทางแรกแล้วแก้ใบเดิม ไม่โพสต์ซ้อนเวลาเดียวกัน
     await panelDedupeReady;
+    // ปุ่มชนิดเดียวกันหลายใบหรือปุ่มชนเมนูเลือกในแผงใบเดียว
+    // แยกเลขท้ายก่อนส่งทุกทาง Discord จะได้ไม่ปฏิเสธทั้งข้อความ
+    const payload = panelDedupeApi?.uniqueComponentCustomIds
+        ? panelDedupeApi.uniqueComponentCustomIds(rawPayload)
+        : rawPayload;
     // ส่งเครื่องหมายครบชุดให้ตัวทำกุญแจ แผงตั๋วที่เริ่มด้วยปุ่มเลือกหัวข้อ
     // กับที่เริ่มด้วยปุ่มเปิดตั๋วจะได้กุญแจดอกเดียวกัน เรียงคิวกันจริง
     const key = panelDedupeApi
@@ -650,17 +655,117 @@ function botRoomOverwrite(botUserId) {
 
 // ซ่อมสิทธิ์บอทในห้องระบบเดิมที่สร้างไว้ก่อนมีสิทธิ์แยกนี้ ใช้เฉพาะห้อง
 // ที่พิสูจน์ได้ว่าเป็นห้องระบบหรือห้องหลักที่ตัวติดตั้งรับมาใช้ต่อ
+// ซ่อมไม่ได้ต้องคืนเหตุผลภาษาคนพร้อมชื่อห้องและทางแก้ เดิมคืนแค่
+// จริง/เท็จแล้วผู้เรียกทิ้งผลไป ขั้นตั้งค่าเลยค้างเป็นตัวเลขรวม
+// โดยไม่มีใครรู้ว่าติดสิทธิ์ห้องไหน กดตั้งค่าซ้ำกี่รอบก็ไม่จบ
+const setupRepairErrors = new Map();
+function recordSetupRepairError(room, errorTh) {
+    const guildId = String(room?.guildId || room?.guild?.id || '');
+    if (!guildId || !room?.id) return;
+    const key = `${guildId}:${room.id}`;
+    if (errorTh) setupRepairErrors.set(key, { labelTh: `สิทธิ์ห้อง ${room.name || ''}`.trim(), error: errorTh });
+    else setupRepairErrors.delete(key);
+}
+// รายงานห้องซ้ำจากตัวติดตั้ง: ห้องหลักที่เก็บไว้ ห้องที่ลบไป และ
+// ห้องที่ยังเก็บไว้พร้อมเหตุผล เก็บไว้ให้ข้อความสรุปผลตั้งค่าบอกเจ้าของ
+const setupDuplicateReports = new Map();
+function recordSetupDuplicateReport(guildId, key, report) {
+    if (!guildId || !key) return;
+    setupDuplicateReports.set(`${guildId}:${key}`, report);
+}
+function takeSetupDuplicateReports(guildId) {
+    const kept = [];
+    const removed = [];
+    for (const [mapKey, report] of setupDuplicateReports) {
+        if (!mapKey.startsWith(`${guildId}:`)) continue;
+        setupDuplicateReports.delete(mapKey);
+        kept.push(...(report.kept || []));
+        removed.push(...(report.removed || []));
+    }
+    return { kept, removed };
+}
+
+// บอทเห็นห้องนี้จริงไหม จากสิทธิ์ที่ใช้ได้จริงในห้องนั้น
+// ไม่รู้ให้คืน null จะได้ไม่ตัดสินห้องซ้ำจากข้อมูลที่ไม่มี
+function botCanSeeRoom(room, botUserId) {
+    if (!room || !botUserId) return null;
+    try {
+        const effective = typeof room.permissionsFor === 'function'
+            ? room.permissionsFor(botUserId) : null;
+        if (effective?.has) {
+            return Boolean(effective.has(PermissionFlagsBits.ViewChannel)
+                && effective.has(PermissionFlagsBits.ReadMessageHistory));
+        }
+    } catch {
+        return null;
+    }
+    const cache = room.permissionOverwrites?.cache;
+    if (!cache) return null;
+    const botEntry = cache.get(botUserId);
+    if (botEntry?.deny?.has(PermissionFlagsBits.ViewChannel)) return false;
+    if (botEntry?.allow?.has(PermissionFlagsBits.ViewChannel)) return true;
+    const guildId = String(room.guildId || room.guild?.id || '');
+    const everyone = guildId ? cache.get(guildId) : null;
+    if (everyone?.deny?.has(PermissionFlagsBits.ViewChannel)) return false;
+    return true;
+}
+
+function takeSetupRepairErrors(guildId) {
+    const out = [];
+    const seen = new Set();
+    for (const [key, value] of setupRepairErrors) {
+        if (!key.startsWith(`${guildId}:`)) continue;
+        setupRepairErrors.delete(key);
+        const dedupe = `${value.labelTh}|${value.error}`;
+        if (!seen.has(dedupe)) {
+            seen.add(dedupe);
+            out.push(value);
+        }
+    }
+    return out;
+}
+
 async function ensureBotCanUseRoom(room, botUserId) {
-    if (!room?.permissionOverwrites?.edit || !botUserId) return false;
-    const current = room.permissionOverwrites.cache?.get(botUserId);
+    const roomName = String(room?.name || 'ห้องระบบ');
+    const blockedTh = `ห้อง ${roomName} บอทยังขาดสิทธิ์เห็นห้อง / ส่งข้อความ / อ่านประวัติแชท / ฝังการ์ด และเติมสิทธิ์ให้ตัวเองไม่ได้ เจ้าของให้สิทธิ์จัดการห้อง (Manage Channels) กับยศบอท หรือเพิ่มสิทธิ์สี่อย่างนี้ให้บอทในห้อง ${roomName} เอง แล้วกดตั้งค่าทั้งหมดอีกครั้ง ระบบใช้ห้องเดิมไม่สร้างซ้ำ`;
+    if (!room?.permissionOverwrites?.edit || !botUserId) {
+        recordSetupRepairError(room, blockedTh);
+        return { ok: false, errorTh: blockedTh };
+    }
     const needed = [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ReadMessageHistory,
         PermissionFlagsBits.EmbedLinks
     ];
-    if (current && needed.every(flag => current.allow?.has(flag))) return true;
-    return room.permissionOverwrites.edit(botUserId, {
+    // สิทธิ์ที่ใช้ได้จริงในห้องนี้ครบแล้ว ไม่ต้องเติมสิทธิ์รายห้องเพิ่ม
+    // ห้องสาธารณะที่บอทเห็นและโพสต์ได้อยู่แล้วจะไม่ถูกแตะสิทธิ์เลย
+    let effective = null;
+    try {
+        effective = typeof room.permissionsFor === 'function'
+            ? room.permissionsFor(botUserId) : null;
+    } catch {
+        effective = null;
+    }
+    if (effective?.has && needed.every(flag => effective.has(flag))) {
+        recordSetupRepairError(room, '');
+        return { ok: true, errorTh: '' };
+    }
+    const current = room.permissionOverwrites.cache?.get(botUserId);
+    if (current && needed.every(flag => current.allow?.has(flag)
+        && !current.deny?.has(flag))) {
+        recordSetupRepairError(room, '');
+        return { ok: true, errorTh: '' };
+    }
+    // ไม่มีข้อมูลสิทธิ์ที่ใช้ได้จริงและห้องไม่ได้ปิด @everyone ไว้
+    // ถือว่าใช้ได้ ไม่ไปเติมสิทธิ์ทับห้องสาธารณะของเจ้าของโดยไม่จำเป็น
+    const guildId = String(room.guildId || room.guild?.id || '');
+    const everyone = guildId ? room.permissionOverwrites.cache?.get(guildId) : null;
+    if (!effective && !current && !everyone?.deny?.has(PermissionFlagsBits.ViewChannel)) {
+        recordSetupRepairError(room, '');
+        return { ok: true, errorTh: '' };
+    }
+    const repaired = await room.permissionOverwrites.edit(botUserId, {
         ViewChannel: true,
         SendMessages: true,
         ReadMessageHistory: true,
@@ -669,6 +774,8 @@ async function ensureBotCanUseRoom(room, botUserId) {
         ManageMessages: true
     }, { reason: 'meovv บอทต้องเห็นและวางแผงในห้องระบบของตัวเอง' })
         .then(() => true).catch(() => false);
+    recordSetupRepairError(room, repaired ? '' : blockedTh);
+    return { ok: repaired, errorTh: repaired ? '' : blockedTh };
 }
 
 // ---------- แท็กดิบ <@ตัวเลข> ในข้อความห้องการ์ด ----------
@@ -716,10 +823,10 @@ function ensureChannelMentionSafe(channel) {
     );
 }
 
-const wrappedInteractions = new WeakSet();
+// ครอบการตอบกลับซ้อนกันได้หลายชั้น แต่ละชั้นแปลงชุดข้อมูลก่อนส่งจริง
+// ชั้นแยกเลขท้ายปุ่มซ้ำใช้กับทุกปุ่ม ชั้นแปลงแท็กใช้เฉพาะห้องการ์ด
 function wrapInteractionReplies(interaction, transform) {
-    if (!interaction || wrappedInteractions.has(interaction)) return;
-    wrappedInteractions.add(interaction);
+    if (!interaction) return;
     for (const method of ['reply', 'update', 'editReply', 'followUp']) {
         if (typeof interaction[method] !== 'function') continue;
         const original = interaction[method].bind(interaction);
@@ -819,8 +926,14 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                 await createdCh.setTopic(cleanRoomTopic(createdCh.topic, topic), 'meovv หัวข้อห้องภาษาไทย').catch(() => null);
             }
             // ห้องเดิมจากแบบร่างที่ปิด @everyone ไว้ บอทต้องเห็นห้องก่อนวางแผง
+            // ซ่อมไม่ได้บอกชื่อห้องกับทางแก้ ไม่ปล่อยแผงพังเงียบ ๆ
             if (ch.type !== 'voice' && ov.length) {
-                await ensureBotCanUseRoom(createdCh, botUserId);
+                const repair = await ensureBotCanUseRoom(createdCh, botUserId);
+                if (!repair.ok) {
+                    panelErrors.push(repair.errorTh);
+                    // รายงานทางนี้แล้ว ไม่ค้างไปโผล่ในสรุปตั้งค่ารอบหน้า
+                    recordSetupRepairError(createdCh, '');
+                }
             }
             if (ch.type !== 'voice' && ch.tag === 'verify') {
                 const verifyPanel = await postOrUpdatePanelMessage(createdCh, botUserId, 'meovv_verify', {
@@ -950,6 +1063,54 @@ function faqMenuPayload(guildId) {
             )
         ]
     };
+}
+
+// คำตอบถามตอบสำรองในตัว ใช้เมื่อไฟล์คำตอบหลักยังโหลดไม่เสร็จ
+// เดิมปุ่มคำตอบรอโหลดไฟล์ก่อนตอบรับ กดตอนบอทเพิ่งเริ่มหรือไฟล์ช้า
+// ปุ่มเลยหมดเวลาทั้งที่คำตอบเป็นข้อความคงที่ ไม่ต้องรออะไรเลย
+const FAQ_FALLBACK_ITEMS = {
+    buy: {
+        title: '🛍️ วิธีสั่งซื้อสินค้า & รับคีย์อัตโนมัติ',
+        body: '1. กดปุ่ม **เปิดร้าน** ในแผงหลัก หรือปุ่มในห้องหน้าร้าน\n2. เลือกสินค้าใส่ตะกร้า แล้วจ่ายด้วยซองอั่งเปาหรือ PromptPay\n3. ระบบส่งรหัส/ลิงก์เข้า DM และหน้าออเดอร์ให้อัตโนมัติทันทีหลังยืนยันยอดครับ'
+    },
+    topup: {
+        title: '💳 วิธีเติมเงินเข้ากระเป๋า',
+        body: '• กดปุ่ม **เติมซองอั่งเปา** บนแผงร้านในห้องหน้าร้าน\n• วางลิงก์ `https://gift.truemoney.com/campaign/?v=...`\n• ยอดเข้ากระเป๋าอัตโนมัติทันทีภายในไม่กี่วินาทีครับ'
+    },
+    warranty: {
+        title: '🛡️ เงื่อนไขการรับประกันและเคลม',
+        body: '• สินค้าที่มีระยะประกันสามารถเปิด Ticket เลือกหัวข้อ **เคลมประกัน / เปลี่ยนคีย์**\n• แนบเลขออเดอร์และหลักฐานปัญหาไว้ในห้องแชท\n• ทีมงานตรวจสอบและเปลี่ยนคีย์หรือคืนเครดิตเข้ากระเป๋าให้ไวที่สุดครับ'
+    },
+    contact: {
+        title: '💬 ช่องทางติดต่อทีมงาน',
+        body: '• กดเปิดห้อง **Ticket ส่วนตัว** จากแผงช่วยเหลือของเซิร์ฟเวอร์นี้\n• เก็บประวัติแชท (`.txt`) ส่งเข้า DM ให้หลังปิดห้องทุกครั้ง\n• ทีมงานพร้อมช่วยเหลือทุกวันครับ'
+    }
+};
+
+function faqAnswerPayload(guildId, key) {
+    const item = polishApi?.FAQ_ITEMS?.[key] || FAQ_FALLBACK_ITEMS[key];
+    if (!item) return null;
+    return {
+        embeds: [new EmbedBuilder()
+            .setColor(getGuildEmbedColor(guildId))
+            .setTitle(item.title)
+            .setDescription(item.body)],
+        components: [new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('กลับคำถามที่พบบ่อย').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setStyle(ButtonStyle.Secondary)
+        )]
+    };
+}
+
+// ตอบรับปุ่มถามตอบทันทีก่อนประกอบคำตอบ คนกดเห็นสถานะเปลี่ยนทันที
+// มีข้อความเดิมให้แก้ข้อความเดิม ไม่มีก็ตอบเฉพาะคนกด แล้วค่อยใส่คำตอบ
+async function ackFaqInteraction(interaction) {
+    if (interaction.deferred || interaction.replied) return;
+    if (interaction.message?.embeds?.length) {
+        await interaction.deferUpdate();
+    } else {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    }
 }
 
 // ยืนยันตัวตนตัวเดียวใช้ทั้งแผงยืนยันและปุ่มลองกดในแผงหลัก
@@ -2485,22 +2646,31 @@ function buildClient(withMembersIntent = true) {
         let shopPanelPosted;
         let ticketPanelPosted;
         let controlPanelPosted;
+        // ห้องมีอยู่จริงแต่สแกนไม่ได้ คือบอทขาดสิทธิ์ในห้องนั้น
+        // แยกเป็นขั้นติดสิทธิ์พร้อมชื่อห้องและทางแก้ ไม่นับเป็นขั้นค้าง
+        // ธรรมดาที่กดตั้งค่าทั้งหมดแล้วจบ ไม่งั้นตัวเลขค้างไม่เคยลด
+        const setupBlocked = {};
         try {
             const guild = interaction.guild;
             const roomByKey = key => findSetupRoom(guild, key);
-            const scanPanel = async (room, marker) => {
+            const scanPanel = async (room, marker, stepId) => {
                 if (!room?.messages?.fetch) return undefined;
                 const found = await scanPanelMessages(room, client.user.id, marker);
-                if (!found) return undefined;
+                if (!found) {
+                    if (stepId) {
+                        setupBlocked[stepId] = `ห้อง ${room.name} บอทเห็นห้องหรืออ่านประวัติแชทไม่ได้ ขาดสิทธิ์เห็นห้อง / ส่งข้อความ / อ่านประวัติแชทในห้องนี้ เจ้าของให้สิทธิ์จัดการห้องกับยศบอท หรือเพิ่มสิทธิ์สามอย่างนี้ให้บอทในห้อง ${room.name} เอง แล้วกดตั้งค่าทั้งหมดอีกครั้ง`;
+                    }
+                    return undefined;
+                }
                 return found[0] || null;
             };
             const verifyRoom = roomByKey('verify')
                 || guild?.channels?.cache?.find(c => /ยืนยันตัวตน|verify/i.test(c.name || ''));
             const [verifyMsg, shopMsg, ticketMsg, staffMsg] = await Promise.all([
-                scanPanel(verifyRoom, 'meovv_verify'),
-                scanPanel(roomByKey('shop'), 'meovv_guild_bal'),
-                scanPanel(roomByKey('ticket'), 'meovv_ticket_open'),
-                scanPanel(roomByKey('staff'), 'cp_template:')
+                scanPanel(verifyRoom, 'meovv_verify', 'verify_panel'),
+                scanPanel(roomByKey('shop'), 'meovv_guild_bal', 'shop_panel'),
+                scanPanel(roomByKey('ticket'), 'meovv_ticket_open', 'ticket_panel'),
+                scanPanel(roomByKey('staff'), 'cp_template:', 'control_panel')
             ]);
             if (verifyMsg !== undefined) {
                 verifyPanelPosted = Boolean(verifyMsg);
@@ -2525,7 +2695,7 @@ function buildClient(withMembersIntent = true) {
             settings, extras: {
                 productCount: Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
-                controlPanelPosted, pendingTasks, catDbReady: cardDbStatus.ready,
+                controlPanelPosted, setupBlocked, pendingTasks, catDbReady: cardDbStatus.ready,
                 // หลักฐานตรวจจริง ไม่เดาพร้อมใช้: ยศ/หมวด/ห้องแจ้งเตือน
                 // ต้องมีอยู่จริงในเซิร์ฟ ซัพพอร์ต/AI พร้อมเมื่อโฮสต์ตอบ
                 // คำถามงานค้างกลับมาได้จริงรอบนี้
@@ -2637,12 +2807,18 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     function setupResultTh(result, doneText) {
         const errors = Array.isArray(result?.errors) ? result.errors : [];
         const kept = Array.isArray(result?.keptDuplicates) ? result.keptDuplicates : [];
-        const keptText = kept.length
-            ? `\nห้องชื่อซ้ำที่ยังเก็บไว้เพราะมีข้อความของสมาชิกหรือพิสูจน์ไม่ได้ว่าเป็นห้องระบบ: ${kept.join(' ')} แผงซ้ำของบอทในห้องเหล่านั้นเก็บออกให้แล้ว ถ้าจะลบห้องให้ใช้ปุ่มลบห้องในแผงหลักและยืนยันเอง`
+        const removed = Array.isArray(result?.removedDuplicates) ? result.removedDuplicates : [];
+        // บอกห้องหลักที่เก็บไว้ทุกครั้ง เจ้าของจะได้รู้ว่าสมาชิกต้องกด
+        // แผงห้องไหน และห้องซ้ำแต่ละห้องเก็บไว้เพราะอะไร ไม่ใช่ตัวเลขรวม
+        const removedText = removed.length
+            ? `\nเก็บกวาดห้องซ้ำที่ระบบสร้างเองและว่างจริงแล้ว:\n${removed.map(line => `• ${line}`).join('\n')}`
             : '';
-        if (!errors.length) return `${doneText}${keptText}`;
+        const keptText = kept.length
+            ? `\nห้องชื่อซ้ำที่ยังเก็บไว้:\n${kept.map(line => `• ${line}`).join('\n')}\nห้องที่มีข้อความของสมาชิกจะไม่ถูกลบเอง แผงซ้ำของบอทในห้องเหล่านั้นเก็บออกให้แล้ว ถ้าจะลบห้องให้ใช้ปุ่มลบห้องในแผงหลักและยืนยันเอง`
+            : '';
+        if (!errors.length) return `${doneText}${removedText}${keptText}`;
         const lines = errors.map(e => `• ${e.labelTh}: ${e.error}`);
-        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${keptText}`;
+        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${removedText}${keptText}`;
     }
 
     // ทะเบียนแผงร้านยศ: ส่งแผงไปห้องไหนบันทึกเลขห้อง+เลขข้อความไว้ทุกครั้ง
@@ -2921,9 +3097,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // หมวดเดิมปิด @everyone แต่ไม่มีสิทธิ์บอทแยกไว้ สร้างห้องใต้หมวด
         // หรือวางแผงจะพังสิทธิ์ทั้งที่สิทธิ์รวมของบอทครบ ซ่อมเฉพาะหมวด
         // ระบบที่ตัวติดตั้งใช้เอง ไม่แตะหมวดที่คนสร้างไว้ใช้งานอื่น
-        if (categoryDef.visibility !== 'public') {
-            await ensureBotCanUseRoom(category, client.user?.id || '');
-        }
+        // หมวดสาธารณะที่ถูกปิดสิทธิ์ไว้ก็ซ่อม ตัวซ่อมไม่แตะหมวดที่ใช้ได้แล้ว
+        await ensureBotCanUseRoom(category, client.user?.id || '');
         saveBotLocalSettings(guild.id, {
             setupCategoryIds: {
                 ...loadBotLocalSettings(guild.id).setupCategoryIds,
@@ -2969,10 +3144,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     || nameMatchesKey
                     || (standardNames.includes(c.name)
                         && standardTopics.includes(String(c.topic || '').trim()));
-                if (preProven && visibility !== 'public') {
+                // ห้องสาธารณะตามแบบก็ซ่อมด้วย ถ้าห้องจริงถูกปิดสิทธิ์ไว้
+                // บอทเห็นห้องไม่ได้เหมือนกัน ตัวซ่อมจะไม่แตะห้องที่บอท
+                // ใช้ได้อยู่แล้ว จึงไม่ไปทับสิทธิ์ห้องสาธารณะโดยไม่จำเป็น
+                if (preProven) {
                     await ensureBotCanUseRoom(c, client.user?.id || '');
                 }
-                channels.push({ ...base, ...(await setupRoomEvidence(c, standard?.panelMarkers || [])) });
+                channels.push({
+                    ...base,
+                    ...(await setupRoomEvidence(c, standard?.panelMarkers || [])),
+                    botCanSee: botCanSeeRoom(c, client.user?.id || '')
+                });
             } else {
                 channels.push(base);
             }
@@ -3004,11 +3186,30 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         ]);
         if (room) deleteIds.delete(room.id);
         if (storedIds[key]) deleteIds.delete(String(storedIds[key]));
+        // จดรายงานห้องซ้ำไว้บอกเจ้าของ: ห้องหลักคือห้องไหน ห้องไหน
+        // ลบไปแล้ว ห้องไหนยังเก็บไว้เพราะอะไร ห้องตั๋วส่วนตัวไม่เข้าแผนนี้
+        const duplicateReport = { kept: [], removed: [] };
+        const keeperMention = room ? `<#${room.id}>` : '';
+        for (const keptRoom of plan?.keepIds || []) {
+            duplicateReport.kept.push(
+                `<#${keptRoom.id}> ${keptRoom.reasonTh}${keeperMention ? ` ห้องหลักที่เก็บไว้คือ ${keeperMention}` : ''}`);
+        }
         for (const duplicateId of deleteIds) {
-            await cleanupDuplicateSetupRoom(guild.channels.cache.get(duplicateId), {
+            const duplicateRoom = guild.channels.cache.get(duplicateId);
+            const deleted = await cleanupDuplicateSetupRoom(duplicateRoom, {
                 key, standardNames, standardTopics, storedId: storedIds[key] || ''
             });
+            if (deleted) {
+                duplicateReport.removed.push(
+                    `ห้อง ${duplicateRoom?.name || duplicateId} เป็นห้องซ้ำที่ระบบสร้างเองและว่างจริง ลบแล้ว ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+            } else if (duplicateRoom
+                && !(plan?.keepIds || []).some(keptRoom => String(keptRoom.id) === String(duplicateId))) {
+                duplicateReport.kept.push((plan?.deleteIds || []).includes(String(duplicateId))
+                    ? `<#${duplicateId}> เป็นห้องซ้ำที่ลบได้แต่ลบไม่สำเร็จ บอทอาจขาดสิทธิ์จัดการห้อง เจ้าของให้สิทธิ์จัดการห้องกับยศบอทแล้วกดตั้งค่าทั้งหมดอีกครั้ง ห้องหลักที่เก็บไว้คือ ${keeperMention}`
+                    : `<#${duplicateId}> เก็บห้องไว้ ลบเฉพาะแผงซ้ำของบอท ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+            }
         }
+        recordSetupDuplicateReport(guild.id, key, duplicateReport);
         const cleanTopic = type === 'voice' ? '' : cleanRoomTopic(topic || '');
         const categoryDef = autoSetupApi?.categoryForRoomKey?.(key) || null;
         const category = categoryDef
@@ -3051,7 +3252,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             }
         }
         // ห้องหลักที่รับมาใช้ต่อ บอทต้องวางแผงและอ่านประวัติได้จริง
-        if (visibility !== 'public' && type !== 'voice') {
+        // ห้องสาธารณะที่ถูกปิดสิทธิ์ไว้ก็ซ่อม ตัวซ่อมไม่แตะห้องที่ใช้ได้แล้ว
+        if (type !== 'voice') {
             await ensureBotCanUseRoom(room, client.user?.id || '');
         }
         saveBotLocalSettings(guild.id, {
@@ -3273,10 +3475,21 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (rooms.staff) await panelStep('คู่มือเริ่มต้น', () =>
                 postPanelIfMissing(rooms.staff, 'cp_interest:', guidePayload));
         }
+        // สิทธิ์ห้อง/หมวดที่ซ่อมเองไม่ได้ รวมเข้าขั้นที่ยังทำไม่ได้
+        // พร้อมชื่อห้องและทางแก้ ไม่ปล่อยให้ขั้นค้างเป็นตัวเลขลอย ๆ
+        for (const repairError of takeSetupRepairErrors(guild.id)) {
+            if (!errors.some(e => e.labelTh === repairError.labelTh && e.error === repairError.error)) {
+                errors.push(repairError);
+            }
+        }
         if (owner && firstSetup && !errors.length) await owner.send(`${summary}\nเซิร์ฟเวอร์: **${guild.name}**`).catch(() => null);
         // ห้องระบบชื่อซ้ำที่ยังเหลือหลังเก็บกวาด บอกตรง ๆ ไม่เงียบ
         // ห้องที่มีข้อความคนหรือพิสูจน์ไม่ได้จะไม่ถูกลบเองเด็ดขาด
-        const keptDuplicates = [];
+        // ใช้รายงานจากตัวติดตั้งที่รู้เหตุผลรายห้องและห้องหลักที่เก็บไว้
+        // เดิมสแกนชื่อมาตรฐานเป๊ะอย่างเดียว ห้องชื่อแต่งที่ซ้ำเลยไม่ถูกบอก
+        const duplicateReports = takeSetupDuplicateReports(guild.id);
+        const keptDuplicates = [...duplicateReports.kept];
+        const removedDuplicates = [...duplicateReports.removed];
         for (const [key, room] of Object.entries(rooms)) {
             if (!room) continue;
             const standard = discordSyncApi?.SETUP_ROOM_STANDARD?.[key];
@@ -3284,12 +3497,16 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             for (const channel of guild.channels.cache.values()) {
                 if (String(channel.id) === String(room.id)) continue;
                 if (channel.type !== ChannelType.GuildText) continue;
-                if (standard.names.includes(channel.name)) {
-                    keptDuplicates.push(`<#${channel.id}>`);
+                if (/^ticket-/i.test(String(channel.name || ''))) continue;
+                const decoratedKey = autoSetupApi?.setupRoomKeyFromDecoratedName
+                    ? autoSetupApi.setupRoomKeyFromDecoratedName(channel.name) : '';
+                if ((standard.names.includes(channel.name) || decoratedKey === key)
+                    && !keptDuplicates.some(line => line.includes(`<#${channel.id}>`))) {
+                    keptDuplicates.push(`<#${channel.id}> เก็บไว้เพราะพิสูจน์ไม่ได้ว่าเป็นห้องระบบหรือมีข้อความของสมาชิกอยู่ ห้องหลักที่เก็บไว้คือ <#${room.id}>`);
                 }
             }
         }
-        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates };
+        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates };
     }
 
     async function handleControlPanel(interaction) {
@@ -3361,12 +3578,19 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (made.length) {
                 await logAdminAction(interaction.guild, interaction.user, `ปลดล็อกห้องเพิ่ม: ${made.join(' ')}`);
             }
+            // ห้องซ้ำที่เจอระหว่างปลดล็อก บอกห้องหลักและเหตุผลตรงนี้เลย
+            const duplicateReports = takeSetupDuplicateReports(interaction.guildId);
+            const duplicateText = [...duplicateReports.removed, ...duplicateReports.kept].length
+                ? `\n${[...duplicateReports.removed, ...duplicateReports.kept].map(line => `• ${line}`).join('\n')}`
+                : '';
+            const repairText = takeSetupRepairErrors(interaction.guildId)
+                .map(e => `\n• ${e.labelTh}: ${e.error}`).join('');
             if (panelErrors.length) {
-                return interaction.editReply(`⚠️ ปลดล็อกห้องให้แล้ว: ${made.join(' ')} แต่แผงประจำห้องยังวางไม่ได้\n${panelErrors.join('\n')}\nแก้แล้วกดปุ่มวางแผงในแผงหลักอีกครั้ง ห้องเดิมใช้ต่อไม่สร้างซ้ำ`);
+                return interaction.editReply(`⚠️ ปลดล็อกห้องให้แล้ว: ${made.join(' ')} แต่แผงประจำห้องยังวางไม่ได้\n${panelErrors.join('\n')}\nแก้แล้วกดปุ่มวางแผงในแผงหลักอีกครั้ง ห้องเดิมใช้ต่อไม่สร้างซ้ำ${duplicateText}${repairText}`);
             }
-            return interaction.editReply(made.length
+            return interaction.editReply((made.length
                 ? `✅ ปลดล็อกให้แล้ว: ${made.join(' ')} วางแผงประจำห้องให้แล้ว สมาชิกที่มียศเข้าห้องได้เลย`
-                : 'หมวดที่เลือกมีห้องอยู่แล้ว ไม่ได้สร้างซ้ำ');
+                : 'หมวดที่เลือกมีห้องอยู่แล้ว ไม่ได้สร้างซ้ำ') + duplicateText + repairText);
         }
         if (!id.startsWith('cp:')) return false;
         // บอทเพิ่งเริ่ม ตัวแผงหลักอาจยังโหลดไม่เสร็จ รอให้เสร็จก่อน
@@ -3459,6 +3683,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 });
             }
         } else if (key.startsWith('guard.preset_') || key === 'guard.turn_off') {
+            // ตอบรับก่อนบันทึกค่าและวาดแผงใหม่ งานช้าทั้งสองอย่าง
+            await interaction.deferUpdate();
             const preset = key.split('_').pop();
             const settings = loadGuildSettings(interaction.guildId);
             const patch = key === 'guard.turn_off'
@@ -3466,7 +3692,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 : { automod: { ...(settings.automod || {}), ...controlPanelApi.guardPresetPatch(preset, settings.automod?.logChannelId)?.automod } };
             const saved = await callHostRpc('save_guild_settings_ipc', { guildId: interaction.guildId, patch });
             if (!saved?.ok) {
-                return interaction.reply({ content: `บันทึกไม่สำเร็จ: ${saved?.error || 'ลองกดอีกครั้ง'}`, flags: MessageFlags.Ephemeral });
+                return interaction.followUp({ content: `บันทึกไม่สำเร็จ: ${saved?.error || 'ลองกดอีกครั้ง'}`, flags: MessageFlags.Ephemeral });
             }
             await logAdminAction(interaction.guild, interaction.user,
                 key === 'guard.turn_off' ? 'ปิดกัน raid/สแปมทั้งหมด' : `ตั้งกัน raid แบบ${preset}`);
@@ -3583,8 +3809,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         } else if (key === 'verify.test_verify') {
             await verifyMember(interaction);
         } else if (key === 'support.faq') {
-            await interaction.reply({ ...faqMenuPayload(interaction.guildId), flags: MessageFlags.Ephemeral });
+            // ตอบรับทันทีก่อนประกอบเมนูถามตอบ กดแล้วเห็นเมนูเลย
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            await interaction.editReply(faqMenuPayload(interaction.guildId));
         } else if (key === 'ai.quota') {
+            // ตอบรับก่อนถามโฮสต์เรื่องโควตา เดิมรอคำตอบก่อนตอบรับ
+            // โฮสต์ช้าเกินสามวินาทีปุ่มเลยหมดเวลาทั้งที่เช็กได้
+            const fromQuotaMessage = String(interaction.message?.content || '').includes('โควตา meovv AI');
+            if (fromQuotaMessage) await interaction.deferUpdate();
+            else await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             const res = await callHostRpc('meovv_ai_quota', {
                 discordUserId: interaction.user.id, guildId: interaction.guildId || ''
             }).catch(() => null);
@@ -3605,11 +3838,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 flags: MessageFlags.Ephemeral
             };
             // กดรีเฟรชจากข้อความโควตาเดิม = แก้ข้อความเดิม ไม่สร้างแผงซ้อน
-            if (String(interaction.message?.content || '').includes('โควตา meovv AI')) {
-                await interaction.update({ content: text, components: payload.components });
-            } else {
-                await interaction.reply(payload);
-            }
+            await interaction.editReply({ content: text, components: payload.components });
         } else if (key === 'settings.test_mode') {
             await TestMode.showPanel(interaction);
         } else {
@@ -4318,34 +4547,20 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
 
         if (id === 'meovv_faq_menu') {
-            const faqPayload = faqMenuPayload(interaction.guildId);
-            if (interaction.message?.embeds?.length) {
-                return interaction.update({ content: null, ...faqPayload }).catch(() =>
-                    interaction.reply({ ...faqPayload, flags: MessageFlags.Ephemeral }));
-            }
-            return interaction.reply({ ...faqPayload, flags: MessageFlags.Ephemeral });
+            // ตอบรับก่อนประกอบเมนู กดแล้วเห็นสถานะเปลี่ยนทันที
+            await ackFaqInteraction(interaction);
+            return interaction.editReply({ content: null, ...faqMenuPayload(interaction.guildId) });
         }
 
         if (id.startsWith('meovv_faq:')) {
-            await polishReady;
+            // ตอบรับทันที ไม่รอโหลดไฟล์คำตอบ คำตอบสำรองในตัวใช้ได้เลย
+            await ackFaqInteraction(interaction);
             const key = id.split(':')[1];
-            const item = polishApi?.FAQ_ITEMS?.[key];
-            if (!item) return interaction.reply({ content: 'ไม่พบหัวข้อคำถามนี้', flags: MessageFlags.Ephemeral });
-            const answerPayload = {
-                embeds: [new EmbedBuilder()
-                    .setColor(getGuildEmbedColor(interaction.guildId))
-                    .setTitle(item.title)
-                    .setDescription(item.body)],
-                components: [new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('meovv_faq_menu').setLabel('กลับคำถามที่พบบ่อย').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
-                    new ButtonBuilder().setCustomId('meovv_panel_back').setLabel('กลับแผงหลัก').setStyle(ButtonStyle.Secondary)
-                )]
-            };
-            if (interaction.message?.embeds?.length) {
-                return interaction.update({ content: null, ...answerPayload }).catch(() =>
-                    interaction.reply({ ...answerPayload, flags: MessageFlags.Ephemeral }));
+            const answerPayload = faqAnswerPayload(interaction.guildId, key);
+            if (!answerPayload) {
+                return interaction.editReply({ content: 'ไม่พบหัวข้อคำถามนี้ กดกลับคำถามที่พบบ่อยแล้วเลือกใหม่ได้เลย', embeds: [], components: [] });
             }
-            return interaction.reply({ ...answerPayload, flags: MessageFlags.Ephemeral });
+            return interaction.editReply({ content: null, ...answerPayload });
         }
 
         if (id.startsWith('meovv_order_approve:') || id.startsWith('meovv_order_reject:')
@@ -4512,7 +4727,23 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (seenInteractionIds.has(interaction.id)) return;
                 seenInteractionIds.set(interaction.id, now);
             }
-            const customId = String(interaction.customId || '');
+            // ปุ่มชนิดเดียวกันใบที่สองเป็นต้นไปมีเลขท้ายกันซ้ำติดมา
+            // ถอดออกก่อนตัวรับทุกตัวอ่านค่า ปุ่มทุกใบทำงานเหมือนใบแรก
+            // เดิมตัวรับที่เทียบรหัสตรงเป๊ะหรืออ่านค่าหลังเครื่องหมายคั่น
+            // จะอ่านเลขท้ายเป็นค่าจริงแล้วปุ่มใบซ้ำพังเงียบ ๆ
+            const customId = stripDuplicateButtonSuffix(String(interaction.customId || ''));
+            if (customId !== String(interaction.customId || '')) {
+                try { interaction.customId = customId; } catch {}
+            }
+            // ทุกทางตอบกลับแยกเลขท้ายปุ่มซ้ำก่อนส่งจริง ไม่ว่าแผงนั้น
+            // ประกอบจากตัวจัดการตัวไหน ปุ่มชนิดเดียวกันหลายใบในข้อความ
+            // เดียวจะไม่ทำให้ Discord ปฏิเสธทั้งข้อความอีก
+            wrapInteractionReplies(interaction, async payload => {
+                await panelDedupeReady;
+                return panelDedupeApi?.uniqueComponentCustomIds
+                    ? panelDedupeApi.uniqueComponentCustomIds(payload)
+                    : payload;
+            });
             const isCardInteraction = String(interaction.commandName || '').startsWith('cat_')
                 || customId.startsWith('cc_');
             if (isCardInteraction) {
@@ -5353,26 +5584,30 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 }
                 if (!builtEmbeds.length) return replyRpc(false, {}, 'ไม่พบข้อมูลการ์ด Embed');
 
-                const components = [];
+                let components = [];
                 const btns = (Array.isArray(msg.buttons) ? msg.buttons : []).slice(0, 5);
+                // ปุ่มที่ใช้ไม่ได้ถูกตัดออกและนับไว้บอกผู้ส่ง ไม่หายเงียบ ๆ
+                // ปุ่มลิงก์ไม่มีลิงก์หรือปุ่มรับยศไม่มียศ ส่งไปก็กดไม่ได้
+                let droppedButtons = 0;
                 if (btns.length) {
                     const row = new ActionRowBuilder();
                     const uniqueCustomId = createUniqueCustomId();
                     for (const b of btns) {
                         const label = String(b?.label || '').trim().slice(0, 75);
-                        if (!label) continue;
+                        if (!label) { droppedButtons++; continue; }
                         if (b.action === 'verify' || b.action === 'selfrole') {
                             // ปุ่มแจกยศ: ยศต้องอยู่ใน guild นี้และไม่ใช่ยศสิทธิ์ผู้ดูแล
                             // ถ้าไม่ผ่านให้ตัดปุ่มทิ้งตั้งแต่ก่อนโพสต์ (และยังตรวจซ้ำตอนกด)
                             const roleId = String(b.roleId || '').trim();
-                            if (b.action === 'selfrole' && !/^\d{15,22}$/.test(roleId)) continue;
+                            if (b.action === 'selfrole' && !/^\d{15,22}$/.test(roleId)) { droppedButtons++; continue; }
                             if (/^\d{15,22}$/.test(roleId)) {
                                 const role = ch.guild?.roles.cache.get(roleId)
                                     || await ch.guild?.roles.fetch(roleId).catch(() => null);
-                                if (!role) continue;
+                                if (!role) { droppedButtons++; continue; }
                                 const guard = await checkGrantableRole(role, ch.guildId);
                                 if (!guard.ok) {
                                     console.warn(`⛔ ตัดปุ่มแจกยศอันตรายออกจาก Embed: ${guard.reason}`);
+                                    droppedButtons++;
                                     continue;
                                 }
                             }
@@ -5380,16 +5615,30 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             if (cid) {
                                 row.addComponents(new ButtonBuilder().setCustomId(cid).setLabel(label)
                                     .setStyle(b.action === 'verify' ? ButtonStyle.Success : ButtonStyle.Secondary));
+                            } else {
+                                droppedButtons++;
                             }
                         } else if (b.action === 'ticket') {
                             const cid = studioButtonCustomId(b, uniqueCustomId);
                             row.addComponents(new ButtonBuilder().setCustomId(cid).setLabel(label).setStyle(ButtonStyle.Primary));
                         } else if (/^https?:\/\//i.test(String(b?.url || ''))) {
+                            // ปุ่มลิงก์ไม่มีรหัสปุ่ม ซ้ำกี่ใบก็ไม่ชนกัน
                             row.addComponents(new ButtonBuilder().setLabel(label).setStyle(ButtonStyle.Link).setURL(String(b.url)));
+                        } else {
+                            droppedButtons++;
                         }
                     }
                     if (row.components.length) components.push(row);
                 }
+                // ชั้นสุดท้ายก่อนส่ง: แยกเลขท้ายรหัสซ้ำทั้งข้อความอีกครั้ง
+                // เผื่อปุ่มจากทางอื่นปนเข้ามาในแถวเดียวกัน
+                await panelDedupeReady;
+                if (panelDedupeApi?.uniqueComponentCustomIds) {
+                    components = panelDedupeApi.uniqueComponentCustomIds({ components }).components;
+                }
+                const droppedButtonsTh = droppedButtons
+                    ? `มีปุ่มใช้ไม่ได้ถูกตัดออก ${droppedButtons} ปุ่ม ตรวจลิงก์หรือยศของปุ่มในการ์ดแล้วส่งใหม่ได้`
+                    : '';
 
                 const cleanEditId = String(msg.editMessageId || '').replace(/[^0-9]/g, '');
                 if (/^\d{15,22}$/.test(cleanEditId)) {
@@ -5401,14 +5650,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     });
                     return replyRpc(true, {
                         channelName: ch.name, messageId: edited.id, edited: true,
-                        imageAttached, imageFallbackTh
+                        imageAttached, imageFallbackTh, droppedButtons, droppedButtonsTh
                     });
                 }
 
                 const sent = await ch.send({ embeds: builtEmbeds, components, files: embedFiles });
                 return replyRpc(true, {
                     channelName: ch.name, messageId: sent.id, edited: false,
-                    imageAttached, imageFallbackTh
+                    imageAttached, imageFallbackTh, droppedButtons, droppedButtonsTh
                 });
             } catch (err) {
                 console.error('send_studio_embed', err.message);

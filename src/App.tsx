@@ -52,7 +52,7 @@ function PageLoading() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 sm:py-10" role="status" aria-label="กำลังโหลดหน้า">
       <div className="flex items-center gap-3">
-        <img src="/brand/meovv-avatar.svg" alt="" className="h-10 w-10 rounded-2xl animate-pulse" />
+        <img src="/brand/meovv-avatar.svg" alt="" width={40} height={40} className="h-10 w-10 rounded-2xl animate-pulse" />
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-white">meovvverse</p>
           <p className="text-xs text-zinc-400">กำลังเปิดหน้านี้ให้…</p>
@@ -190,6 +190,7 @@ function Shell() {
             <button
               type="button"
               onClick={toggleLang}
+              aria-label={lang === 'th' ? 'Switch to English' : 'เปลี่ยนเป็นภาษาไทย'}
               className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-3.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
             >
               {lang === 'th' ? 'EN' : 'TH'}

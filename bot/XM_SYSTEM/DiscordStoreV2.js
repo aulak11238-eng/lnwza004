@@ -343,10 +343,125 @@ function toUpdatePayload(payload) {
     };
 }
 
+const STALE_PANEL_NOTE = 'แผงเดิมแก้ไม่ได้ (อาจเป็นข้อความเก่า) เปิดแผงล่าสุดให้ใหม่ด้านล่างนี้ครับ กดต่อจากแผงใหม่ได้เลย';
+
+function isEphemeralMessage(message) {
+    if (!message) return false;
+    const flags = message.flags;
+    if (typeof flags?.has === 'function') return flags.has(MessageFlags.Ephemeral);
+    return Boolean(Number(flags) & MessageFlags.Ephemeral);
+}
+
+// หัวใจของอาการกดแล้วหน้าไม่เปลี่ยน: ตอบรับ deferUpdate/deferReply ไปแล้ว
+// เรียก update()/reply() ซ้ำไม่ได้ discord.js ปฏิเสธว่าตอบไปแล้วทันที
+// ทุกการกดจึงตอบรับก่อนโหลดข้อมูล (กันหมดเวลา 3 วินาที) แล้วส่งผลลัพธ์
+// ด้วย editReply แก้ข้อความเดิม ถ้าแก้เดิมไม่ได้ (ข้อความเก่าหาย/คนละใบ)
+// ส่งข้อความส่วนตัวใหม่พร้อมปุ่มชุดล่าสุดและบอกสั้น ๆ ไม่เงียบ ไม่ทิ้งแผงค้าง
+function installResponseRouting(interaction) {
+    if (!interaction || interaction.__meovvStoreRouting) return;
+    interaction.__meovvStoreRouting = true;
+    const originalReply = typeof interaction.reply === 'function'
+        ? interaction.reply.bind(interaction) : null;
+    const originalUpdate = typeof interaction.update === 'function'
+        ? interaction.update.bind(interaction) : null;
+    const originalEditReply = typeof interaction.editReply === 'function'
+        ? interaction.editReply.bind(interaction) : null;
+
+    const freshPrivatePanel = async payload => {
+        if (typeof interaction.followUp === 'function'
+            && (interaction.deferred || interaction.replied)) {
+            await interaction.followUp({ content: STALE_PANEL_NOTE, ...EPHEMERAL }).catch(() => null);
+            return interaction.followUp(payload);
+        }
+        if (originalReply && !interaction.deferred && !interaction.replied) {
+            return originalReply(payload);
+        }
+        throw new Error('ส่งแผงล่าสุดให้ไม่ได้');
+    };
+    const editOriginal = async payload => {
+        const result = await originalEditReply(payload);
+        interaction.__meovvStoreAnswered = true;
+        return result;
+    };
+    if (originalEditReply) interaction.editReply = editOriginal;
+
+    // แผงปุ่มแบบใหม่ทุกใบแก้ข้อความเดิมเมื่อทำได้ ไม่ว่าจะเรียก update หรือ reply มา
+    const showPanel = async payload => {
+        if ((interaction.deferred || interaction.replied) && originalEditReply) {
+            try {
+                return await editOriginal(toUpdatePayload(payload));
+            } catch {
+                return freshPrivatePanel(payload);
+            }
+        }
+        if (originalUpdate) {
+            try {
+                const result = await originalUpdate(toUpdatePayload(payload));
+                interaction.__meovvStoreAnswered = true;
+                return result;
+            } catch {
+                return freshPrivatePanel(payload);
+            }
+        }
+        return freshPrivatePanel(payload);
+    };
+    if (originalUpdate) interaction.update = showPanel;
+    if (originalReply) {
+        interaction.reply = async payload => {
+            if (!interaction.deferred && !interaction.replied) return originalReply(payload);
+            if (Number(payload?.flags) & 32768) return showPanel(payload);
+            // ข้อความธรรมดาหลังตอบรับแบบรอคำตอบ (คำสั่ง/ส่งฟอร์ม) แก้ข้อความรอ
+            // ให้เป็นคำตอบเลย ส่วนหลังตอบรับแบบแก้แผงเดิม ส่งตามหลังส่วนตัว
+            // จะได้ไม่ลบแผงร้านทิ้งเหลือแค่ข้อความผิดพลาด
+            if (interaction.__meovvStoreDeferredKind === 'reply'
+                && !interaction.__meovvStoreAnswered && originalEditReply) {
+                const { flags, ...rest } = (payload && typeof payload === 'object') ? payload : {};
+                try {
+                    return await editOriginal(
+                        (payload && typeof payload === 'object') ? rest : payload);
+                } catch {
+                    return interaction.followUp(payload);
+                }
+            }
+            return interaction.followUp(payload);
+        };
+    }
+}
+
+// ตอบรับทันทีที่รับการกด ก่อนโหลดระบบร้านหรืออ่านข้อมูลช้า ๆ
+// ปุ่มบนข้อความส่วนตัว: ตอบรับแบบแก้เดิม แล้วแก้แผงเดิมให้เห็นหน้าใหม่
+// ปุ่มบนข้อความสาธารณะ/คำสั่ง/ส่งฟอร์ม: ตอบรับส่วนตัว ไม่แก้ทับสาธารณะ
+// ปุ่มที่ต้องเปิดฟอร์มตอบรับก่อนไม่ได้ เปิดฟอร์มคือการตอบรับในตัว
+async function ackInteraction(interaction, kind) {
+    installResponseRouting(interaction);
+    if (interaction.deferred || interaction.replied) return;
+    try {
+        if (kind === 'update' && typeof interaction.deferUpdate === 'function') {
+            interaction.__meovvStoreDeferredKind = 'update';
+            await interaction.deferUpdate();
+        } else if (typeof interaction.deferReply === 'function') {
+            interaction.__meovvStoreDeferredKind = 'reply';
+            await interaction.deferReply(EPHEMERAL);
+        }
+    } catch {
+        // ตอบรับพลาด (หมดเวลา/ตอบไปแล้วจากทางอื่น) ปล่อยให้ขั้นส่งผลลัพธ์
+        // ลองแก้เดิมหรือส่งส่วนตัวใหม่เอง ไม่กลืนเงียบทั้งแผง
+        interaction.__meovvStoreDeferredKind = '';
+    }
+}
+
 async function replyError(interaction, message) {
+    installResponseRouting(interaction);
     const payload = { content: `❌ ${message}`, ...EPHEMERAL };
-    if (interaction.deferred || interaction.replied) return interaction.followUp(payload).catch(() => null);
-    return interaction.reply(payload).catch(() => null);
+    try {
+        return await interaction.reply(payload);
+    } catch {
+        if (typeof interaction.followUp === 'function'
+            && (interaction.deferred || interaction.replied)) {
+            return interaction.followUp(payload).catch(() => null);
+        }
+        return null;
+    }
 }
 
 // แจ้งห้องแอดมินแบบ best-effort (ไม่ใส่ของที่ส่งมอบ/ข้อมูลลับ)
@@ -421,7 +536,7 @@ function fulfillmentNote(result) {
     return notes.join('\n');
 }
 
-async function sendCheckout(interaction, libs, order) {
+async function sendCheckout(interaction, libs, order, { replacePanel = false } = {}) {
     const plan = libs.v2.planCheckout({ order, walletPhone: walletPhone(libs) });
     let promptPayPayload = '';
     let qrFile = null;
@@ -447,6 +562,9 @@ async function sendCheckout(interaction, libs, order) {
         testMode: guildTestModeOn(libs, interaction.guildId)
     });
     const message = { ...payload, ...(qrFile ? { files: [qrFile] } : {}) };
+    // กดสร้างออเดอร์จากตะกร้า: แก้แผงตะกร้าเดิมเป็นหน้าเช็กเอาต์เลย
+    // จ่ายบางส่วนแล้วส่งหน้าเช็กเอาต์ตามหลังข้อความสถานะ: ใบใหม่ส่วนตัว
+    if (replacePanel) return interaction.reply(message);
     if (interaction.deferred || interaction.replied) return interaction.followUp(message);
     return interaction.reply(message);
 }
@@ -462,7 +580,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
     if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการชำระอยู่ รอสักครู่');
     inFlightOrders.add(ref);
     try {
-        await interaction.deferReply(EPHEMERAL);
+        await ackInteraction(interaction, 'reply');
         const check = libs.store.canAutoDeliverOrder(ref);
         if (!check.ok) return interaction.editReply(`❌ ${check.error}`);
         const order = check.order;
@@ -495,7 +613,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
         return finishPayment(interaction, libs, paidOrder, pendingReview, userId);
     } catch (err) {
         const message = `❌ ${err.message || 'ชำระเงินไม่สำเร็จ กรุณาลองใหม่'}`;
-        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => null);
+        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => interaction.followUp({ content: message, ...EPHEMERAL }).catch(() => null));
         return replyError(interaction, err.message || 'ชำระเงินไม่สำเร็จ');
     } finally {
         inFlightOrders.delete(ref);
@@ -507,7 +625,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 async function finishPayment(interaction, libs, paidOrder, pendingReview, userId) {
     if (pendingReview) {
         await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
-        return interaction.editReply(libs.v2.buildOrderStatusPayload({
+        return interaction.reply(libs.v2.buildOrderStatusPayload({
             order: paidOrder, viewerId: userId, accentColor: accentColor(),
             deliveryNote: '🧾 รับสลิปแล้ว ระบบยังยืนยันยอดกับธนาคารอัตโนมัติไม่ได้ จึงรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
         }));
@@ -515,7 +633,7 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
     const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
     if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
         await notifyAdmin(interaction, paidOrder, 'รับชำระบางส่วนจากร้านในแชท');
-        await interaction.editReply(libs.v2.buildOrderStatusPayload({
+        await interaction.reply(libs.v2.buildOrderStatusPayload({
             order: paidOrder, viewerId: userId, accentColor: accentColor(),
             deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
         }));
@@ -523,7 +641,7 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
     }
     const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
     await notifyAdmin(interaction, paidOrder, 'ชำระสำเร็จจากร้านในแชท');
-    return interaction.editReply(libs.v2.buildOrderStatusPayload({
+    return interaction.reply(libs.v2.buildOrderStatusPayload({
         order: paidOrder, viewerId: userId, accentColor: accentColor(),
         deliveryNote: fulfillmentNote(fulfillment)
     }));
@@ -546,7 +664,7 @@ async function handleSlipImageSubmit(interaction, libs) {
     inFlightOrders.add(ref);
     let savedPath = '';
     try {
-        await interaction.deferReply(EPHEMERAL);
+        await ackInteraction(interaction, 'reply');
         const check = libs.store.canAutoDeliverOrder(ref);
         if (!check.ok) return interaction.editReply(`❌ ${check.error}`);
         const order = check.order;
@@ -590,7 +708,7 @@ async function handleSlipImageSubmit(interaction, libs) {
     } catch (err) {
         if (savedPath) { try { fs.unlinkSync(savedPath); } catch {} }
         const message = `❌ ${err.message || 'ตรวจรูปสลิปไม่สำเร็จ กรุณาลองใหม่'}`;
-        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => null);
+        if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => interaction.followUp({ content: message, ...EPHEMERAL }).catch(() => null));
         return replyError(interaction, err.message || 'ตรวจรูปสลิปไม่สำเร็จ');
     } finally {
         inFlightOrders.delete(ref);
@@ -600,16 +718,23 @@ async function handleSlipImageSubmit(interaction, libs) {
 // แผงหลักกดเปิดร้านครั้งเดียวต้องเห็นแคตตาล็อกเลย ไม่ส่งปุ่มกลางทาง
 // ให้กดซ้ำอีกครั้ง ทางนี้ใช้ชุดข้อมูลเดียวกับคำสั่งร้านในแชททุกอย่าง
 async function openCatalog(interaction) {
-    // ตอบรับก่อนโหลดระบบร้าน โหลดเย็นครั้งแรกจะได้ไม่หมดเวลา Discord
-    await interaction.deferReply(EPHEMERAL).catch(() => null);
+    // ตอบรับส่วนตัวก่อนโหลดระบบร้าน โหลดเย็นครั้งแรกจะได้ไม่หมดเวลา Discord
+    // แผงหลักสาธารณะต้องไม่ถูกแก้ทับเป็นแคตตาล็อกส่วนตัว
+    await ackInteraction(interaction, 'reply');
     const libs = await loadLibs();
     libsCache = libs;
-    if (!libs) {
-        return interaction.editReply({ content: DISABLED_MESSAGE }).catch(() => null);
-    }
+    if (!libs) return replyError(interaction, DISABLED_MESSAGE);
     const banned = banMessage(libs, interaction.user.id);
-    if (banned) return interaction.editReply({ content: `❌ ${banned}` }).catch(() => null);
-    return interaction.editReply(toUpdatePayload(catalogPayload(libs, interaction)));
+    if (banned) return replyError(interaction, banned);
+    // ทางเรียกอื่นตอบรับแบบแก้แผงสาธารณะไปก่อนแล้ว ห้ามแก้ทับแผงนั้น
+    // ส่งแคตตาล็อกเป็นข้อความส่วนตัวใหม่แทน
+    if ((interaction.deferred || interaction.replied)
+        && interaction.__meovvStoreDeferredKind !== 'reply'
+        && !isEphemeralMessage(interaction.message)
+        && typeof interaction.followUp === 'function') {
+        return interaction.followUp(catalogPayload(libs, interaction));
+    }
+    return interaction.reply(catalogPayload(libs, interaction));
 }
 
 // ---------- Handle ----------
@@ -619,45 +744,21 @@ async function Handle(interaction) {
     const isStoreComponent = customId.startsWith('dsv2:');
     if (!isStoreCommand && !isStoreComponent) return;
 
-    // ตอบรับก่อนโหลดระบบร้าน ยกเว้นปุ่มที่ต้องเปิดฟอร์มทันที
-    // เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
+    // ตอบรับทันทีก่อนโหลดระบบร้านทุกทาง รวมส่งฟอร์มที่ต้องรอซิงก์ข้อความ
+    // สาธารณะ ยกเว้นปุ่มที่ต้องเปิดฟอร์ม เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
+    // ปุ่มบนข้อความส่วนตัวแก้แผงเดิม ปุ่มบนสาธารณะ/คำสั่ง/ฟอร์มตอบส่วนตัว
     const modalOpeningActions = ['ref', 'coupon', 'ask_ai', 'slip', 'voucher', 'test_slip'];
     const actionName = customId.split(':')[1] || '';
-    if (!interaction.isModalSubmit?.() && !modalOpeningActions.includes(actionName)) {
-        if (isStoreComponent && typeof interaction.deferUpdate === 'function') {
-            await interaction.deferUpdate().catch(() => null);
-        } else if (isStoreCommand && typeof interaction.deferReply === 'function') {
-            await interaction.deferReply(EPHEMERAL).catch(() => null);
-        }
-    }
-    if (typeof interaction.update === 'function' && !interaction.__meovvUpdateWrapped) {
-        const originalUpdate = interaction.update.bind(interaction);
-        interaction.update = payload => originalUpdate(toUpdatePayload(payload));
-        interaction.__meovvUpdateWrapped = true;
-    }
-    // ตอบรับก่อนโหลดแล้ว คำตอบถัดไปต้องแก้ข้อความเดิมหรือส่งตามหลัง
-    // เรียก reply ตรง ๆ Discord จะปฏิเสธว่าตอบไปแล้ว
-    if (interaction.deferred && typeof interaction.reply === 'function'
-        && !interaction.__meovvReplyWrapped) {
-        const originalReply = interaction.reply.bind(interaction);
-        interaction.reply = payload => {
-            if (!interaction.deferred && !interaction.replied) return originalReply(payload);
-            const isPanel = Number(payload?.flags) & 32768;
-            if (isPanel && typeof interaction.editReply === 'function') {
-                return interaction.editReply(toUpdatePayload(payload));
-            }
-            return interaction.followUp(payload);
-        };
-        interaction.__meovvReplyWrapped = true;
+    installResponseRouting(interaction);
+    if (!modalOpeningActions.includes(actionName)) {
+        const editInPlace = isStoreComponent && !interaction.isModalSubmit?.()
+            && isEphemeralMessage(interaction.message);
+        await ackInteraction(interaction, editInPlace ? 'update' : 'reply');
     }
 
     const libs = await loadLibs();
     libsCache = libs;
-    if (!libs) {
-        if (interaction.deferred) return interaction.editReply({ content: DISABLED_MESSAGE }).catch(() => null);
-        if (interaction.isModalSubmit?.()) return replyError(interaction, DISABLED_MESSAGE);
-        return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
-    }
+    if (!libs) return replyError(interaction, DISABLED_MESSAGE);
     const { v2, carts } = libs;
     const userId = interaction.user.id;
     const guildId = interaction.guildId || '';
@@ -684,7 +785,7 @@ async function Handle(interaction) {
                 if (!refCheck.ok) return replyError(interaction, refCheck.error);
                 carts.setReferral(guildId, userId, refCheck.code);
             }
-            return interaction.editReply(toUpdatePayload(catalogPayload(libs, interaction)));
+            return interaction.reply(catalogPayload(libs, interaction));
         }
 
         // ปุ่ม/เมนู/modal ทุกอันผูกเจ้าของไว้ใน custom_id คนอื่นกดแทนไม่ได้
@@ -692,7 +793,7 @@ async function Handle(interaction) {
         // จริงคือแอดมินที่ไม่ได้ซื้อเอง เหมือนปุ่มบนข้อความสาธารณะที่ไม่มี
         // ตัวล็อกเจ้าของ ข้างในยังตรวจสิทธิ์แอดมินและเจ้าของใบซ้ำอีกชั้น
         const parsed = v2.parseCustomId(customId);
-        if (!parsed) return;
+        if (!parsed) return replyError(interaction, 'ปุ่มนี้เป็นแผงร้านรุ่นเก่า ใช้ต่อไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดแผงล่าสุด');
         const { action, arg } = parsed;
         const testDecisionAction = ['test_approve', 'test_reject', 'test_cancel'].includes(action);
         if (parsed.ownerId !== userId && !testDecisionAction) {
@@ -764,7 +865,7 @@ async function Handle(interaction) {
                 carts.setReferral(guildId, userId, refCheck.code);
                 return interaction.reply(cartPayload(libs, interaction));
             }
-            return;
+            return replyError(interaction, 'ฟอร์มนี้เป็นแผงร้านรุ่นเก่า ใช้ต่อไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดแผงล่าสุด');
         }
 
         if (interaction.isUserSelectMenu() && action === 'gift') {
@@ -786,12 +887,19 @@ async function Handle(interaction) {
             return addToCart(interaction, libs, productId);
         }
 
-        if (!interaction.isButton()) return;
+        if (!interaction.isButton()) return replyError(interaction, 'ปุ่มนี้เป็นแผงร้านรุ่นเก่า ใช้ต่อไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดแผงล่าสุด');
 
         switch (action) {
-            case 'page':
-                carts.setPage(guildId, userId, Number(arg) || 0);
+            case 'page': {
+                // เดินจากหน้าปัจจุบันในที่เก็บจริง ไม่ใช้เลขหน้าที่ฝังในแผงเก่า
+                const session = carts.get(guildId, userId);
+                const { products: visible } = v2.filterProductsByCategory(
+                    catalogProducts(libs), session.category);
+                const { pageCount } = v2.paginateCatalog(visible, session.page);
+                carts.setPage(guildId, userId,
+                    v2.resolveCatalogPageArg(arg, session.page, pageCount));
                 return interaction.update(catalogPayload(libs, interaction));
+            }
             case 'add':
                 return addToCart(interaction, libs, arg);
             case 'cart':
@@ -826,9 +934,24 @@ async function Handle(interaction) {
             case 'ask_ai':
                 return interaction.showModal(v2.buildAskAiModal({ ownerId: userId }));
             case 'slip':
-                return interaction.showModal(v2.buildSlipModal({ ownerId: userId, ref: arg }));
-            case 'voucher':
-                return interaction.showModal(v2.buildVoucherModal({ ownerId: userId, ref: arg }));
+            case 'voucher': {
+                // ปุ่มเก่าบนแผงเช็กเอาต์เดิม: อ่านออเดอร์ปัจจุบันก่อนเปิดฟอร์ม
+                // จ่ายครบ/ยกเลิกไปแล้วโชว์สถานะล่าสุด ไม่เปิดฟอร์มค้างให้กรอกฟรี
+                const order = libs.store.getOrderRaw(arg);
+                if (!order) return replyError(interaction, 'ไม่พบออเดอร์นี้');
+                if (String(order.discordUserId) !== userId) {
+                    return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ จ่ายแทนกันไม่ได้');
+                }
+                if (['paid', 'delivered', 'cancelled'].includes(String(order.status || ''))) {
+                    return interaction.reply(v2.buildOrderStatusPayload({
+                        order, viewerId: userId, accentColor: accentColor(),
+                        deliveryNote: 'สถานะล่าสุดของออเดอร์ใบนี้ตามด้านบน ไม่ต้องจ่ายซ้ำ'
+                    }));
+                }
+                return interaction.showModal(action === 'slip'
+                    ? v2.buildSlipModal({ ownerId: userId, ref: arg })
+                    : v2.buildVoucherModal({ ownerId: userId, ref: arg }));
+            }
             case 'setup_guide':
                 return interaction.update(libs.v2.buildNoticePayload({
                     title: '⚙️ ตั้งเบอร์รับเงินทีละขั้น',
@@ -882,6 +1005,14 @@ async function Handle(interaction) {
                 }
                 if (String(target.buyerId) !== String(userId)) {
                     return replyError(interaction, 'ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้');
+                }
+                // แผงเก่าสถานะค้าง: ใบเดินไปขั้นอื่นแล้วโชว์สถานะล่าสุดแทนเปิดฟอร์ม
+                if (target.status !== 'awaiting_slip') {
+                    return interaction.reply(libs.v2.buildTestOrderPayload({
+                        order: freshTestOrder(libs, target), ownerId: userId,
+                        accentColor: accentColor(),
+                        note: 'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง'
+                    }));
                 }
                 return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
             }
@@ -974,7 +1105,7 @@ async function Handle(interaction) {
                 }));
                 carts.clear(guildId, userId);
                 void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอชำระ)');
-                return sendCheckout(interaction, libs, order);
+                return sendCheckout(interaction, libs, order, { replacePanel: true });
             }
             case 'status': {
                 const order = libs.store.getOrderRaw(arg);
@@ -1000,7 +1131,7 @@ async function Handle(interaction) {
                 return interaction.reply({ content: `จ่ายแล้วสิทธิ์ไม่มา คีย์หาย หรือยอดไม่เข้า กดเปิดตั๋วได้เลย ทีมงานเห็นเลขออเดอร์ \`${order.ref}\` จากข้อความนี้`, components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('meovv_ticket_open:ออเดอร์มีปัญหา').setLabel('คุยกับทีมงาน').setEmoji('🎫').setStyle(ButtonStyle.Primary))], ...EPHEMERAL });
             }
             default:
-                return;
+                return replyError(interaction, 'ปุ่มนี้เป็นแผงร้านรุ่นเก่า ใช้ต่อไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดแผงล่าสุด');
         }
     } catch (err) {
         console.error(`[DiscordStoreV2] ${err.message}`);
@@ -1016,5 +1147,9 @@ async function addToCart(interaction, libs, productId) {
     if (!added.ok) return replyError(interaction, added.error);
     return interaction.update(catalogPayload(libs, interaction));
 }
+
+// อุ่นระบบร้านตั้งแต่บอทเริ่ม ปุ่มเปิดฟอร์มตอบรับด้วยการเปิดฟอร์มเอง
+// ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
+void loadLibs();
 
 module.exports = { Handle, commands, onOrderPaid, loadLibs, resolvePrivateSlipsDir, freshTestOrder, openCatalog };

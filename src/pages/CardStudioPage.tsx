@@ -909,11 +909,12 @@ export function CardStudioPage() {
         showToast(data?.error || 'ส่งการ์ดเข้าห้องไม่สำเร็จ', 'error');
       } else {
         if (data.messageId) setLastSentMessageId(String(data.messageId));
+        const note = [data.droppedButtonsTh, data.imageFallbackTh].filter(Boolean).join(' ');
         showToast(
-          data.edited
+          `${data.edited
             ? `แก้ไขข้อความเดิมใน #${data.channelName || 'ห้องแชท'} เรียบร้อย!`
-            : `ส่งการ์ดไปที่ #${data.channelName || 'ห้องแชท'} เรียบร้อย!`,
-          'success'
+            : `ส่งการ์ดไปที่ #${data.channelName || 'ห้องแชท'} เรียบร้อย!`}${note ? ` ${note}` : ''}`,
+          note ? 'info' : 'success'
         );
       }
     } catch {
@@ -949,7 +950,7 @@ export function CardStudioPage() {
                     applyDraft(starter.draft);
                     showToast(`ใช้แบบ "${starter.label}" แล้ว แก้ข้อความต่อได้เลย`, 'success');
                   }}
-                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                  className="btn-glass min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                 >
                   {starter.label}
                 </button>
@@ -963,15 +964,17 @@ export function CardStudioPage() {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <input
                 type="text"
+                autoComplete="off"
+                aria-label="ชื่อแบบการ์ดที่จะบันทึก"
                 value={presetName}
                 onChange={e => setPresetName(e.target.value)}
-                placeholder="ตั้งชื่อแบบการ์ด..."
+                placeholder="ตั้งชื่อแบบการ์ด…"
                 className="glass-input flex-1 min-w-0 rounded-full px-3.5 py-2 text-xs"
               />
               <button
                 type="button"
                 onClick={handleSavePreset}
-                className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
                 <span>บันทึกแบบ</span>
@@ -982,7 +985,7 @@ export function CardStudioPage() {
                 type="button"
                 disabled={cloudSyncing}
                 onClick={handleLoadCloudDrafts}
-                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
+                className="inline-flex min-h-[40px] items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 <Cloud className="w-3.5 h-3.5 text-sky-300" />
                 <span>{cloudUser ? 'ดึงการ์ดคลาวด์' : 'คลาวด์'}</span>
@@ -993,7 +996,7 @@ export function CardStudioPage() {
                   setCommunityModalOpen(true);
                   void loadCommunityCardTemplates();
                 }}
-                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5 text-emerald-300" />
                 <span>เทมเพลตชุมชน</span>
@@ -1001,7 +1004,7 @@ export function CardStudioPage() {
               <button
                 type="button"
                 onClick={openJsonModal}
-                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
               >
                 <Code2 className="w-3.5 h-3.5" />
                 <span>JSON</span>
@@ -1010,7 +1013,7 @@ export function CardStudioPage() {
                 type="button"
                 onClick={handleResetDraft}
                 aria-label="รีเซ็ตแบบการ์ด"
-                className="inline-flex items-center gap-1 text-zinc-400 hover:text-white cursor-pointer"
+                className="inline-flex min-h-[40px] items-center gap-1 text-zinc-400 hover:text-white cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>รีเซ็ต</span>
@@ -1032,7 +1035,7 @@ export function CardStudioPage() {
                       applyDraft(p.draft);
                       showToast(`โหลดแบบ "${p.name}" แล้ว`, 'info');
                     }}
-                    className="text-white font-semibold hover:underline cursor-pointer"
+                    className="min-h-[32px] min-w-0 break-words text-left text-white font-semibold hover:underline cursor-pointer"
                   >
                     {p.name}
                   </button>
@@ -1040,7 +1043,7 @@ export function CardStudioPage() {
                     type="button"
                     aria-label={`ลบแบบ ${p.name}`}
                     onClick={() => setSavedPresets(prev => prev.filter(x => x.id !== p.id))}
-                    className="w-4 h-4 rounded-full text-zinc-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                    className="w-8 h-8 -my-1 rounded-full text-zinc-400 hover:text-rose-300 hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -1054,6 +1057,8 @@ export function CardStudioPage() {
               <label className="block text-xs text-zinc-300 mb-1.5">ชื่อผู้ส่ง (ตัวอย่าง)</label>
               <input
                 type="text"
+                autoComplete="off"
+                aria-label="ชื่อผู้ส่ง (ตัวอย่าง)"
                 value={botName}
                 onChange={e => setBotName(e.target.value)}
                 className="glass-input w-full rounded-full px-4 py-2 text-xs"
@@ -1064,12 +1069,16 @@ export function CardStudioPage() {
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-label="เลือกสีแถบการ์ด"
                   value={color}
                   onChange={e => setColor(e.target.value)}
                   className="w-9 h-9 rounded-full bg-transparent border border-white/15 cursor-pointer shrink-0"
                 />
                 <input
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="รหัสสีแถบการ์ด"
                   value={color}
                   onChange={e => setColor(e.target.value)}
                   className="glass-input flex-1 rounded-full px-4 py-2 text-xs font-mono"
@@ -1082,6 +1091,8 @@ export function CardStudioPage() {
             <label className="block text-xs text-zinc-300 mb-1.5">หัวข้อการ์ด</label>
             <input
               type="text"
+              autoComplete="off"
+              aria-label="หัวข้อการ์ด"
               value={title}
               onChange={e => setTitle(e.target.value)}
               className="glass-input w-full rounded-full px-4 py-2.5 text-xs font-semibold"
@@ -1092,6 +1103,7 @@ export function CardStudioPage() {
             <label className="block text-xs text-zinc-300 mb-1.5">ข้อความหลัก</label>
             <textarea
               rows={3}
+              aria-label="ข้อความหลักของการ์ด"
               value={description}
               onChange={e => setDescription(e.target.value)}
               className="glass-input w-full rounded-2xl px-4 py-3 text-xs"
@@ -1277,13 +1289,14 @@ export function CardStudioPage() {
               รูปแบนเนอร์และข้อความท้ายการ์ด
             </summary>
             <div className="flex items-center justify-end">
-              <label className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+              <label className="btn-glass min-h-[40px] px-3.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                 <Upload className="w-3 h-3" />
-                <span>{uploadingImg ? 'กำลังอัปโหลด...' : 'อัปโหลดรูปจากเครื่อง'}</span>
+                <span>{uploadingImg ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปจากเครื่อง'}</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
-                  className="hidden"
+                  aria-label="อัปโหลดรูปแบนเนอร์จากเครื่อง"
+                  className="sr-only"
                   onChange={e => {
                     handleUploadImage(e.target.files?.[0] || null);
                     e.currentTarget.value = '';
@@ -1294,17 +1307,23 @@ export function CardStudioPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
                 type="text"
+                inputMode="url"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="ลิงก์รูปหรือ GIF"
                 value={imageUrl}
                 onChange={e => setImageUrl(e.target.value)}
-                placeholder="URL รูปหรือ GIF..."
-                className="glass-input rounded-full px-4 py-2 text-xs font-mono"
+                placeholder="URL รูปหรือ GIF…"
+                className="glass-input min-w-0 rounded-full px-4 py-2 text-xs font-mono"
               />
               <input
                 type="text"
+                autoComplete="off"
+                aria-label="ข้อความท้ายการ์ด"
                 value={footer}
                 onChange={e => setFooter(e.target.value)}
                 placeholder="ข้อความท้ายการ์ด"
-                className="glass-input rounded-full px-4 py-2 text-xs"
+                className="glass-input min-w-0 rounded-full px-4 py-2 text-xs"
               />
             </div>
           </details>
@@ -1317,8 +1336,9 @@ export function CardStudioPage() {
                 <button
                   type="button"
                   data-active={sendMode === 'bot'}
+                  aria-pressed={sendMode === 'bot'}
                   onClick={() => setSendMode('bot')}
-                  className="tactile-btn px-3 py-1 text-[11px] font-bold"
+                  className="tactile-btn min-h-[40px] px-3.5 py-1 text-[11px] font-bold"
                 >
                   <Bot className="w-3 h-3" />
                   <span>ผ่านบอท</span>
@@ -1326,8 +1346,9 @@ export function CardStudioPage() {
                 <button
                   type="button"
                   data-active={sendMode === 'webhook'}
+                  aria-pressed={sendMode === 'webhook'}
                   onClick={() => setSendMode('webhook')}
-                  className="tactile-btn px-3 py-1 text-[11px] font-bold"
+                  className="tactile-btn min-h-[40px] px-3.5 py-1 text-[11px] font-bold"
                 >
                   <Webhook className="w-3 h-3" />
                   <span>ผ่านลิงก์ Webhook</span>
@@ -1338,15 +1359,19 @@ export function CardStudioPage() {
             {sendMode === 'webhook' ? (
               <input
                 type="url"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="ลิงก์ Webhook ของ Discord"
                 value={webhookUrl}
                 onChange={e => setWebhookUrl(e.target.value)}
-                placeholder="วางลิงก์ https://discord.com/api/webhooks/..."
-                className="glass-input w-full rounded-full px-4 py-2.5 text-xs font-mono"
+                placeholder="วางลิงก์ https://discord.com/api/webhooks/…"
+                className="glass-input w-full min-w-0 rounded-full px-4 py-2.5 text-xs font-mono"
               />
             ) : auth?.authenticated ? (
               <div className="space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select
+                    aria-label="เลือกเซิร์ฟเวอร์ที่จะส่งการ์ด"
                     value={selectedGuildId}
                     onChange={e => setSelectedGuildId(e.target.value)}
                     disabled={!authChecked}
@@ -1360,6 +1385,7 @@ export function CardStudioPage() {
                     ))}
                   </select>
                   <select
+                    aria-label="เลือกห้องที่จะส่งการ์ด"
                     value={targetChannelId}
                     onChange={e => {
                       setTargetChannelId(e.target.value);
@@ -1387,6 +1413,9 @@ export function CardStudioPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-label="รหัสข้อความเดิมที่ต้องการแก้"
                     value={editMessageId}
                     onChange={e => setEditMessageId(e.target.value)}
                     placeholder="วาง Message ID ถ้าต้องการแก้ข้อความเดิม"
@@ -1437,13 +1466,14 @@ export function CardStudioPage() {
             <button
               type="button"
               disabled={sending}
+              aria-busy={sending}
               onClick={handleSendToDiscord}
               className="btn-glow-white w-full py-2.5 px-5 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>
                 {sending
-                  ? 'กำลังดำเนินการ...'
+                  ? 'กำลังดำเนินการ…'
                   : editMessageId.trim() && sendMode === 'bot'
                     ? 'อัปเดตข้อความการ์ดเดิมใน Discord'
                     : 'ส่งการ์ดเข้า Discord'}
