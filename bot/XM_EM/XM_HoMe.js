@@ -127,6 +127,7 @@ function HomePanel() {
         '─ ค้นหาด้วยลิ้งค์ Discord'
     ].join('\n'));
     embed.setImage(resolveImageUrl(config.HomeImage) || panelBannerUrl());
+    embed.setThumbnail(panelThumbnailUrl());
     return { embeds: [embed], components: HomeRows() };
 }
 

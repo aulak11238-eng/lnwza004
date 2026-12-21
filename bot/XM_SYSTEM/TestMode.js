@@ -163,9 +163,9 @@ function panelPayload(libs, interaction, note = '') {
             `เหรียญจำลองของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญแสงดาวจริง แลกเงินจริงไม่ได้)`,
             `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${items.length} รายการ**`,
             on
-                ? 'กดปุ่มด้านล่างทำได้เลย: ลองซื้อยศด้วยเครดิตจำลอง (ร้านปิดหรือกระเป๋าจริงเป็นศูนย์ก็ได้) รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์จำลอง'
+                ? 'กดปุ่มด้านล่างทำได้เลย: ซื้อยศจำลองด้วยเครดิตจำลอง (ร้านปิดหรือกระเป๋าจริงเป็นศูนย์ก็ได้) รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์จำลอง'
                 : manager
-                    ? 'กด **เปิดโหมดจำลอง** เพื่อเริ่มลองใช้ เหรียญ/ออเดอร์จำลองแยกจากของจริงทั้งหมด'
+                    ? 'กด **เปิดโหมดจำลอง** เพื่อเริ่มใช้ เหรียญ/ออเดอร์จำลองแยกจากของจริงทั้งหมด'
                     : 'โหมดจำลองยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
             '-# ออเดอร์จำลองอนุมัติแล้วก็ไม่มอบยศ/ของจริง · ปิดโหมดเมื่อไรเหรียญจำลองใช้ต่อไม่ได้ทันที'
         ].filter(Boolean).join('\n'))
@@ -181,7 +181,7 @@ function panelPayload(libs, interaction, note = '') {
             btn('meovv_test_order', '🧾 สร้างออเดอร์จำลอง', ButtonStyle.Primary, !on)
         ),
         new ActionRowBuilder().addComponents(
-            btn('meovv_test_role_buy', '👑 ลองซื้อยศ (เครดิตจำลอง)', ButtonStyle.Success, !on),
+            btn('meovv_test_role_buy', '👑 ซื้อยศจำลอง (เครดิตจำลอง)', ButtonStyle.Success, !on),
             btn('meovv_test_grant', '🪙 เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
             btn('meovv_test_approve', '✅ อนุมัติสลิปจำลอง', ButtonStyle.Success, !on || !manager),
             btn('meovv_test_reject', '✖️ ปฏิเสธสลิปจำลอง', ButtonStyle.Danger, !on || !manager),
@@ -791,7 +791,7 @@ async function handleAction(interaction, libs, action, arg = '') {
             await refreshRoleShopPanels(interaction, out.settings);
             return reply(panelPayload(libs, interaction,
                 action === 'on'
-                    ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มลองใช้ได้เลย'
+                    ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มใช้ได้เลย'
                     : '⚪ ปิดโหมดจำลองแล้ว เหรียญจำลองที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง'));
         }
         case 'daily': {
@@ -826,7 +826,7 @@ async function handleAction(interaction, libs, action, arg = '') {
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
             const order = out.order;
             return reply(notePayload(
-                out.duplicate ? '👑 ลองซื้อยศ (ใบเดิม)' : '👑 ลองซื้อยศสำเร็จ (จำลอง)',
+                out.duplicate ? '👑 ซื้อยศจำลอง (ใบเดิม)' : '👑 ซื้อยศจำลองสำเร็จ',
                 [
                     out.duplicate
                         ? 'กดซ้ำติดกัน ระบบใช้ใบเดิมให้ ไม่หักเครดิตจำลองซ้ำ'
@@ -836,7 +836,7 @@ async function handleAction(interaction, libs, action, arg = '') {
                     '-# เงินจริง กระเป๋าจริง และยศจริงไม่ขยับเลยสักอย่าง'
                 ].join('\n'),
                 [new ActionRowBuilder().addComponents(
-                    btn('meovv_test_role_buy_new', '🔁 ลองซื้อรอบใหม่', ButtonStyle.Primary)
+                    btn('meovv_test_role_buy_new', '🔁 ซื้อจำลองรอบใหม่', ButtonStyle.Primary)
                 )]
             ));
         }
