@@ -90,7 +90,7 @@ import {
   verifyClaimProofViewToken
 } from './lib/claimProofStorage.js';
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
-import { createCatCardStore, resolveCatCardDataDir } from './lib/catCards.js';
+import { createCatCardStore, resolveCatCardDataDir, MAIN_CARDS } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
   LOW_STOCK_THRESHOLD,
@@ -5191,7 +5191,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
   try {
     const username = String(req.body?.username || 'meovv').trim().slice(0, 80) || 'meovv';
     const avatarUrl = publicOrigin
-      ? `${publicOrigin}/brand/meovv-avatar.svg`
+      ? `${publicOrigin}/banner/cosmos.png`
       : undefined;
     const resp = await fetch(safeWebhookUrl, {
       method: 'POST',
@@ -5339,6 +5339,21 @@ app.get('/banner/:id.png', (req, res) => {
   const w = Math.max(120, Math.min(1200, Number(req.query.w) || 600));
   const h = Math.max(40, Math.min(400, Number(req.query.h) || 200));
   const png = renderBannerPng(id, w, h);
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.send(png);
+});
+
+/* --- รูปการ์ด PNG สำหรับ Discord: Discord แสดง SVG ใน embed ไม่ได้
+   วาดภาพจริงจากตัววาดแบนเนอร์เดิมตามระดับการ์ด เส้นทางเดียวกับที่บอทชี้ --- */
+app.get('/cards/luma/:id.png', (req, res) => {
+  const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const known = id === 'back' || id === 'share'
+    || MAIN_CARDS.some(card => card.id === id);
+  if (!known) return res.status(404).end();
+  const card = MAIN_CARDS.find(item => item.id === id);
+  const style = { common: 'grid', uncommon: 'aurora', rare: 'nebula', legendary: 'glow', pink: 'cosmos' }[card?.rarity] || 'cosmos';
+  const png = renderBannerPng(style, 600, 600);
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   return res.send(png);

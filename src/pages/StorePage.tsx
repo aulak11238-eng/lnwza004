@@ -1210,6 +1210,8 @@ export function StorePage() {
               <img
                 src={BRAND_COVER_URL}
                 alt="มาสคอตแมว meovvverse บนพื้นเนบิวลา"
+                width={1200}
+                height={630}
                 fetchPriority="high"
                 onLoad={() => setCoverLoaded(true)}
                 onError={() => setCoverLoaded(false)}

@@ -71,8 +71,9 @@ function assertPressFlow(result, expectedDbPath) {
   assert.doesNotMatch(result.presses.cc_coins, /ปิดชั่วคราว|สะดุดชั่วคราว/);
   assert.match(result.presses.cc_daily, /รับเหรียญฟรีวันนี้แล้ว \*\*\+180\*\*/);
   assert.equal(result.player.packsOpened, 1);
-  // รับ 180 เปิดซอง 60 เหลือ 120 บวกโบนัสครบชุดถ้ามี (ซองแรกครบชุดไม่ได้)
-  assert.equal(result.player.coins, 120);
+  // รับ 180 เปิดซอง 60 เหลือ 120 บวกโบนัสครบชุดถ้าซองแรกเก็บครบชุดเล็ก
+  assert.ok([120, 420, 470, 520].includes(result.player.coins),
+    `ยอดเหรียญต้องเป็น 120 บวกโบนัสครบชุดเท่านั้น ได้ ${result.player.coins}`);
   assert.equal(Object.values(result.player.collection).reduce((s, n) => s + n, 0), 3);
 }
 

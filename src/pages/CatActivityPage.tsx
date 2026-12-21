@@ -252,11 +252,11 @@ export function CatActivityPage() {
   if (needLogin) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <img src="/cards/luma/share.svg" alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
+        <img src="/cards/luma/share.svg" alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
         <div className="mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
-          <img src="/cards/luma/luma_prao.svg" alt="พราว นักเก็บแสงดาว" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
-          <img src="/cards/luma/luma_pink_sky.svg" alt="พราวใต้ฟ้าชมพู" className="z-10 w-28 rounded-xl shadow-2xl" />
-          <img src="/cards/luma/port_legend.svg" alt="เรือตำนานแห่งท่าเมฆ" className="w-24 rotate-6 rounded-xl shadow-2xl" />
+          <img src="/cards/luma/luma_prao.svg" alt="พราว นักเก็บแสงดาว" width={600} height={840} loading="lazy" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
+          <img src="/cards/luma/luma_pink_sky.svg" alt="พราวใต้ฟ้าชมพู" width={600} height={840} loading="lazy" className="z-10 w-28 rounded-xl shadow-2xl" />
+          <img src="/cards/luma/port_legend.svg" alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} loading="lazy" className="w-24 rotate-6 rounded-xl shadow-2xl" />
         </div>
         <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">

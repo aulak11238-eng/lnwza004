@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const config = require('../config.js');
 
@@ -39,6 +41,8 @@ function resolveImageUrl(img, env = process.env) {
             if (mapped) return publicWebBase(env) + mapped;
             const banner = parsed.pathname.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
             if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
+            const card = parsed.pathname.match(/^\/cards\/luma\/([a-z0-9_-]+)\.svg$/i);
+            if (card) return `${publicWebBase(env)}/cards/luma/${card[1].toLowerCase()}.png`;
             return null;
         }
         // ลิงก์เต็มที่ชี้โดเมนหลังบ้าน/เครื่องพัฒนา Discord โหลดไม่ได้
@@ -58,9 +62,25 @@ function resolveImageUrl(img, env = process.env) {
         if (mapped) return publicWebBase(env) + mapped;
         const banner = pathOnly.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
         if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
+        const card = pathOnly.match(/^\/cards\/luma\/([a-z0-9_-]+)\.svg$/i);
+        if (card) return `${publicWebBase(env)}/cards/luma/${card[1].toLowerCase()}.png`;
         return null;
     }
     if (!/\.(png|jpe?g|gif|webp)$/i.test(pathOnly)) return null;
+    // ไฟล์บนเว็บเราไม่มีอยู่จริง ห้ามประกอบลิงก์ไปหารูปพัง ตกไปรูปแบรนด์
+    // สำรองที่เสิร์ฟอยู่จริง เส้นทางวาดรูปสด (/banner, /cards/luma .png)
+    // ไม่มีไฟล์นิ่งให้ตรวจ ข้ามการตรวจไฟล์ให้
+    // ไฟล์อัปโหลดตอนใช้งานจริงไม่ได้อยู่ในชุดโค้ด ตรวจไฟล์เฉพาะพาธ
+    // ภาพนิ่งของเว็บเราเอง ไม่ไปตัดสินไฟล์อัปโหลดว่าไม่มีอยู่
+    const dynamic = /^\/(banner|cards\/luma)\/[a-z0-9_-]+\.png$/i.test(pathOnly)
+        || pathOnly.startsWith('/uploads/');
+    if (!dynamic) {
+        const root = path.resolve(__dirname, '../..');
+        const candidates = [path.join(root, 'public', pathOnly), path.join(root, pathOnly.replace(/^\//, ''))];
+        if (!candidates.some(file => { try { return fs.statSync(file).isFile(); } catch { return false; } })) {
+            return `${publicWebBase(env)}/brand/meovv-cover.gif`;
+        }
+    }
     return publicWebBase(env) + encodeURI(pathOnly) + (query ? `?${query}` : '');
 }
 

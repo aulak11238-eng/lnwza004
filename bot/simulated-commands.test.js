@@ -802,3 +802,31 @@ test('การ์ดปุ่มซ้ำสามใบ กดทุกใบ�
     assert.deepEqual(readBack,
         ['ติดต่อสอบถาม', 'ติดต่อสอบถาม', 'ติดต่อสอบถาม', roleId, roleId, roleId]);
 });
+
+// อาการจริง 2.32.0: แผงเหรียญปุ่มเปิดซองซ้ำสองปุ่ม ห้องต่อสู้โชว์
+// [object Object] ปุ่มกลับชื่อไม่ตรงปลายทาง
+test('แผงเหรียญเปิดซองใบเดียว ห้องต่อสู้บทพูดจริง ปุ่มกลับแผงการ์ด', async () => {
+    const user = nextUser();
+    await CatCards.Handle(fakeInteraction({ commandName: 'cat_daily', user }).interaction);
+    const coins = fakeInteraction({ commandName: 'cat_coins', user });
+    await CatCards.Handle(coins.interaction);
+    const payload = coins.seen.replies.at(-1);
+    const buttons = (payload.components || []).flatMap(row =>
+        (row.components || row.data?.components || []).map(b => b.data || b));
+    const ids = buttons.map(b => b.custom_id).filter(Boolean);
+    assert.equal(ids.filter(id => id.startsWith('cc_open')).length, 1, 'เปิดซองต้องมีใบเดียว');
+    assert.equal(new Set(ids).size, ids.length, 'รหัสปุ่มห้ามซ้ำทั้งข้อความ');
+    assert.ok(buttons.some(b => b.label === 'กลับแผงการ์ด'
+        && String(b.custom_id).endsWith(':cat')), 'ปุ่มกลับต้องพาไปแผงการ์ดตามชื่อ');
+    const image = JSON.stringify(payload.embeds?.[0]?.data || payload.embeds?.[0] || {});
+    assert.ok(!image.includes('.svg'), 'รูปแผง Discord ห้ามเป็น SVG');
+
+    for (let i = 0; i < 3; i += 1) {
+        await CatCards.Handle(fakeInteraction({ commandName: 'cat_pack', user }).interaction);
+    }
+    const battle = fakeInteraction({ kind: 'button', customId: `cc_battle:${user.id}`, user });
+    await CatCards.Handle(battle.interaction);
+    const text = allText(battle.seen);
+    assert.ok(!text.includes('[object Object]'), 'ห้องต่อสู้ห้ามโชว์ object ดิบ');
+    assert.match(text, /ห้องต่อสู้|การ์ดอย่างน้อย 3 แบบ/);
+});

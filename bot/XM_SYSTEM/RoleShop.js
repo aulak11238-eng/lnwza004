@@ -681,7 +681,7 @@ async function Handle(interaction) {
                     new ButtonBuilder().setCustomId('meovv_setup_send_panel')
                         .setLabel('👑 ส่งแผงร้านยศใหม่เข้าห้องนี้').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('meovv_test_panel')
-                        .setLabel('🧪 กลับไปแผงโหมดทดสอบ').setStyle(ButtonStyle.Secondary)
+                        .setLabel('🧪 เปิดแผงโหมดทดสอบ').setStyle(ButtonStyle.Secondary)
                 )]
             });
         } catch (err) {

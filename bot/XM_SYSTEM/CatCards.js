@@ -52,9 +52,12 @@ const loadLib = retryableImport(() => import('../../lib/catCards.js'), 'ระ�
 const loadActivity = retryableImport(() => import('../../lib/catActivity.js'), 'กิจกรรมซีซัน');
 // แถวกลับคงที่ทุกแผงการ์ด: กลับแผงหลัก / เปิดซอง / ช่วยเหลือ
 // cp:home ผูกเจ้าของแผงไว้ ชั้นบอทหลักตรวจเจ้าของก่อนเปิดแผงให้
-const backRow = userId => new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`cp:home:${userId}:`).setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
+// ปุ่มกลับต้องบอกปลายทางจริงและพาไปหน้านั้น แผงการ์ดกลับแผงการ์ดก่อน
+// ไม่ข้ามไปแผงหลักเลย ส่วนแผงหลักมีปุ่มแยกชื่อตรงตัวอยู่ใบถัดไป
+const backRow = (userId, { hideOpen = false } = {}) => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`cp:open:${userId}:cat`).setLabel('กลับแผงการ์ด').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cp:home:${userId}:`).setLabel('แผงหลัก').setEmoji('🏠').setStyle(ButtonStyle.Secondary),
+    ...(hideOpen ? [] : [new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary)]),
     new ButtonBuilder().setCustomId(`cc_drop:${userId}`).setLabel('ดรอปหนึ่งจากสาม').setEmoji('🌠').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`cc_battle:${userId}`).setLabel('ห้องต่อสู้').setEmoji('⚔️').setStyle(ButtonStyle.Secondary)
 );
@@ -173,12 +176,21 @@ const COMMAND_NAMES = new Set(commands.map(c => c.name));
 // ---------- ตัวช่วยแสดงผล ----------
 const rarityOf = (lib, id) => lib.RARITY_BY_ID[id];
 // รูปการ์ดวาดต้นฉบับอยู่บนเว็บหลัก แผง Discord ชี้ไปไฟล์เดียวกันกับหน้าเกม
-const artBase = () => (process.env.WEB_URL || 'https://meovvverse.ai.studio').trim().replace(/\/+$/, '');
+// รูปแผง Discord ต้องอยู่โดเมนสาธารณะและเป็นไฟล์ภาพจริง Discord
+// แสดง SVG ใน embed ไม่ได้ และโดเมนหลังบ้านโหลดรูปไม่ขึ้น
+const artBase = () => {
+    const raw = String(process.env.PUBLIC_URL || process.env.SITE_URL || process.env.WEB_URL || '').trim().replace(/\/+$/, '');
+    try {
+        const url = new URL(raw);
+        if (url.protocol === 'https:' && !/\.run\.app$/i.test(url.hostname) && url.hostname !== 'localhost') return raw;
+    } catch {}
+    return 'https://meovvverse.ai.studio';
+};
 // รหัสประจำแบบตัวเดียวกับหน้าเว็บ ชุดพิเศษเดิมก็มีรหัสของตัวเอง ไม่เว้นว่าง
 const cardCode = (lib, c) => lib.cardCode(c);
 const cardArtUrl = (lib, c) => lib.MAIN_CARDS.some(x => x.id === c.id)
-    ? `${artBase()}/cards/luma/${c.id}.svg`
-    : `${artBase()}/cards/luma/back.svg`;
+    ? `${artBase()}/cards/luma/${c.id}.png`
+    : `${artBase()}/cards/luma/back.png`;
 const cardLine = (lib, c, extra = '') =>
     `${rarityOf(lib, c.rarity).emoji} **${c.name}** ${cardCode(lib, c)} · ${rarityOf(lib, c.rarity).label} · ชุด${lib.SET_BY_ID[c.set].label}${c.place ? ` · ${c.place}` : ''}${c.printNo ? ` · เลขพิมพ์ #${c.printNo}` : ''}${c.conditionLabel ? ` · สภาพ${c.conditionLabel}` : ''}${extra}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -187,7 +199,7 @@ async function revealPack(interaction, lib, user, result, pullId, viaUpdate = fa
     const sealed = new EmbedBuilder().setColor(0x8b5cf6)
         .setTitle('✨ ซองแสงดาวกำลังเปิด…')
         .setDescription('แสงจากเมืองลอยฟ้ากำลังรวมตัวกัน\n▰▰▰▱▱')
-        .setImage(`${artBase()}/cards/luma/back.svg`)
+        .setImage(`${artBase()}/cards/luma/back.png`)
         .setFooter({ text: `อัตรา: ${lib.RARITIES.map(r => `${r.label} ${r.rate}%`).join(' · ')} · การันตีหายากขึ้นไปภายใน ${lib.CAT_CARDS_CONFIG.pityLimit} ใบ` });
     if (viaUpdate) await interaction.update({ embeds: [sealed], components: [] });
     else await interaction.reply({ embeds: [sealed], components: [], ...EPHEMERAL });
@@ -237,7 +249,7 @@ function packButtons(userId, pullId) {
         new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดอีกซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(`cc_coins:${userId}`).setLabel('เช็คเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`cc_share:${userId}:${pullId}`).setLabel('แชร์ผลลงห้อง').setEmoji('📣').setStyle(ButtonStyle.Success)
-    ), backRow(userId)];
+    ), backRow(userId, { hideOpen: true })];
 }
 
 function coinsPayload(lib, userId, state, note = '') {
@@ -256,7 +268,7 @@ function coinsPayload(lib, userId, state, note = '') {
             `**อัตราออกการ์ด:** ${rates}`,
             'เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น ซื้อด้วยเงินจริงไม่ได้ แลก/ถอนเป็นเงินจริงไม่ได้ และโอนให้กันไม่ได้'
         ].filter(Boolean).join('\n'))
-        .setImage(`${artBase()}/cards/luma/share.svg`)
+        .setImage(`${artBase()}/cards/luma/share.png`)
         .setTimestamp();
     return {
         embeds: [embed],
@@ -265,7 +277,7 @@ function coinsPayload(lib, userId, state, note = '') {
             new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`cc_collection:${userId}`).setLabel('คอลเลกชัน').setEmoji('🗂️').setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`cc_top:${userId}`).setLabel('อันดับ').setEmoji('🏆').setStyle(ButtonStyle.Secondary)
-        ), backRow(userId)]
+        ), backRow(userId, { hideOpen: true })]
     };
 }
 
@@ -457,7 +469,7 @@ async function handleInteraction(interaction, forcedAction = '') {
                     const bestOwned = Object.keys(state.collection)
                         .filter(id => lib.CARD_BY_ID[id])
                         .sort((a, b) => rarityOf(lib, lib.CARD_BY_ID[b].rarity).points - rarityOf(lib, lib.CARD_BY_ID[a].rarity).points)[0];
-                    return bestOwned ? cardArtUrl(lib, lib.CARD_BY_ID[bestOwned]) : `${artBase()}/cards/luma/share.svg`;
+                    return bestOwned ? cardArtUrl(lib, lib.CARD_BY_ID[bestOwned]) : `${artBase()}/cards/luma/share.png`;
                 })())
                 .setTimestamp();
             return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
@@ -536,11 +548,11 @@ async function handleInteraction(interaction, forcedAction = '') {
             const embed = new EmbedBuilder().setColor(0x6366f1)
                 .setTitle(`⚔️ ห้องต่อสู้ ${field.label}`)
                 .setDescription([
-                    `${persona?.character || 'ตัวละครประจำสนาม'}: ${joined.greeting || ''}`,
+                    activity.formatAiRoomLine ? activity.formatAiRoomLine(joined.greeting) : (joined.greeting?.line || ''),
                     field.buffLabel, '', ...lines, '',
                     resolved.result.winnerId === user.id ? '🎉 ชนะห้องนี้!' : resolved.result.winnerId ? 'แพ้ห้องนี้ ลองจัดสำรับใหม่ได้เลย' : 'เสมอทั้งห้อง',
                     reward ? `รางวัล **+${reward.coins}** เหรียญแสงดาว${granted && granted.alreadyGranted ? ' (มอบไปแล้ว ไม่จ่ายซ้ำ)' : ''}` : '',
-                    resolved.result.aiLine || ''
+                    activity.formatAiRoomLine ? activity.formatAiRoomLine(resolved.result.aiLine) : (resolved.result.aiLine?.line || '')
                 ].filter(Boolean).join('\n')).setTimestamp();
             return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
         }

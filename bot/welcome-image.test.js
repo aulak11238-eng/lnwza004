@@ -54,3 +54,15 @@ test('ไฟล์ปกแบรนด์สำรองของการ์�
     assert.equal(fs.existsSync(cover), true);
     assert.ok(fs.statSync(cover).size > 0);
 });
+
+// อาการจริง: รูปหลายแผงโหลดไม่ขึ้น การ์ด SVG และไฟล์ที่ไม่มีอยู่จริง
+test('รูปการ์ด SVG เปลี่ยนเป็น PNG และไฟล์ไม่มีจริงตกไปรูปแบรนด์สำรอง', () => {
+    assert.equal(resolveImageUrl('/cards/luma/luma_prao.svg', {}),
+        'https://meovvverse.ai.studio/cards/luma/luma_prao.png');
+    assert.equal(resolveImageUrl('/cards/luma/back.png', {}),
+        'https://meovvverse.ai.studio/cards/luma/back.png');
+    assert.equal(resolveImageUrl('/brand/ไม่มีไฟล์นี้จริง.png', {}),
+        'https://meovvverse.ai.studio/brand/meovv-cover.gif');
+    assert.equal(resolveImageUrl('/uploads/welcome.png', {}),
+        'https://meovvverse.ai.studio/uploads/welcome.png');
+});

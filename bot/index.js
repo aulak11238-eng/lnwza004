@@ -33,7 +33,7 @@ const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const TestMode = require('./XM_SYSTEM/TestMode');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix } = require('./studioCardButtons.js');
-const { resolveImageUrl } = require('./XM_EM/XM_HoMe');
+const { resolveImageUrl, publicWebBase } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
 // meovv AI: บอทไม่เรียกโมเดลเองและไม่ถือ API key — ส่ง host RPC
 // meovv_ai_chat / meovv_ai_image / meovv_ai_quota ไปให้โฮสต์ (lib/botManager.js)
@@ -727,7 +727,7 @@ function takeSetupRepairErrors(guildId) {
 
 async function ensureBotCanUseRoom(room, botUserId) {
     const roomName = String(room?.name || 'ห้องระบบ');
-    const blockedTh = `ห้อง ${roomName} บอทยังขาดสิทธิ์เห็นห้อง / ส่งข้อความ / อ่านประวัติแชท / ฝังการ์ด และเติมสิทธิ์ให้ตัวเองไม่ได้ เจ้าของให้สิทธิ์จัดการห้อง (Manage Channels) กับยศบอท หรือเพิ่มสิทธิ์สี่อย่างนี้ให้บอทในห้อง ${roomName} เอง แล้วกดตั้งค่าทั้งหมดอีกครั้ง ระบบใช้ห้องเดิมไม่สร้างซ้ำ`;
+    const blockedTh = `ห้อง ${roomName} บอทยังขาดสิทธิ์เห็นห้อง / ส่งข้อความ / อ่านประวัติแชท / ฝังการ์ด และเติมสิทธิ์ให้ตัวเองไม่ได้ เจ้าของให้สิทธิ์จัดการห้อง (Manage Channels) และจัดการยศ (Manage Roles) กับยศบอท หรือเพิ่มสิทธิ์สี่อย่างนี้ให้บอทในห้อง ${roomName} เอง แล้วกดตั้งค่าทั้งหมดอีกครั้ง ระบบใช้ห้องเดิมไม่สร้างซ้ำ`;
     if (!room?.permissionOverwrites?.edit || !botUserId) {
         recordSetupRepairError(room, blockedTh);
         return { ok: false, errorTh: blockedTh };
@@ -765,13 +765,14 @@ async function ensureBotCanUseRoom(room, botUserId) {
         recordSetupRepairError(room, '');
         return { ok: true, errorTh: '' };
     }
+    // ขอเฉพาะสิทธิ์หลักสี่อย่างที่ต้องใช้วางแผงก่อน เดิมขอแนบไฟล์กับ
+    // จัดการข้อความพ่วงไปด้วย บอทไม่มีสิทธิ์เสริมตัวเดียวทั้งก้อนถูก
+    // ปฏิเสธ สิทธิ์หลักเลยไม่ได้ไปด้วยทั้งที่วางแผงได้
     const repaired = await room.permissionOverwrites.edit(botUserId, {
         ViewChannel: true,
         SendMessages: true,
         ReadMessageHistory: true,
-        EmbedLinks: true,
-        AttachFiles: true,
-        ManageMessages: true
+        EmbedLinks: true
     }, { reason: 'meovv บอทต้องเห็นและวางแผงในห้องระบบของตัวเอง' })
         .then(() => true).catch(() => false);
     recordSetupRepairError(room, repaired ? '' : blockedTh);
@@ -788,7 +789,9 @@ async function fixMentionPayloadForGuild(guild, payload, seedNames = {}) {
         ? payload
         : JSON.stringify({
             content: payload?.content || '',
-            embeds: (payload?.embeds || []).map(e => (e && typeof e.toJSON === 'function' ? e.toJSON() : e))
+            embeds: (payload?.embeds || []).map(e => (e && typeof e.toJSON === 'function' ? e.toJSON() : e)),
+            // แผงปุ่มแบบใหม่ข้อความอยู่ใน components ไม่สแกนตรงนี้แท็กดิบหลุด
+            components: payload?.components || []
         });
     const ids = storeV2Api?.rawMentionUserIds
         ? storeV2Api.rawMentionUserIds(text)
@@ -2638,7 +2641,7 @@ function buildClient(withMembersIntent = true) {
     async function controlPanelPayload(interaction, systemId = '') {
         await Promise.all([controlPanelReady, onboardingReady]);
         const settings = loadGuildSettings(interaction.guildId);
-        const webUrl = /^https:\/\//i.test(process.env.WEB_URL || '') ? process.env.WEB_URL.replace(/\/+$/, '') : '';
+        const webUrl = publicWebBase();
         // สถานะยืนยันตัวตนต้องตรงแผงจริง: หาห้องที่หัวข้อมีเครื่องหมายตัวติดตั้ง
         // หรือชื่อห้องยืนยันตัวตน แล้วดูว่ามีแผงปุ่ม meovv_verify วางอยู่ไหม
         let verifyPanelPosted;
@@ -2805,7 +2808,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // ข้อความสรุปผลตั้งค่าทั้งเซิร์ฟ: ขั้นที่พังบอกชื่อขั้นกับเหตุผลตรง ๆ
     // ขั้นอื่นที่ทำสำเร็จแล้วไม่ต้องทำซ้ำ แก้ต้นเหตุแล้วกดปุ่มเดิมอีกครั้ง
     function setupResultTh(result, doneText) {
-        const errors = Array.isArray(result?.errors) ? result.errors : [];
+        // ขั้นที่พังจากสิทธิ์เดียวกันรวมเป็นงานเจ้าของงานเดียว ไม่นับ
+        // ผลพวงแยกเป็นเก้าขั้นทั้งที่ต้องแก้เรื่องเดียว
+        const rawErrors = Array.isArray(result?.errors) ? result.errors : [];
+        const errors = autoSetupApi?.groupSetupErrors
+            ? autoSetupApi.groupSetupErrors(rawErrors) : rawErrors;
         const kept = Array.isArray(result?.keptDuplicates) ? result.keptDuplicates : [];
         const removed = Array.isArray(result?.removedDuplicates) ? result.removedDuplicates : [];
         // บอกห้องหลักที่เก็บไว้ทุกครั้ง เจ้าของจะได้รู้ว่าสมาชิกต้องกด
@@ -3139,9 +3146,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 // เฉพาะห้องที่หลักฐานภายนอกชัดว่าเป็นห้องระบบ (รหัสที่บันทึก
                 // ไว้ เครื่องหมายเก่า หรือชื่อ+หัวข้อมาตรฐานตรงเป๊ะ) ห้องที่
                 // คนสร้างเองชื่อคล้ายกันไม่แตะสิทธิ์ของเขา
+                // ชื่อคล้ายอย่างเดียวไม่ใช่หลักฐาน ห้องที่คนสร้างเองชื่อ
+                // คล้ายห้องระบบห้ามไปแก้สิทธิ์ของเขา ต้องมีรหัสที่บันทึก
+                // เครื่องหมายเก่า หรือชื่อและหัวข้อมาตรฐานตรงเป๊ะเท่านั้น
                 const preProven = String(c.id) === String(storedIds[key] || '')
                     || new RegExp(`meovv:auto:${key}\\b`, 'i').test(String(c.topic || ''))
-                    || nameMatchesKey
                     || (standardNames.includes(c.name)
                         && standardTopics.includes(String(c.topic || '').trim()));
                 // ห้องสาธารณะตามแบบก็ซ่อมด้วย ถ้าห้องจริงถูกปิดสิทธิ์ไว้
@@ -3465,7 +3474,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             postPanelIfMissing(rooms.staff, 'cp_template:', { content: summary, components: [templateRow] }));
         // คู่มือเริ่มต้นถาวรในห้องทีมงาน พร้อมเมนูปลดล็อกห้องตามความสนใจ
         if (controlPanelApi?.buildStarterGuidePayload && autoSetupApi.buildStarterGuide) {
-            const webUrl = /^https:\/\//i.test(process.env.WEB_URL || '') ? process.env.WEB_URL.replace(/\/+$/, '') : '';
+            const webUrl = publicWebBase();
             const guidePayload = controlPanelApi.buildStarterGuidePayload({
                 guide: autoSetupApi.buildStarterGuide(tpl.id, { guildName: guild.name }),
                 interestPacks: autoSetupApi.INTEREST_PACKS || [],
@@ -4336,7 +4345,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const rpc = await callHostRpc(mode === 'image' ? 'meovv_ai_image' : 'meovv_ai_chat', {
                 discordUserId: interaction.user.id, guildId: interaction.guildId || '', channelId: interaction.channelId || '', prompt: text,
                 persona: roomPersona(interaction)
-            }, 60000);
+            }, mode === 'image' ? 120000 : 60000);
             if (mode === 'image' && rpc?.ok) {
                 const attachment = await meovvAiImageAttachment(rpc);
                 if (attachment) {
@@ -4744,8 +4753,13 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     ? panelDedupeApi.uniqueComponentCustomIds(payload)
                     : payload;
             });
+            // กดผ่านแผงหลักรหัสเป็น cp:act:...:cat.top ไม่ใช่ cc_ ตัวแปลง
+            // แท็กเลยไม่เคยทำงานทางที่คนกดจริง ขยายให้ครอบทุกทางที่โชว์
+            // ชื่อสมาชิกในการ์ดและร้าน ส่วนข้อความตั้งใจเรียกคนยังแท็กได้
             const isCardInteraction = String(interaction.commandName || '').startsWith('cat_')
-                || customId.startsWith('cc_');
+                || customId.startsWith('cc_')
+                || /:cat\./.test(customId)
+                || customId.startsWith('dsv2:');
             if (isCardInteraction) {
                 // ข้อความห้องการ์ดห้ามโชว์แท็กดิบ <@ตัวเลข> แปลงเป็นชื่อจริงก่อนส่ง
                 ensureChannelMentionSafe(interaction.channel);
@@ -4838,7 +4852,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'บอทเข้าเซิร์ฟเวอร์นี้ไม่ได้ เปิดห้องส่งมอบไม่สำเร็จ');
                 const order = msg.order || {};
-                const webUrl = /^https:\/\//i.test(process.env.WEB_URL || '') ? process.env.WEB_URL.replace(/\/+$/, '') : '';
+                const webUrl = publicWebBase();
                 const room = await deliveryRoomApi.ensureDeliveryRoom({
                     guild, order, botUserId: client.user.id,
                     staffRoleId: msg.staffRoleId || '', categoryId: msg.categoryId || '',

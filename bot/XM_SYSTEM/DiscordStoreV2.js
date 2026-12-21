@@ -159,11 +159,10 @@ function webBaseUrl() {
 }
 
 function bannerUrl() {
-    const img = String(config.HomeImage || '').trim();
-    if (/^https:\/\//i.test(img)) return img;
-    const base = webBaseUrl();
-    if (base && img.startsWith('/')) return `${base}${img}`;
-    return '';
+    // ใช้ตัวแปลงรูปกลางตัวเดียวกับแผงอื่น ไฟล์ไม่มีจริง โดเมนหลังบ้าน
+    // และ SVG ถูกกันออก ตกไปรูปแบรนด์สำรองแทนรูปพังบนแผงร้าน
+    const { resolveImageUrl } = require('../XM_EM/XM_HoMe');
+    return resolveImageUrl(config.HomeImage) || resolveImageUrl('/brand/meovv-cover.gif') || '';
 }
 
 function catalogProducts(libs) {
