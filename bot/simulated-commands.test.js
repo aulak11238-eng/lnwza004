@@ -776,4 +776,7 @@ test('ฐานข้อมูลการ์ดเปิดพลาดชั�
     await CatCards.Handle(after.interaction);
     assert.doesNotMatch(allText(after.seen), /ปิดชั่วคราว/, 'ต้องลองเปิดฐานข้อมูลใหม่เองและใช้ได้');
     assert.ok(await CatCards.getSharedStore(), 'store ต้องกลับมาใช้ได้');
+    // แผงหลักใช้ค่านี้ตัดสินพร้อมใช้ ต้องมาจากการลองเปิดฐานจริง
+    const status = await CatCards.getCardDbStatus();
+    assert.equal(status.ready, true);
 });

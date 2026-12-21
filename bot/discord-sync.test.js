@@ -353,3 +353,167 @@ test('ออเดอร์ทดสอบข้ามสาย: สาธาร
         TestMode.setRoleShopPanelRefresher(null);
     }
 });
+
+
+// อาการจริงรุ่น 2.27.0: สร้างครั้งเดียวเกิดสองใบ และข้อความเฉพาะตัว
+// อนุมัติ/ยกเลิก/ปฏิเสธบอกไม่พบออเดอร์ ทั้งที่สาธารณะเปลี่ยนถูก
+test('สร้างข้ามสายสาธารณะ/เฉพาะตัวติดกันได้ใบเดียว ข้อความเฉพาะตัวตรงสาธารณะทุกขั้น', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, {
+        testMode: true, testModeBy: ADMIN,
+        roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
+    });
+    const buyer = '777777777777777777';
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000030', flags: 0 };
+
+    // สร้างจากปุ่มสาธารณะ แล้วกดสร้างจากร้านในแชท (ข้อความเฉพาะตัว) ติดกัน
+    const created = fakeInteraction({
+        customId: 'meovv_test_order', userId: buyer, channel, message: panel,
+        id: '900000000000000101'
+    });
+    await TestMode.Handle(created.interaction);
+    assert.equal(channel.sent.length, 1);
+    const publicMessage = channel.sent[0];
+    const ref = publicMessage.payload.content.match(/TEST-[A-Z0-9]+/)[0];
+
+    const again = fakeInteraction({
+        customId: `dsv2:test_order:${buyer}:`, userId: buyer, channel, message: panel,
+        id: '900000000000000102'
+    });
+    await DiscordStoreV2.Handle(again.interaction);
+    const againText = payloadText(again.calls.reply[0] || again.calls.update[0]);
+    assert.match(againText, new RegExp(ref), 'กดข้ามสายต้องได้ใบเดิม');
+    assert.match(againText, /ไม่สร้างใบซ้ำ/);
+    assert.equal(channel.sent.length, 1, 'ห้ามมีข้อความสาธารณะใบที่สอง');
+
+    // ส่งสลิปจากเฉพาะตัว อนุมัติจากสาธารณะ แล้วกดอนุมัติ/ปฏิเสธ/ยกเลิก
+    // จากเฉพาะตัวซ้ำ ต้องเห็นสถานะอนุมัติแล้วตรงสาธารณะ ไม่ใช่ไม่พบออเดอร์
+    const slip = fakeInteraction({
+        customId: `dsv2:test_slip_submit:${buyer}:${ref}`, userId: buyer, channel,
+        message: panel, modal: true, fields: { test_slip_note: 'โอนจำลองแล้ว' }
+    });
+    await DiscordStoreV2.Handle(slip.interaction);
+    assert.match(payloadText(slip.calls.reply[0]), /รับสลิปจำลองแล้ว/);
+    assert.match(publicMessage.payload.content, /ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน/);
+
+    const approvePublic = fakeInteraction({
+        customId: `meovv_test_decide:${ref}:approve`, userId: ADMIN, channel,
+        message: { id: publicMessage.id, flags: 0 }
+    });
+    await TestMode.Handle(approvePublic.interaction);
+    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+
+    for (const action of ['test_approve', 'test_reject', 'test_cancel']) {
+        const press = fakeInteraction({
+            customId: `dsv2:${action}:${buyer}:${ref}`, userId: ADMIN, channel, message: panel
+        });
+        await DiscordStoreV2.Handle(press.interaction);
+        const text = payloadText(press.calls.reply[0] || press.calls.update[0]);
+        assert.doesNotMatch(text, /ไม่พบออเดอร์/, action);
+        assert.match(text, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/, action);
+    }
+    assert.equal(channel.sent.length, 1, 'ทุกขั้นแก้ข้อความสาธารณะเดิมใบเดียว');
+});
+
+// ต้นเหตุที่จำลองซ้ำได้: MEOVV_XM_DATA_DIR เป็นเส้นทางสัมพัทธ์แล้วแต่ละ
+// โปรเซสตีความตาม cwd ของตัวเอง (บอท fork ด้วย cwd = bot/ ตัวอื่นเริ่ม
+// จากรากโปรเจกต์) เลยเปิด cat_cards.db คนละไฟล์ กดครั้งเดียวสองใบ
+// และอีกโปรเซสบอกไม่พบออเดอร์ เทสต์นี้รันสองโปรเซสจริงคนละ cwd
+test('สองโปรเซสคนละ cwd ค่าเส้นทางสัมพัทธ์ ใช้ฐานออเดอร์ทดสอบไฟล์เดียวกัน', () => {
+    const { execFileSync } = require('node:child_process');
+    const repoRoot = path.join(__dirname, '..');
+    const sharedDir = path.join(TMP, 'shared-data');
+    const cwdA = path.join(TMP, 'cwd-a');
+    const cwdB = path.join(TMP, 'cwd-b');
+    fs.mkdirSync(cwdA, { recursive: true });
+    fs.mkdirSync(cwdB, { recursive: true });
+    const scriptPath = path.join(TMP, 'two-process.cjs');
+    fs.writeFileSync(scriptPath, `
+        const TestMode = require(${JSON.stringify(path.join(repoRoot, 'bot', 'XM_SYSTEM', 'TestMode'))});
+        (async () => {
+            const libs = await TestMode.loadLibs();
+            if (!libs) { console.log(JSON.stringify({ error: 'load failed' })); return; }
+            const guildId = '${GUILD}', buyerId = '${BUYER}';
+            const mode = process.argv[2];
+            if (mode === 'create') {
+                libs.store.saveGuildSettings(guildId, { testMode: true });
+                const out = libs.testStore.createTestOrder({
+                    guildId, buyerId, itemTitle: 'ยศ VIP (ทดสอบ)', price: 99,
+                    testModeOn: true, idempotencyKey: 'interaction:two-process-1'
+                });
+                console.log(JSON.stringify({ ok: out.ok, duplicate: out.duplicate, ref: out.order?.ref }));
+            } else {
+                const settings = libs.store.getGuildSettings(guildId);
+                const slip = libs.testStore.submitTestSlip({
+                    ref: process.argv[3], buyerId, testModeOn: settings.testMode === true
+                });
+                const again = libs.testStore.createTestOrder({
+                    guildId, buyerId, itemTitle: 'สินค้าทดสอบ', price: 0,
+                    testModeOn: settings.testMode === true,
+                    idempotencyKey: 'interaction:two-process-1'
+                });
+                console.log(JSON.stringify({
+                    testModeSeen: settings.testMode === true,
+                    slipOk: slip.ok, slipReason: slip.reason || '',
+                    againDuplicate: again.duplicate, againRef: again.order?.ref
+                }));
+            }
+        })();
+    `);
+    // ค่าสัมพัทธ์ที่ยึดรากโปรเจกต์แล้วชี้ไปโฟลเดอร์ชั่วคราวของเทสต์
+    const env = {
+        ...process.env,
+        MEOVV_XM_DATA_DIR: path.relative(repoRoot, sharedDir)
+    };
+    const run = (cwd, args) => JSON.parse(execFileSync(
+        process.execPath, [scriptPath, ...args], { cwd, env, encoding: 'utf8' }).trim().split('\n').pop());
+    const created = run(cwdA, ['create']);
+    assert.equal(created.ok, true);
+    assert.equal(created.duplicate, false);
+    const other = run(cwdB, ['decide', created.ref]);
+    assert.equal(other.testModeSeen, true, 'อีกโปรเซสต้องเห็นค่าตั้งค่าเซิร์ฟเวอร์ชุดเดียวกัน');
+    assert.equal(other.slipOk, true, other.slipReason);
+    assert.equal(other.againDuplicate, true, 'interaction เดิมข้ามโปรเซสต้องได้ใบเดิม');
+    assert.equal(other.againRef, created.ref);
+    assert.equal(fs.existsSync(path.join(sharedDir, 'cat_cards.db')), true);
+});
+
+// อาการจริงรุ่น 2.27.0: กดส่งแผงยืนยัน/ตั๋ว/เทมเพลต/ร้านใหม่พังข้อความ
+// ทำรายการไม่สำเร็จ การ์ดต้อนรับค้างสามใบ แผงยืนยันสองใบ ห้องติดต่อ
+// ทีมงานสองห้อง ต้นเหตุรวมคือปุ่มวางแผงวิ่งตั้งค่าทั้งเซิร์ฟ ขั้นเดียวพัง
+// พังทั้งงาน ห้องสมาชิก/ทีมงานไม่ได้ให้สิทธิ์บอทตัวเอง แก้แผงเดิมไม่ได้
+// หยุดเงียบ และการ์ดซ้ำเก็บเฉพาะใบในห้านาทีแรก
+test('สายไฟบอท: วางแผงตรงห้องที่กด แยกความพังทีละขั้น สิทธิ์บอทในห้องระบบ', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    // ปุ่มวางแผงวางเฉพาะแผงนั้น ไม่เรียกตัวตั้งค่าทั้งเซิร์ฟอีก
+    const postPanelAt = src.indexOf("key === 'shop.post_panel'");
+    const postPanelBlock = src.slice(postPanelAt, postPanelAt + 6000);
+    assert.ok(postPanelAt > 0);
+    assert.doesNotMatch(postPanelBlock, /await autoSetupGuild\(interaction\.guild\);/);
+    assert.match(postPanelBlock, /postOrUpdateRoleShopPanel\(/);
+    assert.match(postPanelBlock, /postPanelIfMissing\(targetChannel,/);
+    assert.match(postPanelBlock, /findSetupRoom\(interaction\.guild, 'verify'\)/);
+    // ตั้งค่าทั้งเซิร์ฟแยกความพังทีละขั้นและรายงานขั้นที่พังเป็นภาษาคน
+    assert.match(src, /const panelStep = async/);
+    assert.match(src, /setupResultTh\(result,/);
+    assert.match(src, /panelStep\('แผงยืนยันตัวตน'/);
+    assert.match(src, /panelStep\('แผงเปิดตั๋ว'/);
+    assert.match(src, /panelStep\('แผงเลือกแบบเซิร์ฟเวอร์'/);
+    // ห้องสมาชิก/ทีมงานให้สิทธิ์บอทตัวเอง และซ่อมห้องระบบเดิมก่อนสแกน
+    assert.match(src, /function botRoomOverwrite\(botUserId\)/);
+    assert.match(src, /ensureBotCanUseRoom\(c, client\.user\?\.id/);
+    assert.match(src, /ensureBotCanUseRoom\(room, client\.user\?\.id/);
+    // แก้แผงเดิมไม่ได้ ส่งใบใหม่ก่อนแล้วค่อยลบใบเก่า ไม่หยุดเงียบ
+    assert.match(src, /replaced: true/);
+    assert.match(src, /normalizePanelEditPayload\(payload\)/);
+    // แยกแผงจากรหัสปุ่มจริง ไม่เทียบข้อความย่อยในเนื้อหา
+    assert.match(src, /isBotPanelMessage\(message, botUserId, markers\)/);
+    assert.doesNotMatch(src, /haystack\.includes\(marker\)/);
+    // การ์ดต้อนรับซ้ำเก็บไม่จำกัดอายุทั้งตอนตั้งค่า ทดสอบ และสมาชิกเข้าใหม่
+    assert.ok((src.match(/sweepWelcomeCardDuplicates\(/g) || []).length >= 4);
+    // ชั้นร้านยศใช้ล็อกแผงตัวเดียวกับชั้นหลัก
+    const roleShopSrc = fs.readFileSync(path.join(__dirname, 'XM_SYSTEM', 'RoleShop.js'), 'utf8');
+    assert.match(roleShopSrc, /sharedPanelLock\(\)\.run/);
+    assert.match(roleShopSrc, /isBotPanelMessage\(m, botUserId, markers\)/);
+});

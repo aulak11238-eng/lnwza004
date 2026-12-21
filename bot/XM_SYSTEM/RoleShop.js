@@ -18,10 +18,16 @@ const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 
-const GUILD_SETTINGS_PATH = path.join(
-    process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA'),
-    'guild_settings.json'
-);
+// ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดทดสอบเสมอ
+// เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นโหมด
+// ทดสอบคนละค่ากับปุ่มเฉพาะตัว กติกาเดียวกับ resolveTestDataDir
+const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '').trim();
+const DATA_DIR = !configuredDataDir
+    ? path.join(__dirname, '../XM_DATA')
+    : path.isAbsolute(configuredDataDir)
+        ? path.resolve(configuredDataDir)
+        : path.resolve(__dirname, '../..', configuredDataDir);
+const GUILD_SETTINGS_PATH = path.join(DATA_DIR, 'guild_settings.json');
 const redeeming = new Set();
 // ล็อกในโปรเซสตามผู้ซื้อ+เซิร์ฟ+ยศ กดพร้อมกันสองครั้งรอผลรอบเดียวกัน
 // ส่วนกันซ้ำข้ามโปรเซส/หลังรีสตาร์ตอยู่ที่ออเดอร์ในฐานข้อมูล (guild_role_orders)
@@ -517,43 +523,55 @@ async function Handle(interaction) {
     }
 }
 
-// วางแผงร้านยศแบบไม่ซ้อน: กุญแจห้อง + ชนิดแผงเรียงคิวกดพร้อมกัน
-// เจอแผงเดิมของบอทตัวนี้แก้ใบล่าสุดและลบใบซ้ำของตัวเองทิ้ง
+// วางแผงร้านยศแบบไม่ซ้อน: ใช้ล็อกตัวเดียวกับชั้นบอทหลัก กดส่งพร้อมกัน
+// สองทางจะได้เรียงคิวกันจริง เจอแผงเดิมของบอทตัวนี้แก้ใบล่าสุดและลบ
+// ใบซ้ำของตัวเองทิ้ง แก้ใบเดิมไม่ได้ส่งใบใหม่ก่อนแล้วค่อยลบใบเก่า
 // คืน true เมื่อโพสต์ใหม่จริง
-let panelLockPromise = null;
-function roleShopPanelLock() {
-    if (!panelLockPromise) {
-        panelLockPromise = import('../../lib/panelDedupe.js')
-            .then(m => m.createKeyedLock())
-            .catch(() => null);
+let panelDedupePromise = null;
+function loadPanelDedupe() {
+    if (!panelDedupePromise) {
+        panelDedupePromise = import('../../lib/panelDedupe.js').catch(() => null);
     }
-    return panelLockPromise;
+    return panelDedupePromise;
 }
 
 async function postOrUpdatePanel(channel, guildId, settings = null) {
     if (!channel?.isTextBased?.()) return false;
-    const lock = await roleShopPanelLock();
-    const run = () => postOrUpdatePanelOnce(channel, guildId, settings);
-    return lock ? lock.run(`${channel.id}:meovv_guild_bal`, run) : run();
+    const dedupe = await loadPanelDedupe();
+    const run = () => postOrUpdatePanelOnce(channel, guildId, settings, dedupe);
+    return dedupe ? dedupe.sharedPanelLock().run(`${channel.id}:meovv_guild_bal`, run) : run();
 }
 
-async function postOrUpdatePanelOnce(channel, guildId, settings = null) {
+async function postOrUpdatePanelOnce(channel, guildId, settings = null, dedupe = null) {
     const payload = RoleShopPanel(guildId, settings);
     const botUserId = channel.client?.user?.id || '';
+    const markers = ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'];
     const recent = await channel.messages.fetch({ limit: 100 }).catch(() => null);
     const found = recent
         ? [...recent.values()]
-            .filter(m => (!botUserId || m.author?.id === botUserId)
-                && JSON.stringify(m.components || []).includes('meovv_guild_bal'))
+            .filter(m => dedupe
+                ? dedupe.isBotPanelMessage(m, botUserId, markers)
+                : String(m.author?.id || '') === String(botUserId))
             .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0))
         : [];
     if (found.length) {
         const [keeper, ...duplicates] = found;
-        await keeper.edit(payload).catch(() => null);
-        for (const duplicate of duplicates) {
-            await duplicate.delete().catch(() => null);
+        const editPayload = dedupe?.normalizePanelEditPayload
+            ? dedupe.normalizePanelEditPayload(payload)
+            : { content: null, ...payload };
+        const edited = await keeper.edit(editPayload).then(() => true).catch(() => false);
+        if (edited) {
+            for (const duplicate of duplicates) {
+                await duplicate.delete().catch(() => null);
+            }
+            return false;
         }
-        return false;
+        // แก้ใบเดิมไม่ได้ ส่งใบใหม่ให้สำเร็จก่อนแล้วค่อยลบใบเก่าของบอทเอง
+        await channel.send(payload);
+        for (const old of found) {
+            await old.delete().catch(() => null);
+        }
+        return true;
     }
     await channel.send(payload);
     return true;

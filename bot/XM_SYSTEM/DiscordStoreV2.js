@@ -22,7 +22,15 @@ const config = require('../config.js');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
-const BOT_DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(BOT_DIR, 'XM_DATA');
+// เส้นทางสัมพัทธ์ยึดรากโปรเจกต์เหมือนเว็บและ CatCards ไม่ยึด cwd ของบอท
+// ไม่งั้นร้านในแชทกับเว็บจะอ่านค่าตั้งค่าและฐานการ์ดคนละไฟล์เงียบ ๆ
+const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '')
+    .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+const BOT_DATA_DIR = !configuredDataDir
+    ? path.join(BOT_DIR, 'XM_DATA')
+    : path.isAbsolute(configuredDataDir)
+        ? path.resolve(configuredDataDir)
+        : path.resolve(ROOT_DIR, configuredDataDir);
 const LEDGER_DB_PATH = path.join(BOT_DATA_DIR, 'discord_store_v2.db');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
@@ -52,11 +60,15 @@ function loadLibs() {
                 import('../../lib/aiSupport.js')
             ]);
             // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดทดสอบและแผงขายยศเสมอ
-            // เดิมไม่ส่ง dataDir พอมีการชี้โฟลเดอร์ข้อมูลแยก ร้านในแชทเลย
-            // อ่านค่าตั้งค่าเซิร์ฟเวอร์จากฐานคนละใบ เห็นโหมดทดสอบคนละค่า
-            // กับแผงที่แอดมินเพิ่งเปิด ปุ่มออเดอร์ทดสอบเฉพาะตัวจึงพัง
-            // ทั้งที่ปุ่มบนข้อความสาธารณะเดินได้ปกติ
-            const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir: BOT_DATA_DIR });
+            // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ของโปรเซส ไม่งั้น
+            // ร้านในแชทกับแผงสาธารณะเปิด cat_cards.db คนละไฟล์ ปุ่มเฉพาะตัว
+            // จะบอกไม่พบออเดอร์ และกดสร้างครั้งเดียวเกิดออเดอร์สองใบ
+            const dataDir = testModeLib.resolveTestDataDir({
+                configured: process.env.MEOVV_XM_DATA_DIR,
+                baseDir: ROOT_DIR,
+                fallbackDir: path.join(BOT_DIR, 'XM_DATA')
+            });
+            const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir });
             return {
                 v2,
                 store,
@@ -79,7 +91,7 @@ function loadLibs() {
                 testModeLib,
                 // ไฟล์เดียวกับออเดอร์ทดสอบฝั่งแผงสาธารณะเป๊ะ ๆ
                 testStore: testModeLib.createTestModeStore({
-                    dbPath: path.join(BOT_DATA_DIR, 'cat_cards.db')
+                    dbPath: path.join(dataDir, 'cat_cards.db')
                 })
             };
         })().catch(err => {
@@ -570,11 +582,13 @@ async function Handle(interaction) {
                     slipNote: interaction.fields.getTextInputValue('test_slip_note'),
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
-                if (!out.ok) return replyError(interaction, out.reason);
+                if (!out.ok && !out.order) return replyError(interaction, out.reason);
                 await syncTestOrderMessage(interaction, out.order);
                 return interaction.reply(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
+                    note: out.ok
+                        ? '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
+                        : `❌ ${out.reason}`
                 }));
             }
             if (action === 'coupon_submit') {
@@ -725,7 +739,7 @@ async function Handle(interaction) {
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
                     note: out.duplicate
-                        ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มส่งสลิปจำลองต่อได้เลย'
+                        ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
                         : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor()
@@ -740,13 +754,14 @@ async function Handle(interaction) {
                     ref: arg, actorId: userId, isManager: Boolean(manager),
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
-                if (!out.ok) return replyError(interaction, out.reason);
+                if (!out.ok && !out.order) return replyError(interaction, out.reason);
                 await syncTestOrderMessage(interaction, out.order);
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: '🚫 ยกเลิกออเดอร์ทดสอบแล้ว'
+                    note: out.ok ? '🚫 ยกเลิกออเดอร์ทดสอบแล้ว' : `❌ ${out.reason}`
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor()
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: out.ok ? '🚫 ยกเลิกออเดอร์ทดสอบแล้ว' : `❌ ${out.reason}`
                 })));
             }
             case 'test_approve':
@@ -758,15 +773,19 @@ async function Handle(interaction) {
                     ref: arg, approve: action === 'test_approve', actorId: userId,
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
-                if (!out.ok) return replyError(interaction, out.reason);
+                if (!out.ok && !out.order) return replyError(interaction, out.reason);
                 await syncTestOrderMessage(interaction, out.order);
+                const decideNote = !out.ok
+                    ? `❌ ${out.reason}`
+                    : action === 'test_approve'
+                        ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว';
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: action === 'test_approve'
-                        ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'
+                    note: decideNote
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor()
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: decideNote
                 })));
             }
             case 'myref': {

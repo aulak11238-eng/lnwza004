@@ -474,11 +474,16 @@ function getCatGameApi() {
     });
     const activityStatePath = process.env.CAT_ACTIVITY_STATE_PATH
       || path.join(dataDir, 'cat_activity.json');
+    const catStore = createCatCardStore({
+      dbPath: path.join(dataDir, 'cat_cards.db'),
+      jsonPath: path.join(dataDir, 'cat_cards.json')
+    });
+    catStore.healthCheck();
+    if (catStore.openReport?.backupPath) {
+      console.warn(`[CatActivityWeb] ⚠️ ไฟล์ cat_cards.db เดิมไม่ใช่ฐานข้อมูล SQLite ย้ายเก็บไว้ที่ ${catStore.openReport.backupPath} แล้วเปิดฐานใหม่ให้ กู้ข้อมูลผู้เล่นเดิมได้ ${catStore.openReport.recoveredPlayers || 0} คน ไฟล์เดิมยังอยู่ครบไม่ถูกลบ`);
+    }
     catGameApi = createCatGameApi({
-      store: createCatCardStore({
-        dbPath: path.join(dataDir, 'cat_cards.db'),
-        jsonPath: path.join(dataDir, 'cat_cards.json')
-      }),
+      store: catStore,
       readActivityState: () => {
         try { return JSON.parse(fs.readFileSync(activityStatePath, 'utf8')); } catch { return null; }
       }
@@ -615,10 +620,26 @@ function computeRealHealthChecks() {
   } catch {
     checks.push({ id: 'memberCard', labelTh: 'การ์ดสมาชิก กระเป๋า และเช็กอิน', status: 'outage', noteTh: 'อ่านกระเป๋า ประวัติเช็กอิน หรือออเดอร์ของสมาชิกไม่ได้ชั่วคราว' });
   }
-  // ต้องลองเปิดฐานข้อมูลการ์ดจริงตรงนี้ ไม่งั้นถ้ายังไม่มีใครเล่นหน้าเว็บ
-  // หน้าสถานะจะบอกปกติทั้งที่คำสั่งบอทเปิดฐานไม่ได้ (getCatGameApi
-  // เองก็พักรอบลองใหม่ไว้สิบห้าวินาที ไม่เปิดซ้ำรัว ๆ)
-  if (!getCatGameApi() && catGameApiError) {
+  // ต้องลองเปิดและอ่านฐานข้อมูลการ์ดจริงตรงนี้ทุกครั้ง ไม่งั้นถ้ายังไม่มี
+  // ใครเล่นหน้าเว็บ หน้าสถานะจะบอกปกติทั้งที่คำสั่งบอทเปิดฐานไม่ได้
+  // และต้องมีบรรทัดเกมการ์ดเสมอ เปิดได้บอกปกติ เปิดไม่ได้บอกปิดชั่วคราว
+  // ไม่เงียบหายไปจากรายการ (getCatGameApi พักรอบลองใหม่ไว้สิบห้าวินาที)
+  const catApi = getCatGameApi();
+  let cardsOk = false;
+  try {
+    cardsOk = catApi?.healthCheck?.().ok === true;
+  } catch {
+    cardsOk = false;
+  }
+  if (cardsOk) {
+    checks.push({ id: 'cards', labelTh: 'เกมการ์ดลูมาดริฟต์', status: 'operational', noteTh: 'ทำงานปกติ' });
+  } else {
+    if (catApi) {
+      // ตัวที่เปิดค้างไว้ใช้ต่อไม่ได้แล้ว ทิ้งแคชให้รอบถัดไปลองเปิดใหม่เอง
+      catGameApi = null;
+      catGameApiError = new Error('ฐานข้อมูลการ์ดที่เปิดอยู่ใช้ต่อไม่ได้');
+      catGameApiRetryAt = 0;
+    }
     checks.push({ id: 'cards', labelTh: 'เกมการ์ดลูมาดริฟต์', status: 'degraded', noteTh: 'ฐานข้อมูลการ์ดเปิดไม่สำเร็จ ระบบการ์ดปิดชั่วคราว ระบบอื่นยังใช้ได้ปกติ' });
   }
   try {

@@ -14,8 +14,17 @@ const {
     SlashCommandBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits
 } = require('discord.js');
 
+// เส้นทางสัมพัทธ์ยึดรากโปรเจกต์เหมือนเว็บและ CatCards ไม่ยึด cwd ของบอท
+// ไม่งั้นไฟล์สถานะกิจกรรมจะอยู่คนละโฟลเดอร์กับที่เว็บอ่านเงียบ ๆ
+const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '')
+    .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+const DATA_DIR = !configuredDataDir
+    ? path.join(__dirname, '../XM_DATA')
+    : path.isAbsolute(configuredDataDir)
+        ? path.resolve(configuredDataDir)
+        : path.resolve(__dirname, '../..', configuredDataDir);
 const STATE_PATH = process.env.CAT_ACTIVITY_STATE_PATH
-    || path.join(process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA'), 'cat_activity.json');
+    || path.join(DATA_DIR, 'cat_activity.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 
 let libPromise = null;
