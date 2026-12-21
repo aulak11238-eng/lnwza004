@@ -76,10 +76,10 @@ interface CustomerSearchResult {
 }
 
 const ORDER_STATUS_THAI: Record<string, string> = {
-  pending_payment: 'รอชำระเงิน',
-  pending_review: 'สลิปรอตรวจสอบ',
-  paid: 'ชำระแล้ว',
-  delivered: 'ส่งมอบแล้ว',
+  pending_payment: 'รอจ่ายเงิน',
+  pending_review: 'สลิปรอตรวจ',
+  paid: 'จ่ายแล้ว',
+  delivered: 'ส่งแล้ว',
   cancelled: 'ยกเลิกแล้ว'
 };
 
@@ -273,10 +273,10 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        onNotify(`ลองส่งมอบกรอบโปรไฟล์ที่ค้าง ${data.total} รายการ สำเร็จ ${data.succeeded?.length || 0} รายการ`, 'success');
+        onNotify(`ลองส่งกรอบโปรไฟล์ที่ค้าง ${data.total} รายการ สำเร็จ ${data.succeeded?.length || 0} รายการ`, 'success');
         void loadQueue();
       } else {
-        onNotify(data.error || 'ลองส่งมอบซ้ำไม่สำเร็จ', 'error');
+        onNotify(data.error || 'ลองส่งของซ้ำไม่สำเร็จ', 'error');
       }
     } catch {
       onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
@@ -388,7 +388,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...adminHeaders() },
-        body: JSON.stringify({ reason: banReason.trim() || 'ระงับการใช้งานร้านค้าชั่วคราว' })
+        body: JSON.stringify({ reason: banReason.trim() || 'ระงับการใช้ร้านชั่วคราว' })
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
@@ -416,7 +416,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        onNotify('ปลดแบนร้านค้าเรียบร้อย', 'success');
+        onNotify('ปลดแบนร้านค้าแล้ว', 'success');
         await Promise.all([
           profile?.user.id === uid ? loadCustomer(uid) : Promise.resolve(),
           loadStoreBans(),
@@ -449,7 +449,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 )}
               </h2>
               <p className="text-xs text-zinc-300 mt-1">
-                รวมงานที่ต้องจัดการและเครื่องมือด่วน เช่น ส่งออกตาราง ลองส่งมอบกรอบโปรไฟล์ซ้ำ และเช็กสต็อกใกล้หมด
+                รวมงานที่ต้องจัดการและเครื่องมือด่วน เช่น ส่งออกตาราง ลองส่งกรอบโปรไฟล์ซ้ำ และเช็กสต็อกใกล้หมด
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -465,7 +465,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 <button
                   type="button"
                   disabled={busyAction === 'lowstock'}
-                  onClick={() => setConfirmReq({ title: 'เช็กสต็อกใกล้หมดและแจ้งเข้า Discord?', description: 'ถ้ามีสินค้าใกล้หมด ระบบจะส่งแจ้งเตือนเข้าห้องแอดมินใน Discord', confirmLabel: 'ยืนยันเช็กสต็อก', tone: 'warning', onConfirm: handleCheckLowStock })}
+                  onClick={() => setConfirmReq({ title: 'เช็กสต็อกใกล้หมดและแจ้งเข้า Discord?', description: 'ถ้ามีสินค้าใกล้หมด จะส่งแจ้งเตือนเข้าห้องแอดมินใน Discord ให้', confirmLabel: 'ยืนยันเช็กสต็อก', tone: 'warning', onConfirm: handleCheckLowStock })}
                   className="btn-glass px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />
@@ -477,11 +477,11 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'retry'}
-                    onClick={() => setConfirmReq({ title: 'ลองส่งมอบกรอบโปรไฟล์ที่ค้างทั้งหมดซ้ำ?', description: 'ระบบจะลองส่งมอบออเดอร์กรอบโปรไฟล์ที่ค้างอยู่ทุกใบอีกครั้ง ลูกค้าที่ได้รับไปแล้วจะไม่ถูกส่งซ้ำ', confirmLabel: 'ยืนยันลองส่งมอบซ้ำ', tone: 'warning', onConfirm: handleBulkRetryDecos })}
+                    onClick={() => setConfirmReq({ title: 'ลองส่งกรอบโปรไฟล์ที่ค้างทั้งหมดซ้ำ?', description: 'จะลองส่งออเดอร์กรอบโปรไฟล์ที่ค้างทุกใบอีกที ลูกค้าที่ได้ไปแล้วจะไม่ส่งซ้ำ', confirmLabel: 'ยืนยันลองส่งของซ้ำ', tone: 'warning', onConfirm: handleBulkRetryDecos })}
                     className="btn-glass px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-sky-300" />
-                    ลองส่งมอบกรอบที่ค้างซ้ำ
+                    ลองส่งกรอบที่ค้างซ้ำ
                   </button>
                   <button
                     type="button"
@@ -504,7 +504,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'dailyreport'}
-                    onClick={() => setConfirmReq({ title: 'ส่งยอดขายวันนี้เข้า Discord?', description: 'สรุปยอดขายวันนี้จะถูกส่งเข้าห้องแอดมินใน Discord ทันที', confirmLabel: 'ยืนยันส่งรายงาน', tone: 'warning', onConfirm: handleSendDailyReport })}
+                    onClick={() => setConfirmReq({ title: 'ส่งยอดขายวันนี้เข้า Discord?', description: 'สรุปยอดขายวันนี้จะส่งเข้าห้องแอดมินใน Discord ทันที', confirmLabel: 'ยืนยันส่งรายงาน', tone: 'warning', onConfirm: handleSendDailyReport })}
                     className="btn-glass px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5 text-pink-300" />
@@ -514,7 +514,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'uploads'}
-                    onClick={() => setConfirmReq({ title: 'ล้างรูปเก่า 30 วัน?', description: 'ไฟล์อัปโหลดเก่ากว่า 30 วันจะถูกย้ายไปถังพักและเปิดจากเว็บไม่ได้ ถ้ารูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด', confirmLabel: 'ล้างรูปเก่า', tone: 'danger', requireText: 'ล้างรูปเก่า', onConfirm: handleCleanupUploads })}
+                    onClick={() => setConfirmReq({ title: 'ล้างรูปเก่า 30 วัน?', description: 'ไฟล์อัปโหลดเก่ากว่า 30 วันจะย้ายไปถังพัก เปิดจากเว็บไม่ได้ ถ้ารูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง อย่ากด', confirmLabel: 'ล้างรูปเก่า', tone: 'danger', requireText: 'ล้างรูปเก่า', onConfirm: handleCleanupUploads })}
                     className="btn-danger-quiet px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -816,7 +816,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setConfirmReq({ title: 'ปลดแบนบัญชีนี้?', description: `เหตุผลเดิม: ${b.reason || 'ไม่ได้ระบุ'} ปลดแล้วลูกค้าจะกลับมาซื้อสินค้าและใช้กระเป๋าเงินในร้านได้อีกครั้ง`, confirmLabel: 'ยืนยันปลดแบน', tone: 'warning', onConfirm: () => handleStoreUnban(b.discordUserId) })}
+                      onClick={() => setConfirmReq({ title: 'ปลดแบนบัญชีนี้?', description: `เหตุผลเดิม: ${b.reason || 'ไม่ได้ระบุ'} ปลดแล้วลูกค้ากลับมาซื้อของและใช้กระเป๋าเงินในร้านได้เหมือนเดิม`, confirmLabel: 'ยืนยันปลดแบน', tone: 'warning', onConfirm: () => handleStoreUnban(b.discordUserId) })}
                       className="shrink-0 rounded-lg border border-white/15 px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/10 cursor-pointer"
                     >
                       ปลดแบน

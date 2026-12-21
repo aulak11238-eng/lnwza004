@@ -5,7 +5,7 @@ import { CURATED_SERVER_BLUEPRINTS } from '../utils/serverDecor';
 // @ts-expect-error -- lib/freeLibrary.js เป็น pure JS ฝั่งเซิร์ฟเวอร์/เทสต์ ยังไม่มี type declarations
 // (แคตตาล็อกและตรรกะนับยอดใช้ตัวจริงอยู่ที่นั่น ไฟล์นี้แค่ประกาศชนิดให้ตรงกัน ดู docs/FREE-LIBRARY.md)
 import * as freeLibraryJs from '../../lib/freeLibrary.js';
-import { AnimatedEmoji, AnimatedEmojiCredit, ANIMATED_EMOJI_LIST } from './AnimatedEmoji';
+import { AnimatedEmoji, AnimatedEmojiCredit, ANIMATED_EMOJI_LIST, SHOP_ANIMATED_EMOJI_LIST } from './AnimatedEmoji';
 
 interface FreeItem {
   id: string;
@@ -294,11 +294,12 @@ export function FreeLibrary({
 
       {(kindFilter === 'all' || kindFilter === 'emoji_pack') && (
         <div className="rounded-2xl bg-white/[0.025] border border-white/10 p-4">
-          <h3 className="text-sm font-bold text-white">อิโมจิเคลื่อนไหว ใช้ได้เลย</h3>
+          <h3 className="text-sm font-bold text-white">อิโมจิเคลื่อนไหวแนวร้านค้า {ANIMATED_EMOJI_LIST.length} ตัว ใช้ได้เลย</h3>
           <p className="mt-1 text-[13px] text-zinc-300 leading-relaxed">
-            ชุดนี้ขยับจริงทุกตัว โหลดจากต้นทางของ Google โดยตรง
-            ใน Discord ถ้าเซิร์ฟเวอร์อัปโหลดอิโมจิชื่อ meovv_ ตามด้วยชื่อตัวไว้ บอทจะใช้ตัวเคลื่อนไหวนั้นให้เอง
-            ถ้ายังไม่ได้อัปโหลด บอทใช้รูปเคลื่อนไหวแทนให้เหมือนกัน
+            ชุดนี้ขยับจริงทุกตัว โหลดจากต้นทางของ Google โดยตรง เป็นอิโมจิทั่วไปอย่างมงกุฎ เหรียญ ตะกร้า และของขวัญ
+            ไม่ใช้โลโก้แบรนด์หรือตัวละครมีลิขสิทธิ์ อัปโหลดเข้า Discord ได้ {SHOP_ANIMATED_EMOJI_LIST.length} ตัว
+            คือตัวที่ไฟล์ไม่เกินเพดานของ Discord บอทอัปโหลดให้เองตอนตั้งค่าทั้งหมด ชื่อขึ้นต้น meovv_
+            ตัวที่ติดป้ายเว็บและรูปย่อคือไฟล์ใหญ่เกินเพดานทั้งสองรูปแบบ ใช้แสดงบนเว็บและรูปย่อแผงแทน
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {ANIMATED_EMOJI_LIST.map((entry) => (
@@ -309,6 +310,9 @@ export function FreeLibrary({
               >
                 <AnimatedEmoji id={entry.id} size={24} />
                 {entry.label}
+                <span className="text-[10px] text-zinc-400">
+                  {entry.guildUpload ? `อัปโหลด Discord ได้ meovv_${entry.id}` : 'เว็บและรูปย่อ'}
+                </span>
               </span>
             ))}
           </div>

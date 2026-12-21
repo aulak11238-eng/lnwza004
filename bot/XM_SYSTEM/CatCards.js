@@ -23,10 +23,10 @@ const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 // เปิดฐานไม่ได้ต้องบอกสาเหตุจริงสั้น ๆ ให้คนกดและเจ้าของเห็นเลย
 // ไม่ใช่ข้อความทั่วไปที่เดาต่อไม่ได้ว่าพังตรงไหน
 const shortCause = err => String(err?.message || err || 'ไม่ทราบสาเหตุ').slice(0, 300);
-const disabledMessage = err => `✨ ระบบการ์ดลูมาดริฟต์ปิดชั่วคราว เพราะเปิดฐานข้อมูลการ์ดไม่สำเร็จ: ${shortCause(err)} ระบบอื่นของบอทยังใช้ได้ปกติ ระบบจะลองเปิดใหม่เองในไม่กี่วินาที รอสักครู่แล้วกดอีกครั้งได้เลย`;
+const disabledMessage = err => `✨ การ์ดลูมาดริฟต์ปิดอยู่แป๊บหนึ่ง เพราะเปิดฐานข้อมูลการ์ดไม่สำเร็จ: ${shortCause(err)} อย่างอื่นของบอทยังใช้ได้ปกติ จะลองเปิดใหม่เองในไม่กี่วินาที รอสักครู่แล้วกดอีกทีได้เลย`;
 // พังกลางทางหลังเปิดฐานได้แล้ว ไม่ใช่ฐานข้อมูลเปิดไม่สำเร็จ
 // บอกแยกกัน เจ้าของจะได้ไม่ไปไล่แก้ไฟล์ฐานข้อมูลทั้งที่ต้นเหตุอยู่จุดอื่น
-const errorMessage = err => `✨ ระบบการ์ดลูมาดริฟต์สะดุดชั่วคราว: ${shortCause(err)} รายการนี้ยังไม่สำเร็จและเหรียญไม่ถูกหัก ลองกดอีกครั้งได้เลย ระบบอื่นของบอทยังใช้ได้ปกติ`;
+const errorMessage = err => `✨ การ์ดลูมาดริฟต์สะดุดอยู่แป๊บหนึ่ง: ${shortCause(err)} รายการนี้ยังไม่สำเร็จ เหรียญไม่โดนหัก กดอีกทีได้เลย อย่างอื่นของบอทยังใช้ได้ปกติ`;
 
 // โหลด lib (ESM) แบบเดียวกับที่ bot/index.js โหลด lib อื่น ๆ
 // โหลดโมดูลพลาดชั่วคราวห้ามจำความล้มเหลวไว้ตลอดไป:
@@ -251,7 +251,7 @@ function packEmbed(lib, user, result) {
 function packButtons(userId, pullId) {
     return [new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดอีกซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId(`cc_coins:${userId}`).setLabel('เช็คเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`cc_coins:${userId}`).setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`cc_share:${userId}:${pullId}`).setLabel('แชร์ผลลงห้อง').setEmoji('📣').setStyle(ButtonStyle.Success)
     ), backRow(userId, { hideOpen: true })];
 }
@@ -259,20 +259,21 @@ function packButtons(userId, pullId) {
 function coinsPayload(lib, userId, state, note = '') {
     const summary = lib.collectionSummary(state);
     const rates = lib.RARITIES.map(r => `${r.emoji} ${r.label} **${r.rate}%**`).join(' · ');
+    // กล่องผลเช็กเหรียญไม่มีรูป เดิมใส่รูปแชร์กว้าง ๆ ไว้ท้ายกล่อง
+    // โหลดไม่ขึ้นกลายเป็นแถบไล่สีว่างกินพื้นที่ ตัวเลขกับปุ่มพอแล้ว
     const embed = new EmbedBuilder()
         .setColor(0xec4899)
-        .setTitle('👛 เหรียญแสงดาว Luma Drift Cards')
+        .setTitle('👛 เหรียญแสงดาว')
         .setDescription([
             note,
-            `🪙 คงเหลือ **${summary.coins}** เหรียญแสงดาว (ซองละ ${lib.CAT_CARDS_CONFIG.packCost} เหรียญ ได้ ${lib.CAT_CARDS_CONFIG.cardsPerPack} ใบ)`,
-            `🎁 เหรียญฟรีรายวัน **${lib.CAT_CARDS_CONFIG.dailyCoins}** เหรียญ วันละครั้ง`,
-            `🎯 การันตีหายากขึ้นไป: ไม่ได้ใบหายากขึ้นไปติดกัน **${summary.pity}** ใบ อีก **${summary.pityRemaining}** ใบที่ได้รับเข้าคลังการันตี (เปิดซองนับทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ ได้หายากขึ้นไปตัวนับเริ่มใหม่)`,
-            `🍂 ซีซันปัจจุบัน: **${summary.season.label}** · สะสมแล้ว ${summary.ownedInPool}/${summary.poolTotal} แบบในพูลซีซันนี้`,
+            `🪙 คงเหลือ **${summary.coins}** เหรียญ · ซองละ ${lib.CAT_CARDS_CONFIG.packCost} เหรียญ ได้ ${lib.CAT_CARDS_CONFIG.cardsPerPack} ใบ`,
+            `🎁 รับฟรีวันละ **${lib.CAT_CARDS_CONFIG.dailyCoins}** เหรียญ`,
+            `🎯 อีก **${summary.pityRemaining}** ใบ การันตีได้ใบหายากขึ้นไป (ตอนนี้พลาดติดกัน ${summary.pity} ใบ)`,
+            `🍂 ซีซัน **${summary.season.label}** · สะสมแล้ว ${summary.ownedInPool}/${summary.poolTotal} แบบ`,
             '',
-            `**อัตราออกการ์ด:** ${rates}`,
-            'เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น ซื้อด้วยเงินจริงไม่ได้ แลก/ถอนเป็นเงินจริงไม่ได้ และโอนให้กันไม่ได้'
+            `**อัตราออก:** ${rates}`,
+            '-# เหรียญในเกมเท่านั้น ซื้อหรือแลกเป็นเงินจริงไม่ได้ โอนให้กันไม่ได้'
         ].filter(Boolean).join('\n'))
-        .setImage(cardShareUrl())
         .setTimestamp();
     return {
         embeds: [embed],
@@ -297,7 +298,7 @@ function tradeEmbed(lib, offer, statusLine) {
             `<@${offer.toId}> ให้: ${cardLine(lib, want)}`,
             '',
             `${mark(offer.confirmations.from)} <@${offer.fromId}> · ${mark(offer.confirmations.to)} <@${offer.toId}>`,
-            statusLine || 'ทั้งสองฝ่ายต้องกดยืนยัน การ์ดจึงจะสลับมือ (แลก 1 ต่อ 1 เท่านั้น)',
+            statusLine || 'ทั้งสองฝ่ายต้องกดยืนยัน การ์ดถึงจะสลับมือ (แลก 1 ต่อ 1 เท่านั้น)',
             `หมดอายุ <t:${Math.floor(Date.parse(offer.expiresAt) / 1000)}:R>`
         ].join('\n'))
         .setTimestamp();
@@ -318,7 +319,7 @@ function doOpenPack(store, user) {
     openCooldown.set(user.id, nowMs);
     const result = store.openPack(user.id, { nowMs });
     if (!result.ok) {
-        return { error: `❌ ${result.reason}\nกดปุ่มด้านล่างเพื่อรับเหรียญฟรีประจำวัน หรือเช็คเหรียญก่อน`, state: result.state };
+        return { error: `❌ ${result.reason}\nกดปุ่มด้านล่างเพื่อรับเหรียญฟรีประจำวัน หรือเช็กเหรียญก่อน`, state: result.state };
     }
     return { result, pullId: result.pullId };
 }
@@ -398,7 +399,7 @@ async function handleInteraction(interaction, forcedAction = '') {
                 return interaction.reply({ content: outcome.error || 'ทำรายการไม่ได้', ...EPHEMERAL });
             }
             const statusLine = outcome.executed
-                ? '🎉 เทรดสำเร็จ! การ์ดสลับมือเรียบร้อยแล้ว'
+                ? '🎉 เทรดสำเร็จ! การ์ดสลับมือแล้ว'
                 : outcome.cancelled
                     ? '✖️ ยกเลิกรายการเทรดแล้ว การ์ดยังอยู่กับเจ้าของเดิม'
                     : outcome.error
@@ -592,7 +593,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             await interaction.channel.send({ content: `<@${user.id}>`, embeds: [embed] });
             sharedPulls.add(shareKey);
             if (sharedPulls.size > 1000) sharedPulls.clear();
-            return interaction.reply({ content: '📣 แชร์ผลลงห้องเรียบร้อยแล้ว!', components: [backRow(user.id)], ...EPHEMERAL });
+            return interaction.reply({ content: '📣 แชร์ผลลงห้องแล้ว!', components: [backRow(user.id)], ...EPHEMERAL });
         }
         // ปุ่มการ์ดรุ่นเก่าที่ระบบนี้ไม่รู้จักแล้ว ตอบพร้อมปุ่มกลับเสมอ
         // เดิมเงียบหายไปเลย Discord เลยโชว์ว่ากดแล้วหมดเวลา
@@ -728,7 +729,7 @@ async function handleInteraction(interaction, forcedAction = '') {
                 : doCancelTrade(store, user, tradeId);
             if (!outcome.offer) return interaction.reply({ content: outcome.error, components: [backRow(user.id)], ...EPHEMERAL });
             const statusLine = outcome.executed
-                ? '🎉 เทรดสำเร็จ! การ์ดสลับมือเรียบร้อยแล้ว'
+                ? '🎉 เทรดสำเร็จ! การ์ดสลับมือแล้ว'
                 : outcome.cancelled
                     ? '✖️ ยกเลิกรายการเทรดแล้ว'
                     : outcome.error || 'ยืนยันแล้ว รออีกฝ่ายกดยืนยัน (ปุ่มอยู่บนข้อความเสนอเทรดในห้อง)';
@@ -745,7 +746,7 @@ async function handleInteraction(interaction, forcedAction = '') {
         const give = lib.findCard(interaction.options.getString('การ์ดของฉัน', true));
         const want = lib.findCard(interaction.options.getString('การ์ดที่ขอ', true));
         if (!give || !want) {
-            return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', components: [backRow(user.id)], ...EPHEMERAL });
+            return interaction.reply({ content: '❌ ไม่เจอการ์ดใบนั้น ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', components: [backRow(user.id)], ...EPHEMERAL });
         }
         // เช็กเจ้าของการ์ดเพื่อข้อความเดิม แล้วสร้างเทรดผ่าน store แบบ synchronous ติดกัน
         // store.createTrade ตรวจซ้ำใน transaction เดียว ข้ามโปรเซสก็ปลอดภัย
@@ -772,7 +773,7 @@ async function handleInteraction(interaction, forcedAction = '') {
         }
         return interaction.reply({
             content: posted
-                ? `🔄 เสนอเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` — ทั้งคุณและ <@${target.id}> ต้องกดปุ่มยืนยันบนข้อความในห้อง การ์ดจึงจะสลับมือ`
+                ? `🔄 เสนอเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` — ทั้งคุณและ <@${target.id}> ต้องกดปุ่มยืนยันบนข้อความในห้อง การ์ดถึงจะสลับมือ`
                 : `🔄 สร้างรายการเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` แต่โพสต์ลงห้องไม่ได้ ให้คู่เทรดกดปุ่มยืนยันบนข้อความเทรด`,
             components: [backRow(user.id)], ...EPHEMERAL
         });
@@ -834,7 +835,7 @@ async function getCardDbStatus() {
         if (!shared) {
             return {
                 ready: false,
-                noteTh: `ฐานข้อมูลการ์ดเปิดไม่สำเร็จ: ${shortCause(storeError)} ระบบจะลองเปิดใหม่เองใน 5 วินาที`
+                noteTh: `ฐานข้อมูลการ์ดเปิดไม่สำเร็จ: ${shortCause(storeError)} จะลองเปิดใหม่เองใน 5 วินาที`
             };
         }
         const health = shared.healthCheck({ write: true });
@@ -851,7 +852,7 @@ async function getCardDbStatus() {
         storeError = err;
         storeRetryAt = 0;
         scheduleStoreRetry();
-        return { ready: false, noteTh: `ฐานข้อมูลการ์ดใช้ไม่ได้: ${shortCause(err)} ระบบจะลองเปิดใหม่เอง` };
+        return { ready: false, noteTh: `ฐานข้อมูลการ์ดใช้ไม่ได้: ${shortCause(err)} จะลองเปิดใหม่เอง` };
     }
 }
 

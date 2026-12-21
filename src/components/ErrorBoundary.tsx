@@ -74,11 +74,11 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
           </div>
           <div className="space-y-1.5">
             <h1 className="text-lg font-semibold text-white">
-              {this.state.chunkError ? 'เว็บเพิ่งอัปเดตรุ่นใหม่' : 'หน้าเว็บสะดุดชั่วคราว'}
+              {this.state.chunkError ? 'เว็บเพิ่งอัปเดตรุ่นใหม่' : 'หน้าเว็บสะดุดนิดหน่อย'}
             </h1>
             <p className="text-sm text-zinc-400 leading-relaxed">
               {this.state.chunkError
-                ? 'ไฟล์หน้าเว็บรุ่นเดิมใช้ไม่ได้แล้ว กำลังโหลดรุ่นล่าสุดให้ ถ้ายังไม่ไปไหน กดโหลดใหม่อีกครั้งได้เลย ข้อมูลบัญชีและออเดอร์ของคุณยังปลอดภัยอยู่'
+                ? 'ไฟล์หน้าเว็บรุ่นเดิมใช้ไม่ได้แล้ว กำลังโหลดรุ่นล่าสุดให้ ถ้ายังไม่ไปไหน กดโหลดใหม่ได้เลย ข้อมูลบัญชีและออเดอร์ของคุณยังปลอดภัยอยู่'
                 : 'ขออภัย เกิดข้อผิดพลาดระหว่างแสดงผลหน้านี้ ข้อมูลบัญชีและออเดอร์ของคุณยังปลอดภัยอยู่'}
             </p>
             {this.state.message && (

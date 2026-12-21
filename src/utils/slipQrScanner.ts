@@ -17,7 +17,7 @@ export async function scanSlipQrFile(file: File): Promise<string | null> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปภาพได้'));
+      el.onerror = () => reject(new Error('อ่านไฟล์รูปไม่ได้'));
       el.src = url;
     });
 

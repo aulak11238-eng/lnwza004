@@ -517,7 +517,7 @@ function errorMessage(json: unknown, status: number): string {
   const msg = base && suffix ? `${base} (${suffix})` : base || suffix;
   if (status === 429) return msg || 'โควตา AI วันนี้หมดแล้ว ลองใหม่หลังรีเซ็ต หรือเข้าสู่ระบบเพื่อรับโควตามากขึ้น';
   if (status === 401 || status === 403) return msg || 'เซิร์ฟเวอร์ปฏิเสธคำขอ อาจต้องเข้าสู่ระบบก่อน';
-  if (status === 404) return msg || 'ยังไม่พบ endpoint meovv AI บนเซิร์ฟเวอร์ (404) — ทีมหลังบ้านอาจยังเปิดระบบไม่เสร็จ';
+  if (status === 404) return msg || 'ยังไม่พบ endpoint meovv AI บนเซิร์ฟเวอร์ (404) — ทีมหลังบ้านอาจยังเปิดไม่เสร็จ';
   return msg || `เซิร์ฟเวอร์ตอบกลับผิดพลาด (${status})`;
 }
 
@@ -808,7 +808,7 @@ async function readAttachment(file: File): Promise<AiAttachment> {
     kindLabel = 'PDF';
   } else if (ext === 'doc' || ext === 'xls' || ext === 'ppt') {
     throw new Error(
-      `ไฟล์ .${ext} เป็นรูปแบบเก่า อ่านในเบราว์เซอร์อย่างปลอดภัยไม่ได้ — กรุณาแปลงเป็น .docx/.xlsx/.pdf ก่อน`
+      `ไฟล์ .${ext} เป็นรูปแบบเก่า เปิดอ่านในเบราว์เซอร์ตรง ๆ ไม่ได้ แปลงเป็น .docx/.xlsx/.pdf ก่อนนะ`
     );
   } else if (file.type.startsWith('image/')) {
     throw new Error('ตอนนี้ยังแนบรูปให้ AI อ่านไม่ได้ (รองรับไฟล์ข้อความ/PDF/Word/Excel) — ใช้โหมดสร้างรูปแทนได้');
@@ -1519,7 +1519,7 @@ export function AiPage() {
             return;
           }
         } catch {
-          showToast('ลบจากเซิร์ฟเวอร์ไม่ได้ เครือข่ายมีปัญหา ลองอีกครั้ง', 'error');
+          showToast('ลบจากเซิร์ฟเวอร์ไม่ได้ เครือข่ายมีปัญหา ลองใหม่', 'error');
           return;
         }
       }
@@ -1618,7 +1618,7 @@ export function AiPage() {
       rec.start();
       setListening(true);
     } catch {
-      showToast('เริ่มฟังเสียงไม่ได้ ลองอีกครั้ง', 'warn');
+      showToast('เริ่มฟังเสียงไม่ได้ ลองใหม่', 'warn');
     }
   }, [input, listening, showToast]);
 
@@ -2720,7 +2720,7 @@ export function AiPage() {
                             {msg.compareMissing && (
                               <p className="mt-2 rounded-xl bg-amber-400/10 border border-amber-300/25 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-200">
                                 เปิดโหมดเทียบไว้ แต่เซิร์ฟเวอร์ตอบกลับมาโมเดลเดียว ({compareModel?.name} ไม่ได้ตอบ)
-                                จึงแสดงคำตอบจริงที่ได้รับ ไม่สร้างคำตอบแทน
+                                เลยแสดงคำตอบจริงที่ได้รับ ไม่สร้างคำตอบแทน
                               </p>
                             )}
                           </div>
@@ -3011,7 +3011,7 @@ export function AiPage() {
               </div>
               <p className="pt-1.5 text-center text-[11px] leading-relaxed text-zinc-500">
                 Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่ · ร่างที่พิมพ์ค้างไว้เก็บในเครื่อง สลับห้องแล้วไม่หาย · ไฟล์แนบอ่านในเครื่องของคุณ ส่งเฉพาะข้อความที่ดึงได้ ·
-                AI อาจตอบผิดได้ เรื่องสำคัญโปรดตรวจสอบอีกครั้ง
+                AI อาจตอบผิดได้ เรื่องสำคัญเช็กอีกทีนะ
               </p>
             </div>
           </div>

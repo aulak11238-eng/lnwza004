@@ -183,22 +183,22 @@ function ProductTypeIcon({ kind, className = 'w-6 h-6' }: { kind: ProductVisualK
 }
 
 const ORDER_STATUS_THAI: Record<string, string> = {
-  pending_payment: 'รอชำระเงิน',
+  pending_payment: 'รอจ่ายเงิน',
   pending_review: 'รอตรวจสลิป',
-  paid: 'ชำระแล้ว',
+  paid: 'จ่ายแล้ว',
   delivered: 'ส่งของแล้ว',
   cancelled: 'ยกเลิกแล้ว'
 };
 
 const SERVICE_STATUS_THAI: Record<string, { label: string; cls: string }> = {
   queued: { label: 'รอรับคิวงาน', cls: 'bg-zinc-500/20 text-zinc-200 border-white/15' },
-  in_progress: { label: 'กำลังดำเนินการ', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
+  in_progress: { label: 'กำลังทำอยู่', cls: 'bg-sky-500/20 text-sky-200 border-sky-400/30' },
   completed: { label: 'งานเสร็จสมบูรณ์', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30' }
 };
 
 const PRODUCT_INCLUDES: Record<string, string[]> = {
   nitro_promo_pack: [
-    'รับรหัสหรือลิงก์ใช้งานทันทีเมื่อยอดชำระเข้าเรียบร้อย',
+    'รับรหัสหรือลิงก์ใช้งานทันทีเมื่อยอดจ่ายเข้าแล้ว',
     'เช็กประวัติและเปิดดูคีย์ย้อนหลังได้ตลอดจากเลขออเดอร์',
     'จ่ายสะดวกทั้งซองอั่งเปา TrueMoney, สลิปโอนเงิน และกระเป๋าเงิน'
   ],
@@ -389,7 +389,7 @@ export function StorePage() {
       const data = await res.json();
       if (!data?.ok) {
         setDecosProducts([]);
-        setDecosError(data?.message || 'คลังกรอบโปรไฟล์ยังไม่พร้อมเชื่อมต่อในขณะนี้');
+        setDecosError(data?.message || 'คลังกรอบโปรไฟล์ยังต่อไม่ได้ตอนนี้');
         return;
       }
       const list: XmDecosProduct[] = q
@@ -404,7 +404,7 @@ export function StorePage() {
       setDecosProducts(list);
     } catch {
       setDecosProducts([]);
-      setDecosError('ไม่สามารถโหลดรายการกรอบโปรไฟล์ได้ในขณะนี้');
+      setDecosError('โหลดรายการกรอบโปรไฟล์ไม่ได้ตอนนี้');
     } finally {
       setDecosLoading(false);
     }
@@ -651,7 +651,7 @@ export function StorePage() {
 
   const handleSubmitReview = async () => {
     if (!revOrderRef.trim() || !revComment.trim()) {
-      showToast('กรุณากรอกเลขออเดอร์และข้อความรีวิว', 'warn');
+      showToast('กรอกเลขออเดอร์กับข้อความรีวิวหน่อย', 'warn');
       return;
     }
     setRevSubmitting(true);
@@ -710,7 +710,7 @@ export function StorePage() {
   const handleCloudBackupOrders = async () => {
     if (!cloudUser?.uid) return;
     if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
-      showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
+      showToast('บัญชีคลาวด์ไม่ตรงกับ Discord ตอนนี้ เชื่อมต่อใหม่หน่อย', 'warn');
       await loadCloud().then(cloud => cloud.signOutGoogleCloud()).catch(() => {});
       return;
     }
@@ -754,7 +754,7 @@ export function StorePage() {
   const handleCloudRestoreOrders = async () => {
     if (!cloudUser?.uid) return;
     if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
-      showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
+      showToast('บัญชีคลาวด์ไม่ตรงกับ Discord ตอนนี้ เชื่อมต่อใหม่หน่อย', 'warn');
       await loadCloud().then(cloud => cloud.signOutGoogleCloud()).catch(() => {});
       return;
     }
@@ -841,13 +841,13 @@ export function StorePage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+        showToast(data?.error || 'จ่ายงวดสุดท้ายไม่สำเร็จ', 'error');
         return;
       }
       await Promise.all([fetchMyOrders(), refreshWallet()]);
-      showToast(`ชำระงวดสุดท้ายออเดอร์ ${orderRef} เรียบร้อย`, 'success');
+      showToast(`จ่ายงวดสุดท้ายออเดอร์ ${orderRef} แล้ว`, 'success');
     } catch {
-      showToast('ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+      showToast('จ่ายงวดสุดท้ายไม่สำเร็จ', 'error');
     } finally {
       setPayingBalanceRef('');
     }
@@ -863,12 +863,12 @@ export function StorePage() {
       return;
     }
     setClaimProofUrl(out.url);
-    showToast('แนบภาพหลักฐานเรียบร้อย', 'success');
+    showToast('แนบภาพหลักฐานแล้ว', 'success');
   };
 
   const handleSubmitWarrantyClaim = async () => {
     if (!claimOrder || claimReason.trim().length < 4) {
-      showToast('กรุณาระบุสาเหตุที่ต้องการเคลมอย่างน้อย 4 ตัวอักษร', 'warn');
+      showToast('เขียนเหตุผลเคลมอย่างน้อย 4 ตัวอักษรหน่อย', 'warn');
       return;
     }
     setClaimSubmitting(true);
@@ -889,7 +889,7 @@ export function StorePage() {
         showToast(data?.error || 'ส่งคำขอเคลมไม่สำเร็จ', 'error');
         return;
       }
-      showToast('ส่งคำขอเคลมสินค้าเรียบร้อยแล้ว', 'success');
+      showToast('ส่งคำขอเคลมแล้ว', 'success');
       setClaimOrder(null);
       setClaimReason('');
       setClaimProofUrl('');
@@ -959,7 +959,7 @@ export function StorePage() {
 
   const handleClaimCheckin = async () => {
     if (!auth?.authenticated) {
-      openAuthModal('เข้าสู่ระบบ Discord เพื่อรับโบนัสเช็คอินรายวัน');
+      openAuthModal('เข้าสู่ระบบ Discord เพื่อรับโบนัสเช็กอินรายวัน');
       return;
     }
     setCheckinBusy(true);
@@ -970,7 +970,7 @@ export function StorePage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'เช็คอินไม่สำเร็จ', 'warn');
+        showToast(data?.error || 'เช็กอินไม่สำเร็จ', 'warn');
         return;
       }
       setCheckinStatus(data as CheckinStatus);
@@ -978,11 +978,11 @@ export function StorePage() {
       applyWalletBalance(data.balance);
       await refreshWallet();
       showToast(
-        `เช็คอินวันที่ ${data.streak} สำเร็จ! รับโบนัส +฿${data.rewardAmount} เข้ากระเป๋าแล้ว`,
+        `เช็กอินวันที่ ${data.streak} สำเร็จ! รับโบนัส +฿${data.rewardAmount} เข้ากระเป๋าแล้ว`,
         'success'
       );
     } catch {
-      showToast('เช็คอินไม่สำเร็จ', 'error');
+      showToast('เช็กอินไม่สำเร็จ', 'error');
     } finally {
       setCheckinBusy(false);
     }
@@ -1290,7 +1290,7 @@ export function StorePage() {
                 {storePhone && (
                   <span
                     className="text-xs text-zinc-300 inline-flex items-center gap-1.5"
-                    title="เบอร์รับเงินปิดบางส่วนไว้ จ่ายผ่าน QR ในหน้าชำระเงินเท่านั้น"
+                    title="เบอร์รับเงินปิดบางส่วนไว้ จ่ายผ่าน QR ในหน้าจ่ายเงินเท่านั้น"
                   >
                     <span className="text-zinc-400">เบอร์รับเงิน</span>
                     <span className="font-mono tabular-nums font-semibold text-white">{formatPhoneDisplay(storePhone)}</span>
@@ -1381,9 +1381,9 @@ export function StorePage() {
         category === 'decos' ? (
           !siteConfig?.showDecos ? (
             <div className="glass-panel rounded-[26px] p-10 text-center space-y-4">
-              <p className="text-sm font-bold text-white">หมวดกรอบโปรไฟล์ปิดให้บริการชั่วคราว</p>
+              <p className="text-sm font-bold text-white">หมวดกรอบโปรไฟล์ปิดอยู่แป๊บหนึ่ง</p>
               <p className="text-xs text-zinc-400">
-                สามารถเลือกซื้อคีย์ดิจิทัล บริการจัดเซิร์ฟ หรือสินค้าหลักของทางร้านได้ตามปกติครับ
+                เลือกซื้อคีย์ดิจิทัล บริการจัดเซิร์ฟ หรือสินค้าหลักของร้านได้เลยครับ
               </p>
               <button
                 type="button"
@@ -1736,7 +1736,7 @@ export function StorePage() {
                         {getCardShortDescription(product)}
                       </p>
                       <p className="text-xs text-zinc-400 pt-0.5">
-                        {product.category === 'service' ? 'แบ่งจ่ายมัดจำ 50% ได้' : 'รับของทันทีหลังยอดชำระเข้า'}
+                        {product.category === 'service' ? 'แบ่งจ่ายมัดจำ 50% ได้' : 'รับของทันทีหลังยอดจ่ายเข้า'}
                       </p>
                     </div>
 
@@ -1833,7 +1833,7 @@ export function StorePage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-white inline-flex items-center gap-1.5">
                   <CalendarCheck className="w-4 h-4 text-emerald-300" />
-                  <span>เช็คอินรายวันรับโบนัส Wallet</span>
+                  <span>เช็กอินรายวันรับโบนัส Wallet</span>
                 </div>
                 {checkinStatus?.authenticated && (
                   <span className="text-[11px] font-mono tabular-nums text-amber-200 font-semibold">
@@ -1874,12 +1874,12 @@ export function StorePage() {
                 className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
               >
                 {!auth?.authenticated
-                  ? 'เข้าสู่ระบบ Discord เพื่อเช็คอินรับเงินฟรี'
+                  ? 'เข้าสู่ระบบ Discord เพื่อเช็กอินรับเงินฟรี'
                   : checkinStatus?.claimedToday
-                    ? 'เช็คอินวันนี้เรียบร้อยแล้ว · กลับมาใหม่พรุ่งนี้'
+                    ? 'เช็กอินวันนี้แล้ว · กลับมาใหม่พรุ่งนี้'
                     : checkinBusy
                       ? 'กำลังรับโบนัส...'
-                      : `กดเช็คอินวันนี้ (+฿${checkinStatus?.nextReward || 2} เข้ากระเป๋า)`}
+                      : `กดเช็กอินวันนี้ (+฿${checkinStatus?.nextReward || 2} เข้ากระเป๋า)`}
               </button>
             </div>
 
@@ -2185,22 +2185,22 @@ export function StorePage() {
                   </button>
                 </div>
                 <p className="text-[11px] leading-relaxed text-zinc-400">
-                  ค่าคอมมิชชันนับเฉพาะออเดอร์ที่ชำระสำเร็จจริง มีเพดานต่อวัน/ต่อเดือน
+                  ค่าคอมมิชชันนับเฉพาะออเดอร์ที่จ่ายสำเร็จจริง มีเพดานต่อวัน/ต่อเดือน
                   ถอนเป็นเครดิตกระเป๋าเว็บเท่านั้น (ไม่โอนเงินสด) · ซื้อผ่านลิงก์ตัวเองและวงจรแนะนำกันเองไม่นับ
-                  · ออเดอร์ที่คืนเงินจะถูกดึงค่าคอมฯ คืน
+                  · ออเดอร์ที่คืนเงิน จะดึงค่าคอมฯ คืน
                 </p>
               </div>
             )}
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-white">ประวัติคำสั่งซื้อและรายการโปรด</h2>
+                <h2 className="text-sm font-bold text-white">ประวัติออเดอร์และรายการโปรด</h2>
                 {myOrders.length > 0 && (
                   <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px]">
                     {(
                       [
                         { id: 'all', label: 'ทั้งหมด' },
-                        { id: 'active', label: 'รอดำเนินการ' },
+                        { id: 'active', label: 'รออยู่' },
                         { id: 'done', label: 'สำเร็จ' }
                       ] as const
                     ).map(f => (
@@ -2304,8 +2304,8 @@ export function StorePage() {
                               className="btn-glow-white px-3.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
                             >
                               {payingBalanceRef === o.ref
-                                ? 'กำลังชำระ...'
-                                : `ชำระงวดสุดท้ายด้วยกระเป๋า (฿${balanceDue})`}
+                                ? 'กำลังจ่าย...'
+                                : `จ่ายงวดสุดท้ายด้วยกระเป๋า (฿${balanceDue})`}
                             </button>
                           )}
                           {o.status === 'delivered' && !o.refundedAt && (
@@ -2418,7 +2418,7 @@ export function StorePage() {
                         >
                           <div className="min-w-0">
                             <div className="text-white font-medium truncate">
-                              {tx.note || (tx.kind === 'topup' ? 'เติมเงินด้วยอั่งเปา' : 'ชำระคำสั่งซื้อ')}
+                              {tx.note || (tx.kind === 'topup' ? 'เติมเงินด้วยอั่งเปา' : 'จ่ายคำสั่งซื้อ')}
                             </div>
                             <div className="text-[10px] text-zinc-400 font-mono">
                               {tx.ref ? `${tx.ref} · ` : ''}คงเหลือ ฿{Number(tx.balanceAfter || 0).toLocaleString('th-TH')}
@@ -2622,7 +2622,7 @@ export function StorePage() {
           const product = products.find(item => item.id === `plan_${tier}_30d`);
           if (product) {
             addAndOpenCart(product);
-            showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ระบุรหัสเซิร์ฟเวอร์ในหมายเหตุตอนสั่งซื้อ`, 'success');
+            showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ใส่รหัสเซิร์ฟในหมายเหตุตอนสั่งซื้อ`, 'success');
           } else {
             setTab('catalog');
             scrollToCatalog();
@@ -2691,7 +2691,7 @@ export function StorePage() {
                     ? 'กำลังโหลดรีวิวจากผู้ซื้อ…'
                     : reviewStats.totalReviews > 0
                       ? `คะแนนเฉลี่ย ${reviewStats.averageRating.toFixed(1)}/5 จาก ${reviewStats.totalReviews.toLocaleString('th-TH')} รีวิวผู้ซื้อจริง`
-                      : 'เฉพาะออเดอร์ที่ชำระเงินหรือรับสินค้าเรียบร้อยแล้วเท่านั้นจึงจะเขียนรีวิวได้'}
+                      : 'เขียนรีวิวได้เฉพาะออเดอร์ที่จ่ายเงินหรือรับของแล้ว'}
                 </p>
               </div>
               <button
@@ -2715,7 +2715,7 @@ export function StorePage() {
               </div>
             ) : reviews.length === 0 ? (
               <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-6 text-center text-xs text-zinc-400">
-                ยังไม่มีรีวิวในระบบ — เมื่อคุณสั่งซื้อและรับสินค้าแล้วสามารถกด "เขียนรีวิวจากออเดอร์ของคุณ" ด้านบนได้ทันที
+                ยังไม่มีรีวิวเลย สั่งซื้อแล้วรับของแล้ว กด "เขียนรีวิวจากออเดอร์ของคุณ" ด้านบนได้เลย
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2849,7 +2849,7 @@ export function StorePage() {
 
             <ul className="space-y-2 rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-200">
               {(PRODUCT_INCLUDES[detailProduct.id] || [
-                'รับข้อมูลสินค้าและใบเสร็จทันทีเมื่อยอดชำระเข้าเรียบร้อย',
+                'รับข้อมูลสินค้าและใบเสร็จทันทีเมื่อยอดจ่ายเข้าแล้ว',
                 'ปรับแต่งชื่อเล่นบอท สียศ และเบอร์รับเงินเฉพาะเซิร์ฟได้ตลอดในหน้าตั้งค่าบอท'
               ]).map((line, i) => (
                 <li key={i} className="flex items-start gap-2">
@@ -2911,11 +2911,11 @@ export function StorePage() {
             <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                 <strong className="text-white block mb-1">ทำเองฟรี (฿0) vs แพ็กเกจร้าน (฿39–฿99)</strong>
-                คุณสามารถใช้งานเครื่องมือจัดโครงห้อง สร้างการ์ด Embed และตั้งค่าบอทพื้นฐานเฉพาะเซิร์ฟของคุณเองได้ฟรี ส่วนแพ็กเกจร้านจะได้คีย์พร้อมใช้ทันที หรือทีมงานจัดเซ็ตการ์ด/เซิร์ฟเวอร์ครบชุดพร้อมส่งเข้าห้องจริง
+                ใช้เครื่องมือจัดโครงห้อง สร้างการ์ด Embed และตั้งค่าบอทพื้นฐานของเซิร์ฟตัวเองได้ฟรี ส่วนแพ็กร้านได้คีย์พร้อมใช้ทันที หรือให้ทีมงานจัดเซ็ตการ์ด/เซิร์ฟครบชุด ส่งเข้าห้องจริงให้เลย
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                 <strong className="text-white block mb-1">เปลี่ยนชื่อบอท สียศ และเบอร์รับเงินทีหลังได้ตลอด</strong>
-                หลังเชิญบอทเข้าเซิร์ฟของคุณแล้ว สามารถเข้ามาที่แท็บ <strong className="text-white">ตั้งค่าบอท</strong> เพื่อแก้ชื่อเล่นบอท, สีบทบาท meovv Theme, เบอร์ TrueMoney รับเงินของเซิร์ฟคุณเอง และตั้งร้านขายยศ <code className="font-mono text-zinc-100">/setup_shop</code> ได้ทุกเมื่อ
+                เชิญบอทเข้าเซิร์ฟแล้ว เข้ามาที่แท็บ <strong className="text-white">ตั้งค่าบอท</strong> แก้ชื่อเล่นบอท สีบทบาท meovv Theme เบอร์ TrueMoney รับเงินของเซิร์ฟตัวเอง และตั้งร้านขายยศ <code className="font-mono text-zinc-100">/setup_shop</code> ได้ทุกเมื่อ
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 pt-1">
@@ -3098,10 +3098,10 @@ export function StorePage() {
                 type="text"
                 autoComplete="off"
                 spellCheck={false}
-                aria-label="เลขออเดอร์ที่ชำระแล้ว"
+                aria-label="เลขออเดอร์ที่จ่ายแล้ว"
                 value={revOrderRef}
                 onChange={e => setRevOrderRef(e.target.value.toUpperCase())}
-                placeholder="เลขออเดอร์ที่ชำระแล้ว เช่น MV-A1B2C3"
+                placeholder="เลขออเดอร์ที่จ่ายแล้ว เช่น MV-A1B2C3"
                 className="glass-input w-full rounded-full px-4 py-2.5 font-mono uppercase"
               />
               <input
@@ -3194,14 +3194,14 @@ export function StorePage() {
                 <p>เตรียมเลขออเดอร์ (ขึ้นต้นด้วย <span className="font-mono text-white">MV-...</span>) และภาพใบเสร็จ แล้วเปิด Ticket ในเซิร์ฟเวอร์ Discord ของร้านเพื่อรับการดูแลทันที</p>
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
-                <div className="font-bold text-white">2. เช็กเบอร์รับชำระทางการ</div>
+                <div className="font-bold text-white">2. เช็กเบอร์รับจ่ายทางการ</div>
                 {storePhone ? (
                   <div className="space-y-1 pt-1">
                     <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
-                    <p>เบอร์นี้ปิดบางส่วนไว้เพื่อความปลอดภัย ใช้เทียบเลขท้ายตอนสแกน QR ในหน้าชำระเงินเท่านั้น อย่าโอนตามเลขที่เห็นตรงนี้</p>
+                    <p>เบอร์นี้ปิดบางส่วนไว้ กันคนอื่นเห็น ใช้เทียบเลขท้ายตอนสแกน QR ในหน้าจ่ายเงินอย่างเดียว อย่าโอนตามเลขที่เห็นตรงนี้</p>
                   </div>
                 ) : (
-                  <p>ร้านยังไม่ได้ตั้งเบอร์รับเงิน หรือเบอร์รับชำระทางการจะแสดงแบบปิดบางส่วนในหน้าชำระเงินหลังสร้างออเดอร์เท่านั้น โอนเข้าบัญชีอื่นนอกเหนือจาก QR ในหน้านั้นไม่ได้</p>
+                  <p>ร้านยังไม่ได้ตั้งเบอร์รับเงิน หรือเบอร์รับเงินจริงจะโชว์แบบปิดบางส่วนในหน้าจ่ายเงินหลังสร้างออเดอร์ โอนเข้าบัญชีอื่นนอกจาก QR ในหน้านั้นไม่ได้</p>
                 )}
               </div>
             </div>
@@ -3284,7 +3284,7 @@ export function StorePage() {
         onApplyCoupon={code => {
           setSavedGameCoupon(code);
           addSavedCoupon({ code, label: 'โค้ดส่วนลดที่เลือกใช้ล่าสุด', source: 'arcade' });
-          showToast(`บันทึกโค้ด ${code} ไว้ใช้ในการสั่งซื้อแล้ว!`, 'success');
+          showToast(`บันทึกโค้ด ${code} ไว้ใช้ตอนสั่งซื้อแล้ว!`, 'success');
           }}
           />
         </Suspense>

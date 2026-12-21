@@ -71,7 +71,7 @@ export function GuildShopPage() {
         }
       })
       .catch(() => {
-        if (active) setErrorMsg('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ร้านค้าได้');
+        if (active) setErrorMsg('ต่อเซิร์ฟร้านไม่ได้');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -132,7 +132,7 @@ export function GuildShopPage() {
     const cleanRef = (refOverride ?? lookupRef).trim().toUpperCase();
     const cleanSecret = (secretOverride ?? lookupSecret).trim();
     if (!cleanRef) {
-      showToast('กรุณาระบุเลขออเดอร์', 'warn');
+      showToast('ใส่เลขออเดอร์หน่อย', 'warn');
       return;
     }
     setLookupLoading(true);
@@ -147,7 +147,7 @@ export function GuildShopPage() {
       }
       setLookedOrder(data.order);
     } catch {
-      showToast('ตรวจสอบคำสั่งซื้อไม่สำเร็จ', 'error');
+      showToast('เช็กออเดอร์ไม่สำเร็จ', 'error');
     } finally {
       setLookupLoading(false);
     }
@@ -218,8 +218,8 @@ export function GuildShopPage() {
                 <p className="text-xs text-zinc-300">
                   ร้านขายยศประจำเซิร์ฟเวอร์ ·{' '}
                   {maskedWalletPhone
-                    ? `เบอร์รับเงินของเซิร์ฟเวอร์นี้ ${maskedWalletPhone} (ปิดบางส่วนไว้เสมอ) จ่ายผ่าน QR หรือซองอั่งเปาในหน้าชำระเงินเท่านั้น`
-                    : 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังไม่เปิดขายยศ'}
+                    ? `เบอร์รับเงินของเซิร์ฟเวอร์นี้ ${maskedWalletPhone} (ปิดบางส่วนไว้เสมอ) จ่ายผ่าน QR หรือซองอั่งเปาในหน้าจ่ายเงินเท่านั้น`
+                    : 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยยังไม่เปิดขายยศ'}
                 </p>
               </div>
             </div>
@@ -227,7 +227,7 @@ export function GuildShopPage() {
             {!auth?.authenticated ? (
               <button
                 type="button"
-                onClick={() => openAuthModal('ล็อกอิน Discord ก่อนซื้อเพื่อให้ระบบมอบยศเข้าตัวคุณได้ทันที')}
+                onClick={() => openAuthModal('ล็อกอิน Discord ก่อนซื้อ ยศจะได้เข้าตัวคุณทันที')}
                 className="px-5 py-2.5 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -244,7 +244,7 @@ export function GuildShopPage() {
           {payoutConfigured === false && (
             <section className="rounded-3xl border border-amber-400/35 bg-amber-500/12 p-5 space-y-3 text-xs text-amber-100 leading-relaxed">
               <h2 className="text-sm font-bold text-amber-50">ร้านยศนี้ยังไม่เปิดขาย</h2>
-              <p>เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้เท่านั้น ระบบจะไม่ส่งไปบัญชีร้านหลักแทน</p>
+              <p>เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้อย่างเดียว จะไม่ส่งไปบัญชีร้านหลักแทน</p>
               <div className="flex flex-wrap gap-2">
                 <a href="/admin" className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer inline-flex items-center">
                   แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน
@@ -259,7 +259,7 @@ export function GuildShopPage() {
               <Sparkles className="w-7 h-7 text-zinc-400 mx-auto" />
               <h2 className="text-sm font-bold text-white">เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งรายการยศสำหรับขาย</h2>
               <p className="text-xs text-zinc-400 max-w-md mx-auto leading-relaxed">
-                แอดมินเซิร์ฟเวอร์สามารถเพิ่มรายการยศ ราคา และเบอร์รับเงินได้ที่หน้า{' '}
+                แอดมินเซิร์ฟเพิ่มรายการยศ ราคา และเบอร์รับเงินได้ที่หน้า{' '}
                 <strong className="text-white">ตั้งค่าบอทเซิร์ฟ</strong> แล้วลิงก์นี้จะอัปเดตสินค้าให้อัตโนมัติ
               </p>
             </div>
@@ -274,7 +274,7 @@ export function GuildShopPage() {
                     </div>
                     <h2 className="text-lg font-extrabold text-white">{item.title}</h2>
                     <p className="text-xs text-zinc-300 leading-relaxed">
-                      {item.description || 'รับยศพิเศษประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอดชำระ'}
+                      {item.description || 'รับยศพิเศษประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอดจ่าย'}
                     </p>
                   </div>
 
@@ -363,10 +363,10 @@ export function GuildShopPage() {
                         : lookedOrder.status === 'pending_review'
                           ? 'รอแอดมินตรวจสลิป'
                           : lookedOrder.status === 'paid'
-                            ? 'ชำระแล้ว'
+                            ? 'จ่ายแล้ว'
                             : lookedOrder.status === 'cancelled'
                               ? 'ยกเลิกแล้ว'
-                              : 'รอชำระเงิน'}
+                              : 'รอจ่ายเงิน'}
                     </span>
                   </span>
                 </div>

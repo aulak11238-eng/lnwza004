@@ -175,7 +175,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   <span>
                     ส่วนลด ({appliedCoupon.code})
                     {!couponUsable && (
-                      <span className="text-amber-300"> · ยอดยังไม่ถึงขั้นต่ำ ฿{formatBaht(appliedCoupon.minSpend)} ส่วนลดจึงเป็น ฿0</span>
+                      <span className="text-amber-300"> · ยอดยังไม่ถึงขั้นต่ำ ฿{formatBaht(appliedCoupon.minSpend)} ส่วนลดเลยเป็น ฿0</span>
                     )}
                   </span>
                   <span className="font-mono tabular-nums">-฿{formatBaht(couponDiscount)}</span>
@@ -217,7 +217,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                 }}
                 className="btn-glow-white flex-1 min-w-0 min-h-[52px] py-2.5 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span>ดำเนินการชำระเงิน</span>
+                <span>ไปจ่ายเงิน</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

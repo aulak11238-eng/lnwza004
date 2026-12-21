@@ -55,7 +55,7 @@ const ATTESTATIONS = [
   { id: 'ownWork', labelTh: 'เป็นผลงานของตัวเอง หรือมีสิทธิ์เผยแพร่เป็นลายลักษณ์อักษร' },
   { id: 'noArtistImage', labelTh: 'ไม่มีภาพ/ชื่อ/โลโก้ศิลปินหรือค่ายที่ไม่มีสิทธิ์ใช้' },
   { id: 'noKpopIp', labelTh: 'ไม่ใช่ผลงานสาย K-pop และไม่ใช้ IP ของผู้อื่นโดยไม่มีสิทธิ์' },
-  { id: 'creditComplete', labelTh: 'ระบุเครดิตและเงื่อนไขการใช้ต่อครบถ้วน' },
+  { id: 'creditComplete', labelTh: 'ใส่เครดิตกับเงื่อนไขการใช้ต่อให้ครบ' },
   { id: 'noPersonalData', labelTh: 'ไม่มีข้อมูลส่วนตัวของผู้อื่นในผลงาน' }
 ];
 
@@ -191,7 +191,7 @@ export function CreatorOsPanel({
       })
     }).then(r => r.json()).catch(() => null);
     if (!data?.ok) {
-      toast('ตรวจเงื่อนไขไม่สำเร็จ ลองใหม่อีกครั้ง', 'error');
+      toast('ตรวจเงื่อนไขไม่สำเร็จ ลองใหม่', 'error');
       return;
     }
     setChecks(data.compliance.checks || []);
@@ -380,7 +380,7 @@ export function CreatorOsPanel({
               onChange={e => setPurchaseRequired(e.target.checked)}
               className="mt-0.5"
             />
-            ผู้เข้าร่วมต้องซื้อสินค้าก่อนจึงมีสิทธิ์ลุ้นรางวัล
+            ผู้เข้าร่วมต้องซื้อสินค้าก่อนถึงมีสิทธิ์ลุ้นรางวัล
           </label>
           <button
             type="button"

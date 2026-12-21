@@ -102,24 +102,29 @@ function resolveImageUrl(img, env = process.env) {
     return publicWebBase(env) + encodeURI(pathOnly) + (query ? `?${query}` : '');
 }
 
-function HomeRows() {
+// guild กับตัวหยิบอิโมจิเคลื่อนไหวส่งมาจากบอทหลัก ปุ่มเติมเงินและ
+// เช็คเงินจะได้ขยับตามชุดอิโมจิร้านค้าที่อัปโหลดเข้าเซิร์ฟเวอร์แล้ว
+// ไม่ส่งมาก็ใช้อิโมจิธรรมดาเดิม แผงยังใช้ได้เหมือนเดิมทุกทาง
+function HomeRows(guild = null, emojiFor = null) {
+    const btnEmoji = (kind, fallback) => (typeof emojiFor === 'function'
+        ? emojiFor(guild, kind, fallback) : fallback);
     return [
         new ActionRowBuilder().addComponents(
             new StringSelectMenuBuilder().setCustomId('xm_home').setPlaceholder('🍏︲เลือกเมนู')
                 .addOptions({ label: 'ค้นหาสินค้า', value: 'search', emoji: '🍏', description: 'ชื่อไทย / อังกฤษ / ลิ้งค์ Discord' })
         ),
         new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setCustomId('xm_topup').setLabel('เติมเงิน').setEmoji('🧧').setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId('xm_balance').setLabel('เช็คเงิน').setEmoji('👛').setStyle(ButtonStyle.Secondary)
+            new ButtonBuilder().setCustomId('xm_topup').setLabel('เติมเงิน').setEmoji(btnEmoji('money', '🧧')).setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId('xm_balance').setLabel('เช็กเงิน').setEmoji(btnEmoji('money', '👛')).setStyle(ButtonStyle.Secondary)
         )
     ];
 }
 
-function HomePanel() {
+function HomePanel(guild = null, emojiFor = null) {
     const embed = new EmbedBuilder().setColor(config.Color || '#e12d84').setDescription([
         '─ ซื้อกรอบโปรไฟล์อัตโนมัติ 24 ชั่วโมง',
-        '─ สามารถบริการตัวเองได้ตามที่ต้องการ',
-        '─ จัดส่งสินค้าแบบลิงค์ของขวัญ Gift Link',
+        '─ กดทำเองได้เลย ไม่ต้องรอแอดมิน',
+        '─ จัดส่งสินค้าแบบลิงก์ของขวัญ Gift Link',
         '',
         '```ร้านไม่เข้ารหัสลูกค้ารอรับผ่านข้อความส่วนตัวได้เลย```',
         '**[🍏] ค้นหาสินค้า**',
@@ -128,7 +133,7 @@ function HomePanel() {
     ].join('\n'));
     embed.setImage(resolveImageUrl(config.HomeImage) || panelBannerUrl());
     embed.setThumbnail(panelThumbnailUrl());
-    return { embeds: [embed], components: HomeRows() };
+    return { embeds: [embed], components: HomeRows(guild, emojiFor) };
 }
 
 const BalanceEmbed = (user, balance) => new EmbedBuilder().setColor(config.Color || '#e12d84')

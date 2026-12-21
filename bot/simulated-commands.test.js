@@ -822,8 +822,14 @@ test('แผงเหรียญเปิดซองใบเดียว ห�
     assert.equal(new Set(ids).size, ids.length, 'รหัสปุ่มห้ามซ้ำทั้งข้อความ');
     assert.ok(buttons.some(b => b.label === 'กลับแผงการ์ด'
         && String(b.custom_id).endsWith(':cat')), 'ปุ่มกลับต้องพาไปแผงการ์ดตามชื่อ');
-    const image = JSON.stringify(payload.embeds?.[0]?.data || payload.embeds?.[0] || {});
-    assert.ok(!image.includes('.svg'), 'รูปแผง Discord ห้ามเป็น SVG');
+    const embed = payload.embeds?.[0]?.data || payload.embeds?.[0] || {};
+    assert.equal(embed.image, undefined, 'กล่องเช็กเหรียญต้องไม่มีแถบรูปว่าง');
+    assert.equal(embed.thumbnail, undefined, 'กล่องเช็กเหรียญต้องไม่มีรูปย่อค้าง');
+    assert.match(embed.description, /คงเหลือ \*\*180\*\* เหรียญ/);
+    assert.match(embed.description, /อัตราออก/);
+    assert.ok(ids.some(id => id.startsWith('cc_daily')), 'ปุ่มรับเหรียญต้องอยู่ครบ');
+    assert.ok(ids.some(id => id.startsWith('cc_collection')), 'ปุ่มคอลเลกชันต้องอยู่ครบ');
+    assert.ok(ids.some(id => id.startsWith('cc_top')), 'ปุ่มอันดับต้องอยู่ครบ');
 
     for (let i = 0; i < 3; i += 1) {
         await CatCards.Handle(fakeInteraction({ commandName: 'cat_pack', user }).interaction);

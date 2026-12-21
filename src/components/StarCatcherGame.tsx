@@ -157,7 +157,7 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
               minSpend: data.reward.minSpend,
               maxDiscount: data.reward.maxDiscount
             });
-            showToast(`ได้รับโค้ดส่วนลด ${data.reward.rewardCode}`, 'success');
+            showToast(`ได้โค้ดส่วนลด ${data.reward.rewardCode}`, 'success');
           } else {
             showToast(
               data.reward?.practiceOnly
@@ -168,7 +168,7 @@ export function StarCatcherGame({ open, onClose, onApplyCoupon, embedded = false
           }
         }
       } catch {
-        setRewardError('ไม่สามารถเชื่อมต่อเพื่อรับรางวัลได้ในขณะนี้');
+        setRewardError('ต่อเพื่อรับรางวัลไม่ได้ตอนนี้ ลองอีกที');
       } finally {
         setPhase('finished');
       }

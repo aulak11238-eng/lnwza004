@@ -63,7 +63,7 @@ function ComponentList({ components }: { components: StatusComponent[] }) {
   if (components.length === 0) {
     return (
       <p className="mt-4 rounded-3xl border border-white/12 bg-white/[0.03] px-5 py-4 text-sm text-zinc-300">
-        เซิร์ฟเวอร์ยังไม่ได้ส่งรายการระบบมา กดโหลดใหม่อีกครั้ง
+        เซิร์ฟเวอร์ยังไม่ได้ส่งรายการระบบมา กดโหลดใหม่
       </p>
     );
   }
@@ -172,7 +172,7 @@ export function StatusPage() {
               continue;
             }
             if (generation === generationRef.current) {
-              setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่อีกครั้ง');
+              setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่');
             }
           }
         }

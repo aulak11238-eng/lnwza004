@@ -95,10 +95,10 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
   ctx.fillStyle = '#f9a8d4';
   ctx.font = '18px sans-serif';
   const statusTh: Record<string, string> = {
-    pending_payment: 'รอชำระเงิน',
+    pending_payment: 'รอจ่ายเงิน',
     pending_review: 'รอตรวจสลิป',
-    paid: 'ชำระแล้ว',
-    delivered: 'ส่งมอบแล้ว',
+    paid: 'จ่ายแล้ว',
+    delivered: 'ส่งแล้ว',
     cancelled: 'ยกเลิกแล้ว'
   };
   ctx.fillText(`สถานะ: ${statusTh[order.status] || order.status}`, 52, 326);
@@ -156,10 +156,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       if (res.ok && data.ok) {
         setXpData(data);
       } else if (res.status !== 401) {
-        setXpError(t('โหลดแต้ม XP ไม่สำเร็จ ลองอีกครั้ง', 'Could not load XP, try again'));
+        setXpError(t('โหลดแต้ม XP ไม่สำเร็จ ลองใหม่', 'Could not load XP, try again'));
       }
     } catch {
-      setXpError(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ ลองอีกครั้ง', 'Connection failed, try again'));
+      setXpError(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ ลองใหม่', 'Connection failed, try again'));
     } finally {
       setXpLoading(false);
     }

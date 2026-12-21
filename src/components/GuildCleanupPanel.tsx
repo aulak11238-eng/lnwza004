@@ -254,8 +254,8 @@ export function cleanupErrorMessage(
   if (status === 401 || status === 403) {
     return `บัญชีนี้ไม่มีสิทธิ์${actionLabel}ในเซิร์ฟนี้ หรือสิทธิ์ของบอทไม่พอ (ตอบกลับ ${status})`;
   }
-  if (status > 0) return `${actionLabel}ไม่สำเร็จ เซิร์ฟเวอร์ตอบกลับ ${status} ลองใหม่อีกครั้ง`;
-  return `เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ${actionLabel}ยังไม่เกิดขึ้น ลองใหม่อีกครั้ง`;
+  if (status > 0) return `${actionLabel}ไม่สำเร็จ เซิร์ฟเวอร์ตอบกลับ ${status} ลองใหม่`;
+  return `เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ${actionLabel}ยังไม่เกิดขึ้น ลองใหม่`;
 }
 
 function pickSnapshot(data: JsonRecord): unknown {
@@ -653,7 +653,7 @@ export function GuildCleanupPanel({
           : `ตรวจแล้ว อ่านผลกระทบของ${kindWord} "${result.name}" ให้ครบก่อนกดลบ`
       });
     } catch (err) {
-      if (guildRef.current === startGuild) fail(err, 'ตรวจผลกระทบไม่สำเร็จ ลองใหม่อีกครั้ง');
+      if (guildRef.current === startGuild) fail(err, 'ตรวจผลกระทบไม่สำเร็จ ลองใหม่');
     } finally {
       setBusyBoth('');
     }
@@ -704,7 +704,7 @@ export function GuildCleanupPanel({
       onNotify?.(doneText, 'success');
       void onChanged?.();
     } catch (err) {
-      if (guildRef.current === startGuild) fail(err, `ลบ${kindWord}ไม่สำเร็จ ลองใหม่อีกครั้ง`);
+      if (guildRef.current === startGuild) fail(err, `ลบ${kindWord}ไม่สำเร็จ ลองใหม่`);
     } finally {
       setBusyBoth('');
     }
@@ -737,7 +737,7 @@ export function GuildCleanupPanel({
       void onChanged?.();
     } catch (err) {
       if (guildRef.current === startGuild) {
-        fail(err, `สร้าง${kindWord}ใช้งานไม่สำเร็จ ลองใหม่อีกครั้ง`);
+        fail(err, `สร้าง${kindWord}ใช้งานไม่สำเร็จ ลองใหม่`);
       }
     } finally {
       setBusyBoth('');
@@ -767,7 +767,7 @@ export function GuildCleanupPanel({
       if (createdId) setPendingSelect({ kind: target.kind, id: createdId });
       void onChanged?.();
     } catch (err) {
-      if (guildRef.current === startGuild) fail(err, `สร้าง${word}ใหม่ไม่สำเร็จ ลองใหม่อีกครั้ง`);
+      if (guildRef.current === startGuild) fail(err, `สร้าง${word}ใหม่ไม่สำเร็จ ลองใหม่`);
     } finally {
       setBusyBoth('');
     }
@@ -1025,7 +1025,7 @@ export function GuildCleanupPanel({
                   className="mt-0.5 accent-rose-500"
                 />
                 <span>
-                  อ่านผลกระทบข้างบนแล้ว ยอมรับว่า{kindWord} "{previewForSelected.name}" จะถูกลบ
+                  อ่านผลกระทบข้างบนแล้ว ยอมรับว่า{kindWord} "{previewForSelected.name}" จะลบ
                   {isImportantChannel ? ' ทั้งที่รู้ว่าเป็นห้องสำคัญของเซิร์ฟ' : ''}
                 </span>
               </label>

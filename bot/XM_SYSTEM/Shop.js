@@ -27,7 +27,13 @@ async function Deliver(client, order) {
     }
     if (order.channelId && order.messageId) {
         const channel = await client.channels.fetch(order.channelId).catch(() => null);
-        await channel?.messages.edit(order.messageId, { embeds: [EM.StatusEmbed(order)] }).catch(() => null);
+        const edited = await channel?.messages.edit(order.messageId, { embeds: [EM.StatusEmbed(order)] }).catch(() => null);
+        // ข้อความสถานะใบเก่าแบบ embed แก้เป็น V2 ตรง ๆ ไม่ได้ ตัวแก้
+        // ส่งใบใหม่แทนและลบใบเก่า ต้องจำเลขใบใหม่ไว้แก้ครั้งต่อไป
+        if (edited?.id && String(edited.id) !== String(order.messageId)) {
+            order.messageId = edited.id;
+            store.set(order.status === 'success' ? 'orders_success' : 'orders_failed', order.ref, order);
+        }
     }
     await send(client, config.Channel_Order_Admin, {
         embeds: [EM.AdminOrderEmbed(order, store.GetBalance(order.userId), await GetApiBalance())]
@@ -38,18 +44,18 @@ async function Buy(interaction) {
     const [, shownPrice, ...rest] = interaction.customId.split(':');
     const userId = interaction.user.id;
     await interaction.deferReply({ flags: ephemeral });
-    if (buying.has(userId)) return interaction.editReply('```⏳ มีรายการกำลังทำอยู่ กรุณารอสักครู่```');
+    if (buying.has(userId)) return interaction.editReply('```⏳ มีรายการกำลังทำอยู่ รอสักครู่```');
     buying.add(userId);
     try {
         const product = await GetProduct(rest.join(':'));
         if (!product.available || !(Number(product.price) > 0)) return await interaction.editReply('```❌ สินค้านี้ยังไม่เปิดขาย```');
         const price = salePrice(product.price);
-        if (price !== Number(shownPrice)) return await interaction.editReply({ content: '```⚠️ ราคาเปลี่ยน กรุณาตรวจสอบแล้วกดซื้ออีกครั้ง```', ...EM.ProductView(product) });
+        if (price !== Number(shownPrice)) return await interaction.editReply({ content: '```⚠️ ราคาเปลี่ยน เช็กแล้วกดซื้ออีกที```', ...EM.ProductView(product) });
 
         const order = CreateOrder({ userId, username: interaction.user.username, product, price });
         if (!order) return await interaction.editReply(`\`\`\`❌ ยอดเงินไม่พอ (ราคา ${price} บาท / มี ${store.GetBalance(userId).toFixed(2)} บาท)\`\`\``);
 
-        await interaction.editReply('```⏳ กำลังดำเนินการ รอรับลิงก์ทาง DM ได้เลย (กรุณาเปิดรับข้อความส่วนตัว)```');
+        await interaction.editReply('```⏳ กำลังทำอยู่ รอรับลิงก์ทาง DM ได้เลย (เปิดรับข้อความส่วนตัวไว้ด้วยนะ)```');
         const message = await send(interaction.client, config.Channel_Order_Customer, { embeds: [EM.StatusEmbed(order)] });
         if (message) {
             Object.assign(order, { channelId: message.channelId, messageId: message.id });
@@ -112,12 +118,16 @@ async function Reconcile(bot) {
                 store.set('orders_pending', order.ref, order);
                 if (order.channelId && order.messageId) {
                     const channel = await bot.channels.fetch(order.channelId).catch(() => null);
-                    await channel?.messages.edit(order.messageId, {
+                    const edited = await channel?.messages.edit(order.messageId, {
                         embeds: [EM.StatusEmbed({ ...order, status: 'stale' })]
                     }).catch(() => null);
+                    if (edited?.id && String(edited.id) !== String(order.messageId)) {
+                        order.messageId = edited.id;
+                        store.set('orders_pending', order.ref, order);
+                    }
                 }
                 await send(bot, config.Channel_Order_Admin, {
-                    content: `⏳ ออเดอร์ \`${order.ref}\` ค้างรอผู้ให้บริการเกิน 15 นาที ลูกค้า <@${order.discordUserId || order.userId}> ทีมงานตรวจให้หน่อย`
+                    content: `⏳ ออเดอร์ \`${order.ref}\` ค้างรอปลายทางเกิน 15 นาที ลูกค้า <@${order.discordUserId || order.userId}> ทีมงานตรวจให้หน่อย`
                 });
             }
         }

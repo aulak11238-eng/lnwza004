@@ -16,7 +16,7 @@ const {
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '🧪 แผงโหมดจำลองปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
+const DISABLED_MESSAGE = '🧪 แผงโหมดจำลองปิดอยู่แป๊บหนึ่ง (โหลดไม่สำเร็จ) อย่างอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกที จะลองโหลดใหม่ให้เอง';
 
 let libsPromise = null;
 let libsError = null;
@@ -236,7 +236,7 @@ function orderPayload(order, note = '', sync = null) {
             approved_test: '✅ อนุมัติแล้ว (จำลอง ไม่มอบยศ/ของจริง)',
             rejected_test: '✖️ ปฏิเสธแล้ว (จำลอง)',
             cancelled_test: '🚫 ยกเลิกแล้ว (จำลอง)'
-        }[order.status] || 'กำลังดำเนินการ (จำลอง)');
+        }[order.status] || 'กำลังทำอยู่ (จำลอง)');
     return notePayload(
         `🧪 ออเดอร์จำลอง \`${order.ref}\``,
         [
@@ -829,8 +829,8 @@ async function handleAction(interaction, libs, action, arg = '') {
                 out.duplicate ? '👑 ซื้อยศจำลอง (ใบเดิม)' : '👑 ซื้อยศจำลองสำเร็จ',
                 [
                     out.duplicate
-                        ? 'กดซ้ำติดกัน ระบบใช้ใบเดิมให้ ไม่หักเครดิตจำลองซ้ำ'
-                        : 'เดินวงซื้อยศครบแล้ว: หักเครดิตจำลองและจำลองมอบยศให้เรียบร้อย',
+                        ? 'กดซ้ำติดกัน ใช้ใบเดิมให้ ไม่หักเครดิตจำลองซ้ำ'
+                        : 'เดินวงซื้อยศครบแล้ว: หักเครดิตจำลองและจำลองมอบยศให้แล้ว',
                     `**${order.itemTitle}**${order.roleId ? ` · ยศ <@&${order.roleId}> (จำลอง ไม่ได้ให้ยศจริง)` : ' · ยศจำลอง ไม่ได้ให้ยศจริง'}`,
                     `เลขออเดอร์จำลอง \`${order.ref}\` · หักเครดิตจำลอง **${out.cost}**${out.credited ? ` (เติมเครดิตจำลองให้ก่อน ${out.credited} เพราะยอดเดิมไม่พอ)` : ''} · คงเหลือ **${out.balance}**`,
                     '-# เงินจริง กระเป๋าจริง และยศจริงไม่ขยับเลยสักอย่าง'

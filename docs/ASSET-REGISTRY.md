@@ -14,7 +14,7 @@
 - ลิงก์รูปตั้งต้นรุ่นเก่า เช่น `/banner/*.svg` `/cards/luma/*.png` และ `/brand/*` ถูกพาไปรูปแจกฟรีชุดนี้ แผงเดิมจึงไม่ค้างรูปวาดเองหรือกรอบพัง
 - ไฟล์ย่อของ Wikimedia ใช้เฉพาะขนาดมาตรฐาน 120 250 330 500 960 1280 1920 และ 3840 พิกเซล ขนาดอื่นอย่าง 600 หรือ 1200 ตอบ 400 ตรวจจริงแล้วทุกใบ โค้ดจึงปัดขึ้นไปขนาดมาตรฐานถัดไปเสมอ เช่น การ์ดขอ 600 ได้ 960 แผงขอ 1200 ได้ 1280 ภาพใหญ่กว่าที่ขอเล็กน้อยจึงคม ไม่เบลอ
 - รูปหลักโหลดพัง เว็บสลับไปรูปสำรองในทะเบียนเองตามลำดับ `nebula` `auroraCc0` `catGalaxy` `blackCatCc0` `spiralGalaxy` `omegaNebula` โดยข้ามใบที่เป็นรูปหลักอยู่ สำรองจึงสลับแหล่ง Pexels กับ Wikimedia กัน แหล่งหนึ่งล่มอีกแหล่งยังเสิร์ฟต่อ รูปที่เจ้าของอัปโหลดเองพังก็ตกไปชุดสำรองเดียวกัน ไม่โชว์กรอบแตก
-- ตรวจลิงก์ไฟล์ตรงครบ 38 ใบเมื่อ 22 ธันวาคม 2026 ตอบ 200 ทุกใบทั้งขนาดแผง 1200×400 และการ์ด 600×840 หลังแก้ขนาด Wikimedia อิโมจิเคลื่อนไหว Google Noto 20 ตัวตอบ 200 ทุกตัว หน้าแหล่ง Pexels กันบอทจึงตอบ 403 กับเครื่องตรวจ แต่ไฟล์ภาพตรงตอบ 200 และเลขภาพในลิงก์ตรงกับหน้าแหล่งทุกใบ
+- ตรวจลิงก์ไฟล์ตรงครบ 38 ใบเมื่อ 22 ธันวาคม 2026 ตอบ 200 ทุกใบทั้งขนาดแผง 1200×400 และการ์ด 600×840 หลังแก้ขนาด Wikimedia อิโมจิเคลื่อนไหว Google Noto 44 ตัวในทะเบียนด้านล่าง หน้าแหล่ง Pexels กันบอทจึงตอบ 403 กับเครื่องตรวจ แต่ไฟล์ภาพตรงตอบ 200 และเลขภาพในลิงก์ตรงกับหน้าแหล่งทุกใบ
 
 ## รูปตั้งต้นทุกใบ
 
@@ -132,30 +132,58 @@
 
 ## อิโมจิเคลื่อนไหว
 
-อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0 แหล่งที่มา https://googlefonts.github.io/noto-emoji-animation/ ไฟล์โหลดตรงจาก CDN ของ Google ไม่ได้แก้ไฟล์ต้นฉบับ
+อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0 ใช้เชิงพาณิชย์ได้ ต้องให้เครดิต แหล่งที่มา https://googlefonts.github.io/noto-emoji-animation/ ไฟล์โหลดตรงจาก CDN ของ Google ไม่ได้สร้างเองและไม่ได้แก้ไฟล์ต้นฉบับ ทะเบียนในโค้ดอยู่ที่ `lib/animatedEmoji.js` ชุดที่อัปโหลดเข้า Discord ได้แยกไว้เป็น `SHOP_ANIMATED_EMOJI`
 
-| รหัส | ชื่อ | ใช้ตรงไหน | ไฟล์ตรง |
-| --- | --- | --- | --- |
-| `cat` | แมว | มาสคอตหลัก แผงหลัก | https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif |
-| `cat_heart` | แมวตาใจ | ต้อนรับสมาชิกใหม่ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f63b/512.gif |
-| `fire` | ไฟ | ของขายดี โปรแรง | https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.gif |
-| `heart` | หัวใจวิบวับ | ขอบคุณ รีวิวดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f496/512.gif |
-| `party` | ปาร์ตี้ | เปิดร้าน สมาชิกใหม่ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/512.gif |
-| `gift` | ของขวัญ | แจกของ รางวัล | https://fonts.gstatic.com/s/e/notoemoji/latest/1f381/512.gif |
-| `star` | ดาว | เหรียญแสงดาว การ์ดหายาก | https://fonts.gstatic.com/s/e/notoemoji/latest/2b50/512.gif |
-| `star_struck` | ตาดาว | ได้การ์ดดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f929/512.gif |
-| `money` | เงินบิน | เติมเงิน ขายสำเร็จ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4b8/512.gif |
-| `cart` | ตะกร้า | ร้านค้า ตะกร้าสินค้า | https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.gif |
-| `ticket` | ตั๋ว | เปิดตั๋วติดต่อทีมงาน | https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.gif |
-| `robot` | หุ่นยนต์ | บอท meovv AI | https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif |
-| `rocket` | จรวด | เริ่มใช้งาน อัปเกรด | https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/512.gif |
-| `crown` | มงกุฎ | ยศพิเศษ สมาชิกวีไอพี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif |
-| `gem` | เพชร | แพ็กพรีเมียม | https://fonts.gstatic.com/s/e/notoemoji/latest/1f48e/512.gif |
-| `rainbow` | รุ้ง | ตกแต่งประกาศ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f308/512.gif |
-| `boom` | ระเบิด | ต่อสู้การ์ด | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a5/512.gif |
-| `love_face` | หน้ารัก | ปฏิกิริยาในแชท | https://fonts.gstatic.com/s/e/notoemoji/latest/1f60d/512.gif |
-| `celebrate` | ฉลอง | ครบรอบ ชนะกิจกรรม | https://fonts.gstatic.com/s/e/notoemoji/latest/1f973/512.gif |
-| `glowing_star` | ดาวเรืองแสง | การันตีการ์ดดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f31f/512.gif |
+ชุดร้านค้านี้ไม่ใช้โลโก้แบรนด์ โลโก้ช่องทางจ่ายเงิน ตัวละครมีลิขสิทธิ์ คนจริง หรือ K-pop ตามภาพตัวอย่างอิโมจิร้านค้าที่เห็นกันทั่วไป ใช้เฉพาะอิโมจิทั่วไปจาก Google แทน เช่น มงกุฎ เหรียญ ตะกร้า และของขวัญ
+
+ขนาดไฟล์ในตารางตรวจจริง 22 ธันวาคม 2026 เป็นขนาดของรูปแบบที่เล็กกว่า ระหว่าง gif กับ webp เพดานอิโมจิกำหนดเองของ Discord คือ 256 KiB หรือ 262,144 ไบต์ ตอนนี้มีทั้งหมด 44 ตัว ตรวจขนาดจริงครบทุกตัวทั้ง gif และ webp อัปโหลดเข้า Discord ได้ 31 ตัว อีก 13 ตัวทั้งสองรูปแบบใหญ่เกินเพดาน จึงใช้บนเว็บและรูปย่อแผงอย่างเดียว ไม่นับว่าอัปโหลดได้ ตัวที่ Google ไม่มีไฟล์เคลื่อนไหว ตอบ 404 ไม่ได้ใส่ไว้เลย ได้แก่ ถุงเงิน บัตร ใบเสร็จ ถุงช้อปปิ้ง โล่ ร้านค้า ป้ายราคา และกุญแจ ส่วนเฟืองมีไฟล์แต่ใหญ่เกินเพดาน จึงไม่จัดเข้าชุดนี้
+
+| รหัส | ชื่อ | ใช้ตรงไหน | แหล่งที่มา | สิทธิ์ | ขนาดไฟล์รูปแบบที่เล็กกว่า | อัปโหลดเข้า Discord | ไฟล์ตรง |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `cat` | แมว | มาสคอตหลัก แผงหลัก | Google Noto Animated Emoji | CC BY 4.0 | webp 577,926 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.webp |
+| `cat_heart` | แมวตาใจ | ต้อนรับสมาชิกใหม่ | Google Noto Animated Emoji | CC BY 4.0 | webp 740,766 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f63b/512.webp |
+| `fire` | ไฟ | ของขายดี โปรแรง | Google Noto Animated Emoji | CC BY 4.0 | webp 189,752 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_fire` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.webp |
+| `heart` | หัวใจวิบวับ | ขอบคุณ รีวิวดี | Google Noto Animated Emoji | CC BY 4.0 | webp 213,154 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_heart` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f496/512.webp |
+| `party` | ปาร์ตี้ | เปิดร้าน สมาชิกใหม่ | Google Noto Animated Emoji | CC BY 4.0 | webp 304,340 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/512.webp |
+| `gift` | ของขวัญ | แจกของ รางวัล | Google Noto Animated Emoji | CC BY 4.0 | webp 571,536 ไบต์ | เว็บและรูปย่ออย่างเดียว ไฟล์ใหญ่เกินเพดาน 262,144 ไบต์ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f381/512.webp |
+| `star` | ดาว | เหรียญแสงดาว การ์ดหายาก | Google Noto Animated Emoji | CC BY 4.0 | gif 276,736 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/2b50/512.gif |
+| `star_struck` | ตาดาว | ได้การ์ดดี | Google Noto Animated Emoji | CC BY 4.0 | webp 580,418 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f929/512.webp |
+| `money` | เงินบิน | เติมเงิน ขายสำเร็จ | Google Noto Animated Emoji | CC BY 4.0 | webp 187,132 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_money` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4b8/512.webp |
+| `coin` | เหรียญ | เหรียญในร้าน ยอดคงเหลือ | Google Noto Animated Emoji | CC BY 4.0 | webp 1,002,042 ไบต์ | เว็บและรูปย่ออย่างเดียว ไฟล์ใหญ่เกินเพดาน 262,144 ไบต์ | https://fonts.gstatic.com/s/e/notoemoji/latest/1fa99/512.webp |
+| `cart` | ตะกร้า | ร้านค้า ตะกร้าสินค้า | Google Noto Animated Emoji | CC BY 4.0 | webp 511,652 ไบต์ | เว็บและรูปย่ออย่างเดียว ไฟล์ใหญ่เกินเพดาน 262,144 ไบต์ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.webp |
+| `ticket` | ตั๋ว | เปิดตั๋วติดต่อทีมงาน | Google Noto Animated Emoji | CC BY 4.0 | webp 195,412 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_ticket` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.webp |
+| `sparkles` | ประกาย | ปุ่มวิธีเริ่มต้น ยืนยันตัวตน และเปิดซองการ์ด | Google Noto Animated Emoji | CC BY 4.0 | gif 158,633 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_sparkles` | https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif |
+| `robot` | หุ่นยนต์ | บอท meovv AI | Google Noto Animated Emoji | CC BY 4.0 | webp 340,568 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.webp |
+| `rocket` | จรวด | เริ่มใช้งาน อัปเกรด | Google Noto Animated Emoji | CC BY 4.0 | webp 185,806 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_rocket` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/512.webp |
+| `crown` | มงกุฎ | ยศพิเศษ สมาชิกวีไอพี | Google Noto Animated Emoji | CC BY 4.0 | webp 530,106 ไบต์ | เว็บและรูปย่ออย่างเดียว ไฟล์ใหญ่เกินเพดาน 262,144 ไบต์ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.webp |
+| `gem` | เพชร | แพ็กพรีเมียม | Google Noto Animated Emoji | CC BY 4.0 | webp 230,366 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_gem` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f48e/512.webp |
+| `rainbow` | รุ้ง | ตกแต่งประกาศ | Google Noto Animated Emoji | CC BY 4.0 | webp 248,736 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_rainbow` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f308/512.webp |
+| `boom` | ระเบิด | ต่อสู้การ์ด | Google Noto Animated Emoji | CC BY 4.0 | webp 410,202 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a5/512.webp |
+| `love_face` | หน้ารัก | ปฏิกิริยาในแชท | Google Noto Animated Emoji | CC BY 4.0 | webp 443,836 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f60d/512.webp |
+| `celebrate` | ฉลอง | ครบรอบ ชนะกิจกรรม | Google Noto Animated Emoji | CC BY 4.0 | webp 534,632 ไบต์ | เว็บและรูปย่ออย่างเดียว ทั้ง gif และ webp ใหญ่เกินเพดาน 262,144 ไบต์ อัปโหลดเข้า Discord ไม่ได้ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f973/512.webp |
+| `glowing_star` | ดาวเรืองแสง | การันตีการ์ดดี | Google Noto Animated Emoji | CC BY 4.0 | gif 148,541 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_glowing_star` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f31f/512.gif |
+| `package` | พัสดุ | ส่งของ สต็อกสินค้า | Google Noto Animated Emoji | CC BY 4.0 | webp 127,532 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_package` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4e6/512.webp |
+| `check` | เครื่องหมายถูก | ชำระเงินสำเร็จ งานเสร็จ | Google Noto Animated Emoji | CC BY 4.0 | webp 90,322 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_check` | https://fonts.gstatic.com/s/e/notoemoji/latest/2705/512.webp |
+| `warning` | คำเตือน | เรื่องสำคัญ สต็อกใกล้หมด | Google Noto Animated Emoji | CC BY 4.0 | webp 195,836 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_warning` | https://fonts.gstatic.com/s/e/notoemoji/latest/26a0/512.webp |
+| `bell` | กระดิ่ง | แจ้งเตือนออเดอร์ใหม่ | Google Noto Animated Emoji | CC BY 4.0 | webp 172,580 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_bell` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f514/512.webp |
+| `lock` | แม่กุญแจ | ความปลอดภัย ยศที่ยังไม่ปลด | Google Noto Animated Emoji | CC BY 4.0 | webp 217,968 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_lock` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f512/512.webp |
+| `chart` | กราฟขึ้น | ยอดขาย สถิติร้าน | Google Noto Animated Emoji | CC BY 4.0 | webp 109,238 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_chart` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4c8/512.webp |
+| `bulb` | หลอดไฟ | ไอเดีย วิธีใช้ เคล็ดลับ | Google Noto Animated Emoji | CC BY 4.0 | webp 102,938 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_bulb` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a1/512.webp |
+| `dice` | ลูกเต๋า | สุ่มรางวัล กิจกรรมสุ่ม | Google Noto Animated Emoji | CC BY 4.0 | webp 230,848 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_dice` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f3b2/512.webp |
+| `alarm` | นาฬิกาปลุก | ใกล้หมดเวลา โปรใกล้จบ | Google Noto Animated Emoji | CC BY 4.0 | webp 185,270 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_alarm` | https://fonts.gstatic.com/s/e/notoemoji/latest/23f0/512.webp |
+| `thumbs` | ยกนิ้วโป้ง | ชอบ รับทราบ ขอบคุณ | Google Noto Animated Emoji | CC BY 4.0 | webp 159,212 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_thumbs` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f44d/512.webp |
+| `clap` | ปรบมือ | ชื่นชม ฉลองยอดขาย | Google Noto Animated Emoji | CC BY 4.0 | webp 163,090 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_clap` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f44f/512.webp |
+| `zap` | สายฟ้า | ส่งไว เติมทันที โปรแฟลช | Google Noto Animated Emoji | CC BY 4.0 | gif 166,316 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_zap` | https://fonts.gstatic.com/s/e/notoemoji/latest/26a1/512.gif |
+| `hundred` | ร้อยเต็ม | คะแนนเต็ม การันตีคุณภาพ | Google Noto Animated Emoji | CC BY 4.0 | gif 168,659 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_hundred` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4af/512.gif |
+| `new` | ป้ายใหม่ | สินค้าใหม่ เพิ่งลงขาย | Google Noto Animated Emoji | CC BY 4.0 | webp 78,298 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_new` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f195/512.webp |
+| `free` | ป้ายฟรี | ของฟรี แพ็กฟรี | Google Noto Animated Emoji | CC BY 4.0 | webp 64,134 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_free` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f193/512.webp |
+| `cool` | ป้ายเท่ | ของเท่ ระดับพิเศษ | Google Noto Animated Emoji | CC BY 4.0 | webp 82,010 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_cool` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f192/512.webp |
+| `up` | ป้ายอัป | อัปเกรด เลื่อนระดับ | Google Noto Animated Emoji | CC BY 4.0 | webp 64,026 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_up` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f199/512.webp |
+| `sos` | ป้ายขอความช่วยเหลือ | ติดต่อทีมงานด่วน เรื่องเร่งด่วน | Google Noto Animated Emoji | CC BY 4.0 | webp 160,736 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_sos` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f198/512.webp |
+| `x` | กากบาท | ยกเลิก ปิด ชำระเงินไม่ผ่าน | Google Noto Animated Emoji | CC BY 4.0 | gif 154,604 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_x` | https://fonts.gstatic.com/s/e/notoemoji/latest/274c/512.gif |
+| `exclaim` | เครื่องหมายตกใจ | เรื่องสำคัญ ต้องอ่าน | Google Noto Animated Emoji | CC BY 4.0 | webp 134,694 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_exclaim` | https://fonts.gstatic.com/s/e/notoemoji/latest/2757/512.webp |
+| `eyes` | ตา | กำลังดู กำลังตรวจสลิป | Google Noto Animated Emoji | CC BY 4.0 | webp 155,162 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_eyes` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f440/512.webp |
+| `pray` | พนมมือ | ขอบคุณ ขอความร่วมมือ | Google Noto Animated Emoji | CC BY 4.0 | webp 186,580 ไบต์ | อัปโหลดเข้า Discord ได้ ชื่อ `meovv_pray` | https://fonts.gstatic.com/s/e/notoemoji/latest/1f64f/512.webp |
 
 ## ไฟล์รุ่นเก่าที่เลิกใช้เป็นรูปตั้งต้น
 

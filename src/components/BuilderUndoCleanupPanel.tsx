@@ -136,7 +136,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
 
   const runPreviewDiff = async () => {
     if (!guildId || !botPresent) {
-      onNotify('กรุณาเลือกเซิร์ฟเวอร์ที่มีบอทอยู่ก่อน', 'err');
+      onNotify('เลือกเซิร์ฟที่มีบอทอยู่ก่อน', 'err');
       return;
     }
     setDiffLoading(true);
@@ -149,11 +149,11 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        onNotify(data.error || 'ตรวจสอบโครงสร้างไม่สำเร็จ', 'err');
+        onNotify(data.error || 'เช็กโครงสร้างไม่สำเร็จ', 'err');
         return;
       }
       setDiff(data.diff);
-      onNotify('ตรวจสอบสิ่งที่จะสร้างใหม่และข้ามเรียบร้อย', 'ok');
+      onNotify('เช็กแล้ว อะไรสร้างใหม่ อะไรข้าม', 'ok');
     } catch {
       onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'err');
     } finally {
@@ -225,7 +225,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
   const executeCleanup = async (mode: 'delete' | 'archive') => {
     const picked = liveItems.filter((item) => selectedCleanupKeys.includes(`${item.kind}:${item.id}`));
     if (!picked.length) {
-      onNotify('กรุณาติ๊กเลือกห้องหรือยศก่อน', 'err');
+      onNotify('ติ๊กเลือกห้องหรือยศก่อน', 'err');
       return;
     }
     setPendingConfirm(null);
@@ -283,8 +283,8 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
     <section className="rounded-2xl border border-white/10 bg-[#14111a]/80 backdrop-blur-md p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm sm:text-base font-semibold text-white">ตรวจสอบก่อนสร้าง &amp; ย้อนกลับอย่างปลอดภัย</h3>
-          <p className="text-xs text-zinc-400">ดูก่อนสร้างจริงว่าจะเพิ่มอะไรบ้าง ลบหรือซ่อนเก็บเฉพาะห้อง/ยศที่ไม่ชอบ ยศสำคัญระบบไม่แตะให้</p>
+          <h3 className="text-sm sm:text-base font-semibold text-white">เช็กก่อนสร้าง &amp; ย้อนกลับได้</h3>
+          <p className="text-xs text-zinc-400">ดูก่อนสร้างจริงว่าจะเพิ่มอะไรบ้าง ลบหรือซ่อนเก็บเฉพาะห้อง/ยศที่ไม่ชอบ ยศสำคัญจะไม่แตะให้</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -320,8 +320,8 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
               <strong>ยืนยันการ{pendingConfirm.mode === 'archive' ? 'ซ่อนเก็บ' : 'ลบทิ้งถาวร'} {pendingConfirm.count} รายการ?</strong>
               <p className="text-amber-200/80 mt-0.5">
                 {pendingConfirm.mode === 'archive'
-                  ? 'ระบบจะย้ายห้องที่เลือกไปไว้ในหมวด 📦-archive และซ่อนจาก @everyone (กู้คืนได้)'
-                  : 'ระบบจะข้ามยศ @everyone, ยศบอท, ยศที่สูงกว่าบอท และห้องสุดท้ายอัตโนมัติ'}
+                  ? 'ห้องที่เลือกจะย้ายไปหมวด 📦-archive และซ่อนจาก @everyone (กู้คืนได้)'
+                  : 'จะข้ามยศ @everyone ยศบอท ยศที่สูงกว่าบอท และห้องสุดท้ายให้เอง'}
               </p>
             </div>
           </div>
@@ -436,7 +436,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
           </div>
           {!historyLoading && history.length === 0 && (
             <div className="rounded-xl border border-white/5 bg-black/25 p-4 text-center text-xs text-zinc-400">
-              ยังไม่มีประวัติการสร้างโครงในเซิร์ฟเวอร์นี้ (เมื่อกดสร้างครั้งถัดไป ระบบจะจดจำทุกห้องและยศไว้ให้ย้อนกลับได้)
+              ยังไม่มีประวัติการสร้างโครงในเซิร์ฟนี้ (กดสร้างครั้งหน้า จะจำทุกห้องกับยศไว้ให้ย้อนกลับได้)
             </div>
           )}
           <div className="space-y-3">
@@ -528,7 +528,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="inline-flex items-center gap-1.5 text-amber-200/90">
               <ShieldAlert className="h-4 w-4 text-amber-400" />
-              ระบบจะข้ามยศ @everyone, ยศบอท, ยศที่สูงกว่าบอท และห้องสุดท้ายอัตโนมัติ
+              จะข้ามยศ @everyone ยศบอท ยศที่สูงกว่าบอท และห้องสุดท้ายให้เอง
             </div>
             <div className="flex items-center gap-1.5">
               <button

@@ -151,7 +151,7 @@ export function CouponField({ subtotal, guildShopId = '' }: CouponFieldProps) {
             ใช้คูปอง {applied.code} แล้ว
             {discount > 0
               ? ` ลด ฿${formatBaht(discount)}`
-              : ` · ยอดยังไม่ถึงขั้นต่ำ ฿${formatBaht(applied.minSpend)} ส่วนลดจึงเป็น ฿0`}
+              : ` · ยอดยังไม่ถึงขั้นต่ำ ฿${formatBaht(applied.minSpend)} ส่วนลดเลยเป็น ฿0`}
           </span>
           <button
             type="button"

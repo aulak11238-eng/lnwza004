@@ -82,7 +82,7 @@ export function AuthModal() {
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-4 h-4 shrink-0 text-amber-300 mt-0.5" />
               <span>
-                หน้านี้เปิดอยู่คนละโดเมนกับระบบรับรองตัวตน Discord หากเข้าสู่ระบบตรงนี้อาจขึ้น State ไม่ถูกต้อง
+                หน้านี้เปิดอยู่คนละโดเมนกับตัวรับรองตัวตน Discord ล็อกอินตรงนี้อาจขึ้น State ไม่ถูก
               </span>
             </div>
             <a
