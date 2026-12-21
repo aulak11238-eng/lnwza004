@@ -188,9 +188,13 @@ const artBase = () => {
 };
 // รหัสประจำแบบตัวเดียวกับหน้าเว็บ ชุดพิเศษเดิมก็มีรหัสของตัวเอง ไม่เว้นว่าง
 const cardCode = (lib, c) => lib.cardCode(c);
-const cardArtUrl = (lib, c) => lib.MAIN_CARDS.some(x => x.id === c.id)
-    ? `${artBase()}/cards/luma/${c.id}.png`
-    : `${artBase()}/cards/luma/back.png`;
+let freeImages = null;
+try { freeImages = require('../../lib/freeImages.js'); } catch { freeImages = null; }
+const cardArtUrl = (lib, c) => freeImages?.cardImageUrl
+    ? freeImages.cardImageUrl(lib.MAIN_CARDS.some(x => x.id === c.id) ? c.id : 'back')
+    : `${artBase()}/cards/luma/${lib.MAIN_CARDS.some(x => x.id === c.id) ? c.id : 'back'}.png`;
+const cardBackUrl = () => freeImages?.CARD_BACK_URL || `${artBase()}/cards/luma/back.png`;
+const cardShareUrl = () => freeImages?.CARD_SHARE_URL || `${artBase()}/cards/luma/share.png`;
 const cardLine = (lib, c, extra = '') =>
     `${rarityOf(lib, c.rarity).emoji} **${c.name}** ${cardCode(lib, c)} · ${rarityOf(lib, c.rarity).label} · ชุด${lib.SET_BY_ID[c.set].label}${c.place ? ` · ${c.place}` : ''}${c.printNo ? ` · เลขพิมพ์ #${c.printNo}` : ''}${c.conditionLabel ? ` · สภาพ${c.conditionLabel}` : ''}${extra}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -199,7 +203,7 @@ async function revealPack(interaction, lib, user, result, pullId, viaUpdate = fa
     const sealed = new EmbedBuilder().setColor(0x8b5cf6)
         .setTitle('✨ ซองแสงดาวกำลังเปิด…')
         .setDescription('แสงจากเมืองลอยฟ้ากำลังรวมตัวกัน\n▰▰▰▱▱')
-        .setImage(`${artBase()}/cards/luma/back.png`)
+        .setImage(cardBackUrl())
         .setFooter({ text: `อัตรา: ${lib.RARITIES.map(r => `${r.label} ${r.rate}%`).join(' · ')} · การันตีหายากขึ้นไปภายใน ${lib.CAT_CARDS_CONFIG.pityLimit} ใบ` });
     if (viaUpdate) await interaction.update({ embeds: [sealed], components: [] });
     else await interaction.reply({ embeds: [sealed], components: [], ...EPHEMERAL });
@@ -268,7 +272,7 @@ function coinsPayload(lib, userId, state, note = '') {
             `**อัตราออกการ์ด:** ${rates}`,
             'เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น ซื้อด้วยเงินจริงไม่ได้ แลก/ถอนเป็นเงินจริงไม่ได้ และโอนให้กันไม่ได้'
         ].filter(Boolean).join('\n'))
-        .setImage(`${artBase()}/cards/luma/share.png`)
+        .setImage(cardShareUrl())
         .setTimestamp();
     return {
         embeds: [embed],
@@ -377,8 +381,8 @@ async function handleInteraction(interaction, forcedAction = '') {
     if (!isCommand && !isButton) return;
     const lib = await loadLib();
     const store = getStore(lib);
-    if (!store) return interaction.reply({ content: disabledMessage(storeError), ...EPHEMERAL });
     const user = interaction.user;
+    if (!store) return interaction.reply({ content: disabledMessage(storeError), components: [backRow(user.id)], ...EPHEMERAL });
 
     // ----- ปุ่ม -----
     if (isButton) {
@@ -420,6 +424,11 @@ async function handleInteraction(interaction, forcedAction = '') {
         // ปุ่มบนแผงสาธารณะของห้อง (ไม่มีเจ้าของผูกไว้) ต้องตอบเฉพาะคนกด
         // ห้าม update ทับแผงสาธารณะ ไม่งั้นแผงห้องหายกลายเป็นผลของคนเดียว
         const onEphemeral = !forcedAction && (Boolean(ownerId) || Boolean(interaction.message?.flags?.has(MessageFlags.Ephemeral)));
+        // กดจากแผงส่วนตัวให้แก้ข้อความเดิม ปุ่มกลับจะได้พากลับจากใบเดิม
+        // ไม่สร้างแผงซ้อนทับกันจนคนกดงงว่าใบไหนคือใบปัจจุบัน
+        const respond = payload => (onEphemeral
+            ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
+            : interaction.reply({ ...payload, ...EPHEMERAL }));
         if (action === 'cc_open') {
             const outcome = doOpenPack(store, user);
             if (outcome.error) {
@@ -433,7 +442,7 @@ async function handleInteraction(interaction, forcedAction = '') {
         }
         if (action === 'cc_coins') {
             const state = readPlayer(store, user.id);
-            return interaction.reply({ ...coinsPayload(lib, user.id, state), ...EPHEMERAL });
+            return respond(coinsPayload(lib, user.id, state));
         }
         if (action === 'cc_daily') {
             const result = doClaimDaily(store, user);
@@ -469,10 +478,10 @@ async function handleInteraction(interaction, forcedAction = '') {
                     const bestOwned = Object.keys(state.collection)
                         .filter(id => lib.CARD_BY_ID[id])
                         .sort((a, b) => rarityOf(lib, lib.CARD_BY_ID[b].rarity).points - rarityOf(lib, lib.CARD_BY_ID[a].rarity).points)[0];
-                    return bestOwned ? cardArtUrl(lib, lib.CARD_BY_ID[bestOwned]) : `${artBase()}/cards/luma/share.png`;
+                    return bestOwned ? cardArtUrl(lib, lib.CARD_BY_ID[bestOwned]) : cardShareUrl();
                 })())
                 .setTimestamp();
-            return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
+            return respond({ embeds: [embed], components: [backRow(user.id)] });
         }
         if (action === 'cc_top') {
             const ranked = store.rankCollectors(10);
@@ -480,7 +489,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             const lines = ranked.length
                 ? ranked.map((r, i) => `${medals[i] || `**#${i + 1}**`} <@${r.userId}> — **${r.score}** คะแนน · ${r.unique} แบบ · ${r.total} ใบ`).join('\n')
                 : 'ยังไม่มีนักสะสมเลย เปิดซองแรกแล้วขึ้นอันดับกัน';
-            return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle('🏆 อันดับนักสะสม Luma Drift Cards').setDescription(lines).setTimestamp()], components: [backRow(user.id)], ...EPHEMERAL });
+            return respond({ embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle('🏆 อันดับนักสะสม Luma Drift Cards').setDescription(lines).setTimestamp()], components: [backRow(user.id)] });
         }
         if (action === 'cc_drop') {
             const result = store.startDrop(user.id, { nowMs: Date.now() });
@@ -500,7 +509,7 @@ async function handleInteraction(interaction, forcedAction = '') {
                     .setCustomId(`cc_drop_claim:${user.id}:${result.dropId}:${c.id}`)
                     .setLabel(`เก็บใบที่ ${i + 1}`).setEmoji('🌠').setStyle(ButtonStyle.Primary))
             );
-            return interaction.reply({ embeds: [embed], components: [row, backRow(user.id)], ...EPHEMERAL });
+            return respond({ embeds: [embed], components: [row, backRow(user.id)] });
         }
         if (action === 'cc_drop_claim') {
             const dropId = parts[2] || '';
@@ -554,20 +563,20 @@ async function handleInteraction(interaction, forcedAction = '') {
                     reward ? `รางวัล **+${reward.coins}** เหรียญแสงดาว${granted && granted.alreadyGranted ? ' (มอบไปแล้ว ไม่จ่ายซ้ำ)' : ''}` : '',
                     activity.formatAiRoomLine ? activity.formatAiRoomLine(resolved.result.aiLine) : (resolved.result.aiLine?.line || '')
                 ].filter(Boolean).join('\n')).setTimestamp();
-            return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
+            return respond({ embeds: [embed], components: [backRow(user.id)] });
         }
         if (action === 'cc_share') {
             const pullId = parts[2] || '';
             const shareKey = `${pullId}:${interaction.channelId || ''}`;
             if (sharedPulls.has(shareKey)) {
-                return interaction.reply({ content: '📣 แชร์ผลซองนี้ลงห้องนี้ไปแล้ว ไม่ได้โพสต์ซ้ำ', ...EPHEMERAL });
+                return interaction.reply({ content: '📣 แชร์ผลซองนี้ลงห้องนี้ไปแล้ว ไม่ได้โพสต์ซ้ำ', components: [backRow(user.id)], ...EPHEMERAL });
             }
             const pull = store.getPull(pullId);
             if (!pull || pull.userId !== user.id) {
-                return interaction.reply({ content: 'ไม่พบผลการเปิดซองนี้แล้ว (อาจเก่าเกินไป) เปิดซองใหม่แล้วแชร์อีกครั้งนะ', ...EPHEMERAL });
+                return interaction.reply({ content: 'ไม่พบผลการเปิดซองนี้แล้ว (อาจเก่าเกินไป) เปิดซองใหม่แล้วแชร์อีกครั้งนะ', components: [backRow(user.id)], ...EPHEMERAL });
             }
             if (!interaction.channel?.send) {
-                return interaction.reply({ content: 'ห้องนี้โพสต์ข้อความสาธารณะไม่ได้', ...EPHEMERAL });
+                return interaction.reply({ content: 'ห้องนี้โพสต์ข้อความสาธารณะไม่ได้', components: [backRow(user.id)], ...EPHEMERAL });
             }
             const best = rarityOf(lib, pull.bestRarity);
             const embed = new EmbedBuilder()
@@ -583,9 +592,14 @@ async function handleInteraction(interaction, forcedAction = '') {
             await interaction.channel.send({ content: `<@${user.id}>`, embeds: [embed] });
             sharedPulls.add(shareKey);
             if (sharedPulls.size > 1000) sharedPulls.clear();
-            return interaction.reply({ content: '📣 แชร์ผลลงห้องเรียบร้อยแล้ว!', ...EPHEMERAL });
+            return interaction.reply({ content: '📣 แชร์ผลลงห้องเรียบร้อยแล้ว!', components: [backRow(user.id)], ...EPHEMERAL });
         }
-        return;
+        // ปุ่มการ์ดรุ่นเก่าที่ระบบนี้ไม่รู้จักแล้ว ตอบพร้อมปุ่มกลับเสมอ
+        // เดิมเงียบหายไปเลย Discord เลยโชว์ว่ากดแล้วหมดเวลา
+        return interaction.reply({
+            content: 'ปุ่มนี้เป็นแผงการ์ดรุ่นเก่า ใช้ต่อไม่ได้แล้ว กดกลับแผงการ์ดเพื่อใช้ปุ่มรุ่นปัจจุบันได้เลย',
+            components: [backRow(user.id)], ...EPHEMERAL
+        });
     }
 
     // ----- คำสั่ง -----
@@ -596,7 +610,7 @@ async function handleInteraction(interaction, forcedAction = '') {
         if (outcome.error) {
             const payload = outcome.state
                 ? coinsPayload(lib, user.id, outcome.state, outcome.error)
-                : { content: outcome.error };
+                : { content: outcome.error, components: [backRow(user.id)] };
             return interaction.reply({ ...payload, ...EPHEMERAL });
         }
         return revealPack(interaction, lib, user, outcome.result, outcome.pullId, false);
@@ -651,7 +665,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             .setFooter({ text: 'ชื่อในวงเล็บคือรหัสการ์ด ใช้กับ /cat_wishlist และ /cat_trade ได้' })
             .setTimestamp();
         if (target.displayAvatarURL) embed.setThumbnail(target.displayAvatarURL());
-        return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+        return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
     }
 
     if (name === 'cat_wishlist') {
@@ -667,12 +681,12 @@ async function handleInteraction(interaction, forcedAction = '') {
             return interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0xec4899)
                     .setTitle('💖 การ์ดลูมาดริฟต์ที่อยากได้').setDescription(lines)],
-                ...EPHEMERAL
+                components: [backRow(user.id)], ...EPHEMERAL
             });
         }
         const found = lib.findCard(interaction.options.getString('การ์ด', true));
         if (!found) {
-            return interaction.reply({ content: '❌ ไม่พบการ์ดนี้ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', ...EPHEMERAL });
+            return interaction.reply({ content: '❌ ไม่พบการ์ดนี้ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', components: [backRow(user.id)], ...EPHEMERAL });
         }
         // เช็กก่อนสลับแบบ synchronous ติดกัน ไม่มี await คั่น จึงไม่มีคำสั่งอื่นแทรกกลาง
         // store.toggleWishlist เองก็ atomic ใน transaction เดียว
@@ -685,12 +699,12 @@ async function handleInteraction(interaction, forcedAction = '') {
             if (!result.ok) return { error: `❌ ${result.reason}` };
             return { added: result.added, wishlist: result.wishlist };
         })();
-        if (outcome.error) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
+        if (outcome.error) return interaction.reply({ content: outcome.error, components: [backRow(user.id)], ...EPHEMERAL });
         return interaction.reply({
             content: outcome.added
                 ? `💖 เพิ่ม ${cardLine(lib, found)} เข้า wishlist แล้ว (${outcome.wishlist.length}/${lib.CAT_CARDS_CONFIG.wishlistMax})`
                 : `🗑️ เอา ${cardLine(lib, found)} ออกจาก wishlist แล้ว`,
-            ...EPHEMERAL
+            components: [backRow(user.id)], ...EPHEMERAL
         });
     }
 
@@ -704,7 +718,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             return interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0xf59e0b)
                     .setTitle('🔄 รายการเทรดที่รออยู่ของคุณ').setDescription(lines)],
-                ...EPHEMERAL
+                components: [backRow(user.id)], ...EPHEMERAL
             });
         }
         if (sub === 'confirm' || sub === 'cancel') {
@@ -712,7 +726,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             const outcome = sub === 'confirm'
                 ? await doConfirmTrade(store, interaction.client, user, tradeId)
                 : doCancelTrade(store, user, tradeId);
-            if (!outcome.offer) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
+            if (!outcome.offer) return interaction.reply({ content: outcome.error, components: [backRow(user.id)], ...EPHEMERAL });
             const statusLine = outcome.executed
                 ? '🎉 เทรดสำเร็จ! การ์ดสลับมือเรียบร้อยแล้ว'
                 : outcome.cancelled
@@ -720,18 +734,18 @@ async function handleInteraction(interaction, forcedAction = '') {
                     : outcome.error || 'ยืนยันแล้ว รออีกฝ่ายกดยืนยัน (ปุ่มอยู่บนข้อความเสนอเทรดในห้อง)';
             return interaction.reply({
                 embeds: [tradeEmbed(lib, outcome.offer, statusLine)],
-                components: outcome.offer.status === 'pending' ? tradeButtons(tradeId) : [],
+                components: outcome.offer.status === 'pending' ? [...tradeButtons(tradeId), backRow(user.id)] : [backRow(user.id)],
                 ...EPHEMERAL
             });
         }
         // propose
         const target = interaction.options.getUser('สมาชิก', true);
-        if (target.bot) return interaction.reply({ content: '❌ เทรดกับบอทไม่ได้', ...EPHEMERAL });
-        if (target.id === user.id) return interaction.reply({ content: '❌ เทรดกับตัวเองไม่ได้', ...EPHEMERAL });
+        if (target.bot) return interaction.reply({ content: '❌ เทรดกับบอทไม่ได้', components: [backRow(user.id)], ...EPHEMERAL });
+        if (target.id === user.id) return interaction.reply({ content: '❌ เทรดกับตัวเองไม่ได้', components: [backRow(user.id)], ...EPHEMERAL });
         const give = lib.findCard(interaction.options.getString('การ์ดของฉัน', true));
         const want = lib.findCard(interaction.options.getString('การ์ดที่ขอ', true));
         if (!give || !want) {
-            return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', ...EPHEMERAL });
+            return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', components: [backRow(user.id)], ...EPHEMERAL });
         }
         // เช็กเจ้าของการ์ดเพื่อข้อความเดิม แล้วสร้างเทรดผ่าน store แบบ synchronous ติดกัน
         // store.createTrade ตรวจซ้ำใน transaction เดียว ข้ามโปรเซสก็ปลอดภัย
@@ -746,7 +760,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             if (!created.ok) return { error: `❌ ${created.reason}` };
             return { offer: created.offer };
         })();
-        if (outcome.error) return interaction.reply({ content: outcome.error, ...EPHEMERAL });
+        if (outcome.error) return interaction.reply({ content: outcome.error, components: [backRow(user.id)], ...EPHEMERAL });
         // โพสต์สาธารณะให้คู่เทรดเห็นและกดยืนยัน ทั้งสองฝ่ายต้องกดเอง
         let posted = false;
         if (interaction.channel?.send) {
@@ -760,7 +774,7 @@ async function handleInteraction(interaction, forcedAction = '') {
             content: posted
                 ? `🔄 เสนอเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` — ทั้งคุณและ <@${target.id}> ต้องกดปุ่มยืนยันบนข้อความในห้อง การ์ดจึงจะสลับมือ`
                 : `🔄 สร้างรายการเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` แต่โพสต์ลงห้องไม่ได้ ให้คู่เทรดกดปุ่มยืนยันบนข้อความเทรด`,
-            ...EPHEMERAL
+            components: [backRow(user.id)], ...EPHEMERAL
         });
     }
 

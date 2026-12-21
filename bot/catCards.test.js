@@ -45,6 +45,15 @@ const textOf = seen => seen.map(p =>
     await CatCards.Handle(interaction);
     presses[id] = textOf(seen);
   }
+  // ปุ่มการ์ดรุ่นเก่าที่ไม่รู้จัก ต้องตอบพร้อมปุ่มกลับ ไม่เงียบจนหมดเวลา
+  const legacy = fake('cc_ปุ่มรุ่นเก่า');
+  await CatCards.Handle(legacy.interaction);
+  presses.legacy = textOf(legacy.seen);
+  presses.legacyButtons = JSON.stringify(legacy.seen).includes('cp:open:200000000000000001:cat');
+  // แผงเหรียญมีปุ่มกลับแผงการ์ดปลายทางตรงชื่อ
+  const coins = fake('cc_coins');
+  await CatCards.Handle(coins.interaction);
+  presses.coinsBackButton = JSON.stringify(coins.seen).includes('cp:open:200000000000000001:cat');
   const store = await CatCards.getSharedStore();
   console.log(JSON.stringify({
     status, presses,
@@ -69,6 +78,9 @@ function assertPressFlow(result, expectedDbPath) {
   assert.equal(result.dbPath, expectedDbPath);
   assert.equal(result.status.dbPath, expectedDbPath);
   assert.doesNotMatch(result.presses.cc_coins, /ปิดชั่วคราว|สะดุดชั่วคราว/);
+  assert.match(result.presses.legacy, /แผงการ์ดรุ่นเก่า/);
+  assert.equal(result.presses.legacyButtons, true, 'ปุ่มรุ่นเก่าต้องมีปุ่มกลับแผงการ์ด');
+  assert.equal(result.presses.coinsBackButton, true, 'แผงเหรียญต้องมีปุ่มกลับแผงการ์ด');
   assert.match(result.presses.cc_daily, /รับเหรียญฟรีวันนี้แล้ว \*\*\+180\*\*/);
   assert.equal(result.player.packsOpened, 1);
   // รับ 180 เปิดซอง 60 เหลือ 120 บวกโบนัสครบชุดถ้าซองแรกเก็บครบชุดเล็ก

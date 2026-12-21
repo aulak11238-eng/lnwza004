@@ -11,6 +11,7 @@ import type { Auth, User } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { bindCloudSessionToDiscord } from '../utils/cloudBinding';
+import { CloudTimeoutError, withCloudTimeout } from '../utils/cloudDraft';
 
 export {
   bindCloudSessionToDiscord,
@@ -88,6 +89,8 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  // หมดเวลาเป็นสาเหตุที่บอกผู้ใช้ตรง ๆ ได้อยู่แล้ว ไม่ห่อเป็น JSON ให้อ่านยาก
+  if (error instanceof CloudTimeoutError) throw error;
   const user = lastKnownUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -165,13 +168,17 @@ export async function getCurrentCloudUser(): Promise<User | null> {
     lastKnownUser = auth.currentUser;
     return auth.currentUser;
   }
-  return new Promise(resolve => {
-    const unsub = onAuthStateChanged(auth, user => {
-      unsub();
-      lastKnownUser = user;
-      resolve(user);
-    });
-  });
+  return withCloudTimeout(
+    new Promise<User | null>(resolve => {
+      const unsub = onAuthStateChanged(auth, user => {
+        unsub();
+        lastKnownUser = user;
+        resolve(user);
+      });
+    }),
+    10000,
+    'ตรวจเซสชันคลาวด์'
+  ).catch(() => null);
 }
 
 export async function signInWithGoogleCloud(discordId?: string): Promise<User> {
@@ -179,11 +186,17 @@ export async function signInWithGoogleCloud(discordId?: string): Promise<User> {
     loadAuth(),
     import('firebase/auth')
   ]);
-  const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+  const cred = await withCloudTimeout(
+    signInWithPopup(auth, new GoogleAuthProvider()),
+    90000,
+    'เชื่อมคลาวด์'
+  );
   lastKnownUser = cred.user;
   if (cred.user?.uid && cred.user.emailVerified) {
     if (discordId) bindCloudSessionToDiscord(discordId);
-    await syncUserProfile(cred.user, discordId);
+    // ซิงก์โปรไฟล์พลาดไม่ควรทำให้เชื่อมคลาวด์พังทั้งที่ล็อกอินสำเร็จ
+    // งานแบบร่างจะบอกสาเหตุของตัวเองถ้าเขียนไม่ได้จริง
+    await syncUserProfile(cred.user, discordId).catch(() => {});
   }
   return cred.user;
 }
@@ -345,7 +358,7 @@ export async function syncBlueprintToCloud(uidInput: string, bp: CloudBlueprint)
       loadDb(),
       import('firebase/firestore')
     ]);
-    await setDoc(doc(db, 'users', uid, 'blueprints', bpId), {
+    await withCloudTimeout(setDoc(doc(db, 'users', uid, 'blueprints', bpId), {
       ownerId: uid,
       name: String(bp.name || 'โครงสร้างเซิร์ฟ').trim().slice(0, 80) || 'โครงสร้างเซิร์ฟ',
       themeColor: safeHexColor(bp.themeColor, '#e12d84'),
@@ -355,7 +368,7 @@ export async function syncBlueprintToCloud(uidInput: string, bp: CloudBlueprint)
       roles: cleanRoles,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
-    });
+    }), 15000, 'บันทึกแบบร่างขึ้นคลาวด์');
     return bpId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -366,7 +379,11 @@ export async function fetchCloudBlueprints(uidInput: string): Promise<CloudBluep
   const uid = safeId(uidInput);
   if (!uid) return [];
   const auth = await loadAuth();
-  if (!auth.currentUser?.uid) return [];
+  if (!auth.currentUser?.uid) {
+    const err = new Error('cloud/not-signed-in') as Error & { code?: string };
+    err.code = 'cloud/not-signed-in';
+    throw err;
+  }
   const path = `users/${uid}/blueprints`;
   try {
     const [db, { collection, getDocs, limit, orderBy, query }] = await Promise.all([
@@ -378,7 +395,7 @@ export async function fetchCloudBlueprints(uidInput: string): Promise<CloudBluep
       orderBy('updatedAt', 'desc'),
       limit(20)
     );
-    const snap = await getDocs(q);
+    const snap = await withCloudTimeout(getDocs(q), 15000, 'โหลดแบบร่างจากคลาวด์');
     return snap.docs.map(d => {
       const data = d.data();
       return {
@@ -430,7 +447,7 @@ export async function syncEmbedDraftToCloud(uidInput: string, draft: CloudEmbedD
       loadDb(),
       import('firebase/firestore')
     ]);
-    await setDoc(doc(db, 'users', uid, 'embedDrafts', draftId), {
+    await withCloudTimeout(setDoc(doc(db, 'users', uid, 'embedDrafts', draftId), {
       ownerId: uid,
       title: String(draft.title || 'ดราฟต์การ์ดประกาศ').trim().slice(0, 100) || 'ดราฟต์การ์ดประกาศ',
       accent: safeHexColor(draft.accent, '#e12d84'),
@@ -438,7 +455,7 @@ export async function syncEmbedDraftToCloud(uidInput: string, draft: CloudEmbedD
       buttons: cleanButtons,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
-    });
+    }), 15000, 'บันทึกแบบการ์ดขึ้นคลาวด์');
     return draftId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -449,7 +466,11 @@ export async function fetchCloudEmbedDrafts(uidInput: string): Promise<CloudEmbe
   const uid = safeId(uidInput);
   if (!uid) return [];
   const auth = await loadAuth();
-  if (!auth.currentUser?.uid) return [];
+  if (!auth.currentUser?.uid) {
+    const err = new Error('cloud/not-signed-in') as Error & { code?: string };
+    err.code = 'cloud/not-signed-in';
+    throw err;
+  }
   const path = `users/${uid}/embedDrafts`;
   try {
     const [db, { collection, getDocs, limit, orderBy, query }] = await Promise.all([
@@ -461,7 +482,7 @@ export async function fetchCloudEmbedDrafts(uidInput: string): Promise<CloudEmbe
       orderBy('updatedAt', 'desc'),
       limit(20)
     );
-    const snap = await getDocs(q);
+    const snap = await withCloudTimeout(getDocs(q), 15000, 'โหลดแบบการ์ดจากคลาวด์');
     return snap.docs.map(d => {
       const data = d.data();
       return {

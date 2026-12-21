@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL } from '../utils/brand';
+import { displayLegacyTestName } from '../utils/displayNames';
 
 /* ------------------------------------------------------------------ types */
 
@@ -2191,7 +2192,7 @@ export function AiPage() {
                 className="min-w-0 flex-1 cursor-pointer px-1 py-1.5 text-left"
               >
                 <span className={`block truncate text-[13px] font-medium ${conv.id === activeConvId ? 'text-zinc-950 font-semibold' : 'text-zinc-200'}`}>
-                  {conv.title}
+                  {displayLegacyTestName(conv.title)}
                 </span>
                 {conv.updatedAt && (
                   <span className={`block text-xs ${conv.id === activeConvId ? 'text-zinc-600' : 'text-zinc-400'}`}>
@@ -2202,7 +2203,7 @@ export function AiPage() {
               <button
                 type="button"
                 onClick={() => void deleteConversation(conv)}
-                aria-label={`ลบบทสนทนา ${conv.title}`}
+                aria-label={`ลบบทสนทนา ${displayLegacyTestName(conv.title)}`}
                 className={`shrink-0 rounded-full px-2 py-1.5 text-xs font-semibold cursor-pointer ${
                   confirmDeleteId === conv.id
                     ? 'bg-rose-500 text-white'
@@ -2229,7 +2230,7 @@ export function AiPage() {
                 key={m.id || i}
                 className="flex items-start gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs leading-relaxed text-zinc-200"
               >
-                <span className="min-w-0 flex-1 break-words">{m.content}</span>
+                <span className="min-w-0 flex-1 break-words">{displayLegacyTestName(m.content)}</span>
                 {m.id && (
                   <button
                     type="button"

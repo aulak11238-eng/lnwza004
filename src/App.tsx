@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
+import { BRAND_AVATAR_URL } from './utils/brand';
 import { AppProvider, useApp } from './context/AppContext';
 import { LangProvider, useLang } from './context/LangContext';
 import { TopBar } from './components/TopBar';
@@ -52,7 +53,7 @@ function PageLoading() {
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 sm:py-10" role="status" aria-label="กำลังโหลดหน้า">
       <div className="flex items-center gap-3">
-        <img src="/brand/meovv-avatar.svg" alt="" width={40} height={40} className="h-10 w-10 rounded-2xl animate-pulse" />
+        <img src={BRAND_AVATAR_URL} alt="" width={40} height={40} className="h-10 w-10 rounded-2xl animate-pulse" />
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-white">meovvverse</p>
           <p className="text-xs text-zinc-400">กำลังเปิดหน้านี้ให้…</p>

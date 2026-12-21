@@ -20,7 +20,8 @@ const {
     AttachmentBuilder,
     ModalBuilder,
     TextInputBuilder,
-    TextInputStyle
+    TextInputStyle,
+    AuditLogEvent
 } = require('discord.js');
 const config = require('./config.js');
 const Shop = require('./XM_SYSTEM/Shop');
@@ -368,8 +369,8 @@ async function scanPanelMessages(channel, botUserId, markers) {
 }
 
 
-// รูปการ์ดประกาศจาก /studio: ต้นฉบับแบนเนอร์เป็น SVG ซึ่ง Discord
-// ไม่แสดงใน embed จึงแปลง/อ่านเป็นไฟล์ภาพจริงแล้วแนบไปกับข้อความเสมอ
+// รูปการ์ดประกาศจาก /studio: แบนเนอร์สำเร็จรูปชี้ไปรูปแจกฟรีที่ตรวจสิทธิ์แล้ว
+// ดาวน์โหลดมาตรวจเป็นไฟล์ภาพจริงแล้วแนบไปกับข้อความเสมอ
 // ตรวจชนิดจากเนื้อไฟล์และขนาดก่อนแนบ รูปใช้ไม่ได้ส่งข้อความอย่างเดียว
 // พร้อมบอกเหตุผลภาษาคน ไม่ปล่อยการ์ดเงียบ ๆ โดยไม่มีรูปและไม่มีคำอธิบาย
 async function resolveStudioEmbedImage(rawUrl, index = 0) {
@@ -391,10 +392,6 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         };
     };
     try {
-        if (classified.kind === 'banner-png') {
-            if (!bannersApi?.renderBannerPng) return { file: null, imageRef: '', fallbackTh };
-            return attach(bannersApi.renderBannerPng(classified.bannerId, 1200, 400));
-        }
         if (classified.kind === 'local-file') {
             const publicDir = path.join(__dirname, '..', 'public');
             const filePath = path.resolve(publicDir, `.${classified.localPath}`);
@@ -2252,7 +2249,8 @@ function buildClient(withMembersIntent = true) {
                 position: ch.rawPosition ?? 0,
                 overwriteRoleIds: ch.permissionOverwrites?.cache
                     ? [...ch.permissionOverwrites.cache.keys()].filter(id => roleIds.has(id))
-                    : []
+                    : [],
+                hasBotOverwrite: roomHasBotOverwrite(ch, client.user?.id || '')
             })),
             roles: [...roleCol.values()].filter(Boolean).map(r => ({
                 id: r.id,
@@ -2261,7 +2259,8 @@ function buildClient(withMembersIntent = true) {
                 permissions: r.permissions.bitfield.toString(),
                 managed: Boolean(r.managed),
                 memberCount: membersKnown ? r.members.size : null,
-                color: r.hexColor
+                color: r.hexColor,
+                mentionable: Boolean(r.mentionable)
             })),
             settings: loadGuildSettings(guild.id),
             setupRoomIds: loadBotLocalSettings(guild.id).setupRoomIds || {}
@@ -2354,6 +2353,20 @@ function buildClient(withMembersIntent = true) {
             snapshot,
             kind,
             actor: actor ? { ...actor, canManageGuild: true } : null,
+            renameItem: async (item) => {
+                const reason = 'meovv เปลี่ยนชื่อเก่าเป็นชื่อใช้งานจริง';
+                if (item.kind === 'role') {
+                    const role = guild.roles.cache.get(item.id)
+                        || await guild.roles.fetch(item.id).catch(() => null);
+                    if (!role) { const err = new Error('Unknown Role'); err.code = 10011; throw err; }
+                    await role.setName(item.toName, reason);
+                    return;
+                }
+                const channel = guild.channels.cache.get(item.id)
+                    || await guild.channels.fetch(item.id).catch(() => null);
+                if (!channel) { const err = new Error('Unknown Channel'); err.code = 10003; throw err; }
+                await channel.setName(item.toName, reason);
+            },
             createItem: async (item) => {
                 const reason = `meovv สร้างห้อง/ยศใช้งานโดย ${actor?.tag || 'แอดมินเซิร์ฟเวอร์'}`;
                 if (item.kind === 'role') {
@@ -2369,6 +2382,93 @@ function buildClient(withMembersIntent = true) {
             },
             audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry, { alertOnly }) : null
         });
+    }
+
+    // เปลี่ยนชื่อห้อง/ยศชื่อเก่าที่พิสูจน์ได้ว่าเป็นของระบบให้เป็นชื่อใช้งาน
+    // เรียกตอนตั้งค่าทั้งหมด ตอนวางแผง และตอนสร้างห้อง/ยศใช้งาน
+    // ไม่มีชื่อเก่าในแคชก็จบเลย ไม่ดึงข้อมูลเพิ่มให้ช้า
+    // หลักฐานเพิ่มจากชั้นบอท: บันทึกการสร้างว่าบอทเป็นคนสร้าง และประวัติห้อง
+    // ห้อง/ยศที่คนสร้างเองพิสูจน์ไม่ได้ ไม่แตะเลย เปลี่ยนชื่อไม่ลบข้อความ
+    // หรือคนถือยศ และไม่บันทึกแอดมินจากตรงนี้กันวงวนกับห้องแจ้งเตือน
+    const legacyRenameLocks = new Map();
+    function renameLegacySystemNames(guild) {
+        const lockKey = String(guild?.id || '');
+        if (!lockKey) return Promise.resolve({ renamed: [], skipped: [], errors: [] });
+        const previous = legacyRenameLocks.get(lockKey) || Promise.resolve();
+        const run = previous.catch(() => null)
+            .then(() => renameLegacySystemNamesInner(guild));
+        legacyRenameLocks.set(lockKey, run);
+        run.finally(() => {
+            if (legacyRenameLocks.get(lockKey) === run) legacyRenameLocks.delete(lockKey);
+        }).catch(() => null);
+        return run;
+    }
+    async function renameLegacySystemNamesInner(guild) {
+        const empty = { renamed: [], skipped: [], errors: [] };
+        const api = await cleanupApi();
+        if (!api?.planLegacyNameRenames || !guild?.channels?.cache) return empty;
+        const hasLegacy = [...guild.channels.cache.values()]
+            .some(c => c.name === api.LEGACY_TEST_CHANNEL_NAME)
+            || [...guild.roles.cache.values()]
+                .some(r => r.name === api.LEGACY_TEST_ROLE_NAME);
+        if (!hasLegacy) return empty;
+        const snapshot = await buildCleanupSnapshot(guild, { countMembers: false });
+        // ประวัติห้องชื่อเก่า: มีแผง/ข้อความของบอทไหม มีข้อความคนไหม
+        for (const entry of snapshot.channels) {
+            if (entry.name !== api.LEGACY_TEST_CHANNEL_NAME) continue;
+            const room = guild.channels.cache.get(entry.id);
+            if (!room?.isTextBased?.()) continue;
+            const evidence = await setupRoomEvidence(room, []).catch(() => null);
+            if (evidence) {
+                entry.hasBotPanel = evidence.hasBotPanel;
+                entry.hasHumanMessage = evidence.hasHumanMessage;
+                entry.historyKnown = evidence.historyKnown;
+                entry.scanned = evidence.scanned;
+            }
+        }
+        // บันทึกการสร้างของ Discord: บอทเป็นคนสร้างชิ้นนั้นเองไหม
+        // อ่านบันทึกไม่ได้ (ไม่มีสิทธิ์ดูบันทึก) ก็ใช้หลักฐานอื่นต่อ ไม่พังทั้งงาน
+        if (typeof guild.fetchAuditLogs === 'function') {
+            for (const [type, list] of [
+                [AuditLogEvent.ChannelCreate, snapshot.channels],
+                [AuditLogEvent.RoleCreate, snapshot.roles]
+            ]) {
+                const logs = await guild.fetchAuditLogs({ type, limit: 100 }).catch(() => null);
+                if (!logs?.entries) continue;
+                for (const entry of logs.entries.values()) {
+                    if (String(entry.executorId || '') !== String(client.user?.id || '')) continue;
+                    const target = list.find(item => String(item.id) === String(entry.targetId || ''));
+                    if (target) target.createdByBot = true;
+                }
+            }
+        }
+        const plan = api.planLegacyNameRenames(snapshot);
+        const out = await api.executeLegacyNameRenames(plan, {
+            renameItem: async (item) => {
+                const reason = 'meovv เปลี่ยนชื่อเก่าเป็นชื่อใช้งานจริง';
+                if (item.kind === 'role') {
+                    const role = guild.roles.cache.get(item.id)
+                        || await guild.roles.fetch(item.id).catch(() => null);
+                    if (!role) { const err = new Error('Unknown Role'); err.code = 10011; throw err; }
+                    await role.setName(item.toName, reason);
+                    return;
+                }
+                const channel = guild.channels.cache.get(item.id)
+                    || await guild.channels.fetch(item.id).catch(() => null);
+                if (!channel) { const err = new Error('Unknown Channel'); err.code = 10003; throw err; }
+                await channel.setName(item.toName, reason);
+            }
+        });
+        const lineOf = item => item.kind === 'role'
+            ? `ยศ <@&${item.id}> เปลี่ยนชื่อเป็น "${item.toName}" แล้ว คนถือยศอยู่ครบ`
+            : `ห้อง <#${item.id}> เปลี่ยนชื่อเป็น "${item.toName}" แล้ว ข้อความในห้องอยู่ครบ`;
+        return {
+            renamed: out.renamed.map(lineOf),
+            skipped: out.skipped.map(item =>
+                `${item.kind === 'role' ? 'ยศ' : 'ห้อง'} "${item.name}" เก็บชื่อเดิมไว้: ${item.reasonTh}`),
+            errors: out.errors.map(item =>
+                `${item.kind === 'role' ? 'ยศ' : 'ห้อง'} "${item.fromName}" เปลี่ยนชื่อไม่ได้: ${item.error}`)
+        };
     }
 
     async function cleanupPanelPayload(interaction) {
@@ -2523,7 +2623,9 @@ function buildClient(withMembersIntent = true) {
             const note = !out.ok ? `❌ ${out.error}`
                 : out.created
                     ? (kind === 'role' ? `✅ สร้างยศใช้งาน <@&${out.resource.id}> แล้ว ลองลบจากปุ่มด้านล่างได้เลย` : `✅ สร้างห้องใช้งาน <#${out.resource.id}> แล้ว ลองลบจากปุ่มด้านล่างได้เลย`)
-                    : (kind === 'role' ? `ยศใช้งาน <@&${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ` : `ห้องใช้งาน <#${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ`);
+                    : out.renamed
+                        ? (kind === 'role' ? `เปลี่ยนชื่อยศเก่าเป็นยศใช้งาน <@&${out.resource.id}> ให้แล้ว คนถือยศอยู่ครบ ไม่สร้างซ้ำ` : `เปลี่ยนชื่อห้องเก่าเป็นห้องใช้งาน <#${out.resource.id}> ให้แล้ว ข้อความในห้องอยู่ครบ ไม่สร้างซ้ำ`)
+                        : (kind === 'role' ? `ยศใช้งาน <@&${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ` : `ห้องใช้งาน <#${out.resource.id}> มีอยู่แล้ว ไม่สร้างซ้ำ`);
             payload.embeds[0].setDescription(`${note}\n\n${payload.embeds[0].data.description}`);
             await interaction.editReply(payload);
             return true;
@@ -2849,16 +2951,34 @@ function buildClient(withMembersIntent = true) {
         if (!interaction.deferred && !interaction.replied) {
             await interaction.deferUpdate().catch(() => null);
         }
-        const payload = await controlPanelPayload(interaction, systemId);
-        const updatePayload = controlPanelApi.panelUpdatePayload(payload);
-        return interaction.deferred
-            ? interaction.editReply(updatePayload)
-            : interaction.update(updatePayload);
+        try {
+            const payload = await controlPanelPayload(interaction, systemId);
+            const updatePayload = controlPanelApi.panelUpdatePayload(payload);
+            return interaction.deferred
+                ? await interaction.editReply(updatePayload)
+                : await interaction.update(updatePayload);
+        } catch (err) {
+            // วาดแผงปลายทางไม่สำเร็จ ปุ่มกลับต้องไม่ค้างหมดเวลาเงียบ ๆ
+            // บอกสาเหตุสั้น ๆ พร้อมปุ่มกลับแผงหลักให้กดลองใหม่ได้เลย
+            console.error(`[ControlPanel] เปิดแผง ${systemId || 'หลัก'} ไม่สำเร็จ: ${err.message}`);
+            const fallback = {
+                content: 'เปิดแผงนี้ไม่สำเร็จชั่วคราว กดปุ่มกลับแผงหลักแล้วลองอีกครั้งได้เลย',
+                components: [new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId(`cp:home:${interaction.user.id}:`)
+                        .setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                )],
+                flags: MessageFlags.Ephemeral
+            };
+            if (interaction.deferred || interaction.replied) {
+                return interaction.followUp(fallback).catch(() => null);
+            }
+            return interaction.reply(fallback).catch(() => null);
+        }
     }
 
     
-// รูปการ์ดประกาศจาก /studio: ต้นฉบับแบนเนอร์เป็น SVG ซึ่ง Discord
-// ไม่แสดงใน embed จึงแปลง/อ่านเป็นไฟล์ภาพจริงแล้วแนบไปกับข้อความเสมอ
+// รูปการ์ดประกาศจาก /studio: แบนเนอร์สำเร็จรูปชี้ไปรูปแจกฟรีที่ตรวจสิทธิ์แล้ว
+// ดาวน์โหลดมาตรวจเป็นไฟล์ภาพจริงแล้วแนบไปกับข้อความเสมอ
 // ตรวจชนิดจากเนื้อไฟล์และขนาดก่อนแนบ รูปใช้ไม่ได้ส่งข้อความอย่างเดียว
 // พร้อมบอกเหตุผลภาษาคน ไม่ปล่อยการ์ดเงียบ ๆ โดยไม่มีรูปและไม่มีคำอธิบาย
 async function resolveStudioEmbedImage(rawUrl, index = 0) {
@@ -2880,10 +3000,6 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         };
     };
     try {
-        if (classified.kind === 'banner-png') {
-            if (!bannersApi?.renderBannerPng) return { file: null, imageRef: '', fallbackTh };
-            return attach(bannersApi.renderBannerPng(classified.bannerId, 1200, 400));
-        }
         if (classified.kind === 'local-file') {
             const publicDir = path.join(__dirname, '..', 'public');
             const filePath = path.resolve(publicDir, `.${classified.localPath}`);
@@ -2918,9 +3034,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 // วางแผงแบบไม่ซ้อน: เจอแผงเดิมของบอทแก้ข้อความเดิมให้เป็นปัจจุบันเสมอ
     // และลบแผงซ้ำของบอทเองทิ้ง คืน true เมื่อโพสต์ใหม่จริง
     async function postPanelIfMissing(channel, marker, payload, opts = {}) {
+        // วางแผงเมื่อไร เปลี่ยนชื่อห้อง/ยศชื่อเก่าที่พิสูจน์ได้ว่าเป็นของ
+        // ระบบให้ก่อนเลย ไม่มีชื่อเก่าก็ผ่านทันทีไม่ช้า
+        const renamedLegacy = channel?.guild
+            ? await renameLegacySystemNames(channel.guild).catch(() => null)
+            : null;
         // คืนผลเต็ม ผู้เรียกจะได้รู้ว่าโพสต์ใหม่ แก้ใบเดิม ลบตัวซ้ำไปกี่ใบ
         // หรือวางไม่ได้เพราะอะไร ไม่ใช่รู้แค่จริง/เท็จแล้วเดาต่อเอง
-        return postOrUpdatePanelMessage(channel, client.user.id, marker, payload, opts);
+        const result = await postOrUpdatePanelMessage(channel, client.user.id, marker, payload, opts);
+        return renamedLegacy?.renamed?.length
+            ? { ...result, renamedLegacy: renamedLegacy.renamed }
+            : result;
     }
 
     // ข้อความสรุปผลตั้งค่าทั้งเซิร์ฟ: ขั้นที่พังบอกชื่อขั้นกับเหตุผลตรง ๆ
@@ -2933,6 +3057,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             ? autoSetupApi.groupSetupErrors(rawErrors) : rawErrors;
         const kept = Array.isArray(result?.keptDuplicates) ? result.keptDuplicates : [];
         const removed = Array.isArray(result?.removedDuplicates) ? result.removedDuplicates : [];
+        const renamedLegacy = Array.isArray(result?.renamedLegacy) ? result.renamedLegacy : [];
+        const renamedText = renamedLegacy.length
+            ? `\nเปลี่ยนชื่อเก่าเป็นชื่อใช้งานจริงแล้ว:\n${renamedLegacy.map(line => `• ${line}`).join('\n')}`
+            : '';
         // บอกห้องหลักที่เก็บไว้ทุกครั้ง เจ้าของจะได้รู้ว่าสมาชิกต้องกด
         // แผงห้องไหน และห้องซ้ำแต่ละห้องเก็บไว้เพราะอะไร ไม่ใช่ตัวเลขรวม
         const removedText = removed.length
@@ -2941,9 +3069,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const keptText = kept.length
             ? `\nห้องชื่อซ้ำที่ยังเก็บไว้:\n${kept.map(line => `• ${line}`).join('\n')}\nห้องที่มีข้อความของสมาชิกจะไม่ถูกลบเอง แผงซ้ำของบอทในห้องเหล่านั้นเก็บออกให้แล้ว ถ้าจะลบห้องให้ใช้ปุ่มลบห้องในแผงหลักและยืนยันเอง`
             : '';
-        if (!errors.length) return `${doneText}${removedText}${keptText}`;
+        if (!errors.length) return `${doneText}${renamedText}${removedText}${keptText}`;
         const lines = errors.map(e => `• ${e.labelTh}: ${e.error}`);
-        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${removedText}${keptText}`;
+        return `⚠️ ตั้งค่าให้แล้วเกือบครบ เหลือขั้นที่ยังทำไม่ได้ ${errors.length} ขั้น\n${lines.join('\n')}\nแก้ตามที่บอกแล้วกดปุ่มเดิมอีกครั้ง ระบบใช้ห้องและแผงเดิม ไม่สร้างซ้ำ${renamedText}${removedText}${keptText}`;
     }
 
     // ปุ่มแก้สิทธิ์ใต้ข้อความสรุปตั้งค่า: ขาดสิทธิ์จริงมีปุ่มเติมสิทธิ์
@@ -3184,6 +3312,93 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return room.delete('meovv เก็บกวาดห้องซ้ำที่ระบบสร้างเอง').then(() => true).catch(() => false);
     }
 
+    // เก็บกวาดห้องระบบซ้ำทุกชนิดในคราวเดียว รวมห้องที่แบบปัจจุบันไม่ได้
+    // สร้างตอนเริ่ม (เช่น ห้องตั๋ว/การ์ดของแบบชุมชน) เดิมห้องกลุ่มนี้ไม่มี
+    // ใครตัดสินเลยค้างเป็นสองห้องตลอด ห้องหลักตัดสินด้วยกฎคงที่ใน
+    // lib/guildCleanup.js ห้องว่างที่พิสูจน์ได้ลบ ห้องมีข้อความคนเก็บห้อง
+    // ลบเฉพาะแผงซ้ำ ห้องพิสูจน์ไม่ได้ไม่แตะ ตั๋วส่วนตัวไม่เข้าแผน
+    // protectIds คือห้องที่เพิ่งวางแผงไป ห้ามลบหรือถอดแผงในรอบเดียวกัน
+    async function sweepDuplicateSetupRooms(guild, { keys = null, protectIds = [] } = {}) {
+        const empty = { removed: [], kept: [] };
+        await Promise.all([guildCleanupReady, discordSyncReady, autoSetupReady, onboardingReady]);
+        if (!guildCleanupApi?.planDuplicateSetupRoomSweep || !guild?.channels?.cache) return empty;
+        const wantedKeys = Array.isArray(keys) && keys.length ? new Set(keys) : null;
+        const protectedIds = new Set(protectIds.map(String));
+        const storedRoomIds = loadBotLocalSettings(guild.id).setupRoomIds || {};
+        const channels = [];
+        for (const c of guild.channels.cache.values()) {
+            if (c.type !== ChannelType.GuildText && c.type !== ChannelType.GuildAnnouncement) continue;
+            if (/^ticket-/i.test(String(c.name || ''))) continue;
+            const key = onboardingApi?.setupRoomKeyFromChannel
+                ? onboardingApi.setupRoomKeyFromChannel(c)
+                : (autoSetupApi?.setupRoomKeyFromDecoratedName
+                    ? autoSetupApi.setupRoomKeyFromDecoratedName(c.name || '') : '');
+            const base = {
+                id: c.id, name: c.name, type: c.type, topic: c.topic || '',
+                parentId: c.parentId || '', position: c.rawPosition ?? 0,
+                hasBotOverwrite: roomHasBotOverwrite(c, client.user?.id || ''),
+                botCanSee: botCanSeeRoom(c, client.user?.id || '')
+            };
+            if (key && (!wantedKeys || wantedKeys.has(key)) && c.isTextBased?.()) {
+                const markers = discordSyncApi?.SETUP_ROOM_STANDARD?.[key]?.panelMarkers || [];
+                channels.push({ ...base, ...(await setupRoomEvidence(c, [...markers])) });
+            } else {
+                channels.push(base);
+            }
+        }
+        const plan = guildCleanupApi.planDuplicateSetupRoomSweep({
+            guildId: guild.id,
+            bot: { id: client.user?.id || '' },
+            channels,
+            setupRoomIds: storedRoomIds
+        });
+        const removed = [];
+        const kept = [];
+        const seenKept = new Set();
+        const pushKept = (id, line) => {
+            if (seenKept.has(String(id))) return;
+            seenKept.add(String(id));
+            kept.push(line);
+        };
+        for (const action of plan.actions) {
+            if (wantedKeys && !wantedKeys.has(action.key)) continue;
+            const room = guild.channels.cache.get(action.id);
+            const keeperMention = action.keeperId ? `<#${action.keeperId}>` : '';
+            if (!room) continue;
+            if (protectedIds.has(String(action.id))) {
+                pushKept(action.id,
+                    `<#${action.id}> เป็นห้องที่เพิ่งวางแผงไป เก็บไว้ก่อน ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+                continue;
+            }
+            const standard = discordSyncApi?.SETUP_ROOM_STANDARD?.[action.key] || null;
+            if (action.action === 'delete_room') {
+                // ตรวจซ้ำอีกชั้นก่อนลบจริง ไม่เชื่อแผนอย่างเดียว
+                const deleted = await cleanupDuplicateSetupRoom(room, {
+                    key: action.key,
+                    standardNames: [...(standard?.names || [])],
+                    standardTopics: [...(standard?.topics || [])],
+                    storedId: storedRoomIds[action.key] || ''
+                }).catch(() => false);
+                if (deleted) {
+                    removed.push(
+                        `ห้อง ${action.name} เป็นห้องซ้ำที่ระบบสร้างเองและว่างจริง ลบแล้ว ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+                } else {
+                    pushKept(action.id,
+                        `<#${action.id}> เก็บห้องไว้ ลบเฉพาะแผงซ้ำของบอท ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+                }
+            } else if (action.action === 'delete_panel_only') {
+                await removeBotPanelMessages(room, client.user.id, [...(standard?.panelMarkers || [])])
+                    .catch(() => 0);
+                pushKept(action.id,
+                    `<#${action.id}> ${action.reasonTh} ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+            } else {
+                pushKept(action.id,
+                    `<#${action.id}> ${action.reasonTh} ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
+            }
+        }
+        return { removed, kept };
+    }
+
     // สร้างห้องตามแผนตัวติดตั้งแบบไม่ซ้ำ: ใช้ห้องเดิมก่อนเสมอ หัวข้อไทยล้วน
     // ตัวตนห้องเก็บจากรหัสห้องที่บันทึกไว้เอง ไม่โชว์รหัสระบบให้สมาชิกเห็น
     // ล็อกต่อเซิร์ฟเวอร์+ห้อง กันกดตั้งค่าพร้อมกันสองทางแล้วสร้างห้องซ้ำ
@@ -3260,6 +3475,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
     async function ensureSetupRoomInner(guild, { key, name, visibility, topic, type = 'text' }, memberRole, staffRole) {
         await Promise.all([onboardingReady, discordSyncReady, autoSetupReady, panelDedupeReady]);
+        // ทางตั้งค่าทุกทาง (ตั้งค่าทั้งหมด ปลดล็อกแพ็ก ห้องแจ้งเตือน)
+        // เปลี่ยนชื่อเก่าที่พิสูจน์ได้ว่าเป็นของระบบก่อนเสมอ
+        await renameLegacySystemNames(guild).catch(() => null);
         const wantType = type === 'voice' ? ChannelType.GuildVoice : ChannelType.GuildText;
         const storedIds = loadBotLocalSettings(guild.id).setupRoomIds || {};
         const standard = discordSyncApi?.SETUP_ROOM_STANDARD?.[key] || null;
@@ -3515,6 +3733,13 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 error: permissionDiag.fixTh.split('\n').find(line => line.includes('ลากยศบอท')) || permissionDiag.fixTh
             });
         }
+        // ชื่อเก่าของห้อง/ยศระบบเปลี่ยนเป็นชื่อใช้งานจริงก่อนตั้งค่าต่อ
+        // ของที่พิสูจน์ไม่ได้ว่าเป็นของระบบเก็บไว้และบอกเหตุผลในสรุป
+        const legacyRename = await step('เปลี่ยนชื่อห้อง/ยศชื่อเก่า',
+            () => renameLegacySystemNames(guild)) || { renamed: [], skipped: [], errors: [] };
+        for (const line of legacyRename.errors) {
+            errors.push({ labelTh: 'เปลี่ยนชื่อเก่า', error: line });
+        }
         const findRole = (id, name) => guild.roles.cache.get(id) || guild.roles.cache.find(r => r.name === name && !r.managed);
         let createdCount = 0;
         const makeRole = async (id, name, color, perms) => {
@@ -3710,9 +3935,27 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // ห้องที่มีข้อความคนหรือพิสูจน์ไม่ได้จะไม่ถูกลบเองเด็ดขาด
         // ใช้รายงานจากตัวติดตั้งที่รู้เหตุผลรายห้องและห้องหลักที่เก็บไว้
         // เดิมสแกนชื่อมาตรฐานเป๊ะอย่างเดียว ห้องชื่อแต่งที่ซ้ำเลยไม่ถูกบอก
+        // เก็บกวาดห้องซ้ำทุกชนิดอีกรอบ รวมห้องที่แบบนี้ไม่ได้สร้างตอนเริ่ม
+        // ห้องหลักที่เพิ่งวางแผงไปปกป้องไว้ ไม่ลบหรือถอดแผงในรอบเดียวกัน
+        const sweepOut = await step('เก็บกวาดห้องซ้ำ',
+            () => sweepDuplicateSetupRooms(guild, {
+                protectIds: Object.values(rooms).filter(Boolean).map(room => room.id)
+            })) || { removed: [], kept: [] };
         const duplicateReports = takeSetupDuplicateReports(guild.id);
         const keptDuplicates = [...duplicateReports.kept];
         const removedDuplicates = [...duplicateReports.removed];
+        for (const line of sweepOut.removed) {
+            if (!removedDuplicates.includes(line)) removedDuplicates.push(line);
+        }
+        for (const line of sweepOut.kept) {
+            const mention = line.match(/<#\d+>/)?.[0] || '';
+            if (!mention || !keptDuplicates.some(existing => existing.includes(mention))) {
+                keptDuplicates.push(line);
+            }
+        }
+        for (const line of legacyRename.skipped) {
+            if (!keptDuplicates.includes(line)) keptDuplicates.push(line);
+        }
         for (const [key, room] of Object.entries(rooms)) {
             if (!room) continue;
             const standard = discordSyncApi?.SETUP_ROOM_STANDARD?.[key];
@@ -3742,7 +3985,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 ? `https://discord.com/oauth2/authorize?client_id=${client.user.id}&permissions=${invitePermissions}&scope=bot%20applications.commands&guild_id=${guild.id}&disable_guild_select=true`
                 : ''
         };
-        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates, permissionFix };
+        return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates, renamedLegacy: legacyRename.renamed, permissionFix };
     }
 
     async function handleControlPanel(interaction) {
@@ -3841,7 +4084,19 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             return true;
         }
         const intent = controlPanelApi.parseIntent(id);
-        if (!intent) return true;
+        if (!intent) {
+            // ปุ่มแผงรุ่นเก่าที่ระบบไม่รู้จักแล้ว ตอบพร้อมปุ่มกลับเสมอ
+            // เดิมกลืนเงียบ Discord เลยโชว์ว่ากดแล้วหมดเวลา
+            await interaction.reply({
+                content: 'ปุ่มนี้เป็นแผงรุ่นเก่า ใช้ต่อไม่ได้แล้ว กดกลับแผงหลักเพื่อใช้ปุ่มรุ่นปัจจุบันได้เลย',
+                components: [new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId(`cp:home:${interaction.user.id}:`)
+                        .setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                )],
+                flags: MessageFlags.Ephemeral
+            }).catch(() => null);
+            return true;
+        }
         const adminSystems = new Set(['verify', 'guard', 'settings']);
         if ((intent.kind === 'setup' || adminSystems.has(intent.systemId)) && !canManageGuildPanel(interaction)) {
             await interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
@@ -3858,7 +4113,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         if (intent.kind === 'pick') {
             // เมนูเลือกหมวดบนแผงหลัก ค่าต้องเป็นระบบจริงและผ่านสิทธิ์แอดมินก่อน
             const systemId = String(interaction.values?.[0] || '');
-            if (!controlPanelApi.SYSTEM_BY_ID[systemId]) return true;
+            if (!controlPanelApi.SYSTEM_BY_ID[systemId]) {
+                await interaction.reply({
+                    content: 'เมนูนี้เป็นแผงรุ่นเก่า ใช้ต่อไม่ได้แล้ว กดกลับแผงหลักเพื่อใช้เมนูรุ่นปัจจุบันได้เลย',
+                    components: [new ActionRowBuilder().addComponents(
+                        new ButtonBuilder().setCustomId(`cp:home:${interaction.user.id}:`)
+                            .setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary)
+                    )],
+                    flags: MessageFlags.Ephemeral
+                }).catch(() => null);
+                return true;
+            }
             if (adminSystems.has(systemId) && !canManageGuildPanel(interaction)) {
                 await interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
                 return true;
@@ -3947,6 +4212,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             let result = null;
             let targetChannel = interaction.channel;
             let panelLabelTh = '';
+            // วางแผงเมื่อไร เปลี่ยนชื่อเก่าที่พิสูจน์ได้ว่าเป็นของระบบก่อน
+            const legacyRename = await renameLegacySystemNames(interaction.guild)
+                .catch(() => ({ renamed: [], skipped: [], errors: [] }));
             try {
                 if (key === 'shop.post_panel') {
                     panelLabelTh = 'แผงร้าน';
@@ -4008,7 +4276,22 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const removedTh = result?.removedDuplicates
                 ? ` และลบแผงซ้ำของบอทออก ${result.removedDuplicates} ใบ` : '';
             const noteTh = result?.noteTh ? `\n${result.noteTh}` : '';
-            await interaction.editReply(`${doneTh}${removedTh}${noteTh}`);
+            // วางแผงเสร็จแล้วเก็บกวาดห้องซ้ำชนิดเดียวกัน ห้องที่เพิ่งวางแผง
+            // ปกป้องไว้ ห้องมีข้อความคนเก็บห้องลบเฉพาะแผงซ้ำ
+            const sweepKey = key === 'shop.post_panel' ? 'shop'
+                : key === 'ticket.post_panel' ? 'ticket' : 'verify';
+            const sweepOut = await sweepDuplicateSetupRooms(interaction.guild, {
+                keys: [sweepKey],
+                protectIds: targetChannel?.id ? [targetChannel.id] : []
+            }).catch(() => ({ removed: [], kept: [] }));
+            const renameLines = [...legacyRename.renamed, ...(result?.renamedLegacy || [])];
+            const extraLines = [...new Set([
+                ...renameLines, ...legacyRename.skipped, ...legacyRename.errors,
+                ...sweepOut.removed, ...sweepOut.kept
+            ])];
+            const extraTh = extraLines.length
+                ? `\n${extraLines.map(line => `• ${line}`).join('\n')}` : '';
+            await interaction.editReply(`${doneTh}${removedTh}${noteTh}${extraTh}`);
         } else if (key === 'shop.set_phone' || key === 'settings.money') {
             await interaction.showModal(new ModalBuilder().setCustomId('cp_modal:phone').setTitle('ตั้งเบอร์รับเงิน')
                 .addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder()

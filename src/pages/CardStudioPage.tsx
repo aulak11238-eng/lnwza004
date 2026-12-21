@@ -20,9 +20,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
+import { BANNER_IMAGE_KEYS, freeImageUrl } from '../../lib/freeImages.js';
 import { uploadImageFile } from '../utils/imageUpload';
 import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import { parseDiscordEmbedJson } from '../utils/embedJson';
+import { displayLegacyTestName } from '../utils/displayNames';
 import {
   fetchCloudEmbedDrafts,
   getCloudBoundDiscordId,
@@ -33,6 +35,7 @@ import {
 } from '../lib/firebase';
 import type { User } from 'firebase/auth';
 import type { CommunityTemplate, GifAsset, ScheduledEmbed } from '../types';
+import { cloudErrorTh, createInFlightGuard, stableDraftId } from '../utils/cloudDraft';
 
 interface EmbedField {
   name: string;
@@ -72,12 +75,12 @@ const DRAFT_KEY = 'meovv_card_draft_v1';
 const PRESETS_KEY = 'meovv_card_presets_v1';
 
 const BANNER_PRESETS = [
-  { id: 'cosmos', label: 'Cosmos', url: '/banner/cosmos.svg' },
-  { id: 'aurora', label: 'Aurora', url: '/banner/aurora.svg' },
-  { id: 'grid', label: 'Cyber Grid', url: '/banner/grid.svg' },
-  { id: 'nebula', label: 'Nebula', url: '/banner/nebula.svg' },
-  { id: 'paw', label: 'meovv Paw', url: '/banner/paw.svg' },
-  { id: 'glow', label: 'Minimal Glow', url: '/banner/glow.svg' }
+  { id: 'cosmos', label: 'กาแล็กซีกังหัน', url: freeImageUrl(BANNER_IMAGE_KEYS.cosmos, 1200, 400) },
+  { id: 'aurora', label: 'แสงเหนือ', url: freeImageUrl(BANNER_IMAGE_KEYS.aurora, 1200, 400) },
+  { id: 'grid', label: 'ห้องเกมแสงนีออน', url: freeImageUrl(BANNER_IMAGE_KEYS.grid, 1200, 400) },
+  { id: 'nebula', label: 'ดาวและเนบิวลา', url: freeImageUrl(BANNER_IMAGE_KEYS.nebula, 1200, 400) },
+  { id: 'paw', label: 'แมวแสงนีออน', url: freeImageUrl(BANNER_IMAGE_KEYS.paw, 1200, 400) },
+  { id: 'glow', label: 'กาแล็กซีเรืองแสง', url: freeImageUrl(BANNER_IMAGE_KEYS.glow, 1200, 400) }
 ];
 
 function normalizeButtons(raw: unknown): EmbedButton[] {
@@ -234,7 +237,7 @@ const STARTER_DRAFTS: { id: string; label: string; draft: CardDraft }[] = [
       description: 'เลือกสินค้าในห้องสินค้า กดปุ่มเปิดตั๋ว แล้วทีมงานจะดูแลจนส่งมอบเรียบร้อย',
       color: '#e12d84',
       footer: 'ขอบคุณที่อุดหนุนร้านของเรา',
-      imageUrl: '/banner/cosmos.svg',
+      imageUrl: freeImageUrl(BANNER_IMAGE_KEYS.cosmos, 1200, 400),
       fields: [
         { name: 'เวลาทำการ', value: 'ทุกวัน 09.00–23.00 น.', inline: true },
         { name: 'ช่องทางชำระ', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
@@ -252,7 +255,7 @@ const STARTER_DRAFTS: { id: string; label: string; draft: CardDraft }[] = [
       description: 'อ่านกฎสั้น ๆ แล้วกดยืนยันตัวตนเพื่อเข้าห้องหลัก แนะนำตัวได้ที่ห้องแนะนำตัวเลย',
       color: '#5865f2',
       footer: 'ขอให้สนุกกับการอยู่ที่นี่',
-      imageUrl: '/banner/aurora.svg',
+      imageUrl: freeImageUrl(BANNER_IMAGE_KEYS.aurora, 1200, 400),
       fields: [
         { name: 'เริ่มตรงไหนดี', value: 'กดปุ่มยืนยันตัวตนด้านล่าง', inline: true },
         { name: 'มีคำถาม', value: 'เปิดตั๋วถามทีมงานได้ตลอด', inline: true }
@@ -270,7 +273,7 @@ const STARTER_DRAFTS: { id: string; label: string; draft: CardDraft }[] = [
       description: 'ใส่รายละเอียดส่วนลดและเงื่อนไขตรงนี้ หมดเขตเมื่อไรเขียนให้ชัด ลูกค้าจะได้ตัดสินใจง่าย',
       color: '#f59e0b',
       footer: 'เงื่อนไขเป็นไปตามที่ร้านกำหนด',
-      imageUrl: '/banner/glow.svg',
+      imageUrl: freeImageUrl(BANNER_IMAGE_KEYS.glow, 1200, 400),
       fields: [
         { name: 'ส่วนลด', value: 'แก้ตัวเลขตรงนี้', inline: true },
         { name: 'หมดเขต', value: 'แก้วันหมดเขตตรงนี้', inline: true }
@@ -363,6 +366,8 @@ export function CardStudioPage() {
   const [jsonError, setJsonError] = useState('');
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const cloudGuardRef = useRef(createInFlightGuard());
 
   const [communityModalOpen, setCommunityModalOpen] = useState(false);
   const [communityTemplates, setCommunityTemplates] = useState<CommunityTemplate[]>([]);
@@ -544,7 +549,7 @@ export function CardStudioPage() {
         return;
       }
       setCommunityTemplates(prev => prev.filter(item => item.id !== tpl.id));
-      showToast(`ลบแบบการ์ด "${tpl.title}" แล้ว`, 'success');
+      showToast(`ลบแบบการ์ด "${displayLegacyTestName(tpl.title)}" แล้ว`, 'success');
     } catch {
       showToast('ลบเทมเพลตไม่สำเร็จ', 'error');
     }
@@ -621,7 +626,7 @@ export function CardStudioPage() {
       buttons: normalizeButtons(p.buttons)
     });
     setCommunityModalOpen(false);
-    showToast(`โหลดแบบการ์ด "${tpl.title}" แล้ว`, 'success');
+    showToast(`โหลดแบบการ์ด "${displayLegacyTestName(tpl.title)}" แล้ว`, 'success');
     try {
       await fetch(`/api/templates/${encodeURIComponent(tpl.id)}/use`, { method: 'POST' });
     } catch {}
@@ -692,19 +697,26 @@ export function CardStudioPage() {
     } catch {}
   };
 
-  const handleSavePreset = () => {
+  // บันทึกแบบการ์ด: ในเครื่องเสมอ ขึ้นคลาวด์เมื่อเชื่อมไว้ บอกผลทุกครั้ง
+  // รหัสคงที่จากชื่อ+เนื้อหา กดซ้ำแบบเดิมไม่สร้างซ้ำ
+  const handleSavePreset = async () => cloudGuardRef.current.run('card-cloud-save', async () => {
     const clean = presetName.trim() || title.trim().slice(0, 24) || 'แบบการ์ดของฉัน';
-    const draftId = `draft_${Date.now()}`;
     const draftPayload: CardDraft = { botName, channelName, title, description, color, footer, imageUrl, fields, buttons };
-    const next: SavedCardPreset = {
-      id: draftId,
-      name: clean,
-      draft: draftPayload
-    };
-    setSavedPresets(prev => [next, ...prev].slice(0, 12));
+    const draftId = stableDraftId(clean, draftPayload).replace(/^bp_/, 'draft_');
+    const next: SavedCardPreset = { id: draftId, name: clean, draft: draftPayload };
+    setSavedPresets(prev => [next, ...prev.filter(x => x.id !== draftId)].slice(0, 12));
     setPresetName('');
-    if (cloudUser?.uid && cloudUser.emailVerified) {
-      void syncEmbedDraftToCloud(cloudUser.uid, {
+    if (!cloudUser?.uid) {
+      showToast(`บันทึกแบบการ์ด "${clean}" ในเครื่องแล้ว ยังไม่ได้ขึ้นคลาวด์ กดปุ่มคลาวด์เพื่อเชื่อมก่อน`, 'info');
+      return;
+    }
+    if (!cloudUser.emailVerified) {
+      showToast(`บันทึกแบบการ์ด "${clean}" ในเครื่องแล้ว ขึ้นคลาวด์ไม่ได้ อีเมล Google ยังไม่ยืนยัน`, 'warn');
+      return;
+    }
+    setSavingPreset(true);
+    try {
+      await syncEmbedDraftToCloud(cloudUser.uid, {
         id: draftId,
         title: clean,
         accent: color,
@@ -716,28 +728,36 @@ export function CardStudioPage() {
           ...(b.roleId ? { roleId: b.roleId } : {}),
           ...(b.topic ? { topic: b.topic } : {})
         }))
-      }).catch(() => {});
+      });
+      showToast(`บันทึกแบบการ์ด "${clean}" ขึ้นคลาวด์แล้ว`, 'success');
+    } catch (err) {
+      showToast(`${cloudErrorTh(err, 'บันทึกแบบการ์ดขึ้นคลาวด์')} (เก็บไว้ในเครื่องแล้ว กดบันทึกอีกครั้งเพื่อลองใหม่)`, 'error');
+    } finally {
+      setSavingPreset(false);
     }
-    showToast(`บันทึกแบบการ์ด "${clean}" แล้ว`, 'success');
-  };
+  });
 
-  const handleLoadCloudDrafts = async () => {
+  const handleLoadCloudDrafts = async () => cloudGuardRef.current.run('card-cloud-load', async () => {
     setCloudSyncing(true);
     try {
       const user = cloudUser || (await signInWithGoogleCloud(auth?.user?.id || ''));
-      if (!user?.uid) return;
+      if (!user?.uid) throw new Error('cloud/not-signed-in');
+      setCloudUser(user);
+      if (!user.emailVerified) {
+        const err = new Error('cloud/email-not-verified') as Error & { code?: string };
+        err.code = 'cloud/email-not-verified';
+        throw err;
+      }
       const list = await fetchCloudEmbedDrafts(user.uid);
       if (list.length === 0) {
-        showToast('ยังไม่พบแบบการ์ดที่บันทึกไว้บนคลาวด์', 'info');
+        showToast('เชื่อมคลาวด์แล้ว แต่ยังไม่มีแบบการ์ดบนคลาวด์ กดบันทึกแบบก่อน', 'info');
         return;
       }
       setSavedPresets(prev => {
-        const seen = new Set(prev.map(p => p.id));
-        const merged = [...prev];
+        const byId = new Map(prev.map(item => [item.id, item]));
         for (const item of list) {
-          if (seen.has(item.id)) continue;
           const e0 = (item.embeds[0] || {}) as Partial<CardDraft>;
-          merged.push({
+          byId.set(item.id, {
             id: item.id,
             name: item.title,
             draft: {
@@ -753,15 +773,15 @@ export function CardStudioPage() {
             }
           });
         }
-        return merged.slice(0, 15);
+        return [...byId.values()].slice(0, 15);
       });
       showToast(`ซิงก์แบบการ์ดจากคลาวด์ ${list.length} รายการแล้ว`, 'success');
-    } catch {
-      showToast('โหลดแบบการ์ดจากคลาวด์ไม่สำเร็จ', 'error');
+    } catch (err) {
+      showToast(`${cloudErrorTh(err, 'โหลดแบบการ์ดจากคลาวด์')} กดปุ่มคลาวด์เพื่อลองใหม่ได้เลย`, 'error');
     } finally {
       setCloudSyncing(false);
     }
-  };
+  });
 
   const applyDraft = (d: CardDraft) => {
     setBotName(d.botName);
@@ -973,7 +993,8 @@ export function CardStudioPage() {
               />
               <button
                 type="button"
-                onClick={handleSavePreset}
+                disabled={savingPreset}
+                onClick={() => void handleSavePreset()}
                 className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
@@ -984,11 +1005,11 @@ export function CardStudioPage() {
               <button
                 type="button"
                 disabled={cloudSyncing}
-                onClick={handleLoadCloudDrafts}
+                onClick={() => void handleLoadCloudDrafts()}
                 className="inline-flex min-h-[40px] items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 <Cloud className="w-3.5 h-3.5 text-sky-300" />
-                <span>{cloudUser ? 'ดึงการ์ดคลาวด์' : 'คลาวด์'}</span>
+                <span>{cloudSyncing ? 'กำลังดึงการ์ดคลาวด์…' : cloudUser ? 'ดึงการ์ดคลาวด์' : 'เชื่อมคลาวด์'}</span>
               </button>
               <button
                 type="button"
@@ -1033,15 +1054,15 @@ export function CardStudioPage() {
                     type="button"
                     onClick={() => {
                       applyDraft(p.draft);
-                      showToast(`โหลดแบบ "${p.name}" แล้ว`, 'info');
+                      showToast(`โหลดแบบ "${displayLegacyTestName(p.name)}" แล้ว`, 'info');
                     }}
                     className="min-h-[32px] min-w-0 break-words text-left text-white font-semibold hover:underline cursor-pointer"
                   >
-                    {p.name}
+                    {displayLegacyTestName(p.name)}
                   </button>
                   <button
                     type="button"
-                    aria-label={`ลบแบบ ${p.name}`}
+                    aria-label={`ลบแบบ ${displayLegacyTestName(p.name)}`}
                     onClick={() => setSavedPresets(prev => prev.filter(x => x.id !== p.id))}
                     className="w-8 h-8 -my-1 rounded-full text-zinc-400 hover:text-rose-300 hover:bg-white/10 flex items-center justify-center cursor-pointer shrink-0"
                   >
@@ -1601,7 +1622,7 @@ export function CardStudioPage() {
                         <img
                           key={imageUrl}
                           src={imageUrl}
-                          alt="Embed Banner"
+                          alt="ภาพประกอบการ์ดประกาศ" width={1200} height={400} decoding="async"
                           referrerPolicy="no-referrer"
                           onError={e => { e.currentTarget.style.display = 'none'; }}
                           className="img-fallback-bg w-full h-44 object-cover rounded-lg mt-2"
@@ -1669,7 +1690,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={b.url} alt={b.label} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
+                  <img src={b.url} alt={b.label} width={1200} height={400} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {b.label}
                   </div>
@@ -1686,7 +1707,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={g.url} alt={g.label} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
+                  <img src={g.url} alt={g.label} width={512} height={512} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {g.label}
                   </div>
@@ -1850,7 +1871,7 @@ export function CardStudioPage() {
                               className="w-2.5 h-2.5 rounded-full shrink-0"
                               style={{ backgroundColor: p.accent || '#e12d84' }}
                             />
-                            <span className="text-xs font-bold text-white truncate">{tpl.title}</span>
+                            <span className="text-xs font-bold text-white truncate">{displayLegacyTestName(tpl.title)}</span>
                           </div>
                           <span className="text-[10px] font-mono text-zinc-400 shrink-0">
                             ใช้แล้ว {tpl.usesCount}
@@ -1858,7 +1879,7 @@ export function CardStudioPage() {
                         </div>
                         {(tpl.description || p.embeds?.[0]?.description) && (
                           <p className="text-[11px] text-zinc-300 line-clamp-2">
-                            {tpl.description || p.embeds?.[0]?.description}
+                            {displayLegacyTestName(tpl.description || p.embeds?.[0]?.description || '')}
                           </p>
                         )}
                         <div className="text-[10px] text-zinc-400">โดย {tpl.authorTag}</div>
@@ -1874,8 +1895,8 @@ export function CardStudioPage() {
                         {tpl.canDelete && (
                           <button
                             type="button"
-                            onClick={() => setConfirmRequest({ title: `ลบแบบการ์ด "${tpl.title}"?`, description: 'แบบการ์ดนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบแบบการ์ด', tone: 'danger', onConfirm: () => handleDeleteCardTemplate(tpl) })}
-                            aria-label={`ลบแบบการ์ด ${tpl.title}`}
+                            onClick={() => setConfirmRequest({ title: `ลบแบบการ์ด "${displayLegacyTestName(tpl.title)}"?`, description: 'แบบการ์ดนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบแบบการ์ด', tone: 'danger', onConfirm: () => handleDeleteCardTemplate(tpl) })}
+                            aria-label={`ลบแบบการ์ด ${displayLegacyTestName(tpl.title)}`}
                             title="ลบแบบการ์ดนี้"
                             className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
                           >
