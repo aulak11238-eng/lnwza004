@@ -1,5 +1,5 @@
-// เทสต์จำลอง Discord สำหรับสายซิงก์: ข้อความออเดอร์ทดสอบในห้องสาธารณะ
-// ต้องแก้เดิมทุกขั้น ปุ่มบนแผงสาธารณะต้องไม่แก้ทับแผง และแผงโหมดทดสอบ
+// เทสต์จำลอง Discord สำหรับสายซิงก์: ข้อความออเดอร์จำลองในห้องสาธารณะ
+// ต้องแก้เดิมทุกขั้น ปุ่มบนแผงสาธารณะต้องไม่แก้ทับแผง และแผงโหมดจำลอง
 // ต้องอัปเดตตัวเลขทันทีหลังส่งฟอร์ม ไม่ค้างเก่าจนกดกลับ
 // ข้อมูลลงโฟลเดอร์ชั่วคราว ไม่ต่อ Discord จริง ไม่ใช้ token จริง
 // รัน: node --test bot/discord-sync.test.js
@@ -99,9 +99,9 @@ function fakeInteraction({ customId = '', userId = BUYER, channel, message = nul
 const payloadText = payload => JSON.stringify(payload, (key, value) =>
     (value && typeof value.toJSON === 'function' ? value.toJSON() : value));
 
-test('ออเดอร์ทดสอบจากปุ่มแผงสาธารณะ: ไม่ทับแผง ข้อความห้องแก้เดิมทุกขั้นจนอนุมัติ', async () => {
+test('ออเดอร์จำลองจากปุ่มแผงสาธารณะ: ไม่ทับแผง ข้อความห้องแก้เดิมทุกขั้นจนอนุมัติ', async () => {
     const libs = await TestMode.loadLibs();
-    assert.ok(libs, 'โหลดระบบโหมดทดสอบต้องสำเร็จ');
+    assert.ok(libs, 'โหลดระบบโหมดจำลองต้องสำเร็จ');
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const channel = fakeChannel();
     const publicPanel = { id: '800000000000000001', flags: 0 };
@@ -138,12 +138,12 @@ test('ออเดอร์ทดสอบจากปุ่มแผงสา�
     assert.equal(approve.calls.update.length, 0, 'ห้ามแก้ทับข้อความสาธารณะด้วยแผงส่วนตัว');
     assert.equal(channel.sent.length, 1, 'อนุมัติแล้วห้ามโพสต์ใบใหม่');
     assert.equal(publicMessage.edits.length, 2);
-    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/);
     assert.ok(!publicMessage.payload.content.includes('รอส่งสลิปจำลอง'), 'สถานะเก่าต้องไม่ค้างในห้อง');
     assert.deepEqual(publicMessage.payload.components, [], 'ตัดสินแล้วปุ่มต้องหาย ไม่เหลือปุ่มกดซ้ำ');
 });
 
-test('ยกเลิกออเดอร์ทดสอบแก้ข้อความสาธารณะเดิมเป็นสถานะยกเลิก', async () => {
+test('ยกเลิกออเดอร์จำลองแก้ข้อความสาธารณะเดิมเป็นสถานะยกเลิก', async () => {
     const libs = await TestMode.loadLibs();
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const channel = fakeChannel();
@@ -161,11 +161,11 @@ test('ยกเลิกออเดอร์ทดสอบแก้ข้อ�
     });
     await TestMode.Handle(cancel.interaction);
     assert.equal(channel.sent.length, 1);
-    assert.match(publicMessage.payload.content, /ยกเลิกแล้ว \(ทดสอบ\)/);
+    assert.match(publicMessage.payload.content, /ยกเลิกแล้ว \(จำลอง\)/);
     assert.deepEqual(publicMessage.payload.components, []);
 });
 
-test('เติมเหรียญผ่านฟอร์มแล้วแผงโหมดทดสอบเดิมอัปเดตตัวเลขทันที ไม่ค้างเก่า', async () => {
+test('เติมเหรียญผ่านฟอร์มแล้วแผงโหมดจำลองเดิมอัปเดตตัวเลขทันที ไม่ค้างเก่า', async () => {
     const libs = await TestMode.loadLibs();
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const channel = fakeChannel();
@@ -179,7 +179,7 @@ test('เติมเหรียญผ่านฟอร์มแล้วแ�
     assert.equal(grant.calls.reply.length, 0, 'ต้องแก้แผงเดิม ไม่ตอบใบใหม่ทิ้งแผงเก่าไว้');
     assert.equal(grant.calls.update.length, 1);
     const text = payloadText(grant.calls.update[0]);
-    assert.ok(text.includes(`เหรียญทดสอบของคุณในเซิร์ฟนี้: **${before + 250}**`),
+    assert.ok(text.includes(`เหรียญจำลองของคุณในเซิร์ฟนี้: **${before + 250}**`),
         'แผงเดิมต้องโชว์ยอดใหม่ทันที');
 });
 
@@ -217,7 +217,7 @@ test('สายไฟบอท: ห้องแจ้งเตือนตั้
     assert.ok(src.includes('plan?.panelCleanupIds'));
 });
 
-test('กดสร้างออเดอร์ทดสอบซ้ำรัว ๆ ได้ออเดอร์และข้อความสาธารณะใบเดียว', async () => {
+test('กดสร้างออเดอร์จำลองซ้ำรัว ๆ ได้ออเดอร์และข้อความสาธารณะใบเดียว', async () => {
     const libs = await TestMode.loadLibs();
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const channel = fakeChannel();
@@ -258,7 +258,7 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     // interaction เดิมทำครั้งเดียว ตัวที่ตอบแล้วหยุดวง handler
     assert.ok(src.includes('seenInteractionIds.has(interaction.id)'));
     assert.ok(src.includes('if (interaction.replied || interaction.deferred || modalShown) break;'));
-    // การ์ดต้อนรับซ้ำทั้งสมาชิกเข้าใหม่และปุ่มทดสอบบนเว็บ
+    // การ์ดต้อนรับซ้ำทั้งสมาชิกเข้าใหม่และปุ่มลองส่งบนเว็บ
     assert.ok(src.includes('recentWelcomeCards.has(welcomeKey)'));
     assert.ok(src.includes('recentWelcomeTests.get(testKey)'));
     // แผงร้านหลักกับแผงห้องต้อนรับปักหมุด ปักไม่ได้ไม่ทำให้วางแผงพัง
@@ -269,10 +269,10 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     assert.ok(src.includes('categoryForRoomKey'));
     assert.ok(src.includes('ensureSetupCategory'));
     assert.ok(src.includes('category && proven && !room.parentId'));
-    // ลบห้อง/ยศจากเว็บและสร้างของทดสอบมีบันทึกในห้องแจ้งเตือน
+    // ลบห้อง/ยศจากเว็บและสร้างห้อง/ยศใช้งานมีบันทึกในห้องแจ้งเตือน
     assert.ok(src.includes('runCleanupDelete(guild, msg.items, actor, { auditHere: true, alertOnly: true })'));
     assert.ok(src.includes('createTestResourceInGuild(guild, kind, actor, { auditHere: true, alertOnly: true })'));
-    // สร้างยศ/ห้องทดสอบเรียงคิวและไม่ดึงสมาชิกทั้งเซิร์ฟจนหมดเวลา
+    // สร้างยศใช้งาน/ห้องใช้งานเรียงคิวและไม่ดึงสมาชิกทั้งเซิร์ฟจนหมดเวลา
     assert.ok(src.includes('testResourceLocks'));
     assert.ok(src.includes('buildCleanupSnapshot(guild, { countMembers: false })'));
     // รายการห้อง/ยศดึงสด พลาดอย่างหนึ่งใช้แคชล่าสุด ไม่ทิ้งทั้งชุด
@@ -280,9 +280,9 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
 });
 
 // อาการจริงรุ่น 2.26.0: ปุ่มบนข้อความสาธารณะเดินได้ แต่ปุ่มข้อความเฉพาะตัว
-// (ร้านในแชท) บอกทำต่อไม่ได้ และแผงขายยศค้างเขียนว่าเปิดโหมดทดสอบอยู่
+// (ร้านในแชท) บอกทำต่อไม่ได้ และแผงขายยศค้างเขียนว่าเปิดโหมดจำลองอยู่
 // ต้นเหตุคือค่าตั้งค่าเซิร์ฟเวอร์แยกกันสามที่ ต้องเห็นชุดเดียวกันทุกสาย
-test('ออเดอร์ทดสอบข้ามสาย: สาธารณะสร้าง เฉพาะตัวส่งสลิป/อนุมัติ/ยกเลิก แผงขายยศตรงสถานะ', async () => {
+test('ออเดอร์จำลองข้ามสาย: สาธารณะสร้าง เฉพาะตัวส่งสลิป/อนุมัติ/ยกเลิก แผงขายยศตรงสถานะ', async () => {
     const buyer = '666666666666666666';
     const channel = fakeChannel();
     const panel = { id: '800000000000000020', flags: 0 };
@@ -291,12 +291,12 @@ test('ออเดอร์ทดสอบข้ามสาย: สาธาร
         refreshCalls.push({ guildId: guild.id, testMode: settings.testMode });
     });
     try {
-        // แอดมินเปิดโหมดจากแผงทดสอบ แผงขายยศต้องเห็นสถานะเดียวกันทันที
+        // แอดมินเปิดโหมดจากแผงจำลอง แผงขายยศต้องเห็นสถานะเดียวกันทันที
         const on = fakeInteraction({ customId: 'meovv_test_on', userId: ADMIN, channel, message: panel });
         await TestMode.Handle(on.interaction);
         const panelOn = RoleShop.RoleShopPanel(GUILD);
         const panelOnIds = panelOn.components.flatMap(row => row.components.map(b => b.data.custom_id));
-        assert.ok(panelOnIds.includes('meovv_test_order'), 'เปิดโหมดแล้วแผงขายยศต้องมีปุ่มออเดอร์ทดสอบ');
+        assert.ok(panelOnIds.includes('meovv_test_order'), 'เปิดโหมดแล้วแผงขายยศต้องมีปุ่มออเดอร์จำลอง');
 
         // สร้างออเดอร์จากปุ่มสาธารณะ แล้วส่งสลิปจากข้อความเฉพาะตัว
         const created = fakeInteraction({ customId: 'meovv_test_order', userId: buyer, channel, message: panel });
@@ -310,7 +310,7 @@ test('ออเดอร์ทดสอบข้ามสาย: สาธาร
         await DiscordStoreV2.Handle(slip.interaction);
         const slipText = payloadText(slip.calls.reply[0] || slip.calls.update[0]);
         assert.match(slipText, /รับสลิปจำลองแล้ว/);
-        assert.doesNotMatch(slipText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ/);
+        assert.doesNotMatch(slipText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดจำลอง/);
         assert.match(publicMessage.payload.content, /ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน/);
 
         // แอดมินคนละบัญชีกับผู้ซื้อกดอนุมัติจากข้อความเฉพาะตัวได้
@@ -319,9 +319,9 @@ test('ออเดอร์ทดสอบข้ามสาย: สาธาร
         });
         await DiscordStoreV2.Handle(approve.interaction);
         const approveText = payloadText(approve.calls.reply[0] || approve.calls.update[0]);
-        assert.match(approveText, /อนุมัติสลิปทดสอบแล้ว/);
-        assert.doesNotMatch(approveText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ|ของคนอื่น/);
-        assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+        assert.match(approveText, /อนุมัติสลิปจำลองแล้ว/);
+        assert.doesNotMatch(approveText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดจำลอง|ของคนอื่น/);
+        assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/);
 
         // ใบใหม่ยกเลิกจากข้อความเฉพาะตัวโดยแอดมิน ข้อความสาธารณะแก้ตาม
         const created2 = fakeInteraction({ customId: 'meovv_test_order', userId: buyer, channel, message: panel });
@@ -334,17 +334,17 @@ test('ออเดอร์ทดสอบข้ามสาย: สาธาร
         });
         await DiscordStoreV2.Handle(cancel.interaction);
         const cancelText = payloadText(cancel.calls.reply[0] || cancel.calls.update[0]);
-        assert.match(cancelText, /ยกเลิกออเดอร์ทดสอบแล้ว/);
-        assert.doesNotMatch(cancelText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ|ของคนอื่น/);
-        assert.match(public2.payload.content, /ยกเลิกแล้ว \(ทดสอบ\)/);
+        assert.match(cancelText, /ยกเลิกออเดอร์จำลองแล้ว/);
+        assert.doesNotMatch(cancelText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดจำลอง|ของคนอื่น/);
+        assert.match(public2.payload.content, /ยกเลิกแล้ว \(จำลอง\)/);
 
         // ปิดโหมดแล้วแผงขายยศต้องเลิกเขียนว่าเปิดอยู่ และตัวรีเฟรชถูกเรียก
         const off = fakeInteraction({ customId: 'meovv_test_off', userId: ADMIN, channel, message: panel });
         await TestMode.Handle(off.interaction);
         const panelOff = RoleShop.RoleShopPanel(GUILD);
         const panelOffIds = panelOff.components.flatMap(row => row.components.map(b => b.data.custom_id));
-        assert.ok(!panelOffIds.includes('meovv_test_order'), 'ปิดโหมดแล้วแผงขายยศต้องไม่มีปุ่มออเดอร์ทดสอบ');
-        assert.doesNotMatch(JSON.stringify(panelOff.embeds[0].data), /อยู่ในโหมดทดสอบ|เปิดโหมดทดสอบอยู่/);
+        assert.ok(!panelOffIds.includes('meovv_test_order'), 'ปิดโหมดแล้วแผงขายยศต้องไม่มีปุ่มออเดอร์จำลอง');
+        assert.doesNotMatch(JSON.stringify(panelOff.embeds[0].data), /อยู่ในโหมดจำลอง|เปิดโหมดจำลองอยู่/);
         assert.deepEqual(refreshCalls, [
             { guildId: GUILD, testMode: true },
             { guildId: GUILD, testMode: false }
@@ -402,7 +402,7 @@ test('สร้างข้ามสายสาธารณะ/เฉพาะ�
         message: { id: publicMessage.id, flags: 0 }
     });
     await TestMode.Handle(approvePublic.interaction);
-    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/);
 
     for (const action of ['test_approve', 'test_reject', 'test_cancel']) {
         const press = fakeInteraction({
@@ -411,7 +411,7 @@ test('สร้างข้ามสายสาธารณะ/เฉพาะ�
         await DiscordStoreV2.Handle(press.interaction);
         const text = payloadText(press.calls.reply[0] || press.calls.update[0]);
         assert.doesNotMatch(text, /ไม่พบออเดอร์/, action);
-        assert.match(text, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/, action);
+        assert.match(text, /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/, action);
     }
     assert.equal(channel.sent.length, 1, 'ทุกขั้นแก้ข้อความสาธารณะเดิมใบเดียว');
 });
@@ -420,7 +420,7 @@ test('สร้างข้ามสายสาธารณะ/เฉพาะ�
 // โปรเซสตีความตาม cwd ของตัวเอง (บอท fork ด้วย cwd = bot/ ตัวอื่นเริ่ม
 // จากรากโปรเจกต์) เลยเปิด cat_cards.db คนละไฟล์ กดครั้งเดียวสองใบ
 // และอีกโปรเซสบอกไม่พบออเดอร์ เทสต์นี้รันสองโปรเซสจริงคนละ cwd
-test('สองโปรเซสคนละ cwd ค่าเส้นทางสัมพัทธ์ ใช้ฐานออเดอร์ทดสอบไฟล์เดียวกัน', () => {
+test('สองโปรเซสคนละ cwd ค่าเส้นทางสัมพัทธ์ ใช้ฐานออเดอร์จำลองไฟล์เดียวกัน', () => {
     const { execFileSync } = require('node:child_process');
     const repoRoot = path.join(__dirname, '..');
     const sharedDir = path.join(TMP, 'shared-data');
@@ -439,7 +439,7 @@ test('สองโปรเซสคนละ cwd ค่าเส้นทาง
             if (mode === 'create') {
                 libs.store.saveGuildSettings(guildId, { testMode: true });
                 const out = libs.testStore.createTestOrder({
-                    guildId, buyerId, itemTitle: 'ยศ VIP (ทดสอบ)', price: 99,
+                    guildId, buyerId, itemTitle: 'ยศ VIP (จำลอง)', price: 99,
                     testModeOn: true, idempotencyKey: 'interaction:two-process-1'
                 });
                 console.log(JSON.stringify({ ok: out.ok, duplicate: out.duplicate, ref: out.order?.ref }));
@@ -449,7 +449,7 @@ test('สองโปรเซสคนละ cwd ค่าเส้นทาง
                     ref: process.argv[3], buyerId, testModeOn: settings.testMode === true
                 });
                 const again = libs.testStore.createTestOrder({
-                    guildId, buyerId, itemTitle: 'สินค้าทดสอบ', price: 0,
+                    guildId, buyerId, itemTitle: 'สินค้าจำลอง', price: 0,
                     testModeOn: settings.testMode === true,
                     idempotencyKey: 'interaction:two-process-1'
                 });
@@ -510,7 +510,7 @@ test('สายไฟบอท: วางแผงตรงห้องที่
     // แยกแผงจากรหัสปุ่มจริง ไม่เทียบข้อความย่อยในเนื้อหา
     assert.match(src, /isBotPanelMessage\(message, botUserId, markers\)/);
     assert.doesNotMatch(src, /haystack\.includes\(marker\)/);
-    // การ์ดต้อนรับซ้ำเก็บไม่จำกัดอายุทั้งตอนตั้งค่า ทดสอบ และสมาชิกเข้าใหม่
+    // การ์ดต้อนรับซ้ำเก็บไม่จำกัดอายุทั้งตอนตั้งค่า ลองส่ง และสมาชิกเข้าใหม่
     assert.ok((src.match(/sweepWelcomeCardDuplicates\(/g) || []).length >= 4);
     // ชั้นร้านยศใช้ล็อกแผงตัวเดียวกับชั้นหลัก
     const roleShopSrc = fs.readFileSync(path.join(__dirname, 'XM_SYSTEM', 'RoleShop.js'), 'utf8');
@@ -519,7 +519,7 @@ test('สายไฟบอท: วางแผงตรงห้องที่
 });
 
 // กดสร้างพร้อมกันสองทางจริง ๆ ไม่ใช่กดทีหลังอีกทางเสร็จแล้ว
-test('กดสร้างออเดอร์ทดสอบพร้อมกันสองทาง ได้ใบเดียวและข้อความสาธารณะใบเดียว', async () => {
+test('กดสร้างออเดอร์จำลองพร้อมกันสองทาง ได้ใบเดียวและข้อความสาธารณะใบเดียว', async () => {
     const libs = await TestMode.loadLibs();
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const buyer = '888888888888888888';
@@ -551,7 +551,7 @@ test('ดึงข้อความเดิมไม่ได้เพรา�
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const buyer = '121212121212121212';
     const created = libs.testStore.createTestOrder({
-        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
         testModeOn: true, idempotencyKey: 'interaction:permission-sync-1'
     });
     const ref = created.order.ref;
@@ -620,7 +620,7 @@ test('โพสต์สาธารณะสำเร็จแต่บัน�
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const buyer = '131313131313131313';
     const created = libs.testStore.createTestOrder({
-        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
         testModeOn: true, idempotencyKey: 'interaction:record-fail-1'
     });
     const ref = created.order.ref;
@@ -675,7 +675,7 @@ test('อีกทางกำลังโพสต์ข้อความส�
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const buyer = '141414141414141414';
     const created = libs.testStore.createTestOrder({
-        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
         testModeOn: true, idempotencyKey: 'interaction:claim-wait-1'
     });
     const ref = created.order.ref;
@@ -758,7 +758,7 @@ test('อนุมัติแข่งยกเลิกพร้อมกั�
     const channel = fakeChannel();
     const panel = { id: '800000000000000060', flags: 0 };
     const created = libs.testStore.createTestOrder({
-        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
         testModeOn: true, idempotencyKey: 'interaction:race-decide-cancel-1'
     });
     const ref = created.order.ref;
@@ -788,8 +788,8 @@ test('อนุมัติแข่งยกเลิกพร้อมกั�
     const final = libs.testStore.getTestOrder(ref);
     assert.ok(['approved_test', 'cancelled_test'].includes(final.status), final.status);
     const label = final.status === 'approved_test'
-        ? /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/
-        : /ยกเลิกแล้ว \(ทดสอบ\)/;
+        ? /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/
+        : /ยกเลิกแล้ว \(จำลอง\)/;
     assert.match(publicMessage.payload.content, label, 'สาธารณะต้องตรงสถานะจริง');
     assert.match(payloadText(approve.calls.reply[0] || approve.calls.update[0]), label,
         'ข้อความเฉพาะตัวฝั่งอนุมัติต้องตรงสถานะจริง');
@@ -969,7 +969,7 @@ test('ร้านแชท: ปุ่มเก่าบนข้อความ
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const buyer = '999999999999999998';
     const created = libs.testStore.createTestOrder({
-        guildId: GUILD, buyerId: buyer, itemTitle: 'สินค้าทดสอบสายสอง',
+        guildId: GUILD, buyerId: buyer, itemTitle: 'สินค้าจำลองสายสอง',
         price: 59, testModeOn: true, idempotencyKey: 'lane2-stale-panel'
     });
     assert.ok(created.ok, created.reason);
@@ -988,7 +988,7 @@ test('ร้านแชท: ปุ่มเก่าบนข้อความ
     });
     await DiscordStoreV2.Handle(slipPress.interaction);
     assert.equal(slipPress.calls.showModal.length, 0, 'สถานะปัจจุบันอนุมัติแล้ว ห้ามเปิดฟอร์มส่งสลิปค้าง');
-    assert.match(payloadText(slipPress.calls.reply[0]), /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+    assert.match(payloadText(slipPress.calls.reply[0]), /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/);
 
     // กดอนุมัติซ้ำจากแผงเก่า ต้องแก้ข้อความเดิมเป็นสถานะล่าสุด ไม่เงียบ
     const approvePress = realisticInteraction({
@@ -997,7 +997,7 @@ test('ร้านแชท: ปุ่มเก่าบนข้อความ
     });
     await DiscordStoreV2.Handle(approvePress.interaction);
     assert.equal(approvePress.calls.deferUpdate, 1);
-    assert.match(payloadText(approvePress.calls.editReply[0]), /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+    assert.match(payloadText(approvePress.calls.editReply[0]), /อนุมัติแล้ว \(จำลอง ไม่มอบยศ\/ของจริง\)/);
 });
 
 test('ร้านแชท: ส่งฟอร์มแล้วตอบรับทันที แผงตะกร้าใหม่แทนข้อความรอ ไม่ค้างเงียบ', async () => {
@@ -1012,7 +1012,7 @@ test('ร้านแชท: ส่งฟอร์มแล้วตอบรั
     assert.match(payloadText(made.calls.editReply[0]), /ตะกร้าของคุณ/);
 });
 
-test('แผงโหมดทดสอบกดจริง: แผงส่วนตัวแก้เดิม แผงสาธารณะตอบส่วนตัว ไม่แก้ทับสาธารณะ', async () => {
+test('แผงโหมดจำลองกดจริง: แผงส่วนตัวแก้เดิม แผงสาธารณะตอบส่วนตัว ไม่แก้ทับสาธารณะ', async () => {
     const libs = await TestMode.loadLibs();
     libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
     const channel = fakeChannel();
@@ -1074,7 +1074,7 @@ test('สายไฟบอท: ปุ่มถามตอบตอบรับ
 
 test('สายไฟบอท: ซ่อมสิทธิ์ห้องระบบไม่กลืนผล ขั้นติดสิทธิ์บอกห้องและทางแก้', () => {
     const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
-    assert.match(src, /recordSetupRepairError\(room, repaired \? '' : blockedTh\)/);
+    assert.match(src, /recordSetupRepairError\(room, blockedTh\)/);
     assert.match(src, /takeSetupRepairErrors\(guild\.id\)/);
     assert.match(src, /setupBlocked\[stepId\]/);
     assert.match(src, /Manage Channels/);
@@ -1091,4 +1091,31 @@ test('สายไฟบอท: ห้องซ้ำบอกห้องหล
     assert.match(src, /botCanSee: botCanSeeRoom\(c, client\.user\?\.\id/);
     // ห้องชื่อแต่งที่ซ้ำก็ถูกบอก ไม่ใช่เฉพาะชื่อมาตรฐานเป๊ะ
     assert.match(src, /setupRoomKeyFromDecoratedName\(channel\.name\)/);
+});
+
+// อาการจริง: ตั้งค่าค้างขั้นสิทธิ์ และห้องทีมงาน/ติดต่อทีมงานซ้ำสองห้อง
+test('สายไฟบอท: วินิจฉัยสิทธิ์แยกสาเหตุ มีปุ่มเติมสิทธิ์ ไม่ขอผู้ดูแลสูงสุด', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    // อ่านตัวบอทสดก่อนตัดสินสิทธิ์ ไม่ใช้แคชเก่าหลังเจ้าของเพิ่งเติมสิทธิ์
+    assert.match(src, /guild\.members\.fetchMe\(\{ force: true \}\)/);
+    assert.match(src, /diagnoseSetupPermissions/);
+    assert.match(src, /setupFixComponents\(result, interaction\.guildId\)/);
+    assert.match(src, /เติมสิทธิ์ให้บอท/);
+    assert.match(src, /disable_guild_select=true/);
+    // ลิงก์เชิญใช้ชุดสิทธิ์ขั้นต่ำเดิม ไม่ใช่ Administrator (permissions=8)
+    assert.doesNotMatch(src, /oauth2\/authorize[^'"`]*permissions=8(?!\d)/);
+    // แก้สิทธิ์รายห้องใช้ Manage Roles บอกเฉพาะตัวที่ขาดจริง
+    assert.match(src, /guildState\.has\.ManageRoles/);
+});
+
+test('สายไฟบอท: แบบร่างผูกห้องระบบทุกชนิดรวมห้องทีมงาน ใช้ห้องเดิมก่อนสร้าง', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.match(src, /\['welcome', 'verify', 'shop', 'ticket', 'cards', 'staff', 'alerts', 'general'\]/);
+    assert.match(src, /setupRoomKeyFromDecoratedName\(ch\.name \|\| ''\)/);
+    assert.match(src, /sameSystemRoom/);
+    // หลักฐานสิทธิ์แยกของบอทใช้พิสูจน์และซ่อมห้องชื่อแต่งที่ไม่มีแผง
+    assert.match(src, /roomHasBotOverwrite\(c, client\.user\?\.\id \|\| ''\)/);
+    assert.match(src, /hasBotOverwrite: evidence\.hasBotOverwrite/);
+    // สร้างห้องไม่ล้มทั้งห้องเพราะสิทธิ์รายห้อง ลองใหม่แบบเหลือจำเป็น
+    assert.match(src, /createSetupChannel\(guild, \{/);
 });

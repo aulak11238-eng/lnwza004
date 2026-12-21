@@ -3981,8 +3981,8 @@ app.post('/api/bot/guild-cleanup', async (req, res) => {
   res.json({ ok: true, result });
 });
 
-// ห้องทดสอบ/ยศทดสอบ: สร้างหรือใช้ของเดิม กดซ้ำไม่สร้างซ้ำ
-// ลบของทดสอบใช้ preview + ยืนยันทางเดียวกับของจริงด้านบน
+// ห้องใช้งาน/ยศใช้งาน: สร้างหรือใช้ของเดิม กดซ้ำไม่สร้างซ้ำ
+// ลบห้อง/ยศใช้งานใช้ preview + ยืนยันทางเดียวกับของจริงด้านบน
 // ลบแล้วกดสร้างอีกครั้งได้ของใหม่ทันที
 app.post('/api/bot/guild-cleanup/test-resource', async (req, res) => {
   const guildId = String(req.body?.guildId || '').trim();
@@ -3996,7 +3996,7 @@ app.post('/api/bot/guild-cleanup/test-resource', async (req, res) => {
     auditFromReq(req,
       kind === 'role' ? 'guild_cleanup_test_role_create' : 'guild_cleanup_test_channel_create',
       'guild', guildId,
-      kind === 'role' ? `สร้างยศทดสอบ "${out.resource?.name || ''}"` : `สร้างห้องทดสอบ #${out.resource?.name || ''}`);
+      kind === 'role' ? `สร้างยศใช้งาน "${out.resource?.name || ''}"` : `สร้างห้องใช้งาน #${out.resource?.name || ''}`);
   }
   res.json(out);
 });
@@ -5016,14 +5016,14 @@ app.post('/api/admin/orders/:ref/reveal-secret', auth.requirePermission('orders'
   return res.json({ ok: true, ref: order.ref, receiptSecret: order.receiptSecret, deliveredItem: order.deliveredItem });
 });
 
-// ติด/ถอดธงออเดอร์ทดสอบย้อนหลัง ไม่ลบข้อมูล ยอดทดสอบแยกจากยอดขายจริง
+// ติด/ถอดธงออเดอร์จำลองย้อนหลัง ไม่ลบข้อมูล ยอดจำลองแยกจากยอดขายจริง
 app.post('/api/admin/orders/:ref/test-flag', auth.requirePermission('orders'), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const isTest = req.body?.isTest !== false;
-    const order = store.markOrderAsTest(req.params.ref, isTest, String(req.body?.reason || 'แอดมินติดธงออเดอร์ทดสอบ'));
+    const order = store.markOrderAsTest(req.params.ref, isTest, String(req.body?.reason || 'แอดมินติดธงออเดอร์จำลอง'));
     if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
-    auditFromReq(req, isTest ? 'mark_order_test' : 'unmark_order_test', 'order', order.ref, `${isTest ? 'ติดธงออเดอร์ทดสอบ' : 'ถอดธงออเดอร์ทดสอบ'} ${order.ref}`);
+    auditFromReq(req, isTest ? 'mark_order_test' : 'unmark_order_test', 'order', order.ref, `${isTest ? 'ติดธงออเดอร์จำลอง' : 'ถอดธงออเดอร์จำลอง'} ${order.ref}`);
     return res.json({ ok: true, order: { ref: order.ref, isTest: Boolean(order.isTest), testReason: order.testReason || '' }, testOrders: store.getTestOrderSummary() });
   } catch (err) {
     return res.status(400).json({ ok: false, error: err.message });
@@ -5335,22 +5335,34 @@ app.post('/api/admin/wallet/adjust', auth.requireAdmin, handleWalletAdjust);
 /* --- Procedural Banner PNG Route (for Discord embeds & studio previews) --- */
 app.get('/banner/:id.png', (req, res) => {
   const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  if (!hasBannerStyle(id)) return res.status(404).end();
+  // ชื่อแบนเนอร์ที่ไม่รู้จัก (เช่นมาสคอต SVG รุ่นเก่า) วาดแบบสำรองให้แทน
+  // แผงเดิมที่ค้างลิงก์ไว้จะได้ไม่โชว์กรอบรูปพัง
+  const style = hasBannerStyle(id) ? id : 'nebula';
   const w = Math.max(120, Math.min(1200, Number(req.query.w) || 600));
-  const h = Math.max(40, Math.min(400, Number(req.query.h) || 200));
-  const png = renderBannerPng(id, w, h);
+  const h = Math.max(40, Math.min(600, Number(req.query.h) || 200));
+  const png = renderBannerPng(style, w, h);
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   return res.send(png);
+});
+
+/* --- ลิงก์รูปแบรนด์รุ่นเก่าที่ค้างในแผง Discord เดิม ---
+   ไฟล์ภาพไบนารีชุดนั้นหายจากชุดที่เผยแพร่จริง เว็บเคยตอบ 404
+   พาไปรูปวาดสดแทน แผงเก่าโหลดรูปได้เองโดยไม่ต้องวางแผงใหม่ */
+app.get(/^\/brand\/meovv-cover\.(?:gif|png|jpe?g|webp)$/, (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.redirect(302, '/banner/nebula.png?w=1200&h=400');
+});
+app.get(/^\/brand\/meovv-avatar\.(?:png|gif|jpe?g|webp)$/, (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.redirect(302, '/banner/paw.png?w=512&h=512');
 });
 
 /* --- รูปการ์ด PNG สำหรับ Discord: Discord แสดง SVG ใน embed ไม่ได้
    วาดภาพจริงจากตัววาดแบนเนอร์เดิมตามระดับการ์ด เส้นทางเดียวกับที่บอทชี้ --- */
 app.get('/cards/luma/:id.png', (req, res) => {
   const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  const known = id === 'back' || id === 'share'
-    || MAIN_CARDS.some(card => card.id === id);
-  if (!known) return res.status(404).end();
+  // รหัสการ์ดที่ไม่รู้จักวาดภาพสำรองให้แทน ไม่ตอบ 404 ให้กรอบรูปพังค้าง
   const card = MAIN_CARDS.find(item => item.id === id);
   const style = { common: 'grid', uncommon: 'aurora', rare: 'nebula', legendary: 'glow', pink: 'cosmos' }[card?.rarity] || 'cosmos';
   const png = renderBannerPng(style, 600, 600);
@@ -5488,7 +5500,7 @@ async function startServer() {
         }, { limit: 30 });
         await sendLowStockAlertIfNeeded(false);
         await sendDailySalesReportIfNeeded(false);
-        // ออเดอร์ทดสอบค้างหมดอายุคืนสต็อก/สิทธิ์คูปอง คูปองทดสอบปิดเอง
+        // ออเดอร์จำลองค้างหมดอายุคืนสต็อก/สิทธิ์คูปอง คูปองจำลองปิดเอง
         try { store.expireStalePendingOrders(); } catch {}
         try { store.expireTestCoupons(); } catch {}
         // Rust เทียบเงาจากยอดจริงต่อเนื่อง อ่านอย่างเดียว ปิดเป็นค่าเริ่มต้น

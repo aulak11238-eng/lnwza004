@@ -37,6 +37,15 @@ async function request(path, { body, auth } = {}) {
     }
 }
 
-const absolute = url => (!url ? null : url.startsWith('http') ? url : BASE + url);
+// ลิงก์รูปจากผู้ให้บริการอาจเป็นพาธสั้น ค่าว่าง หรือชนิดข้อมูลอื่น
+// ประกอบให้เป็นลิงก์เต็มเสมอ ค่าที่ใช้ไม่ได้คืนว่างให้ชั้นแผงใช้รูปสำรอง
+const absolute = url => {
+    if (typeof url !== 'string') return null;
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (trimmed.startsWith('//')) return `https:${trimmed}`;
+    return BASE + (trimmed.startsWith('/') ? trimmed : `/${trimmed}`);
+};
 
 module.exports = { request, absolute, getApiKey };

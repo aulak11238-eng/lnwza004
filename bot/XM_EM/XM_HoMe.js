@@ -7,12 +7,15 @@ const config = require('../config.js');
 // พาธสั้นอย่าง /meovv-cat.gif หรือโดเมนหลังบ้าน run.app โหลดไม่ผ่าน
 // การ์ดเลยโชว์รูปพัง ทั้งที่ไฟล์อยู่บนเว็บเราจริง
 const PUBLIC_WEB_BASE = 'https://meovvverse.ai.studio';
-// ไฟล์แบรนด์ต้นฉบับเป็น SVG ซึ่ง Discord ไม่แสดงในการ์ดฝัง
-// ใช้ไฟล์ภาพคู่กันที่เว็บเสิร์ฟอยู่แล้วแทน ชื่อเดียวกันต่างแค่นามสกุล
-const SVG_TO_IMAGE = {
-    '/brand/meovv-cover.svg': '/brand/meovv-cover.gif',
-    '/brand/meovv-avatar.svg': '/brand/meovv-avatar.png'
-};
+// รูปหัวแผงกับรูปย่อใช้รูปที่เซิร์ฟเวอร์วาดเป็น PNG ให้ตอนขอเท่านั้น
+// ไฟล์ภาพแบรนด์แบบไบนารีเคยหายจากชุดที่เผยแพร่จริง เว็บตอบ 404
+// ทั้งที่ไฟล์ยังอยู่ในเครื่องพัฒนา แผงเกือบทุกใบเลยโชว์กรอบรูปพัง
+// เส้นทางวาดสดไม่มีไฟล์ไบนารีให้หาย และ Discord แสดง PNG ได้เสมอ
+const PANEL_BANNER_PATH = '/banner/nebula.png?w=1200&h=400';
+const PANEL_THUMBNAIL_PATH = '/banner/paw.png?w=512&h=512';
+// แบบแบนเนอร์ที่เซิร์ฟเวอร์วาดให้ได้จริง (ชุดเดียวกับ lib/banners.js)
+// ชื่ออื่นอย่าง home-mascot/shop-mascot เป็นไฟล์ SVG บนเว็บ วาดสดไม่ได้
+const BANNER_STYLES = new Set(['cosmos', 'aurora', 'grid', 'nebula', 'paw', 'glow']);
 
 function publicWebBase(env = process.env) {
     for (const key of ['PUBLIC_URL', 'SITE_URL', 'WEB_URL']) {
@@ -27,59 +30,82 @@ function publicWebBase(env = process.env) {
     return PUBLIC_WEB_BASE;
 }
 
+const panelBannerUrl = (env = process.env) => publicWebBase(env) + PANEL_BANNER_PATH;
+const panelThumbnailUrl = (env = process.env) => publicWebBase(env) + PANEL_THUMBNAIL_PATH;
+
+// พาธรูปของเว็บเราเอง แปลงเป็นลิงก์ที่ Discord โหลดได้จริงเสมอ
+// คืน null เมื่อเป็นรูปของเว็บเราแต่ใช้ไม่ได้ ให้ชั้นแผงตกไปรูปสำรอง
+// คืน undefined เมื่อไม่ใช่พาธที่รู้จัก ให้ผู้เรียกตัดสินต่อเอง
+function localImageUrl(pathOnly, env) {
+    const base = publicWebBase(env);
+    const lower = pathOnly.toLowerCase();
+    // ปกกับรูปย่อแบรนด์รุ่นเก่า ทุกนามสกุล ชี้ไปรูปวาดสดแทนไฟล์ไบนารี
+    if (/^\/brand\/meovv-cover\.(?:svg|png|gif|jpe?g|webp)$/.test(lower)) return base + PANEL_BANNER_PATH;
+    if (/^\/brand\/meovv-avatar\.(?:svg|png|gif|jpe?g|webp)$/.test(lower)) return base + PANEL_THUMBNAIL_PATH;
+    // ไฟล์ภาพอื่นใต้ /brand เป็นไบนารีที่อาจหายจากชุดเผยแพร่แบบเดียวกัน
+    if (/^\/brand\/[^/]+\.(?:png|gif|jpe?g|webp)$/.test(lower)) {
+        return base + (lower.includes('avatar') ? PANEL_THUMBNAIL_PATH : PANEL_BANNER_PATH);
+    }
+    const banner = lower.match(/^\/banner\/([^/]+)\.(?:svg|png)$/);
+    if (banner) {
+        return `${base}/banner/${BANNER_STYLES.has(banner[1]) ? banner[1] : 'nebula'}.png`;
+    }
+    const card = lower.match(/^\/cards\/luma\/([^/]+)\.(?:svg|png)$/);
+    if (card) {
+        if (card[1] === 'shop-banner') return `${base}/banner/cosmos.png`;
+        // มีไฟล์ SVG ต้นฉบับอยู่ แปลว่าเป็นการ์ดจริง เส้นทาง PNG วาดให้ได้
+        // ไม่มีไฟล์คือรหัสการ์ดที่ไม่มีอยู่ ตกไปหลังการ์ดแทนกรอบพัง
+        const svgFile = path.join(path.resolve(__dirname, '../..'), 'public', 'cards', 'luma', `${card[1]}.svg`);
+        let known = /^[a-z0-9_-]+$/.test(card[1]) && (card[1] === 'back' || card[1] === 'share');
+        if (!known && /^[a-z0-9_-]+$/.test(card[1])) { try { known = fs.statSync(svgFile).isFile(); } catch { known = false; } }
+        return `${base}/cards/luma/${known ? card[1] : 'back'}.png`;
+    }
+    if (/\.svg$/i.test(lower)) return null;
+    return undefined;
+}
+
 function resolveImageUrl(img, env = process.env) {
     if (!img || typeof img !== 'string') return null;
     const trimmed = img.trim();
     if (!trimmed || trimmed === 'รูป Emdeb') return null;
-    // ลิงก์เต็มอยู่แล้วใช้ตามเดิม ยกเว้นไฟล์ SVG ที่ Discord แสดงไม่ได้
+    // ลิงก์เต็มอยู่แล้วใช้ตามเดิม ยกเว้นรูปของเว็บเราเองที่ต้องแปลงก่อน
     if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('//')) {
         const full = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
         let parsed;
         try { parsed = new URL(full); } catch { return null; }
-        if (/\.svg$/i.test(parsed.pathname)) {
-            const mapped = SVG_TO_IMAGE[parsed.pathname.toLowerCase()];
-            if (mapped) return publicWebBase(env) + mapped;
-            const banner = parsed.pathname.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
-            if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
-            const card = parsed.pathname.match(/^\/cards\/luma\/([a-z0-9_-]+)\.svg$/i);
-            if (card) return `${publicWebBase(env)}/cards/luma/${card[1].toLowerCase()}.png`;
-            return null;
-        }
-        // ลิงก์เต็มที่ชี้โดเมนหลังบ้าน/เครื่องพัฒนา Discord โหลดไม่ได้
-        // ไฟล์เดียวกันอยู่บนโดเมนหลัก ใช้พาธเดิมกับโดเมนสาธารณะแทน
         const host = parsed.hostname.toLowerCase();
-        if (host.endsWith('.run.app') || host === 'localhost') {
+        const ours = host === 'meovvverse.ai.studio' || host.endsWith('.run.app') || host === 'localhost';
+        if (ours) {
+            const mapped = localImageUrl(parsed.pathname, env);
+            if (mapped !== undefined) return mapped;
             if (!/\.(png|jpe?g|gif|webp)$/i.test(parsed.pathname)) return null;
+            // ไฟล์อัปโหลดกับ GIF ที่เซิร์ฟเวอร์วาดเอง ใช้พาธเดิมบนโดเมนสาธารณะ
             return publicWebBase(env) + encodeURI(parsed.pathname) + parsed.search;
         }
+        // รูปจากที่อื่น Discord แสดง SVG ไม่ได้ แปลงแทนเจ้าของไฟล์ไม่ได้
+        if (/\.svg$/i.test(parsed.pathname)) {
+            const mapped = localImageUrl(parsed.pathname, env);
+            return mapped === undefined ? null : mapped;
+        }
+        if (!/\.(png|jpe?g|gif|webp)$/i.test(parsed.pathname)) return null;
         return full;
     }
     // พาธสั้นบนเว็บเรา เติมโดเมนสาธารณะให้เป็นลิงก์เต็ม
     const rawPath = trimmed.startsWith('/') ? trimmed : `/${trimmed.replace(/^\.?\//, '')}`;
     const [pathOnly, query = ''] = rawPath.split('?', 2);
-    if (/\.svg$/i.test(pathOnly)) {
-        const mapped = SVG_TO_IMAGE[pathOnly.toLowerCase()];
-        if (mapped) return publicWebBase(env) + mapped;
-        const banner = pathOnly.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
-        if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
-        const card = pathOnly.match(/^\/cards\/luma\/([a-z0-9_-]+)\.svg$/i);
-        if (card) return `${publicWebBase(env)}/cards/luma/${card[1].toLowerCase()}.png`;
-        return null;
-    }
+    const mapped = localImageUrl(pathOnly, env);
+    if (mapped !== undefined) return mapped;
     if (!/\.(png|jpe?g|gif|webp)$/i.test(pathOnly)) return null;
-    // ไฟล์บนเว็บเราไม่มีอยู่จริง ห้ามประกอบลิงก์ไปหารูปพัง ตกไปรูปแบรนด์
-    // สำรองที่เสิร์ฟอยู่จริง เส้นทางวาดรูปสด (/banner, /cards/luma .png)
-    // ไม่มีไฟล์นิ่งให้ตรวจ ข้ามการตรวจไฟล์ให้
-    // ไฟล์อัปโหลดตอนใช้งานจริงไม่ได้อยู่ในชุดโค้ด ตรวจไฟล์เฉพาะพาธ
-    // ภาพนิ่งของเว็บเราเอง ไม่ไปตัดสินไฟล์อัปโหลดว่าไม่มีอยู่
-    const dynamic = /^\/(banner|cards\/luma)\/[a-z0-9_-]+\.png$/i.test(pathOnly)
-        || pathOnly.startsWith('/uploads/');
-    if (!dynamic) {
-        const root = path.resolve(__dirname, '../..');
-        const candidates = [path.join(root, 'public', pathOnly), path.join(root, pathOnly.replace(/^\//, ''))];
-        if (!candidates.some(file => { try { return fs.statSync(file).isFile(); } catch { return false; } })) {
-            return `${publicWebBase(env)}/brand/meovv-cover.gif`;
-        }
+    // ไฟล์อัปโหลดตอนใช้งานจริงไม่ได้อยู่ในชุดโค้ด ปล่อยผ่านตามพาธเดิม
+    if (pathOnly.startsWith('/uploads/')) {
+        return publicWebBase(env) + encodeURI(pathOnly) + (query ? `?${query}` : '');
+    }
+    // ไฟล์นิ่งอื่นของเว็บเรา ตรวจว่ามีอยู่จริงก่อนประกอบลิงก์
+    // ไม่มีไฟล์ตกไปรูปหัวแผงวาดสด ไม่โชว์กรอบพังบนแผง
+    const root = path.resolve(__dirname, '../..');
+    const candidates = [path.join(root, 'public', pathOnly), path.join(root, pathOnly.replace(/^\//, ''))];
+    if (!candidates.some(file => { try { return fs.statSync(file).isFile(); } catch { return false; } })) {
+        return panelBannerUrl(env);
     }
     return publicWebBase(env) + encodeURI(pathOnly) + (query ? `?${query}` : '');
 }
@@ -108,8 +134,7 @@ function HomePanel() {
         '─ ค้นหาด้วยชื่อ ไทย / อังกฤษ',
         '─ ค้นหาด้วยลิ้งค์ Discord'
     ].join('\n'));
-    const imgUrl = resolveImageUrl(config.HomeImage);
-    if (imgUrl) embed.setImage(imgUrl);
+    embed.setImage(resolveImageUrl(config.HomeImage) || panelBannerUrl());
     return { embeds: [embed], components: HomeRows() };
 }
 
@@ -117,4 +142,4 @@ const BalanceEmbed = (user, balance) => new EmbedBuilder().setColor(config.Color
     .setAuthor({ name: user.username, iconURL: user.displayAvatarURL() })
     .setDescription(`\`\`ยอดเงิน ${balance.toFixed(2)} บ.\`\``);
 
-module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase };
+module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, PANEL_BANNER_PATH, PANEL_THUMBNAIL_PATH };

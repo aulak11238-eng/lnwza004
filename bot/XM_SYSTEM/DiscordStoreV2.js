@@ -60,7 +60,7 @@ function loadLibs() {
                 import('../../lib/aiSupport.js'),
                 import('../../lib/discordSync.js')
             ]);
-            // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดทดสอบและแผงขายยศเสมอ
+            // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดจำลองและแผงขายยศเสมอ
             // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ของโปรเซส ไม่งั้น
             // ร้านในแชทกับแผงสาธารณะเปิด cat_cards.db คนละไฟล์ ปุ่มเฉพาะตัว
             // จะบอกไม่พบออเดอร์ และกดสร้างครั้งเดียวเกิดออเดอร์สองใบ
@@ -92,7 +92,7 @@ function loadLibs() {
                 ledger: createLedger(v2),
                 testModeLib,
                 discordSync,
-                // ไฟล์เดียวกับออเดอร์ทดสอบฝั่งแผงสาธารณะเป๊ะ ๆ
+                // ไฟล์เดียวกับออเดอร์จำลองฝั่งแผงสาธารณะเป๊ะ ๆ
                 testStore: testModeLib.createTestModeStore({
                     dbPath: path.join(dataDir, 'cat_cards.db')
                 })
@@ -161,16 +161,16 @@ function webBaseUrl() {
 function bannerUrl() {
     // ใช้ตัวแปลงรูปกลางตัวเดียวกับแผงอื่น ไฟล์ไม่มีจริง โดเมนหลังบ้าน
     // และ SVG ถูกกันออก ตกไปรูปแบรนด์สำรองแทนรูปพังบนแผงร้าน
-    const { resolveImageUrl } = require('../XM_EM/XM_HoMe');
-    return resolveImageUrl(config.HomeImage) || resolveImageUrl('/brand/meovv-cover.gif') || '';
+    const { resolveImageUrl, panelBannerUrl } = require('../XM_EM/XM_HoMe');
+    return resolveImageUrl(config.HomeImage) || panelBannerUrl();
 }
 
 function catalogProducts(libs) {
     return libs.v2.sellableProducts(libs.store.listPublicStock());
 }
 
-// ข้อความออเดอร์ทดสอบในห้องต้องตรงสถานะทุกขั้น ใช้ตัวซิงก์เดียวกับ
-// แผงโหมดทดสอบ แก้ข้อความเดิมเสมอ ไม่โพสต์ใบใหม่ทับ
+// ข้อความออเดอร์จำลองในห้องต้องตรงสถานะทุกขั้น ใช้ตัวซิงก์เดียวกับ
+// แผงโหมดจำลอง แก้ข้อความเดิมเสมอ ไม่โพสต์ใบใหม่ทับ
 async function syncTestOrderMessage(interaction, order) {
     try {
         const TestMode = require('./TestMode');
@@ -223,7 +223,7 @@ async function syncedFreshTestOrder(libs, interaction, order) {
 
 function testResultNote(out, fresh, okNote) {
     if (fresh && out?.order && fresh.status !== out.order.status) {
-        return 'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง';
+        return 'สถานะล่าสุดของออเดอร์จำลองใบนี้ตามด้านล่าง';
     }
     return out?.ok ? okNote : `❌ ${out?.reason || 'ทำรายการไม่สำเร็จ'}`;
 }
@@ -788,7 +788,7 @@ async function Handle(interaction) {
         }
 
         // ปุ่ม/เมนู/modal ทุกอันผูกเจ้าของไว้ใน custom_id คนอื่นกดแทนไม่ได้
-        // ยกเว้นปุ่มตัดสิน/ยกเลิกออเดอร์ทดสอบ: ปุ่มผูกชื่อผู้ซื้อไว้ แต่คนกด
+        // ยกเว้นปุ่มตัดสิน/ยกเลิกออเดอร์จำลอง: ปุ่มผูกชื่อผู้ซื้อไว้ แต่คนกด
         // จริงคือแอดมินที่ไม่ได้ซื้อเอง เหมือนปุ่มบนข้อความสาธารณะที่ไม่มี
         // ตัวล็อกเจ้าของ ข้างในยังตรวจสิทธิ์แอดมินและเจ้าของใบซ้ำอีกชั้น
         const parsed = v2.parseCustomId(customId);
@@ -965,18 +965,18 @@ async function Handle(interaction) {
                 })));
             case 'test_panel': {
                 if (!guildTestModeOn(libs, guildId)) {
-                    return replyError(interaction, 'โหมดทดสอบปิดอยู่ แอดมินเปิดจากแผงหลักก่อนนะ');
+                    return replyError(interaction, 'โหมดจำลองปิดอยู่ แอดมินเปิดจากแผงหลักก่อนนะ');
                 }
                 const TestMode = require('./TestMode');
                 const testLibs = await TestMode.loadLibs();
-                if (!testLibs) return replyError(interaction, 'แผงโหมดทดสอบปิดชั่วคราว');
+                if (!testLibs) return replyError(interaction, 'แผงโหมดจำลองปิดชั่วคราว');
                 return interaction.reply({ ...TestMode.panelPayload(testLibs, interaction), ...EPHEMERAL });
             }
             case 'test_order': {
                 const product = catalogProducts(libs).find(p => p.inStock) || catalogProducts(libs)[0];
                 const out = libs.testStore.createTestOrder({
                     guildId, buyerId: userId,
-                    itemTitle: product ? `${product.title} (ทดสอบ)` : 'สินค้าทดสอบ',
+                    itemTitle: product ? `${product.title} (จำลอง)` : 'สินค้าจำลอง',
                     roleId: product?.roleId || '',
                     price: product?.price || 0,
                     testModeOn: guildTestModeOn(libs, guildId),
@@ -985,8 +985,8 @@ async function Handle(interaction) {
                 if (!out.ok) return replyError(interaction, out.reason);
                 const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
                 const orderNote = testResultNote(out, fresh, out.duplicate
-                    ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
-                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป');
+                    ? 'มีออเดอร์จำลองใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
+                    : 'สร้างออเดอร์จำลองแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป');
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: fresh, ownerId: userId, accentColor: accentColor(),
                     note: orderNote
@@ -998,19 +998,19 @@ async function Handle(interaction) {
             case 'test_slip': {
                 // ตรวจใบก่อนเปิดฟอร์ม ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
                 const target = adoptOrderFromMessage(libs, interaction, arg);
-                if (!target) return replyError(interaction, 'ไม่พบออเดอร์ทดสอบนี้');
+                if (!target) return replyError(interaction, 'ไม่พบออเดอร์จำลองนี้');
                 if (String(target.guildId) !== String(guildId)) {
-                    return replyError(interaction, 'ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น');
+                    return replyError(interaction, 'ออเดอร์จำลองใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น');
                 }
                 if (String(target.buyerId) !== String(userId)) {
-                    return replyError(interaction, 'ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้');
+                    return replyError(interaction, 'ออเดอร์จำลองนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้');
                 }
                 // แผงเก่าสถานะค้าง: ใบเดินไปขั้นอื่นแล้วโชว์สถานะล่าสุดแทนเปิดฟอร์ม
                 if (target.status !== 'awaiting_slip') {
                     return interaction.reply(libs.v2.buildTestOrderPayload({
                         order: freshTestOrder(libs, target), ownerId: userId,
                         accentColor: accentColor(),
-                        note: 'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง'
+                        note: 'สถานะล่าสุดของออเดอร์จำลองใบนี้ตามด้านล่าง'
                     }));
                 }
                 return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
@@ -1025,7 +1025,7 @@ async function Handle(interaction) {
                 });
                 if (!out.ok && !out.order) return replyError(interaction, out.reason);
                 const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
-                const cancelNote = testResultNote(out, fresh, '🚫 ยกเลิกออเดอร์ทดสอบแล้ว');
+                const cancelNote = testResultNote(out, fresh, '🚫 ยกเลิกออเดอร์จำลองแล้ว');
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: fresh, ownerId: userId, accentColor: accentColor(),
                     note: cancelNote
@@ -1038,7 +1038,7 @@ async function Handle(interaction) {
             case 'test_reject': {
                 const manager = (interaction.guild && interaction.guild.ownerId === userId)
                     || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
-                if (!manager) return replyError(interaction, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้นที่ตัดสินสลิปทดสอบได้');
+                if (!manager) return replyError(interaction, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้นที่ตัดสินสลิปจำลองได้');
                 adoptOrderFromMessage(libs, interaction, arg);
                 const out = libs.testStore.decideTestOrder({
                     ref: arg, guildId, approve: action === 'test_approve', actorId: userId,
@@ -1048,8 +1048,8 @@ async function Handle(interaction) {
                 const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
                 const decideNote = testResultNote(out, fresh,
                     action === 'test_approve'
-                        ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว');
+                        ? '✅ อนุมัติสลิปจำลองแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
+                        : '✖️ ปฏิเสธสลิปจำลองแล้ว');
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: fresh, ownerId: userId, accentColor: accentColor(),
                     note: decideNote

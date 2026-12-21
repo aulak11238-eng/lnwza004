@@ -218,6 +218,9 @@ export function CatActivityPage() {
     }
     clearPendingPullId(localStorage, userId);
     const cards = out.cards as DrawnCard[];
+    cards.forEach(card => {
+      if (card.image) { const preload = new Image(); preload.src = card.image; }
+    });
     revealTimersRef.current.forEach(timer => window.clearTimeout(timer));
     revealTimersRef.current = [];
     setDrawn(cards);
@@ -420,7 +423,11 @@ export function CatActivityPage() {
                     <img
                       src={i < revealed ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
                       alt={i < revealed ? card.name : 'การ์ดกำลังเปล่งแสง'}
-                      className={`aspect-[5/7] w-full object-cover transition duration-700 ${i < revealed ? 'scale-100 blur-0' : 'scale-110 blur-md brightness-150'}`}
+                      width={600}
+                      height={840}
+                      decoding="async"
+                      onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
+                      className={`aspect-[5/7] w-full object-cover transition-[transform,filter] duration-700 ${i < revealed ? 'scale-100 blur-none brightness-100' : 'scale-110 blur-md brightness-150'}`}
                     />
                     {i >= revealed && <span className="absolute inset-0 grid place-items-center text-sm font-extrabold text-white drop-shadow">แสงกำลังรวมตัว…</span>}
                   </div>
@@ -553,8 +560,11 @@ export function CatActivityPage() {
                     <img
                       src={owned ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
                       alt={owned ? card.name : 'การ์ดที่ยังไม่มี'}
+                      width={600}
+                      height={840}
                       loading="lazy"
-                      onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }}
+                      decoding="async"
+                      onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
                       className={`aspect-[5/7] w-full object-cover ${owned ? '' : 'opacity-45 grayscale'}`}
                     />
                     <span className="card-rarity-badge" style={{ background: rarity?.color || '#3f3f46' }}>
@@ -597,7 +607,11 @@ export function CatActivityPage() {
               <img
                 src={expandedCard.image || '/cards/luma/back.svg'}
                 alt={expandedCard.name}
-                onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }}
+                width={600}
+                height={840}
+                decoding="async"
+                fetchPriority="high"
+                onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
                 className="aspect-[5/7] w-full object-cover"
               />
               <span className="card-rarity-badge" style={{ background: rarityById[expandedCard.rarity]?.color || '#3f3f46' }}>

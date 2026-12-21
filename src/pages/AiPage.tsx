@@ -78,6 +78,7 @@ interface AiMessage {
   compare?: { modelName: string; content: string } | null;
   compareMissing?: boolean;
   imageUrl?: string;
+  imagePrompt?: string;
   sources?: AiSource[];
   attachments?: string[];
   error?: boolean;
@@ -375,6 +376,7 @@ function normalizeMessage(raw: unknown): AiMessage | null {
     content: display,
     modelName: pickStr(r, ['modelName', 'model', 'modelId']),
     imageUrl: imageUrl || undefined,
+    imagePrompt: pickStr(r, ['imagePrompt', 'prompt']) || undefined,
     attachments: files.length ? files : undefined
   };
 }
@@ -1908,6 +1910,7 @@ export function AiPage() {
           content: answerText(root) || `สร้างรูปให้แล้ว: ${prompt}`,
           modelName: pickStr(root, ['modelName', 'model']) || 'meovv AI Image',
           imageUrl,
+          imagePrompt: prompt,
           meta: 'สร้างรูปด้วย meovv AI'
         };
         const finalMessages = [...baseMessages, finalMsg];
@@ -2638,7 +2641,7 @@ export function AiPage() {
                     {convNotice}
                   </p>
                 )}
-                {messages.map(msg =>
+                {messages.map((msg, msgIndex) =>
                   msg.role === 'user' ? (
                     <div key={msg.id} className="flex justify-end">
                       <div className="msg-user min-w-0 max-w-[88%] rounded-[22px] rounded-br-md px-4 py-3 text-[15px] leading-relaxed sm:max-w-[75%]">
@@ -2746,6 +2749,25 @@ export function AiPage() {
                               >
                                 <Eye className="h-3.5 w-3.5" /> เปิดขนาดเต็ม
                               </a>
+                              {(() => {
+                                const originalPrompt =
+                                  msg.imagePrompt ||
+                                  (messages[msgIndex - 1]?.role === 'user'
+                                    ? messages[msgIndex - 1].content.replace(/^สร้างรูป:\s*/, '')
+                                    : '') ||
+                                  msg.content.replace(/^สร้างรูปให้แล้ว:\s*/, '');
+                                return originalPrompt ? (
+                                  <button
+                                    type="button"
+                                    disabled={sending}
+                                    onClick={() => void sendImage(originalPrompt)}
+                                    title={`คำสั่งเดิม: ${originalPrompt}`}
+                                    className="btn-glass inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" /> สร้างรูปใหม่จากคำสั่งเดิม
+                                  </button>
+                                ) : null;
+                              })()}
                             </figcaption>
                           </figure>
                         )}

@@ -166,6 +166,11 @@ const revealTimer = useRef<number | undefined>(undefined);
 
 useEffect(() => () => window.clearTimeout(revealTimer.current), []);
 
+// รูปการ์ดตัวอย่างโหลดเก็บไว้ก่อน ตอนเฉลยจะได้ชัดทันทีไม่ค้างเบลอระหว่างโหลด
+useEffect(() => {
+CAT_POOL.forEach(({ card: poolCard }) => { const preload = new Image(); preload.src = poolCard.image; });
+}, []);
+
 // ภาพขยายกด Esc ปิดได้ ไม่ต้องเล็งปุ่มปิดอย่างเดียว
 useEffect(() => {
 if (!zoomCard) return;
@@ -221,7 +226,7 @@ aria-live="polite"
 {card? (
 <>
 <button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-xl">
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} width={600} height={840} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition-[transform,filter] duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} width={600} height={840} decoding="async" onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition-[transform,filter] duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100 brightness-100'}`} />
 <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white"><ZoomIn className="w-3 h-3" />ขยาย</span>
 </button>
 <div className="text-base font-bold text-white">{card.name}</div>
@@ -400,7 +405,7 @@ className="btn-glass w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-full text
 <div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={`การ์ด ${card.name} ขนาดใหญ่`} onClick={() => setZoomCard(false)}>
 <div className="relative w-full max-w-sm" onClick={e => e.stopPropagation()}>
 <span className="card-rarity-badge">{card.rarity}</span>
-<img src={card.image} alt={card.name} width={600} height={840} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
+<img src={card.image} alt={card.name} width={600} height={840} decoding="async" fetchPriority="high" onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
 <div className="mt-3 text-center space-y-1">
 <div className="text-lg font-extrabold text-white">{card.name}</div>
 <p className="text-xs text-zinc-300 leading-relaxed">{card.blurb}</p>

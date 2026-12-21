@@ -2,6 +2,7 @@ const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, 
 const config = require('../config.js');
 const { absolute } = require('../XM_API/XM_Client');
 const { salePrice } = require('../XM_API/XM_GetProduct');
+const { resolveImageUrl, panelBannerUrl } = require('./XM_HoMe');
 
 const clean = s => String(s ?? '-').replace(/`/g, '').slice(0, 100);
 const base = () => new EmbedBuilder().setColor(config.Color || '#e12d84');
@@ -33,13 +34,15 @@ function ProductView(p) {
         `**คอลเลกชั่น** : \`\`${clean(p.collection_name)}\`\``,
         `**ราคาขาย** : \`\`${price.toFixed(2)} บาท\`\``
     ].join('\n'));
-    const picture = absolute(p.motion_url || p.image_url);
-    const hasBanner = typeof p.banner === 'string' && /^https?:\/\//i.test(p.banner);
-    if (hasBanner) {
-        if (picture) embed.setThumbnail(picture);
-        embed.setImage(p.banner);
-    } else if (picture) {
-        embed.setImage(picture);
+    // รูปสินค้า/แบนเนอร์จากผู้ให้บริการผ่านตัวแปลงกลางก่อนเสมอ
+    // SVG หรือลิงก์ใช้ไม่ได้ตกไปรูปสำรอง ไม่โชว์กรอบพังบนแผงสินค้า
+    const picture = resolveImageUrl(absolute(p.motion_url || p.image_url));
+    const banner = resolveImageUrl(absolute(p.banner));
+    if (banner) {
+        if (picture && picture !== banner) embed.setThumbnail(picture);
+        embed.setImage(banner);
+    } else {
+        embed.setImage(picture || panelBannerUrl());
     }
     return {
         embeds: [embed],
@@ -67,8 +70,9 @@ function StatusEmbed(o) {
         `-# ${o.name} \`\`${state}\`\``,
         `︲${o.ref}`
     ].join('\n'));
-    if (o.image) embed.setThumbnail(absolute(o.image));
-    if (o.banner) embed.setImage(o.banner);
+    const thumb = resolveImageUrl(absolute(o.image));
+    if (thumb) embed.setThumbnail(thumb);
+    embed.setImage(resolveImageUrl(absolute(o.banner)) || thumb || panelBannerUrl());
     return embed;
 }
 

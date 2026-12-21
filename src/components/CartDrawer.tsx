@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { X, Plus, Minus, Trash2, ArrowRight, Store } from 'lucide-react';
+import { X, Plus, Minus, Trash2, ArrowLeft, ArrowRight, Store } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { resolveProductImage } from '../utils/productMedia';
 import { CouponField, useCouponField } from './CouponField';
@@ -73,6 +73,15 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setCartDrawerOpen(false)}
+          className="btn-glass mt-3 inline-flex min-h-[44px] items-center justify-center gap-2 self-start rounded-full px-4 py-2 text-[13px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>กลับไปเลือกสินค้า</span>
+        </button>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 space-y-3">
           {cart.length === 0 ? (

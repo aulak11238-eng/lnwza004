@@ -5,6 +5,7 @@ import {
   ShoppingBag,
   Wallet,
   X,
+  ArrowLeft,
   ArrowRight,
   Gift,
   CheckCircle2,
@@ -1022,6 +1023,20 @@ export function StorePage() {
     setCartDrawerOpen(true);
   };
 
+  // ปุ่มกลับหัวหน้าร้าน: มีหน้าเดิมในเว็บนี้ให้กลับไปก่อน เปิดมาตรง ๆ
+  // ไม่มีประวัติในเว็บก็อยู่หน้าแรก (หน้าร้านคือหน้าแรก) เลื่อนขึ้นบนสุด
+  const goBackFromStore = () => {
+    const cameFromThisSite =
+      Boolean(window.history.state?.route) ||
+      document.referrer.startsWith(window.location.origin);
+    if (window.history.length > 1 && cameFromThisSite) {
+      window.history.back();
+      return;
+    }
+    navigate('store');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const scrollToCatalog = () => {
     const el = document.getElementById('store-catalog-section');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1051,6 +1066,17 @@ export function StorePage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 pt-2 sm:pt-4 md:pt-7 pb-24 md:pb-16 space-y-3 sm:space-y-5 md:space-y-7">
+      <div>
+        <button
+          type="button"
+          onClick={goBackFromStore}
+          className="btn-glass inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 text-[13px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>ย้อนกลับ</span>
+        </button>
+      </div>
+
       {siteConfig?.announcement && !announcementDismissed && (
         <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-4 py-2 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 min-w-0">
@@ -2248,7 +2274,7 @@ export function StorePage() {
                           <div className="flex flex-wrap gap-1.5">
                             {o.isTest && (
                               <span className="px-2 py-0.5 rounded-full border border-amber-300/30 bg-amber-300/10 text-[10px] font-semibold text-amber-200">
-                                ออเดอร์ทดสอบ ไม่นับยอดขายจริง
+                                ออเดอร์จำลอง ไม่นับยอดขายจริง ไม่โอนเงินจริง ไม่มอบของจริง
                               </span>
                             )}
                             {o.planInfo && (

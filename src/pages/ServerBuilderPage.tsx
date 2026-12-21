@@ -187,6 +187,13 @@ export function ServerBuilderPage() {
   const [historyRefreshSignal, setHistoryRefreshSignal] = useState(0);
   const [deploying, setDeploying] = useState(false);
   const [deployConfirmOpen, setDeployConfirmOpen] = useState(false);
+  // แบบร่างเดิมก่อนเลือกเทมเพลต/ก่อนเปิดยืนยัน เก็บไว้ให้กดยกเลิกกลับได้
+  // เลือกเทมเพลตซ้อนหลายครั้งก็ยังคืนแบบร่างแรกสุด ไม่ใช่เทมเพลตตัวก่อนหน้า
+  const [templateSnapshot, setTemplateSnapshot] = useState<{
+    blueprint: Blueprint;
+    activePreset: string;
+    label: string;
+  } | null>(null);
   const [deployConfirmed, setDeployConfirmed] = useState(false);
   const [autoSnapshotOnDeploy, setAutoSnapshotOnDeploy] = useState(true);
   const [guildSnapshots, setGuildSnapshots] = useState<GuildSnapshotRecord[]>(() => {
@@ -211,6 +218,29 @@ export function ServerBuilderPage() {
 
   const managedGuilds = auth?.managedGuilds || [];
   const selectedGuild = managedGuilds.find(g => g.id === selectedGuildId) || null;
+
+  const rememberDraftBeforeTemplate = (label: string) => {
+    setTemplateSnapshot(prev =>
+      prev ?? {
+        blueprint: JSON.parse(JSON.stringify(blueprint)) as Blueprint,
+        activePreset,
+        label
+      }
+    );
+  };
+
+  // ยกเลิกเทมเพลต: คืนแบบร่างเดิม ปิดหน้าต่างยืนยัน ไม่เรียก API
+  // สร้าง/ติดตั้งอะไรเลย และไม่ลบแบบร่างเดิมที่เก็บไว้ในเครื่อง
+  const cancelTemplateSelection = () => {
+    if (templateSnapshot) {
+      setBlueprint(JSON.parse(JSON.stringify(templateSnapshot.blueprint)) as Blueprint);
+      setActivePreset(templateSnapshot.activePreset);
+      setTemplateSnapshot(null);
+      showToast('ยกเลิกเทมเพลตแล้ว กลับไปใช้แบบร่างเดิม ไม่ได้สร้างอะไรเข้า Discord', 'info');
+    }
+    setDeployConfirmed(false);
+    setDeployConfirmOpen(false);
+  };
 
   const loadCommunityTemplates = async () => {
     setLoadingCommunity(true);
@@ -285,6 +315,7 @@ export function ServerBuilderPage() {
       showToast('ข้อมูลเทมเพลตไม่สมบูรณ์', 'warn');
       return;
     }
+    rememberDraftBeforeTemplate(tpl.title);
     setActivePreset('');
     setBlueprint({
       themeColor: p.themeColor || '#e12d84',
@@ -701,6 +732,7 @@ export function ServerBuilderPage() {
             setDeployStatus(logs[logs.length - 1] || `ดำเนินการ ${step}/${total} ขั้นตอน`);
             if (job.status === 'completed' || job.status === 'done') {
               setDeploying(false);
+              setTemplateSnapshot(null);
               setHistoryRefreshSignal((n) => n + 1);
               showToast('สร้างโครงสร้างใน Discord สำเร็จ!', 'success');
               return;
@@ -899,6 +931,7 @@ export function ServerBuilderPage() {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => {
+                    rememberDraftBeforeTemplate(p.label);
                     setActivePreset(p.id);
                     setBlueprint(JSON.parse(JSON.stringify(p.blueprint)));
                     showToast(`โหลดเทมเพลต "${p.label}" แล้ว`, 'info');
@@ -918,6 +951,24 @@ export function ServerBuilderPage() {
               );
             })}
           </div>
+
+          {templateSnapshot && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pink-400/25 bg-pink-500/[0.07] px-4 py-3">
+              <p className="min-w-0 text-xs leading-relaxed text-zinc-200">
+                {templateSnapshot.label
+                  ? `กำลังใช้เทมเพลต "${templateSnapshot.label}" แบบร่างเดิมยังเก็บไว้`
+                  : 'เก็บแบบร่างก่อนยืนยันไว้ให้แล้ว'}{' '}
+                กดยกเลิกเพื่อกลับไปใช้แบบร่างเดิมได้เลย ยังไม่มีอะไรถูกสร้างเข้า Discord
+              </p>
+              <button
+                type="button"
+                onClick={cancelTemplateSelection}
+                className="btn-glass inline-flex min-h-[44px] shrink-0 items-center rounded-full px-4 py-2 text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+              >
+                ยกเลิกเทมเพลต กลับแบบร่างเดิม
+              </button>
+            </div>
+          )}
 
           {/* ตัวแต่งกรอบห้องและโทนสียศ แบบเส้นคั่นบางไม่ซ้อนกล่อง */}
           <details id="builder-decor" className="pt-4 border-t border-white/10 scroll-mt-24 group" open>
@@ -1062,6 +1113,7 @@ export function ServerBuilderPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      rememberDraftBeforeTemplate(bp.name);
                       setActivePreset('');
                       setBlueprint(bp.blueprint);
                       showToast(`โหลดแบบ "${bp.name}" แล้ว`, 'info');
@@ -1585,6 +1637,7 @@ export function ServerBuilderPage() {
                       openAuthModal('เข้าสู่ระบบและเลือกเซิร์ฟเวอร์ก่อนส่งโครงสร้างเข้า Discord');
                       return;
                     }
+                    rememberDraftBeforeTemplate('');
                     setDeployConfirmed(false);
                     setDeployConfirmOpen(true);
                   }}
@@ -1831,10 +1884,10 @@ export function ServerBuilderPage() {
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setDeployConfirmOpen(false)}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold cursor-pointer"
+                onClick={cancelTemplateSelection}
+                className="btn-glass min-h-[44px] px-4 py-2.5 rounded-full text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
               >
-                ยกเลิก
+                ยกเลิก กลับแบบร่างเดิม
               </button>
               <button
                 type="button"
@@ -1972,6 +2025,13 @@ export function ServerBuilderPage() {
                 })}
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => setCommunityModalOpen(false)}
+              className="btn-glass inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+            >
+              ยกเลิก ไม่ใช้เทมเพลตชุมชน
+            </button>
           </div>
         </div>
       )}
