@@ -24,13 +24,7 @@ const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
 // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์เหมือนเว็บและ CatCards ไม่ยึด cwd ของบอท
 // ไม่งั้นร้านในแชทกับเว็บจะอ่านค่าตั้งค่าและฐานการ์ดคนละไฟล์เงียบ ๆ
-const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '')
-    .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-const BOT_DATA_DIR = !configuredDataDir
-    ? path.join(BOT_DIR, 'XM_DATA')
-    : path.isAbsolute(configuredDataDir)
-        ? path.resolve(configuredDataDir)
-        : path.resolve(ROOT_DIR, configuredDataDir);
+const BOT_DATA_DIR = require('../dataDir.js').resolveDataDir();
 const LEDGER_DB_PATH = path.join(BOT_DATA_DIR, 'discord_store_v2.db');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';

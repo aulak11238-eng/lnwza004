@@ -6,6 +6,10 @@ export interface RoleShopRoleLike {
   id: string;
   name: string;
   dangerous?: boolean;
+  position?: number;
+  memberCount?: number;
+  color?: string;
+  label?: string;
 }
 
 export interface RoleShopChannelLike {
@@ -36,29 +40,81 @@ export function isSellableRole(role: RoleShopRoleLike): boolean {
   return true;
 }
 
+const normalizeRoleName = (name: string) =>
+  String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+export interface RoleShopSuggestion {
+  items: RoleShopDraftItem[];
+  warnings: string[];
+}
+
 /**
- * ร่างรายการยศที่ขายจากยศในเซิร์ฟเวอร์ สูงสุด 3 รายการ
- * เรียงยศชื่อขายได้ก่อน แล้วตามลำดับที่เซิร์ฟเวอร์ส่งมา (ยศสูงอยู่ก่อน)
- * ข้ามยศที่อยู่ในรายการเดิมแล้ว กดซ้ำจึงไม่สร้างรายการซ้ำ
+ * ร่างรายการยศที่ขายจากยศในเซิร์ฟเวอร์ สูงสุด 3 รายการ พร้อมคำเตือน
+ * ยศชื่อเดียวกันหลายใบ (เช่น สมาชิก สองใบ) หยิบใบแรกใบเดียวเท่านั้น
+ * เดิมหยิบทั้งสองใบแล้วตั้งราคา 59 กับ 149 ลูกค้าเห็นชื่อเดียวกันสองราคา
+ * ใบที่ข้ามจะบอกชัดว่าชื่อซ้ำกับใบไหน แยกด้วยลำดับยศ/รหัสท้าย
  */
-export function suggestRoleShopItems(
+export function suggestRoleShopItemsWithWarnings(
   roles: RoleShopRoleLike[] | null | undefined,
-  existing: Array<{ roleId: string }> | null | undefined,
+  existing: Array<{ roleId: string; title?: string }> | null | undefined,
   limit = 3
-): RoleShopDraftItem[] {
-  const taken = new Set((existing || []).map(item => String(item?.roleId || '')).filter(Boolean));
-  const candidates = (roles || []).filter(role => isSellableRole(role) && !taken.has(role.id));
+): RoleShopSuggestion {
+  const takenIds = new Set((existing || []).map(item => String(item?.roleId || '')).filter(Boolean));
+  const takenNames = new Set(
+    (existing || []).map(item => normalizeRoleName(item?.title || '')).filter(Boolean)
+  );
+  const candidates = (roles || []).filter(role => isSellableRole(role) && !takenIds.has(role.id));
   const ranked = [
     ...candidates.filter(role => SELLABLE_NAME.test(role.name)),
     ...candidates.filter(role => !SELLABLE_NAME.test(role.name))
   ];
-  return ranked.slice(0, Math.max(0, limit)).map((role, idx) => ({
-    roleId: role.id,
-    title: role.name.trim(),
-    price: PRICE_TIERS[Math.min(idx, PRICE_TIERS.length - 1)],
-    durationDays: 30,
-    description: 'รับยศประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอด'
-  }));
+  const seenNames = new Map<string, RoleShopRoleLike>();
+  const picked: RoleShopRoleLike[] = [];
+  const warnings: string[] = [];
+  const describe = (role: RoleShopRoleLike) => {
+    const parts = [
+      typeof role.position === 'number' ? `ลำดับยศ ${role.position}` : '',
+      typeof role.memberCount === 'number' ? `สมาชิก ${role.memberCount} คน` : '',
+      `รหัสท้าย ${String(role.id).slice(-4)}`
+    ].filter(Boolean);
+    return `"${role.name.trim()}" (${parts.join(' · ')})`;
+  };
+  for (const role of ranked) {
+    const key = normalizeRoleName(role.name);
+    if (takenNames.has(key)) {
+      warnings.push(
+        `ยศ ${describe(role)} ชื่อซ้ำกับรายการที่ขายอยู่แล้ว จึงไม่ร่างซ้ำอีกใบ ถ้าจะขายใบนี้แทน ให้ลบรายการเดิมก่อนหรือเปลี่ยนชื่อที่โชว์ให้ต่างกันชัด`
+      );
+      continue;
+    }
+    const first = seenNames.get(key);
+    if (first) {
+      warnings.push(
+        `ยศชื่อซ้ำกัน: ${describe(first)} กับ ${describe(role)} ร่างขายให้ใบแรกใบเดียว ไม่ตั้งสองราคาให้ชื่อเดียวกัน ถ้าตั้งใจขายใบหลัง ให้เลือกเองจากช่องเลือกยศและเปลี่ยนชื่อที่โชว์ให้ต่างกัน`
+      );
+      continue;
+    }
+    seenNames.set(key, role);
+    if (picked.length < Math.max(0, limit)) picked.push(role);
+  }
+  return {
+    items: picked.map((role, idx) => ({
+      roleId: role.id,
+      title: role.name.trim(),
+      price: PRICE_TIERS[Math.min(idx, PRICE_TIERS.length - 1)],
+      durationDays: 30,
+      description: 'รับยศประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอด'
+    })),
+    warnings
+  };
+}
+
+export function suggestRoleShopItems(
+  roles: RoleShopRoleLike[] | null | undefined,
+  existing: Array<{ roleId: string; title?: string }> | null | undefined,
+  limit = 3
+): RoleShopDraftItem[] {
+  return suggestRoleShopItemsWithWarnings(roles, existing, limit).items;
 }
 
 /**
@@ -84,6 +140,8 @@ export function validateRoleShopDraft(
   const list = items || [];
   const roleById = new Map((roles || []).map(role => [role.id, role]));
   const seen = new Set<string>();
+  const seenTitles = new Map<string, number>();
+  const seenRoleNames = new Map<string, number>();
   list.forEach((item, idx) => {
     const label = `รายการที่ ${idx + 1}`;
     if (!item.roleId) {
@@ -98,7 +156,27 @@ export function validateRoleShopDraft(
     } else if (role?.dangerous) {
       issues.push(`${label} เป็นยศสิทธิ์ผู้ดูแล ห้ามขาย เปลี่ยนเป็นยศสมาชิกธรรมดา`);
     }
-    if (!String(item.title || '').trim()) issues.push(`${label} ยังไม่มีชื่อที่โชว์ให้ลูกค้า`);
+    const titleKey = normalizeRoleName(item.title || '');
+    if (!titleKey) {
+      issues.push(`${label} ยังไม่มีชื่อที่โชว์ให้ลูกค้า`);
+    } else if (seenTitles.has(titleKey)) {
+      issues.push(
+        `${label} ชื่อที่โชว์ซ้ำกับรายการที่ ${(seenTitles.get(titleKey) || 0) + 1} ลูกค้าจะเห็นชื่อเดียวกันสองราคา เปลี่ยนชื่อให้ต่างกันชัดหรือลบรายการหนึ่งออก`
+      );
+    } else {
+      seenTitles.set(titleKey, idx);
+    }
+    if (role) {
+      const roleNameKey = normalizeRoleName(role.name);
+      const earlier = seenRoleNames.get(roleNameKey);
+      if (earlier !== undefined && list[earlier]?.roleId !== item.roleId) {
+        issues.push(
+          `${label} เป็นยศชื่อเดียวกับรายการที่ ${earlier + 1} แต่คนละใบ (รหัสท้าย ${String(item.roleId).slice(-4)}) เช็กในช่องเลือกยศว่าใบไหนคือใบที่ตั้งใจขาย แล้วลบอีกใบออก`
+        );
+      } else if (earlier === undefined) {
+        seenRoleNames.set(roleNameKey, idx);
+      }
+    }
     const price = Number(item.price);
     if (!Number.isFinite(price) || price <= 0) {
       issues.push(`${label} ราคาต้องมากกว่า 0 บาท`);

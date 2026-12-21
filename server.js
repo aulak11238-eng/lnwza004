@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { listGifAssets, resolveSafeGif } from './lib/assets.js';
-import { ensureCuratedGifAssets } from './lib/gifs.js';
 import { createAuthManager } from './lib/auth.js';
 import { createStoreManager } from './lib/store.js';
 import { createBotManager } from './lib/botManager.js';
@@ -22,7 +21,8 @@ import {
   resolveOrderReceiverPhone
 } from './lib/paymentTarget.js';
 import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure, blueprintPromptSystemBlock, enforcePromptOnBlueprint } from './lib/analyze.js';
-import { hasBannerStyle, renderBannerPng } from './lib/banners.js';
+import { bannerImageUrl } from './lib/banners.js';
+import { PANEL_BANNER_URL, PANEL_THUMBNAIL_URL, cardImageUrl } from './lib/freeImages.js';
 import { normalizeStudioImageUrl, shouldRefreshRoleShopPanel } from './lib/discordSync.js';
 import { applySecurityHeaders, computeBlueprintDiff, isTrustedCookieMutation, isValidDiscordId } from './lib/security.js';
 import { createAdminUpgradeManager } from './lib/adminUpgrade.js';
@@ -148,14 +148,23 @@ const catGameLimiter = createRateLimiter({ windowMs: 60_000, max: 60, message: '
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-ensureCuratedGifAssets(__dirname);
+// รูปตั้งต้นมาจากทะเบียนรูปแจกฟรี ไม่สร้างไฟล์ GIF เองตอนเริ่มเซิร์ฟเวอร์
 
 const BOT_DIR = path.join(__dirname, 'bot');
 const BOT_DATA_DIR = path.join(BOT_DIR, 'XM_DATA');
 const XM_API_BASE = 'https://api-decos.xiaomei-cn.xyz';
 const FIREBASE_CONFIG_PATH = path.join(__dirname, 'firebase-applet-config.json');
 
-const store = createStoreManager(__dirname, BOT_DIR);
+// ร้านหลักใช้โฟลเดอร์ข้อมูลเดียวกับบอทและการ์ดเสมอ ตั้งค่าผ่าน
+// MEOVV_XM_DATA_DIR แล้วเว็บต้องตามไปด้วย ไม่ใช่ค้างที่โฟลเดอร์เดิม
+// ไม่งั้นเว็บกับ Discord เปิดฐานร้าน/เหรียญคนละไฟล์กันเงียบ ๆ
+const store = createStoreManager(__dirname, BOT_DIR, {
+  dataDir: resolveCatCardDataDir({
+    configured: process.env.MEOVV_XM_DATA_DIR,
+    baseDir: __dirname,
+    fallbackDir: BOT_DATA_DIR
+  })
+});
 attachSessionDb(store.db);
 const aiQuota = createAiQuotaManager(store.db);
 const adminUpgrade = createAdminUpgradeManager(store.db);
@@ -177,7 +186,18 @@ const aiAgent = createAiAgent({ router: aiRouter });
 const community = createCommunity();
 const adminGuard = createAdminGuard({ env: process.env });
 const publicShop = createPublicShop(store.db);
-const aiSupport = createAiSupport(store.db, { router: aiRouter });
+// ผู้ช่วยร้านตอบคำถามพื้นฐานจากสถานะร้านจริงตอนถาม ไม่ใช่ข้อความตายตัว
+// เบอร์รับเงินยังไม่ตั้งต้องบอกตรงว่าจ่ายพร้อมเพย์/ซองยังไม่ได้ ใช้กระเป๋าได้
+const aiSupport = createAiSupport(store.db, {
+  router: aiRouter,
+  shopInfoProvider: () => {
+    const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
+    return {
+      payoutConfigured: publicReceiverPhoneInfo(cfg.WalletPhone).payoutConfigured,
+      plans: listPlans()
+    };
+  }
+});
 const antiRaid = createAntiRaid(store.db);
 // ฐานความรู้กลางของร้าน เติมทุกครั้งที่เปิดระบบ เนื้อหาเดิมไม่สร้างซ้ำ
 try { seedSupportKnowledge(aiSupport); } catch {}
@@ -472,8 +492,13 @@ function getCatGameApi() {
       baseDir: __dirname,
       fallbackDir: BOT_DATA_DIR
     });
-    const activityStatePath = process.env.CAT_ACTIVITY_STATE_PATH
-      || path.join(dataDir, 'cat_activity.json');
+    // ไฟล์สถานะกิจกรรมต้องไฟล์เดียวกับที่บอทเขียน ค่าสัมพัทธ์ยึดราก
+    // โปรเจกต์ ไม่ยึดโฟลเดอร์ทำงาน ไม่งั้นสองฝั่งอ่านคนละไฟล์เงียบ ๆ
+    const activityStatePath = resolveCatCardDataDir({
+      configured: process.env.CAT_ACTIVITY_STATE_PATH,
+      baseDir: __dirname,
+      fallbackDir: path.join(dataDir, 'cat_activity.json')
+    });
     const catStore = createCatCardStore({
       dbPath: path.join(dataDir, 'cat_cards.db'),
       jsonPath: path.join(dataDir, 'cat_cards.json')
@@ -3479,7 +3504,7 @@ app.post('/api/ai/chat', aiLimiter, async (req, res) => {
   const result = await callDeepSeek([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: message }
-  ], { ...(quota ? { maxTokens: Math.min(900, quota.maxOutputTokens) } : {}), guildId: trackGuildQuota ? guildId : '', userId: getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME])?.user?.id || '' });
+  ], { ...(quota ? { maxTokens: Math.min(900, quota.maxOutputTokens) } : {}), guildId: trackGuildQuota ? guildId : '', userId: getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME])?.user?.id || '', timeoutMs: 12000, totalTimeoutMs: 50000 });
 
   if (result.ok) {
     if (trackGuildQuota && result.tokensUsed > 0) {
@@ -5191,7 +5216,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
   try {
     const username = String(req.body?.username || 'meovv').trim().slice(0, 80) || 'meovv';
     const avatarUrl = publicOrigin
-      ? `${publicOrigin}/banner/cosmos.png`
+      ? bannerImageUrl('cosmos', 1200, 400)
       : undefined;
     const resp = await fetch(safeWebhookUrl, {
       method: 'POST',
@@ -5332,50 +5357,48 @@ function handleWalletAdjust(req, res) {
 app.post('/api/bot/users/balance', auth.requireAdmin, handleWalletAdjust);
 app.post('/api/admin/wallet/adjust', auth.requireAdmin, handleWalletAdjust);
 
-/* --- Procedural Banner PNG Route (for Discord embeds & studio previews) --- */
+/* --- เส้นทางรูปแบนเนอร์รุ่นเก่า ---
+   แผงเดิมยังชี้ /banner/<ชื่อ>.png อยู่ พาไปรูปแจกฟรีที่ตรวจสิทธิ์แล้ว
+   ไม่วาดรูปสดเองอีก Discord และเว็บจะเห็นภาพจริงชัด ๆ */
 app.get('/banner/:id.png', (req, res) => {
   const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  // ชื่อแบนเนอร์ที่ไม่รู้จัก (เช่นมาสคอต SVG รุ่นเก่า) วาดแบบสำรองให้แทน
-  // แผงเดิมที่ค้างลิงก์ไว้จะได้ไม่โชว์กรอบรูปพัง
-  const style = hasBannerStyle(id) ? id : 'nebula';
-  const w = Math.max(120, Math.min(1200, Number(req.query.w) || 600));
-  const h = Math.max(40, Math.min(600, Number(req.query.h) || 200));
-  const png = renderBannerPng(style, w, h);
-  res.setHeader('Content-Type', 'image/png');
+  const w = Math.max(120, Math.min(1600, Number(req.query.w) || 1200));
+  const h = Math.max(40, Math.min(1200, Number(req.query.h) || 400));
   res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.send(png);
+  return res.redirect(302, bannerImageUrl(id, w, h));
 });
 
 /* --- ลิงก์รูปแบรนด์รุ่นเก่าที่ค้างในแผง Discord เดิม ---
    ไฟล์ภาพไบนารีชุดนั้นหายจากชุดที่เผยแพร่จริง เว็บเคยตอบ 404
-   พาไปรูปวาดสดแทน แผงเก่าโหลดรูปได้เองโดยไม่ต้องวางแผงใหม่ */
-app.get(/^\/brand\/meovv-cover\.(?:gif|png|jpe?g|webp)$/, (_req, res) => {
+   พาไปรูปแจกฟรี แผงเก่าโหลดรูปได้เองโดยไม่ต้องวางแผงใหม่ */
+app.get(/^\/brand\/[^/]+\.(?:gif|png|jpe?g|webp)$/, (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.redirect(302, '/banner/nebula.png?w=1200&h=400');
+  return res.redirect(302, /avatar/i.test(req.path) ? PANEL_THUMBNAIL_URL : PANEL_BANNER_URL);
 });
-app.get(/^\/brand\/meovv-avatar\.(?:png|gif|jpe?g|webp)$/, (_req, res) => {
+// รูปหัวแผงรุ่นเก่าชี้ไฟล์อัปโหลดชื่อ file_*.gif ที่ไม่มีในชุดเผยแพร่
+// แผงเดิมยังค้างลิงก์นั้นอยู่ พาไปรูปแจกฟรีแทนกรอบรูปพัง
+app.get(/^\/file_[A-Za-z0-9_-]+\.gif$/, (_req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.redirect(302, '/banner/paw.png?w=512&h=512');
+  return res.redirect(302, PANEL_BANNER_URL);
 });
 
-/* --- รูปการ์ด PNG สำหรับ Discord: Discord แสดง SVG ใน embed ไม่ได้
-   วาดภาพจริงจากตัววาดแบนเนอร์เดิมตามระดับการ์ด เส้นทางเดียวกับที่บอทชี้ --- */
+/* --- เส้นทางรูปการ์ดรุ่นเก่า ---
+   แผงเดิมชี้ /cards/luma/<รหัส>.png อยู่ พาไปรูปแจกฟรีประจำใบนั้น
+   ไม่วาดภาพเบลอจากระดับการ์ดอีกต่อไป */
 app.get('/cards/luma/:id.png', (req, res) => {
   const id = String(req.params.id || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
-  // รหัสการ์ดที่ไม่รู้จักวาดภาพสำรองให้แทน ไม่ตอบ 404 ให้กรอบรูปพังค้าง
-  const card = MAIN_CARDS.find(item => item.id === id);
-  const style = { common: 'grid', uncommon: 'aurora', rare: 'nebula', legendary: 'glow', pink: 'cosmos' }[card?.rarity] || 'cosmos';
-  const png = renderBannerPng(style, 600, 600);
-  res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.send(png);
+  if (id === 'share') return res.redirect(302, cardImageUrl('share', 1200, 630));
+  if (id === 'shop-banner') return res.redirect(302, cardImageUrl('shop-banner', 1200, 400));
+  return res.redirect(302, cardImageUrl(id, 600, 840));
 });
 
 /* --- Confined Public GIF Asset Route --- */
 app.get('/:filename', (req, res, next) => {
   const resolved = resolveSafeGif(__dirname, req.params.filename);
   if (!resolved) return next();
-  return res.sendFile(resolved);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  return res.redirect(302, resolved);
 });
 
 async function startServer() {
@@ -5414,7 +5437,7 @@ async function startServer() {
   };
 
   // ไอคอนเก่าไม่มีไฟล์แล้ว เบราว์เซอร์เก่าขอมาตรง ๆ ให้ไปตัวใหม่แทน
-  app.get('/favicon.ico', (_req, res) => res.redirect(301, '/favicon.svg'));
+  app.get('/favicon.ico', (_req, res) => res.redirect(302, PANEL_THUMBNAIL_URL));
 
   if (isProd) {
     app.use(express.static(distDir, {

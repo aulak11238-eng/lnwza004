@@ -18,7 +18,11 @@ function loadStore() {
     if (storeOverride) return Promise.resolve(storeOverride);
     if (!storePromise) {
         storePromise = import('../../lib/store.js')
-            .then(lib => lib.createStoreManager(ROOT_DIR, BOT_DIR))
+            // โฟลเดอร์ข้อมูลเดียวกับเว็บเสมอ ไม่ค้างที่โฟลเดอร์เดิม
+            // เมื่อมีการตั้งค่าแยกไว้ ไม่งั้นสต็อกสองฝั่งแยกไฟล์กัน
+            .then(lib => lib.createStoreManager(ROOT_DIR, BOT_DIR, {
+                dataDir: require('../dataDir.js').resolveDataDir()
+            }))
             .catch(err => {
                 storePromise = null;
                 throw err;

@@ -19,7 +19,7 @@ const DEFAULT_BOT_CONFIG = Object.freeze({
     ApiKey: '',
     ProfitPercent: 50,
     Color: '#e12d84',
-    HomeImage: '/meovv-cat.gif'
+    HomeImage: 'https://images.pexels.com/photos/16383427/pexels-photo-16383427/free-photo-of-a-cat-in-front-of-galaxy-background.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop'
 });
 
 function cleanId(raw) {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState} from 'react';
+import { CARD_BACK_URL, cardImageUrl } from '../../lib/freeImages.js';
+import { BRAND_AVATAR_URL } from '../utils/brand';
 import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2, X, ZoomIn} from 'lucide-react';
 
 /**
@@ -19,11 +21,11 @@ badgeCls: string;
 
 // เดโมใช้การ์ดจริงจากชุดลูมาดริฟต์ อัตราตรงกับเกมจริง
 const CAT_POOL: { weight: number; card: CatCard}[] = [
-{ weight: 60, card: { name: 'พราว นักเก็บแสงดาว', image: '/cards/luma/luma_prao.svg', rarity: 'ธรรมดา 60%', rarityRank: 0, blurb: 'เก็บแสงที่หล่นจากหลังคาเมืองใส่ขวดแก้วทุกเช้า', cardCls: 'from-zinc-500/25 via-white/[0.06] to-zinc-800/40 border-white/15', badgeCls: 'bg-zinc-500/25 text-zinc-100 border-white/20' } },
-{ weight: 25, card: { name: 'นารา นักวาดแผนที่เมฆ', image: '/cards/luma/luma_nara.svg', rarity: 'ไม่ธรรมดา 25%', rarityRank: 1, blurb: 'แผนที่ของเธอเปลี่ยนทุกครั้งที่ลมเปลี่ยนทิศ', cardCls: 'from-emerald-500/30 via-white/[0.06] to-emerald-900/40 border-emerald-400/35', badgeCls: 'bg-emerald-500/25 text-emerald-100 border-emerald-400/40' } },
-{ weight: 10, card: { name: 'ฝ่าพายุเมฆม่วง', image: '/cards/luma/port_storm.svg', rarity: 'หายาก 10%', rarityRank: 2, blurb: 'ทั้งท่าเรือหยุดดูเรือลำเดียวฝ่าพายุ', cardCls: 'from-sky-500/30 via-white/[0.06] to-blue-900/40 border-sky-400/35', badgeCls: 'bg-sky-500/25 text-sky-100 border-sky-400/40' } },
-{ weight: 4, card: { name: 'เรือตำนานแห่งท่าเมฆ', image: '/cards/luma/port_legend.svg', rarity: 'ตำนาน 4%', rarityRank: 3, blurb: 'เรือที่ไม่มีวันจอด เพราะเมืองทั้งเมืองรอแสงจากมัน', cardCls: 'from-amber-500/30 via-white/[0.06] to-yellow-900/40 border-amber-400/40', badgeCls: 'bg-amber-500/25 text-amber-100 border-amber-400/40' } },
-{ weight: 1, card: { name: 'พราวใต้ฟ้าชมพู', image: '/cards/luma/luma_pink_sky.svg', rarity: 'แสงชมพูเหนือเมือง 1%', rarityRank: 4, blurb: 'แสงชมพูทั้งเมืองรวมกันในขวดเดียว', cardCls: 'from-rose-500/35 via-pink-400/15 to-rose-900/40 border-rose-400/50', badgeCls: 'bg-rose-500/30 text-rose-50 border-rose-300/50' } }
+{ weight: 60, card: { name: 'พราว นักเก็บแสงดาว', image: cardImageUrl('luma_prao'), rarity: 'ธรรมดา 60%', rarityRank: 0, blurb: 'เก็บแสงที่หล่นจากหลังคาเมืองใส่ขวดแก้วทุกเช้า', cardCls: 'from-zinc-500/25 via-white/[0.06] to-zinc-800/40 border-white/15', badgeCls: 'bg-zinc-500/25 text-zinc-100 border-white/20' } },
+{ weight: 25, card: { name: 'นารา นักวาดแผนที่เมฆ', image: cardImageUrl('luma_nara'), rarity: 'ไม่ธรรมดา 25%', rarityRank: 1, blurb: 'แผนที่ของเธอเปลี่ยนทุกครั้งที่ลมเปลี่ยนทิศ', cardCls: 'from-emerald-500/30 via-white/[0.06] to-emerald-900/40 border-emerald-400/35', badgeCls: 'bg-emerald-500/25 text-emerald-100 border-emerald-400/40' } },
+{ weight: 10, card: { name: 'ฝ่าพายุเมฆม่วง', image: cardImageUrl('port_storm'), rarity: 'หายาก 10%', rarityRank: 2, blurb: 'ทั้งท่าเรือหยุดดูเรือลำเดียวฝ่าพายุ', cardCls: 'from-sky-500/30 via-white/[0.06] to-blue-900/40 border-sky-400/35', badgeCls: 'bg-sky-500/25 text-sky-100 border-sky-400/40' } },
+{ weight: 4, card: { name: 'เรือตำนานแห่งท่าเมฆ', image: cardImageUrl('port_legend'), rarity: 'ตำนาน 4%', rarityRank: 3, blurb: 'เรือที่ไม่มีวันจอด เพราะเมืองทั้งเมืองรอแสงจากมัน', cardCls: 'from-amber-500/30 via-white/[0.06] to-yellow-900/40 border-amber-400/40', badgeCls: 'bg-amber-500/25 text-amber-100 border-amber-400/40' } },
+{ weight: 1, card: { name: 'พราวใต้ฟ้าชมพู', image: cardImageUrl('luma_pink_sky'), rarity: 'แสงชมพูเหนือเมือง 1%', rarityRank: 4, blurb: 'แสงชมพูทั้งเมืองรวมกันในขวดเดียว', cardCls: 'from-rose-500/35 via-pink-400/15 to-rose-900/40 border-rose-400/50', badgeCls: 'bg-rose-500/30 text-rose-50 border-rose-300/50' } }
 ];
 
 function drawCat(): CatCard {
@@ -226,7 +228,7 @@ aria-live="polite"
 {card? (
 <>
 <button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-xl">
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} width={600} height={840} decoding="async" onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition-[transform,filter] duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100 brightness-100'}`} />
+<img src={revealing ? CARD_BACK_URL : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} width={600} height={840} decoding="async" onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition-[transform,filter] duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100 brightness-100'}`} />
 <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white"><ZoomIn className="w-3 h-3" />ขยาย</span>
 </button>
 <div className="text-base font-bold text-white">{card.name}</div>
@@ -237,7 +239,7 @@ aria-live="polite"
 </>
 ): (
 <>
-<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" width={600} height={840} className="img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg" />
+<img src={cardImageUrl('back')} alt="หลังการ์ดลูมาดริฟต์" width={600} height={840} className="img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg" />
 <div className="text-base font-bold text-white">ยังไม่ได้เปิดซอง</div>
 <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-[300px]">
 สุ่มชมภาพการ์ดต้นฉบับ 24 แบบจากชุดลูมาดริฟต์
@@ -317,7 +319,7 @@ templateId === tpl.id
 {template.prompt}
 </p>
 <div className="flex items-center gap-2 text-sm font-bold text-white border-b border-white/10 pb-2.5">
-<img src="/brand/meovv-avatar.svg" alt="" width={24} height={24} className="h-6 w-6 rounded-lg shrink-0" />
+<img src={BRAND_AVATAR_URL} alt="" width={24} height={24} className="h-6 w-6 rounded-lg shrink-0" />
 <span>{template.serverName}</span>
 </div>
 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -405,7 +407,7 @@ className="btn-glass w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-full text
 <div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={`การ์ด ${card.name} ขนาดใหญ่`} onClick={() => setZoomCard(false)}>
 <div className="relative w-full max-w-sm" onClick={e => e.stopPropagation()}>
 <span className="card-rarity-badge">{card.rarity}</span>
-<img src={card.image} alt={card.name} width={600} height={840} decoding="async" fetchPriority="high" onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
+<img src={card.image} alt={card.name} width={600} height={840} decoding="async" fetchPriority="high" onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
 <div className="mt-3 text-center space-y-1">
 <div className="text-lg font-extrabold text-white">{card.name}</div>
 <p className="text-xs text-zinc-300 leading-relaxed">{card.blurb}</p>

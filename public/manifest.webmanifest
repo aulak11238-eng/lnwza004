@@ -1,7 +1,7 @@
 {
   "name": "meovv Discord Studio",
   "short_name": "meovv Studio",
-  "version": "2.34.0",
+  "version": "2.37.0",
   "description": "จัดเซิร์ฟเวอร์ Discord ทำการ์ดประกาศ เปิดร้านขายของในเซิร์ฟ และดูออเดอร์",
   "start_url": "/",
   "display": "standalone",
@@ -10,9 +10,9 @@
   "lang": "th",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "https://images.pexels.com/photos/34216550/pexels-photo-34216550/free-photo-of-fluffy-cat-in-rainbow-neon-light.jpeg?auto=compress&cs=tinysrgb&w=512&h=512&fit=crop",
+      "sizes": "512x512",
+      "type": "image/jpeg"
     }
   ]
 }

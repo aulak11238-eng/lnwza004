@@ -1,0 +1,20 @@
+
+export const FREE_IMAGES: readonly any[];
+export const FREE_IMAGE_BY_KEY: Record<string, any>;
+export const PANEL_BANNER_URL: string;
+export const PANEL_THUMBNAIL_URL: string;
+export const BRAND_AVATAR_URL: string;
+export const BRAND_COVER_URL: string;
+export const CARD_BACK_URL: string;
+export const CARD_SHARE_URL: string;
+export const SHOP_BANNER_URL: string;
+export const BANNER_IMAGE_KEYS: Record<string, string>;
+export const CARD_IMAGE_KEYS: Record<string, string>;
+export const PRODUCT_IMAGE_KEYS: Record<string, string>;
+export function freeImageUrl(key: string, width?: number, height?: number): string;
+export function cardImageKey(cardId?: string): string;
+export function cardImageUrl(cardId?: string, width?: number, height?: number): string;
+export function productImageUrl(productId?: string, width?: number, height?: number): string;
+export function legacyFreeImageUrl(value?: string, width?: number, height?: number): string;
+export function isRegisteredFreeImageUrl(value?: string): boolean;
+export function freeImageCredit(key: string): string;

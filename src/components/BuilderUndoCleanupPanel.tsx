@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Loader2
 } from 'lucide-react';
+import { displayLegacyTestName } from '../utils/displayNames';
 
 interface DeployHistoryItem {
   id: string;
@@ -510,7 +511,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
                           <span className="uppercase text-[9px] px-1 rounded bg-white/10 text-zinc-300">
                             {item.kind === 'role' ? 'ยศ' : item.kind === 'category' ? 'หมวด' : 'ห้อง'}
                           </span>
-                          <span className="truncate">{item.name}</span>
+                          <span className="truncate">{displayLegacyTestName(item.name)}</span>
                         </label>
                       );
                     })}

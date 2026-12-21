@@ -113,21 +113,28 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
     } finally { setBuilding(false); }
   };
 
-  const askSupport = async () => {
-    const q = question.trim();
-    if (!q) return;
+  const [supportError, setSupportError] = useState('');
+  const askSupport = async (preset?: string) => {
+    const q = (preset ?? question).trim();
+    if (!q || asking) return;
+    if (preset) setQuestion(preset);
     setAsking(true);
     setSupport(null);
+    setSupportError('');
     try {
       const res = await fetch('/api/ai-support/ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q })
+        body: JSON.stringify({ question: q }),
+        signal: AbortSignal.timeout(20000)
       });
-      const d = await res.json();
-      if (!res.ok || !d?.ok) throw new Error(d?.error || 'ถามไม่สำเร็จ');
+      const d = await res.json().catch(() => null);
+      if (!res.ok || !d?.ok) throw new Error(d?.error || 'ถามไม่สำเร็จ ลองกดถามอีกครั้ง');
       setSupport(d.result || d);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : 'ถามไม่สำเร็จ', 'error');
+      const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+      setSupportError(timedOut
+        ? 'รอคำตอบนานเกินไป ลองกดถามอีกครั้ง หรือกดปุ่มคำถามพื้นฐานด้านบนได้เลย'
+        : e instanceof Error ? e.message : 'ถามไม่สำเร็จ ลองกดถามอีกครั้ง');
     } finally { setAsking(false); }
   };
 
@@ -207,6 +214,17 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
             <div className="text-xs font-bold text-white flex items-center gap-1.5">
               <HelpCircle className="w-4 h-4 text-sky-300" /> ถามผู้ช่วยตอบคำถามของร้าน
             </div>
+            <div className="flex flex-wrap gap-1.5">
+              {['จ่ายเงินช่องทางไหนได้บ้าง', 'คืนเงินได้ไหม', 'วิธีสั่งซื้อ', 'ราคาแพ็กเท่าไหร่'].map(label => (
+                <button
+                  key={label} type="button" disabled={asking}
+                  onClick={() => void askSupport(label)}
+                  className="rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-zinc-200 cursor-pointer hover:border-sky-400/50 hover:text-white disabled:opacity-50"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="flex gap-2">
               <input
                 value={question} onChange={e => setQuestion(e.target.value)}
@@ -220,18 +238,29 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
                 {asking ? 'กำลังตอบ…' : 'ถาม'}
               </button>
             </div>
+            {supportError && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-rose-200" role="alert">
+                <span>{supportError}</span>
+                <button
+                  type="button" disabled={asking} onClick={() => void askSupport()}
+                  className="rounded-full border border-rose-300/40 px-3 py-1 font-bold cursor-pointer hover:bg-rose-400/10 disabled:opacity-50"
+                >
+                  ลองถามใหม่
+                </button>
+              </div>
+            )}
             {support && (
               <div className="text-xs leading-relaxed text-zinc-200 space-y-1.5" role="status">
-                <p>{support.answer || support.messageTh || 'ส่งต่อให้ทีมงานช่วยตอบแล้ว'}</p>
+                <p className="whitespace-pre-line">{support.answer || support.messageTh || 'ส่งต่อให้ทีมงานช่วยตอบแล้ว'}</p>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {typeof support.confidence === 'number' && (
+                  {typeof support.confidence === 'number' && support.confidence > 0 && !support.handoff && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-0.5">
                       <Star className="w-3 h-3 text-amber-300" /> ตรงคำถาม {Math.round(support.confidence * 100)}%
                     </span>
                   )}
                   {support.handoff && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 text-amber-200 px-2 py-0.5">
-                      <ShieldCheck className="w-3 h-3" /> ตอบเองไม่ชัวร์ ส่งต่อทีมงาน
+                      <ShieldCheck className="w-3 h-3" /> ส่งต่อทีมงานตรวจเคสนี้
                     </span>
                   )}
                   {(support.citations || []).map((c, i) => (

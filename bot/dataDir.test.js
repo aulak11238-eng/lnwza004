@@ -25,3 +25,17 @@ test('ค่าเต็มใช้ตามนั้น', () => {
     const abs = path.join(ROOT_DIR, 'ที่เก็บถาวร');
     assert.equal(resolveDataDir(abs), abs);
 });
+
+test('เครื่องหมายคำพูดซ้อนกันหรือปิดไม่ครบ ถอดแบบเดียวกับฝั่งเว็บ', () => {
+    const { resolveDataFile } = require('./dataDir.js');
+    assert.equal(resolveDataDir(`"'data'"`), path.join(ROOT_DIR, 'data'));
+    assert.equal(resolveDataDir('`data'), path.join(ROOT_DIR, 'data'));
+    assert.equal(resolveDataDir('"data'), path.join(ROOT_DIR, 'data'));
+    // ไฟล์สถานะกิจกรรมสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึดโฟลเดอร์ bot/
+    assert.equal(
+        resolveDataFile('state/cat_activity.json', '/fallback.json'),
+        path.join(ROOT_DIR, 'state', 'cat_activity.json')
+    );
+    assert.equal(resolveDataFile('', '/fallback.json'), '/fallback.json');
+    assert.equal(resolveDataFile('"/abs/state.json"', '/fallback.json'), '/abs/state.json');
+});
