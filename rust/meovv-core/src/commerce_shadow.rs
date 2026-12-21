@@ -155,10 +155,10 @@ pub fn wallet_adjust(user_id: &str, balance_satang: i64, delta_satang: i64) -> V
 
 /// กระเป๋า: จ่ายออเดอร์ด้วยยอดกระเป๋า ตรง payOrderWithWallet ใน lib/store.js
 /// ลำดับเช็กเดียวกับ Node: ด่านส่งของ/สต็อกก่อน แล้วออเดอร์ยศเซิร์ฟ แล้วตัวตน
-/// แล้วคงเหลือ แล้วจึงยอดพอไหม เครดิตทดสอบถูกใช้ก่อนเสมอและทำให้ทั้งใบเป็น
-/// ออเดอร์ทดสอบเมื่อแตะเครดิต TEST แม้เพียงบางส่วน
-/// amount = ยอดคงเหลือที่ต้องจ่าย, secondary = เครดิตทดสอบที่ใช้,
-/// status = "test" เมื่อแตะเครดิตทดสอบ ไม่งั้น "real"
+/// แล้วคงเหลือ แล้วจึงยอดพอไหม เครดิตจำลองถูกใช้ก่อนเสมอและทำให้ทั้งใบเป็น
+/// ออเดอร์จำลองเมื่อแตะเครดิต TEST แม้เพียงบางส่วน
+/// amount = ยอดคงเหลือที่ต้องจ่าย, secondary = เครดิตจำลองที่ใช้,
+/// status = "test" เมื่อแตะเครดิตจำลอง ไม่งั้น "real"
 #[allow(clippy::too_many_arguments)]
 pub fn wallet_pay_order(
     user_id: &str,
@@ -195,7 +195,7 @@ pub fn wallet_pay_order(
     let status = if test_used > 0 { "test" } else { "real" }.to_string();
     let mut v = Verdict::accept("wallet_paid", remaining, test_used, status);
     if test_used > 0 && test_used < remaining {
-        // จ่ายผสมเครดิตทดสอบกับเงินจริง: Node แยกทั้งใบออกจากยอดจริง
+        // จ่ายผสมเครดิตจำลองกับเงินจริง: Node แยกทั้งใบออกจากยอดจริง
         v.risk_flags.push("mixed_test_and_real_credit_order_excluded_from_revenue");
     }
     v
@@ -1058,7 +1058,7 @@ mod tests {
         assert!(v.ok);
         assert_eq!(v.status, "test");
         assert_eq!(v.secondary_satang, 13_410);
-        // เครดิตทดสอบบางส่วน: ทั้งใบหลุดจากยอดจริง ต้องติดธง
+        // เครดิตจำลองบางส่วน: ทั้งใบหลุดจากยอดจริง ต้องติดธง
         let v = wallet_pay_order(USER, "pending_payment", "stock", true, 10_000, 0, 20_000, 3_000);
         assert_eq!(v.status, "test");
         assert_eq!(v.secondary_satang, 3_000);

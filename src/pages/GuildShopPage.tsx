@@ -372,7 +372,7 @@ export function GuildShopPage() {
                 </div>
                 {lookedOrder.isTest && (
                   <p className="text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2">
-                    ออเดอร์ทดสอบ ไม่นับเป็นยอดขายจริง
+                    ออเดอร์จำลอง ไม่นับเป็นยอดขายจริง ไม่โอนเงินจริง และไม่มอบของจริง
                   </p>
                 )}
                 {lookedOrder.planInfo && (
