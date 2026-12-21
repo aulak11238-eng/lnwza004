@@ -1,4 +1,4 @@
-const config = require('../config.json');
+const config = require('../config.js');
 const BASE = 'https://api-decos.xiaomei-cn.xyz';
 
 function getApiKey() {

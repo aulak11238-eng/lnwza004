@@ -1,5 +1,5 @@
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const config = require('../config.json');
+const config = require('../config.js');
 
 function resolveImageUrl(img) {
     if (!img || typeof img !== 'string') return null;

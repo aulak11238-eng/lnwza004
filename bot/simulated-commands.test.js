@@ -1,6 +1,6 @@
 // เทสต์จำลองคำสั่งบอทในเครื่องล้วน ๆ — ไม่ต่อ Discord ไม่ใช้ token จริง
 // ไม่แตะเซิร์ฟเวอร์/ข้อมูลจริง: ข้อมูลทุกอย่างลงโฟลเดอร์ชั่วคราว
-// config.json ตัวจริงไม่ถูกโหลดเลย (สกัด require ให้คืนค่าปลอม)
+// ค่าตั้งบอทตัวจริงไม่ถูกโหลดเลย (สกัด require ให้คืนค่าปลอม)
 // ช่องทางเงิน/สินค้าภายนอกถูกแทนด้วยของปลอมในไฟล์นี้ ไม่มีเครือข่ายออก
 //
 // รัน: node --test bot/simulated-commands.test.js
@@ -31,7 +31,7 @@ const fakeNet = {
 };
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
-    if (request.endsWith('config.json')) {
+    if (/(^|\/)config(\.js)?$/.test(request)) {
         return { Color: '#e12d84', ProfitPercent: 0, Channel_Order_Customer: '', Channel_Order_Admin: '', Channel_Topup: '' };
     }
     if (request === 'papika-fetcher') {

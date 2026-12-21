@@ -1,3 +1,6 @@
+// ตัวดักพังระดับโปรเซสต้องมาก่อนโหลดโมดูลอื่นทุกตัว ถ้าไฟล์ระบบ
+// หายบนเครื่องเผยแพร่ บอทจะได้บอกสาเหตุให้โฮสต์ก่อนตาย ไม่เงียบ exit 1
+const reportFatal = require('./fatal.js').installFatalHandlers();
 const fs = require('fs');
 const path = require('path');
 const {
@@ -19,7 +22,7 @@ const {
     TextInputBuilder,
     TextInputStyle
 } = require('discord.js');
-const config = require('./config.json');
+const config = require('./config.js');
 const Shop = require('./XM_SYSTEM/Shop');
 const Stock = require('./XM_SYSTEM/Stock');
 const Wallet = require('./XM_SYSTEM/Wallet');
@@ -800,8 +803,12 @@ const tokenCandidates = [
 ].filter((value, index, list) => value && list.indexOf(value) === index);
 let token = tokenCandidates[0] || '';
 if (!token) {
-    console.error('ไม่พบ DISCORD_BOT_TOKEN — กรุณาตั้งค่าใน Secrets / .env ก่อนเริ่มบอท');
-    process.exit(1);
+    // ไม่มีกุญแจเลย ลองซ้ำเองไม่ช่วย บอกโฮสต์แบบ fatal ให้หยุดวน
+    // แล้วโชว์ทางแก้ แทนตายเงียบ exit 1 วนเชื่อมใหม่ไม่รู้จบ
+    reportFatal(new Error('ไม่พบ DISCORD_BOT_TOKEN ในที่เก็บลับ'));
+    // reportFatal ปิดโปรเซสให้ใน 300 มิลลิวินาที ระหว่างนี้ห้ามเดินต่อ
+    // ไปสร้างคำสั่ง/ล็อกอินด้วยกุญแจว่าง
+    return;
 }
 
 const commands = [

@@ -1,4 +1,4 @@
-const config = require('../config.json');
+const config = require('../config.js');
 const { request } = require('./XM_Client');
 const { GetBanner } = require('./XM_GetCollection');
 

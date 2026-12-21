@@ -1,6 +1,6 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
-const config = require('../config.json');
+const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 
@@ -26,10 +26,16 @@ async function Handle(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const code = voucherCode(interaction.fields.getTextInputValue('link'));
     if (!code) return interaction.editReply('❌ กรุณากรอกลิงค์ซองอั่งเปาให้ถูกต้อง');
+    // ไม่มีเบอร์รับเงินของร้าน ปิดการรับซองเลย ห้ามส่งซองไปเบอร์ว่าง
+    // หรือเดาเบอร์แทนเจ้าของ เงินต้องไม่เข้าบัญชีผิดคน
+    const walletPhone = String(config.WalletPhone || '').replace(/[^0-9]/g, '');
+    if (!/^0\d{9}$/.test(walletPhone) && !/^\d{13}$/.test(walletPhone)) {
+        return interaction.editReply('❌ ร้านยังไม่ได้ตั้งเบอร์รับเงิน ระบบรับซองอั่งเปาปิดอยู่ชั่วคราว ติดต่อแอดมินก่อนเติมเงิน');
+    }
     if (redeeming.has(code) || store.read('topups')[code]) return interaction.editReply('❌ ซองนี้ถูกใช้หรือกำลังตรวจสอบอยู่');
     redeeming.add(code);
     try {
-        const res = await PAPIKACHII_VOUCHER(`https://gift.truemoney.com/campaign/?v=${code}`, String(config.WalletPhone));
+        const res = await PAPIKACHII_VOUCHER(`https://gift.truemoney.com/campaign/?v=${code}`, walletPhone);
         const amount = Number(String(res?.amount ?? '').replace(/,/g, ''));
         if (res?.ok !== 'success' || !(amount > 0)) return await interaction.editReply(`❌ ${res?.mes_err || 'เติมเงินไม่สำเร็จ'}`);
 

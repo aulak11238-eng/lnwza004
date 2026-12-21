@@ -15,7 +15,7 @@ process.env.MEOVV_XM_DATA_DIR = TMP;
 
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
-    if (request.endsWith('config.json')) {
+    if (/(^|\/)config(\.js)?$/.test(request)) {
         return { Color: '#e12d84', Channel_Order_Admin: '' };
     }
     return originalLoad.call(this, request, ...rest);

@@ -14,7 +14,7 @@ const {
     PermissionFlagsBits
 } = require('discord.js');
 const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
-const config = require('../config.json');
+const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 

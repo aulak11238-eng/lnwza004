@@ -4,7 +4,7 @@
 // สร้างออเดอร์ (จองสต็อก) -> หักกระเป๋า -> ส่งของ เงินไม่พอ = ยกเลิกคืนการจอง
 const path = require('path');
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } = require('discord.js');
-const config = require('../config.json');
+const config = require('../config.js');
 const { send } = require('./Shop');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');

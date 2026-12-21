@@ -1,5 +1,5 @@
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const config = require('../config.json');
+const config = require('../config.js');
 const { absolute } = require('../XM_API/XM_Client');
 const { salePrice } = require('../XM_API/XM_GetProduct');
 

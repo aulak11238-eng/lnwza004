@@ -1,5 +1,5 @@
 const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder, UserSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } = require('discord.js');
-const config = require('../config.json');
+const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 

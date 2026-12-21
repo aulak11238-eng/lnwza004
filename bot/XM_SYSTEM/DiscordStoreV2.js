@@ -18,7 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SlashCommandBuilder, AttachmentBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
-const config = require('../config.json');
+const config = require('../config.js');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
