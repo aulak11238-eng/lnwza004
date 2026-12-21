@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn admin_testing_honeypot_only_watches() {
         let verdict = evaluate_message(&MessageInput {
-            content: "ทดสอบห้องล่อ",
+            content: "ลองห้องล่อ",
             account_age_ms: Some(400 * DAY_MS),
             in_honeypot: true,
             is_admin: true,

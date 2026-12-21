@@ -39,7 +39,7 @@ AI เจ้าอื่นและบทวิเคราะห์ 20 แห�
 | 17 | Reforger Manager Moderation + Ticket | https://www.youtube.com/watch?v=CbPY71clLyw | moderation anti-raid ก่อน ticket เปิดกันสแปม/กันบุกเป็นค่าเริ่มต้น |
 | 18 | Setup Ticket Tool 2025 | https://www.youtube.com/watch?v=FtUAxu4XxHs | หลายแผง dropdown ฟอร์ม แผงเดียวเลือกซื้อ/เติม/แจ้ง/การ์ด |
 | 19 | Setup Ticket Tool Discord Bot | https://www.youtube.com/watch?v=EI5le36C39c | แผง ticket ห้องส่วนตัว มาตรฐานขั้นต่ำของ ticket |
-| 20 | Ticket Tool Support Tickets | https://www.youtube.com/watch?v=lz3VR4ptqhU | กดปุ่มสร้างห้องเห็นเฉพาะทีมงานกับคนเปิด ทดสอบด้วยบัญชีลูกค้าจริง |
+| 20 | Ticket Tool Support Tickets | https://www.youtube.com/watch?v=lz3VR4ptqhU | กดปุ่มสร้างห้องเห็นเฉพาะทีมงานกับคนเปิด ลองกดด้วยบัญชีลูกค้าจริง |
 | 21 | Discord Server Twitch Free Template | https://www.youtube.com/watch?v=9n3g8yVaAVQ | ลิงก์เดียวได้เซิร์ฟทั้งชุด ซื้อแล้วกดปุ่มเดียวเซิร์ฟพร้อมใช้ |
 | 22 | Ultimate Guide Discord Server Setup 2026 | https://www.youtube.com/watch?v=CiUGZOqWf0E | ห้อง ยศ สิทธิ์ ต้อนรับ ปุ่มรับยศ ticket ลำดับตรวจงานตั้งค่าอัตโนมัติ |
 | 23 | Ultimate Guide Discord Server Setup 2025 | https://www.youtube.com/watch?v=T9N-W_EObYk | กฎ ข้อความต้อนรับ ความปลอดภัย เทมเพลตร้านมีห้องกฎพร้อม |
@@ -50,7 +50,7 @@ AI เจ้าอื่นและบทวิเคราะห์ 20 แห�
 | 28 | create discord server template step by step | https://www.youtube.com/watch?v=1QxBpIuFeCw | บันทึกโครงเซิร์ฟตัวเองใช้ซ้ำ/แชร์ทีม |
 | 29 | Turned Dead Server Into Pro Server | https://www.youtube.com/watch?v=dVnsc3PEmIc | แรกเข้าไม่เงียบ สมาชิกใหม่เจอปุ่มเริ่มทันที |
 | 30 | Small Discord Server for Friends | https://www.youtube.com/watch?v=e7tNoODmyTY | โหมดร้านเล็ก/กลุ่มเพื่อน ไม่ยัดห้องเยอะ |
-| 31 | Discord Server Verification Easy Steps | https://www.youtube.com/watch?v=DLLj6PgKfqU | ยศ Verified ล็อกห้อง ทดสอบบัญชีสำรอง บอททดสอบเอง |
+| 31 | Discord Server Verification Easy Steps | https://www.youtube.com/watch?v=DLLj6PgKfqU | ยศ Verified ล็อกห้อง ลองกดด้วยบัญชีสำรอง บอทลองกดเอง |
 | 32 | EASIEST Verification 2026 VERIFIER | https://www.youtube.com/watch?v=EZtcHHbYyzE | ลำดับยศบอทเหนือ Verified ตัวตั้งค่าเช็กแก้ลำดับยศเอง |
 | 33 | OpenClaw Free AI Bot Discord | https://www.youtube.com/watch?v=Kzvmbt0nFDA | AI ตอบตลอด ล็อกห้อง/ผู้ใช้ AI ร้านตอบเฉพาะห้องกำหนด ไม่แตะเงินเอง |
 | 34 | Hermes Agent Discord | https://www.youtube.com/watch?v=mVHXwlSMQlQ | แยกพื้นที่ AI ห้อง AI แยกจากห้องขาย |

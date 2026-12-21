@@ -46,7 +46,7 @@
 - [CONTENT-30.md](CONTENT-30.md) คอนเทนต์วิดีโอสั้น 30 ชิ้นพร้อมถ่าย สำหรับ TikTok Reels และ Shorts
 - [content-pack-1/](content-pack-1/README.md) ชุดคอนเทนต์ชุดแรก ชิ้นที่ 1 ถึง 7 พร้อมปก
 - [content-pack-2/](content-pack-2/README.md) ชุดคอนเทนต์ชุดที่สอง ชิ้นที่ 8 ถึง 14 พร้อมปก
-- [content-pack-3/](content-pack-3/README.md) ชุดคอนเทนต์ชุดที่สาม เริ่มชิ้นที่ 15 เขียนจากผลทดสอบ Discord จริง
+- [content-pack-3/](content-pack-3/README.md) ชุดคอนเทนต์ชุดที่สาม เริ่มชิ้นที่ 15 เขียนจากผลลองกด Discord จริง
 
 ## บันทึกเก่า อ่านดูที่มา ไม่ใช่คำสั่งปัจจุบัน
 

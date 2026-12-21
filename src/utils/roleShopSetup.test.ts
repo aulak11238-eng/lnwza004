@@ -7,7 +7,7 @@ import {
   validateRoleShopDraft
 } from './roleShopSetup';
 
-// จำลองยศในเซิร์ฟเวอร์ทดสอบ: มียศเจ้าของ ทีมงาน VIP และสมาชิกธรรมดา
+// จำลองยศในเซิร์ฟเวอร์ใช้งาน: มียศเจ้าของ ทีมงาน VIP และสมาชิกธรรมดา
 const roles = [
   { id: '1', name: 'Owner', dangerous: true },
   { id: '2', name: 'ทีมงาน', dangerous: false },

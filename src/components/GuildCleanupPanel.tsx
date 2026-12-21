@@ -14,7 +14,7 @@ import {
 import type { GuildSettings } from '../types';
 
 // ลบห้อง/ยศทีละรายการ ต้องกดตรวจผลกระทบก่อนเสมอ
-// ของทดสอบลบแล้วสร้างใหม่จากหน้าเดียวกันได้เลย
+// ห้องหรือยศใช้งานลบแล้วสร้างใหม่จากหน้าเดียวกันได้เลย
 // ฝั่งเซิร์ฟเวอร์ยังไม่มีปลายทางชุดนี้ก็ไม่พัง แค่บอกชัดว่ายังใช้ไม่ได้
 
 export type CleanupKind = 'channel' | 'role';
@@ -682,7 +682,12 @@ export function GuildCleanupPanel({
       );
       if (guildRef.current !== startGuild) return;
       const snapshot = pickSnapshot(data) ?? target.snapshot;
-      const isTestResource = target.name.includes('ห้องทดสอบ') || target.name.includes('ยศทดสอบ');
+      const isTestResource =
+        target.name.includes('ห้องใช้งาน') ||
+        target.name.includes('ยศใช้งาน') ||
+        // ชื่อเดิมของห้อง/ยศที่ระบบสร้างไว้ก่อนเปลี่ยนคำ ยังต้องจำได้ ไม่งั้นกดสร้างคืนให้ไม่ได้
+        target.name.includes('ห้องทดสอบ') ||
+        target.name.includes('ยศทดสอบ');
       if (isTestResource) {
         setSaved({ kind, name: target.name, snapshot });
       } else {
@@ -693,7 +698,7 @@ export function GuildCleanupPanel({
       const doneText =
         asText(data.message) ||
         (isTestResource
-          ? `ลบ${kindWord}ทดสอบ "${target.name}" แล้ว กดสร้างใหม่ด้านล่างได้เลย`
+          ? `ลบ${kindWord}ใช้งาน "${target.name}" แล้ว กดสร้างใหม่ด้านล่างได้เลย`
           : `ลบ${kindWord} "${target.name}" แล้ว ถ้าต้องใช้คืนให้สร้างใหม่ใน Discord แล้วตั้งค่าระบบที่ผูกไว้ใหม่`);
       setStatus({ tone: 'success', text: doneText });
       onNotify?.(doneText, 'success');
@@ -708,31 +713,31 @@ export function GuildCleanupPanel({
   const handleCreateTest = async () => {
     if (busyRef.current) return;
     if (!botPresent) {
-      setStatus({ tone: 'error', text: 'บอทยังไม่ได้อยู่ในเซิร์ฟนี้ เชิญบอทเข้าก่อนถึงจะสร้างของทดสอบได้' });
+      setStatus({ tone: 'error', text: 'บอทยังไม่ได้อยู่ในเซิร์ฟนี้ เชิญบอทเข้าก่อนถึงจะสร้างห้องหรือยศใช้งานได้' });
       return;
     }
     const startGuild = guildId;
     setBusyBoth('test');
-    setStatus({ tone: 'working', text: `กำลังสร้าง${kindWord}ทดสอบในเซิร์ฟนี้…` });
+    setStatus({ tone: 'working', text: `กำลังสร้าง${kindWord}ใช้งานในเซิร์ฟนี้…` });
     try {
       const data = await postJson(
         '/api/bot/guild-cleanup/test-resource',
         { guildId, kind, action: 'create' },
-        `สร้าง${kindWord}ทดสอบ`
+        `สร้าง${kindWord}ใช้งาน`
       );
       if (guildRef.current !== startGuild) return;
       const createdId = pickCreatedId(data, kind);
       const createdName = pickCreatedName(data);
       const doneText = createdName
-        ? `สร้าง${kindWord}ทดสอบ "${createdName}" แล้ว เลือกมันในช่องด้านบน กดตรวจผลกระทบ แล้วลองลบได้เลย`
-        : `สร้าง${kindWord}ทดสอบแล้ว รอรายการอัปเดตแล้วเลือกมันในช่องด้านบนได้เลย`;
+        ? `สร้าง${kindWord}ใช้งาน "${createdName}" แล้ว เลือกมันในช่องด้านบน กดตรวจผลกระทบ แล้วลองลบได้เลย`
+        : `สร้าง${kindWord}ใช้งานแล้ว รอรายการอัปเดตแล้วเลือกมันในช่องด้านบนได้เลย`;
       setStatus({ tone: 'success', text: doneText });
       onNotify?.(doneText, 'success');
       if (createdId) setPendingSelect({ kind, id: createdId });
       void onChanged?.();
     } catch (err) {
       if (guildRef.current === startGuild) {
-        fail(err, `สร้าง${kindWord}ทดสอบไม่สำเร็จ ลองใหม่อีกครั้ง`);
+        fail(err, `สร้าง${kindWord}ใช้งานไม่สำเร็จ ลองใหม่อีกครั้ง`);
       }
     } finally {
       setBusyBoth('');
@@ -794,8 +799,8 @@ export function GuildCleanupPanel({
             <span>ลบห้องและยศ</span>
           </h2>
           <p className="text-xs text-zinc-400 mt-1 leading-5">
-            เลือกห้องหรือยศ กดตรวจผลกระทบก่อนทุกครั้ง ของทดสอบลบแล้วสร้างใหม่ได้ในหน้านี้
-            ไม่แน่ใจให้สร้างของทดสอบมาลองลบก่อน ของจริงจะได้ไม่หาย
+            เลือกห้องหรือยศ กดตรวจผลกระทบก่อนทุกครั้ง ห้องหรือยศใช้งานลบแล้วสร้างใหม่ได้ในหน้านี้
+            ไม่แน่ใจให้สร้างมาลองลบก่อน ของจริงจะได้ไม่หาย
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="เลือกว่าจะลบห้องหรือยศ">
@@ -831,7 +836,7 @@ export function GuildCleanupPanel({
       {!botPresent && (
         <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100 flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
-          <span>บอทยังไม่ได้อยู่ในเซิร์ฟนี้ เชิญบอทเข้าก่อน หน้านี้ถึงจะสร้างของทดสอบหรือลบอะไรได้</span>
+          <span>บอทยังไม่ได้อยู่ในเซิร์ฟนี้ เชิญบอทเข้าก่อน หน้านี้ถึงจะสร้างห้อง/ยศใช้งาน หรือลบอะไรได้</span>
         </div>
       )}
 
@@ -904,7 +909,7 @@ export function GuildCleanupPanel({
             ) : (
               <FlaskConical className="w-3.5 h-3.5" />
             )}
-            <span>{busy === 'test' ? `กำลังสร้าง${kindWord}ทดสอบ…` : `สร้าง${kindWord}ทดสอบ`}</span>
+            <span>{busy === 'test' ? `กำลังสร้าง${kindWord}ใช้งาน…` : `สร้าง${kindWord}ใช้งาน`}</span>
           </button>
           <button
             type="button"
