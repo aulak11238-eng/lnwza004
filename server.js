@@ -1769,14 +1769,27 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
       redeemed.code,
       redeemed.payer ? `เติมซองจาก ${redeemed.payer}` : 'เติมเงินด้วยซองอั่งเปา'
     );
+    const duplicate = Boolean(out.duplicate);
+    const recovered = Boolean(redeemed.duplicate && !out.duplicate);
     res.json({
       ok: true,
       amountReceived: redeemed.amount,
       payer: redeemed.payer,
-      balance: out.balance
+      balance: out.balance,
+      duplicate,
+      recovered,
+      messageTh: duplicate
+        ? 'ซองนี้เติมเข้ากระเป๋าไปแล้ว ยอดเดิมยังอยู่ ไม่ได้เติมซ้ำ'
+        : recovered
+          ? 'ซองนี้รับไว้จากรอบก่อน เติมเข้ากระเป๋าให้ครบแล้ว'
+          : 'เติมเงินเข้ากระเป๋าแล้ว'
     });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    const conflict = err.code === 'WALLET_IDEMPOTENCY_CONFLICT';
+    res.status(conflict ? 409 : 500).json({
+      ok: false,
+      error: conflict ? 'ซองอั่งเปานี้ถูกใช้งานแล้ว' : err.message
+    });
   }
 });
 
@@ -2585,15 +2598,18 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
     const fin = await finalizePaidOrderDelivery(paidOrder);
     const updated = fin.order;
 
-    bot.notifyWebOrder(
-      updated,
-      updated.status === 'delivered'
-        ? (fin.decosAutoDelivered ? 'ชำระซอง & ส่งมอบกรอบ DeCoS อัตโนมัติสำเร็จ' : 'ชำระซองสำเร็จ & ส่งมอบอัตโนมัติ')
-        : 'รับซองอั่งเปาแล้ว'
-    );
+    if (!paidOrder.duplicate) {
+      bot.notifyWebOrder(
+        updated,
+        updated.status === 'delivered'
+          ? (fin.decosAutoDelivered ? 'ชำระซอง & ส่งมอบกรอบ DeCoS อัตโนมัติสำเร็จ' : 'ชำระซองสำเร็จ & ส่งมอบอัตโนมัติ')
+          : 'รับซองอั่งเปาแล้ว'
+      );
+    }
 
     res.json({
       ok: true,
+      duplicate: Boolean(paidOrder.duplicate),
       amountReceived: redeemed.amount,
       payer: redeemed.payer,
       roleGrantTriggered: fin.roleGrantTriggered,
@@ -5015,12 +5031,20 @@ app.post('/api/admin/orders/:ref/test-flag', auth.requirePermission('orders'), (
 app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (req, res) => {
   try {
     const reason = String(req.body?.reason || 'คืนเงินตามคำขอ').slice(0, 120);
-    const out = store.refundOrderToWallet(req.params.ref, reason);
-    auditFromReq(req, 'refund_order', 'order', out.order.ref, `คืนเงิน ฿${out.refundAmount} เข้ากระเป๋า ${out.order.discordUserId} (${reason})`);
-    bot.notifyWebOrder(out.order, `💸 คืนเงินเข้ากระเป๋า ฿${out.refundAmount}`);
-    bot.sendCustomerOrderDm(out.order, `💸 คืนเงิน ฿${out.refundAmount} เข้ากระเป๋าของคุณแล้ว`);
+    const requestRef = String(req.body?.requestRef || '').trim().slice(0, 80);
+    const out = store.refundOrderToWallet(req.params.ref, reason, { requestRef });
+    if (!out.duplicate) {
+      auditFromReq(req, 'refund_order', 'order', out.order.ref, `คืนเงิน ฿${out.refundAmount} เข้ากระเป๋า ${out.order.discordUserId} (${reason})`);
+      bot.notifyWebOrder(out.order, `💸 คืนเงินเข้ากระเป๋า ฿${out.refundAmount}`);
+      bot.sendCustomerOrderDm(out.order, `💸 คืนเงิน ฿${out.refundAmount} เข้ากระเป๋าของคุณแล้ว`);
+    }
     broadcastOrderUpdate(out.order.ref);
-    res.json({ ok: true, ...out });
+    res.json({
+      ok: true, ...out,
+      messageTh: out.duplicate
+        ? 'ออเดอร์นี้คืนเงินเข้ากระเป๋าไปแล้ว ยอดเดิมยังอยู่ ไม่ได้คืนซ้ำ'
+        : 'คืนเงินเข้ากระเป๋าลูกค้าแล้ว'
+    });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -5256,22 +5280,48 @@ function handleWalletAdjust(req, res) {
     return res.status(400).json({ ok: false, error: check.error, errors: check.errors });
   }
   try {
-    const out = store.adjustBotBalance(check.userId, check.amount);
+    // เลขอ้างอิงจากปุ่มยืนยันเป็นคีย์กันกดซ้ำในฐานข้อมูล
+    // กดซ้ำหรือส่งคำขอเดิมใหม่ ยอดไม่ขยับอีกและตอบผลของรายการเดิมกลับไปโชว์
+    const adjustKey = `admin-adjust:${check.requestRef}`;
+    const kind = check.amount > 0 ? 'admin_credit' : 'admin_debit';
+    const out = store.adjustBotBalance(check.userId, check.amount, {
+      kind, ref: check.requestRef, note: check.reason, idempotencyKey: adjustKey
+    });
     store.recordWalletTransaction({
       discordUserId: check.userId,
-      kind: check.amount > 0 ? 'admin_credit' : 'admin_debit',
+      kind,
       amount: check.amount,
-      balanceAfter: out.balance,
-      ref: 'ADMIN',
-      note: check.reason
+      balanceAfter: out.resultBalance,
+      ref: check.requestRef,
+      note: check.reason,
+      idempotencyKey: adjustKey
     });
-    auditFromReq(req, 'adjust_wallet', 'user', check.userId,
-      `ปรับ Wallet ${check.username} (${check.userId}) ${check.amount >= 0 ? '+' : ''}${check.amount}฿ เหลือ ฿${out.balance}: ${check.reason}`);
-    return res.json({ ok: true, ...out, username: check.username, amount: check.amount });
+    if (!out.duplicate) {
+      auditFromReq(req, 'adjust_wallet', 'user', check.userId,
+        `ปรับ Wallet ${check.username} (${check.userId}) ${check.amount >= 0 ? '+' : ''}${check.amount}฿ เหลือ ฿${out.resultBalance} เลขอ้างอิง ${check.requestRef}: ${check.reason}`);
+    }
+    return res.json({
+      ok: true,
+      ...out,
+      balance: out.resultBalance,
+      currentBalance: out.currentBalance,
+      username: check.username,
+      amount: check.amount,
+      requestRef: check.requestRef,
+      messageTh: out.duplicate
+        ? 'รายการนี้บันทึกไปแล้ว ยอดเดิมยังอยู่ ไม่ได้ปรับซ้ำ'
+        : 'ปรับยอดกระเป๋าเงินแล้ว'
+    });
   } catch (err) {
     auditFromReq(req, 'adjust_wallet_rejected', 'user', check.userId,
       `ปรับ Wallet ${check.username} (${check.userId}) ${check.amount}฿ ไม่สำเร็จ: ${err.message}`);
-    return res.status(400).json({ ok: false, error: err.message });
+    const conflict = err.code === 'WALLET_IDEMPOTENCY_CONFLICT';
+    return res.status(conflict ? 409 : 400).json({
+      ok: false,
+      error: conflict
+        ? 'เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว กรุณาเปิดรายการใหม่จากปุ่มปรับยอด'
+        : err.message
+    });
   }
 }
 

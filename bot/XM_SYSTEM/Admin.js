@@ -53,38 +53,68 @@ async function Handle(interaction) {
         const text = interaction.fields.getTextInputValue('amount').trim();
         const amount = Number(text);
         if (!/^\d+(\.\d{1,2})?$/.test(text) || !(amount > 0)) return interaction.editReply('```❌ กรุณาระบุตัวเลขที่มากกว่า 0```');
+        // เลขรายการของ Discord เป็นเลขอ้างอิงประจำการกดยืนยันครั้งนี้
+        // ส่งซ้ำ/กดซ้ำรายการเดิม ยอดไม่ขยับอีกและโชว์ผลเดิม
+        const requestRef = `BOT-${interaction.id}`;
+        const adjustKey = `admin-adjust:${requestRef}`;
         let nextBalance = 0;
-        if (mode === 'add') {
-            nextBalance = store.AddBalance(target, amount);
-            store.RecordWalletTx({
-                userId: target,
-                kind: 'admin_credit',
-                amount,
-                balanceAfter: nextBalance,
-                ref: 'BOT_ADMIN',
-                note: `แอดมินเพิ่มเงินผ่านบอท Discord (โดย ${interaction.user.username})`
-            });
-        } else {
-            if (!store.DeductBalance(target, amount)) return interaction.editReply('```❌ ยอดเงินลูกค้าไม่พอให้ลด```');
-            nextBalance = store.GetBalance(target);
-            store.RecordWalletTx({
-                userId: target,
-                kind: 'admin_debit',
-                amount: -amount,
-                balanceAfter: nextBalance,
-                ref: 'BOT_ADMIN',
-                note: `แอดมินหักเงินผ่านบอท Discord (โดย ${interaction.user.username})`
-            });
+        let duplicate = false;
+        try {
+            if (mode === 'add') {
+                const credited = store.AddBalanceDetailed(target, amount, {
+                    kind: 'admin_credit', ref: requestRef,
+                    note: `แอดมินเพิ่มเงินผ่านบอท Discord (โดย ${interaction.user.username})`,
+                    idempotencyKey: adjustKey
+                });
+                nextBalance = credited.resultBalance;
+                duplicate = credited.duplicate;
+                store.RecordWalletTx({
+                    userId: target,
+                    kind: 'admin_credit',
+                    amount,
+                    balanceAfter: nextBalance,
+                    ref: requestRef,
+                    note: `แอดมินเพิ่มเงินผ่านบอท Discord (โดย ${interaction.user.username})`,
+                    idempotencyKey: adjustKey
+                });
+            } else {
+                const debited = store.DeductBalanceDetailed(target, amount, {
+                    kind: 'admin_debit', ref: requestRef,
+                    note: `แอดมินหักเงินผ่านบอท Discord (โดย ${interaction.user.username})`,
+                    idempotencyKey: adjustKey
+                });
+                if (!debited.ok) return interaction.editReply('```❌ ยอดเงินลูกค้าไม่พอให้ลด```');
+                nextBalance = debited.resultBalance;
+                duplicate = debited.duplicate;
+                store.RecordWalletTx({
+                    userId: target,
+                    kind: 'admin_debit',
+                    amount: -amount,
+                    balanceAfter: nextBalance,
+                    ref: requestRef,
+                    note: `แอดมินหักเงินผ่านบอท Discord (โดย ${interaction.user.username})`,
+                    idempotencyKey: adjustKey
+                });
+            }
+        } catch (error) {
+            if (error.code === 'WALLET_IDEMPOTENCY_CONFLICT') {
+                return interaction.editReply('❌ เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว กรุณาเปิดแผงจัดการเงินใหม่');
+            }
+            throw error;
         }
 
         const embed = new EmbedBuilder().setColor(0x33CC66)
-            .setTitle(mode === 'add' ? 'เติมเงินสำเร็จ [ ผ่านแอดมิน ]' : 'หักยอดเงินสำเร็จ [ โดยแอดมิน ]')
-            .setDescription(`**ผู้ใช้ :** <@${target}>\n**จำนวนเงิน :** \`\`${amount.toFixed(2)} บาท\`\`\n**ยอดเงินคงเหลือ :** \`\`${nextBalance.toFixed(2)} บาท\`\``)
+            .setTitle(duplicate
+                ? 'รายการนี้บันทึกไปแล้ว [ ไม่ได้ปรับซ้ำ ]'
+                : (mode === 'add' ? 'เติมเงินสำเร็จ [ ผ่านแอดมิน ]' : 'หักยอดเงินสำเร็จ [ โดยแอดมิน ]'))
+            .setDescription(`**ผู้ใช้ :** <@${target}>\n**จำนวนเงิน :** \`\`${amount.toFixed(2)} บาท\`\`\n**ยอดเงินคงเหลือ :** \`\`${nextBalance.toFixed(2)} บาท\`\`\n**เลขอ้างอิง :** \`\`${requestRef}\`\``)
             .setTimestamp();
         await interaction.editReply({ embeds: [embed] });
-        const user = await interaction.client.users.fetch(target).catch(() => null);
-        await user?.send({ embeds: [embed] }).catch(() => null);
-        await send(interaction.client, config.Channel_Topup, { embeds: [embed] });
+        if (!duplicate) {
+            const user = await interaction.client.users.fetch(target).catch(() => null);
+            await user?.send({ embeds: [embed] }).catch(() => null);
+            await send(interaction.client, config.Channel_Topup, { embeds: [embed] });
+        }
     }
 }
 

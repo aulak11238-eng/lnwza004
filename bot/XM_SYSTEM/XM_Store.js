@@ -82,7 +82,7 @@ function getWallet() {
 }
 
 const GetBalance = id => money(getWallet().getBalance(String(id || '').trim()));
-function AddBalance(id, amount, meta = {}) {
+function AddBalanceDetailed(id, amount, meta = {}) {
     const cleanId = String(id || '').trim();
     const value = money(amount);
     if (!(value > 0)) throw new Error('จำนวนเงินไม่ถูกต้อง');
@@ -94,14 +94,21 @@ function AddBalance(id, amount, meta = {}) {
         note: meta.note || '',
         idempotencyKey: meta.idempotencyKey || ''
     });
-    return out.balance;
+    return {
+        balance: out.balance, resultBalance: out.resultBalance,
+        currentBalance: out.currentBalance, previous: out.previous,
+        duplicate: out.duplicate, txId: out.txId
+    };
 }
-function DeductBalance(id, amount, meta = {}) {
+function AddBalance(id, amount, meta = {}) {
+    return AddBalanceDetailed(id, amount, meta).balance;
+}
+function DeductBalanceDetailed(id, amount, meta = {}) {
     const cleanId = String(id || '').trim();
     const value = money(amount);
-    if (!(value > 0)) return false;
+    if (!(value > 0)) return { ok: false, insufficient: true, balance: GetBalance(cleanId) };
     try {
-        getWallet().applyDelta({
+        const out = getWallet().applyDelta({
             userId: cleanId,
             deltaSatang: -Math.round(value * 100),
             kind: meta.kind || 'bot_debit',
@@ -109,16 +116,25 @@ function DeductBalance(id, amount, meta = {}) {
             note: meta.note || '',
             idempotencyKey: meta.idempotencyKey || ''
         });
-        return true;
+        return {
+            ok: true, balance: out.balance, resultBalance: out.resultBalance,
+            currentBalance: out.currentBalance, previous: out.previous,
+            duplicate: out.duplicate, txId: out.txId
+        };
     } catch (err) {
-        if (err.code === 'INSUFFICIENT_BALANCE') return false;
+        if (err.code === 'INSUFFICIENT_BALANCE') {
+            return { ok: false, insufficient: true, balance: money((err.balanceSatang || 0) / 100) };
+        }
         throw err;
     }
+}
+function DeductBalance(id, amount, meta = {}) {
+    return DeductBalanceDetailed(id, amount, meta).ok;
 }
 
 // ประวัติตามหลัง Add/Deduct: แถวประวัติเขียนพร้อมยอดไปแล้ว ฟังก์ชันนี้เติม
 // kind/ref/note ลงแถวเดิมเมื่อยอดตรงกัน ไม่เขียนซ้ำสองแถว
-function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, ref = '', note = '' }) {
+function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, ref = '', note = '', idempotencyKey = '' }) {
     const cleanId = String(userId || '').trim();
     if (!/^\d{15,22}$/.test(cleanId)) return false;
     try {
@@ -128,13 +144,22 @@ function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, 
             amountSatang: Math.round(money(amount) * 100),
             balanceAfterSatang: Math.round(money(balanceAfter) * 100),
             ref,
-            note
+            note,
+            idempotencyKey
         });
         return true;
     } catch {
         return false;
     }
 }
+
+// จองซอง TrueMoney ในฐานข้อมูลเดียวกับเว็บ กดพร้อมกันข้ามช่องทางมีผู้ชนะคนเดียว
+// รับซองสำเร็จแล้วแถวจองเก็บยอดไว้ถาวร รีสตาร์ตแล้วกดซองเดิมจะไม่เติมซ้ำ
+const ClaimVoucher = input => getWallet().claimVoucher(input);
+const CompleteVoucherClaim = input => getWallet().completeVoucherClaim(input);
+const ReleaseVoucherClaim = (code, opts) => getWallet().releaseVoucherClaim(code, opts);
+const GetVoucherClaim = code => getWallet().getVoucherClaim(code);
+const FindWalletTx = idempotencyKey => getWallet().findByIdempotencyKey(idempotencyKey);
 
 // กระเป๋ายศประจำเซิร์ฟใช้แกน lib/guildWalletLedger.cjs แบบเดียวกับกระเป๋าหลัก:
 // ยอดสตางค์อยู่ใน SQLite ปรับยอดพร้อมประวัติในธุรกรรมเดียว มีคีย์กันเติมซ้ำ
@@ -189,7 +214,7 @@ const FindGuildWalletTx = idempotencyKey => getGuildWallet().findByIdempotencyKe
 
 // จองออเดอร์ซื้อยศพร้อมหักเงินในธุรกรรมเดียว กดพร้อมกัน/กดซ้ำได้ใบเดิม
 // เงินไม่พอคืน action 'insufficient' ไม่เหลือออเดอร์ค้าง
-function ClaimGuildRoleOrder(guildId, userId, { itemId = '', roleId, price, ref, note = '', memberHasRole = false } = {}) {
+function ClaimGuildRoleOrder(guildId, userId, { itemId = '', roleId, price, ref, note = '', memberHasRole = false, durationDays = 0, roleTitle = '', renewTimed = false } = {}) {
     try {
         return getGuildWallet().claimRoleOrder({
             guildId: String(guildId || '').trim(),
@@ -199,7 +224,10 @@ function ClaimGuildRoleOrder(guildId, userId, { itemId = '', roleId, price, ref,
             priceSatang: Math.round(money(price) * 100),
             ref,
             note,
-            memberHasRole
+            memberHasRole,
+            durationDays,
+            roleTitle,
+            renewTimed
         });
     } catch (err) {
         if (err.code === 'INSUFFICIENT_BALANCE') {
@@ -211,9 +239,29 @@ function ClaimGuildRoleOrder(guildId, userId, { itemId = '', roleId, price, ref,
 const CompleteGuildRoleOrder = ref => getGuildWallet().completeRoleOrder(ref);
 const RefundGuildRoleOrder = (ref, note = '') => getGuildWallet().refundRoleOrder(ref, { note });
 const FindActiveGuildRoleOrder = (guildId, userId, roleId) => getGuildWallet().findActiveRoleOrder(guildId, userId, roleId);
+const FindGuildRoleOrderByRef = ref => getGuildWallet().findRoleOrderByRef(ref);
+const ListPendingGuildRoleOrders = (guildId, limit) => getGuildWallet().listPendingRoleOrders(guildId, limit);
+
+// วันหมดอายุยศมีอายุอยู่ตาราง guild_role_grants ฐาน meovv.db เดียวกับเว็บ
+// รอบกวาดฝั่งเว็บถอดยศ+แจ้งเตือนให้เอง ตัวนี้แค่บันทึก/ต่ออายุ/อ่าน
+let timedRoleGrants = null;
+function getTimedRoleGrants() {
+    if (timedRoleGrants) return timedRoleGrants;
+    const { DatabaseSync } = require('node:sqlite');
+    const { createTimedRoleGrants } = require('../../lib/timedRoleGrants.cjs');
+    const db = new DatabaseSync(path.join(DIR, 'meovv.db'));
+    timedRoleGrants = createTimedRoleGrants({ db });
+    return timedRoleGrants;
+}
+const RecordTimedRoleGrant = input => getTimedRoleGrants().recordOrExtendGrant(input);
+const GetActiveTimedRoleGrant = (guildId, userId, roleId) => getTimedRoleGrants().getActiveGrant(guildId, userId, roleId);
+const ListMyTimedRoleGrants = (guildId, userId) => getTimedRoleGrants().listActiveGrantsForUser(guildId, userId);
 
 module.exports = {
-    read, set, GetBalance, AddBalance, DeductBalance, RecordWalletTx,
+    read, set, GetBalance, AddBalance, AddBalanceDetailed, DeductBalance, DeductBalanceDetailed, RecordWalletTx,
+    ClaimVoucher, CompleteVoucherClaim, ReleaseVoucherClaim, GetVoucherClaim, FindWalletTx,
     GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx,
-    ClaimGuildRoleOrder, CompleteGuildRoleOrder, RefundGuildRoleOrder, FindActiveGuildRoleOrder
+    ClaimGuildRoleOrder, CompleteGuildRoleOrder, RefundGuildRoleOrder, FindActiveGuildRoleOrder,
+    FindGuildRoleOrderByRef, ListPendingGuildRoleOrders,
+    RecordTimedRoleGrant, GetActiveTimedRoleGrant, ListMyTimedRoleGrants
 };

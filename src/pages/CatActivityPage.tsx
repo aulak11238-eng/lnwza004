@@ -268,7 +268,7 @@ export function CatActivityPage() {
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-zinc-300">
             <li>รับเหรียญแสงดาวฟรีทุกวัน แล้วใช้เหรียญเปิดซองการ์ด</li>
             <li>สะสมการ์ดให้ครบชุดเพื่อรับเหรียญโบนัส ใบที่อยากได้กดใส่รายการที่อยากได้ไว้ก่อน</li>
-            <li>เปิดครบ 30 ใบโดยไม่ได้ระดับหายากขึ้นไป ใบที่ 30 การันตีหายากขึ้นไป</li>
+            <li>ตัวนับการันตีนับเฉพาะใบที่ได้รับเข้าคลัง เปิดซองนับครบทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ ไม่ได้ระดับหายากขึ้นไปติดกัน 29 ใบ ใบถัดไปการันตีหายากขึ้นไป ได้หายากขึ้นไปเมื่อไรตัวนับเริ่มใหม่</li>
           </ol>
           <h3 className="mt-4 text-base font-extrabold text-white">อัตราออกการ์ด</h3>
           <ul className="mt-2 space-y-1 text-sm text-zinc-300">
@@ -345,7 +345,7 @@ export function CatActivityPage() {
           { label: 'คะแนนนักสะสม', value: player.score.toLocaleString('th-TH') },
           { label: 'การ์ดที่มี', value: `${player.unique} แบบ · ${player.total} ใบ` },
           { label: 'เปิดซองไปแล้ว', value: `${player.packsOpened} ซอง` },
-          { label: 'การันตีหายากขึ้นไป', value: `อีก ${player.pityRemaining} ใบ` }
+          { label: 'ไม่ได้หายากขึ้นไปติดกัน', value: `${player.pity} ใบ · อีก ${player.pityRemaining} ใบการันตี` }
         ].map(item => (
           <div key={item.label} className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
             <p className="text-[11px] text-zinc-500">{item.label}</p>
@@ -626,7 +626,9 @@ export function CatActivityPage() {
         <p>
           อัตราออกการ์ด:{' '}
           {state.rarities.map(r => `${r.label} ${r.rate}%`).join(' · ')}
-          {' '}· เปิดครบ {config.pityLimit} ใบโดยไม่ได้ระดับหายากขึ้นไป ใบสุดท้ายการันตีหายากขึ้นไป
+          {' '}· ตัวนับการันตีนับเฉพาะใบที่ได้รับเข้าคลัง เปิดซองนับครบทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ
+          ไม่ได้ระดับหายากขึ้นไปติดกัน {config.pityLimit - 1} ใบ ใบถัดไป (ใบที่ {config.pityLimit}) การันตีหายากขึ้นไป
+          ได้หายากขึ้นไปเมื่อไรตัวนับเริ่มใหม่ทันที
         </p>
         <p>
           เหรียญแสงดาวเป็นเหรียญในเกมอย่างเดียว แยกจากเงินจริงและกระเป๋าร้านค้า

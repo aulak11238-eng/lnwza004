@@ -624,7 +624,20 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     previous: number;
     balance: number;
     delta: number;
+    requestRef?: string;
+    duplicate?: boolean;
   } | null>(null);
+  // เลขอ้างอิงของรายการปรับยอดที่กำลังกดยืนยัน เน็ตหลุดแล้วกดซ้ำใช้เลขเดิม
+  // ยอดจึงไม่ขยับซ้ำ รายการใหม่หรือเลิกทำค่อยสร้างเลขใหม่
+  const pendingWalletAdjustRef = useRef<{ key: string; requestRef: string } | null>(null);
+  const walletAdjustRequestRef = (key: string) => {
+    if (pendingWalletAdjustRef.current?.key === key) return pendingWalletAdjustRef.current.requestRef;
+    const requestRef = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? `ADJ-${crypto.randomUUID()}`
+      : `ADJ-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    pendingWalletAdjustRef.current = { key, requestRef };
+    return requestRef;
+  };
   const [customerRefreshKey, setCustomerRefreshKey] = useState(0);
 
   const [adminOrderQuery, setAdminOrderQuery] = useState('');
@@ -2259,18 +2272,22 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleConfirmRefundOrder = async () => {
     if (!refundTargetOrder) return;
     try {
+      const requestRef = walletAdjustRequestRef(`refund:${refundTargetOrder.ref}`);
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(refundTargetOrder.ref)}/refund`, {
         method: 'POST',
         headers: adminHeaders(),
         credentials: 'include',
-        body: JSON.stringify({ reason: refundReason.trim() || 'คืนเงินตามคำขอ' })
+        body: JSON.stringify({ reason: refundReason.trim() || 'คืนเงินตามคำขอ', requestRef })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         showToast(data?.error || 'คืนเงินเข้ากระเป๋าไม่สำเร็จ', 'error');
         return;
       }
-      showToast(`คืนเงิน ฿${data.refundAmount} เข้ากระเป๋าลูกค้าแล้ว`, 'success');
+      pendingWalletAdjustRef.current = null;
+      showToast(data.duplicate
+        ? `ออเดอร์นี้คืนเงิน ฿${data.refundAmount} ไปแล้ว ไม่ได้คืนซ้ำ`
+        : `คืนเงิน ฿${data.refundAmount} เข้ากระเป๋าลูกค้าแล้ว`, 'success');
       setAdminOrders(prev =>
         prev.map(o =>
           o.ref === refundTargetOrder.ref ? { ...o, refundedAt: new Date().toISOString() } : o
@@ -2713,12 +2730,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     );
   };
 
-  const postWalletAdjust = async (userId: string, delta: number, reason: string, username = '') => {
+  const postWalletAdjust = async (userId: string, delta: number, reason: string, username = '', requestRef = '') => {
     const res = await fetch('/api/bot/users/balance', {
       method: 'POST',
       headers: adminHeaders(),
       credentials: 'include',
-      body: JSON.stringify({ userId, delta, amount: delta, reason, username: username || userId, confirmUsername: username || userId, confirmAmount: delta })
+      body: JSON.stringify({ userId, delta, amount: delta, reason, username: username || userId, confirmUsername: username || userId, confirmAmount: delta, requestRef })
     });
     const data = await res.json().catch(() => null);
     return { res, data };
@@ -2745,16 +2762,23 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       onConfirm: async () => {
         setSavingWalletAdjust(true);
         try {
-          const { res, data } = await postWalletAdjust(cleanId, delta, reason, label);
+          const requestRef = walletAdjustRequestRef(`${cleanId}:${delta}:${reason}`);
+          const { res, data } = await postWalletAdjust(cleanId, delta, reason, label, requestRef);
           if (!res.ok || !data?.ok) {
             showToast(data?.error || 'ปรับยอดกระเป๋าเงินไม่สำเร็จ', 'error');
             return;
           }
+          pendingWalletAdjustRef.current = null;
           const nextBalance = Number(data.balance ?? 0);
           const prevBalance = Number(data.previous ?? nextBalance - delta);
-          setWalletAdjustResult({ label, previous: prevBalance, balance: nextBalance, delta });
+          setWalletAdjustResult({
+            label, previous: prevBalance, balance: nextBalance, delta,
+            requestRef: String(data.requestRef || requestRef), duplicate: Boolean(data.duplicate)
+          });
           if (cleanId === auth?.user?.id) applyWalletBalance(nextBalance);
-          showToast(`ปรับยอดกระเป๋าเงินของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
+          showToast(data.duplicate
+            ? `รายการนี้บันทึกไปแล้ว ยอดของ ${label} ยังเป็น ฿${nextBalance.toLocaleString('th-TH')} ไม่ได้ปรับซ้ำ`
+            : `ปรับยอดกระเป๋าเงินของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
           setWalletAdjustUserId('');
           setWalletAdjustUserLabel('');
           setWalletAdjustDelta('0');
@@ -2762,13 +2786,18 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           setCustomerRefreshKey(k => k + 1);
           void loadOwnerConsole();
           showUndo(`ปรับยอดกระเป๋าเงินของ ${label} แล้ว`, async () => {
-            const undo = await postWalletAdjust(cleanId, -delta, `เลิกทำรายการปรับยอด: ${reason}`, label);
+            const undoReason = `เลิกทำรายการปรับยอด: ${reason}`;
+            const undoRef = walletAdjustRequestRef(`undo:${cleanId}:${-delta}:${undoReason}`);
+            const undo = await postWalletAdjust(cleanId, -delta, undoReason, label, undoRef);
             if (undo.res.ok && undo.data?.ok) {
+              pendingWalletAdjustRef.current = null;
               setWalletAdjustResult({
                 label,
-                previous: nextBalance,
+                previous: Number(undo.data.previous ?? nextBalance),
                 balance: Number(undo.data.balance ?? prevBalance),
-                delta: -delta
+                delta: -delta,
+                requestRef: String(undo.data.requestRef || undoRef),
+                duplicate: Boolean(undo.data.duplicate)
               });
               showToast(`ปรับยอดกระเป๋าเงินของ ${label} คืนแล้ว`, 'success');
               await refreshWallet();
@@ -6106,6 +6135,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <span className="font-mono tabular-nums text-emerald-100">
                       ฿{walletAdjustResult.previous.toLocaleString('th-TH')} → ฿{walletAdjustResult.balance.toLocaleString('th-TH')}
                     </span>
+                    {walletAdjustResult.requestRef && (
+                      <span className="w-full text-[11px] text-emerald-200/80">
+                        เลขอ้างอิง {walletAdjustResult.requestRef}
+                        {walletAdjustResult.duplicate ? ' · รายการเดิม ไม่ได้ปรับซ้ำ' : ''}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

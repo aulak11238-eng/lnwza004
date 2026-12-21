@@ -932,7 +932,11 @@ export function StorePage() {
       } else {
         setTopupVoucher('');
         await refreshWallet();
-        showToast(`เติมเงิน ฿${data.amountReceived} เข้ากระเป๋าสำเร็จ`, 'success');
+        showToast(data.duplicate
+          ? `ซองนี้เติมเข้ากระเป๋าไปแล้ว ฿${data.amountReceived} ไม่ได้เติมซ้ำ`
+          : data.recovered
+            ? `ซองนี้รับไว้จากรอบก่อน เติม ฿${data.amountReceived} เข้ากระเป๋าให้ครบแล้ว`
+            : `เติมเงิน ฿${data.amountReceived} เข้ากระเป๋าสำเร็จ`, 'success');
       }
     } catch {
       showToast('เติมเงินไม่สำเร็จ', 'error');
@@ -3238,15 +3242,18 @@ export function StorePage() {
         open={checkoutOpen}
         items={checkoutItems}
         couponCode={checkoutCoupon}
+        fromCart={checkoutFromCart}
         onClose={() => {
           setCheckoutOpen(false);
           fetchCatalog();
           fetchMyOrders();
           setRecentOrders(loadRecentOrderRefs());
         }}
-        onSuccessClearCart={() => {
+        onSuccessClearCart={usedCouponCode => {
           if (checkoutFromCart) clearCart();
-          if (checkoutCoupon) removeSavedCoupon(checkoutCoupon);
+          // ถอดใบที่ใช้ออเดอร์นี้จริง ผู้ใช้อาจสลับโค้ดในหน้าจ่ายเงินจากใบตั้งต้น
+          const used = usedCouponCode || checkoutCoupon;
+          if (used) removeSavedCoupon(used);
           setSavedGameCoupon('');
         }}
       />

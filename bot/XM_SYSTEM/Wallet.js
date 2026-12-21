@@ -4,8 +4,6 @@ const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 
-const redeeming = new Set();
-
 function voucherCode(text) {
     try {
         const url = new URL(text.trim());
@@ -32,23 +30,96 @@ async function Handle(interaction) {
     if (!/^0\d{9}$/.test(walletPhone) && !/^\d{13}$/.test(walletPhone)) {
         return interaction.editReply('❌ ร้านยังไม่ได้ตั้งเบอร์รับเงิน ระบบรับซองอั่งเปาปิดอยู่ชั่วคราว ติดต่อแอดมินก่อนเติมเงิน');
     }
-    if (redeeming.has(code) || store.read('topups')[code]) return interaction.editReply('❌ ซองนี้ถูกใช้หรือกำลังตรวจสอบอยู่');
-    redeeming.add(code);
+    const userId = interaction.user.id;
+    // จองซองในฐานข้อมูลก่อนแตะผู้ให้บริการ กดพร้อมกันจากเว็บ/บอทมีผู้ชนะคนเดียว
+    // ซองที่รับสำเร็จแล้วกดซ้ำจะได้ยอดเดิมกลับมาเติมต่อ ไม่รับซองซ้ำและไม่เข้าเงินสองรอบ
+    let claimed;
+    try {
+        if (!store.GetVoucherClaim(code)) {
+            const legacy = store.read('topups')[code];
+            const legacyAmount = Number(legacy?.amount);
+            if (legacy && legacyAmount > 0) {
+                store.CompleteVoucherClaim({
+                    code, amountSatang: Math.round(legacyAmount * 100),
+                    payer: legacy.payer || '', source: legacy.source || 'legacy_topups',
+                    orderRef: legacy.orderRef || '',
+                    discordUserId: legacy.discordUserId || legacy.userId || ''
+                });
+            } else {
+                const tx = store.FindWalletTx(`topup:${code}`);
+                if (tx && tx.amount > 0) {
+                    store.CompleteVoucherClaim({
+                        code, amountSatang: tx.amountSatang,
+                        source: 'legacy_wallet_tx', discordUserId: tx.discordUserId
+                    });
+                }
+            }
+        }
+        claimed = store.ClaimVoucher({ code, source: 'discord_wallet_topup', discordUserId: userId });
+    } catch (error) {
+        console.error('Wallet claim', error);
+        return interaction.editReply('⚠️ ตรวจสอบซองไม่ได้ กรุณาลองอีกครั้งหรือติดต่อแอดมิน');
+    }
+    if (claimed.state === 'in_progress') {
+        return interaction.editReply('⏳ กำลังตรวจสอบซองนี้อยู่ กรุณารอสักครู่แล้วเช็กยอดกระเป๋า');
+    }
+    if (claimed.state === 'stuck') {
+        return interaction.editReply('⚠️ ซองนี้ค้างตรวจจากรอบก่อน ทีมงานต้องเช็กยอดให้ก่อน กรุณาติดต่อแอดมินพร้อมเวลาที่กดเติม');
+    }
+    if (claimed.state === 'redeemed') {
+        const ownerId = String(claimed.claim.discordUserId || '');
+        if ((ownerId && ownerId !== userId) || claimed.claim.orderRef || !(claimed.claim.amount > 0)) {
+            return interaction.editReply('❌ ซองนี้ถูกใช้งานแล้ว');
+        }
+        try {
+            const credited = store.AddBalanceDetailed(userId, claimed.claim.amount, {
+                kind: 'topup', ref: code,
+                note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
+                idempotencyKey: `topup:${code}`
+            });
+            return interaction.editReply(
+                `🧧 ซองนี้เติมเข้ากระเป๋าไปแล้ว ฿${claimed.claim.amount} ยอดคงเหลือ ฿${credited.currentBalance} ไม่ได้เติมซ้ำ`
+            );
+        } catch (error) {
+            if (error.code === 'WALLET_IDEMPOTENCY_CONFLICT') {
+                return interaction.editReply('❌ ซองนี้ถูกใช้งานแล้ว');
+            }
+            console.error('Wallet topup retry', error);
+            return interaction.editReply('⚠️ รับซองไว้แล้วแต่เติมเข้ากระเป๋าไม่จบ กรุณากดเติมซองเดิมอีกครั้งหรือติดต่อแอดมิน');
+        }
+    }
+
     try {
         const res = await PAPIKACHII_VOUCHER(`https://gift.truemoney.com/campaign/?v=${code}`, walletPhone);
         const amount = Number(String(res?.amount ?? '').replace(/,/g, ''));
-        if (res?.ok !== 'success' || !(amount > 0)) return await interaction.editReply(`❌ ${res?.mes_err || 'เติมเงินไม่สำเร็จ'}`);
+        if (res?.ok !== 'success' || !(amount > 0)) {
+            store.ReleaseVoucherClaim(code, { stuck: claimed.tookOver });
+            return await interaction.editReply(claimed.tookOver
+                ? '⚠️ ซองนี้ค้างตรวจจากรอบก่อน ทีมงานต้องเช็กยอดให้ก่อน กรุณาติดต่อแอดมินพร้อมเวลาที่กดเติม'
+                : `❌ ${res?.mes_err || 'เติมเงินไม่สำเร็จ'}`);
+        }
 
-        const userId = interaction.user.id;
-        const balance = store.AddBalance(userId, amount);
-        store.set('topups', code, { userId, amount, at: new Date().toISOString() });
+        const payer = String(res.name_owner || 'ไม่พบชื่อ').replace(/^(Mr|Mrs|Ms|Dr|นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*/i, '').trim().split(' ')[0];
+        // บันทึกยอดที่รับสำเร็จลงฐานก่อนเติมกระเป๋า ขั้นเติมพังกลางทางกดซองเดิมเติมต่อได้
+        store.CompleteVoucherClaim({
+            code, amountSatang: Math.round(amount * 100), payer,
+            source: 'discord_wallet_topup', discordUserId: userId
+        });
+        const credited = store.AddBalanceDetailed(userId, amount, {
+            kind: 'topup', ref: code,
+            note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
+            idempotencyKey: `topup:${code}`
+        });
+        const balance = credited.currentBalance;
+        try { store.set('topups', code, { userId, discordUserId: userId, amount, payer, at: new Date().toISOString() }); } catch {}
         store.RecordWalletTx({
             userId,
             kind: 'topup',
             amount,
-            balanceAfter: balance,
+            balanceAfter: credited.resultBalance,
             ref: code,
-            note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord'
+            note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
+            idempotencyKey: `topup:${code}`
         });
 
         await interaction.editReply({ embeds: [new EmbedBuilder().setColor(0x33CC66).setTitle('คุณเติมเงินสำเร็จ [ ซองอั่งเปา ]')
@@ -56,15 +127,19 @@ async function Handle(interaction) {
             .setThumbnail(interaction.user.displayAvatarURL())] });
         if (config.Role_Topup_ID) await interaction.member?.roles.add(config.Role_Topup_ID).catch(() => null);
 
-        const payer = String(res.name_owner || 'ไม่พบชื่อ').replace(/^(Mr|Mrs|Ms|Dr|นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*/i, '').trim().split(' ')[0];
         await send(interaction.client, config.Channel_Topup, { embeds: [new EmbedBuilder().setColor(0x33CC66).setTitle('เติมเงินสำเร็จ [ ซองอั่งเปา ]')
             .setDescription(`**คุณลูกค้า :** <@${userId}>\n**จำนวนเงิน :** \`\`${amount} บาท\`\`\n**ผ่านวอเลต :** \`\`ซองอั่งเปา\`\`\n**ชำระโดย :** \`\`${payer}\`\``)
             .setThumbnail(interaction.user.displayAvatarURL()).setTimestamp()] });
     } catch (error) {
+        // รับซองสำเร็จและบันทึกยอดแล้วแต่ขั้นหลังพัง อย่าปล่อยการจองทิ้ง
+        // กดซองเดิมซ้ำจะเติมต่อจากยอดที่บันทึกไว้
+        try {
+            if (store.GetVoucherClaim(code)?.status === 'claimed') {
+                store.ReleaseVoucherClaim(code, { stuck: claimed.tookOver });
+            }
+        } catch {}
         console.error('Wallet', error);
-        await interaction.editReply('⚠️ ตรวจสอบซองไม่ได้ กรุณาติดต่อแอดมินพร้อมลิงค์ซอง');
-    } finally {
-        redeeming.delete(code);
+        await interaction.editReply('⚠️ ตรวจสอบซองไม่ได้ กรุณากดเติมซองเดิมอีกครั้งหรือติดต่อแอดมินพร้อมเวลาที่กดเติม');
     }
 }
 

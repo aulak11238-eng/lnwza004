@@ -151,10 +151,8 @@ const COMMAND_NAMES = new Set(commands.map(c => c.name));
 const rarityOf = (lib, id) => lib.RARITY_BY_ID[id];
 // รูปการ์ดวาดต้นฉบับอยู่บนเว็บหลัก แผง Discord ชี้ไปไฟล์เดียวกันกับหน้าเกม
 const artBase = () => (process.env.WEB_URL || 'https://meovvverse.ai.studio').trim().replace(/\/+$/, '');
-const cardCode = (lib, c) => {
-    const i = lib.MAIN_CARDS.findIndex(x => x.id === c.id);
-    return i >= 0 ? `LD-${String(i + 1).padStart(3, '0')}` : '';
-};
+// รหัสประจำแบบตัวเดียวกับหน้าเว็บ ชุดพิเศษเดิมก็มีรหัสของตัวเอง ไม่เว้นว่าง
+const cardCode = (lib, c) => lib.cardCode(c);
 const cardArtUrl = (lib, c) => lib.MAIN_CARDS.some(x => x.id === c.id)
     ? `${artBase()}/cards/luma/${c.id}.svg`
     : `${artBase()}/cards/luma/back.svg`;
@@ -229,7 +227,7 @@ function coinsPayload(lib, userId, state, note = '') {
             note,
             `🪙 คงเหลือ **${summary.coins}** เหรียญแสงดาว (ซองละ ${lib.CAT_CARDS_CONFIG.packCost} เหรียญ ได้ ${lib.CAT_CARDS_CONFIG.cardsPerPack} ใบ)`,
             `🎁 เหรียญฟรีรายวัน **${lib.CAT_CARDS_CONFIG.dailyCoins}** เหรียญ วันละครั้ง`,
-            `🎯 การันตีระดับหายากขึ้นไปภายในอีก **${summary.pityRemaining}** ใบ (เปิดครบ ${lib.CAT_CARDS_CONFIG.pityLimit} ใบโดยไม่ได้หายากขึ้นไป)`,
+            `🎯 การันตีหายากขึ้นไป: ไม่ได้ใบหายากขึ้นไปติดกัน **${summary.pity}** ใบ อีก **${summary.pityRemaining}** ใบที่ได้รับเข้าคลังการันตี (เปิดซองนับทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ ได้หายากขึ้นไปตัวนับเริ่มใหม่)`,
             `🍂 ซีซันปัจจุบัน: **${summary.season.label}** · สะสมแล้ว ${summary.ownedInPool}/${summary.poolTotal} แบบในพูลซีซันนี้`,
             '',
             `**อัตราออกการ์ด:** ${rates}`,
@@ -460,7 +458,7 @@ async function handleInteraction(interaction) {
                 .setDescription([
                     result.choices.map((c, i) => `**ใบที่ ${i + 1}** ${cardLine(lib, c)}`).join('\n'),
                     '',
-                    `${result.cost ? `ใช้ ${result.cost} เหรียญแสงดาวแล้ว ` : 'ดรอปเดิมยังค้างอยู่ '}เลือกภายใน 10 นาที ไม่เลือกคืนเหรียญเต็มจำนวน`
+                    `${result.cost ? `ใช้ ${result.cost} เหรียญแสงดาวแล้ว ` : 'ดรอปเดิมยังค้างอยู่ '}เลือกภายใน 10 นาที ไม่เลือกคืนเหรียญเต็มจำนวน ตัวนับการันตีนับเฉพาะใบที่เลือกเก็บ${result.guaranteed ? ' รอบนี้การันตีหายากขึ้นไปทุกใบที่เห็น' : ''}`
                 ].join('\n')).setImage(cardArtUrl(lib, result.choices[0])).setTimestamp();
             const row = new ActionRowBuilder().addComponents(
                 ...result.choices.map((c, i) => new ButtonBuilder()
@@ -476,7 +474,7 @@ async function handleInteraction(interaction) {
             if (!result.ok) return interaction.reply({ content: `❌ ${result.reason}`, components: [backRow(user.id)], ...EPHEMERAL });
             const embed = new EmbedBuilder().setColor(rarityOf(lib, result.card.rarity).color)
                 .setTitle('🌠 เก็บการ์ดจากดรอปแล้ว')
-                .setDescription(`${cardLine(lib, result.card)}\nเหรียญคงเหลือ **${result.balance}**`)
+                .setDescription(`${cardLine(lib, result.card)}${result.card.pityTriggered ? ' 🎯 **ใบการันตี**' : ''}\nเหรียญคงเหลือ **${result.balance}** · การันตีหายากขึ้นไปอีก **${result.pityRemaining}** ใบที่ได้รับเข้าคลัง`)
                 .setImage(cardArtUrl(lib, result.card))
                 .setTimestamp();
             return interaction.update({ embeds: [embed], components: [backRow(user.id)] })

@@ -8,7 +8,6 @@ import {
   Copy,
   Loader2,
   Upload,
-  Tag,
   Download,
   Clock
 } from 'lucide-react';
@@ -21,7 +20,14 @@ import { uploadImageFile } from '../utils/imageUpload';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
 import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
-import { createCouponRequestGuard, normalizeCouponCode } from '../utils/couponSmart';
+import { CouponField, useCouponField } from './CouponField';
+import {
+  appliedCouponForScope,
+  computeAppliedCouponDiscount,
+  couponFieldStore,
+  normalizeCouponCode,
+  validateCouponWithServer
+} from '../utils/couponSmart';
 
 // ซิงก์ใบเสร็จขึ้นคลาวด์เฉพาะคนที่เชื่อมคลาวด์ไว้ โหลด Firebase ตอนนั้นเท่านั้น
 function syncOrderToCloudIfBound(
@@ -53,8 +59,11 @@ interface CheckoutModalProps {
   guildShopId?: string;
   guildWalletPhone?: string;
   guildPayoutConfigured?: boolean;
+  // มาจากตะกร้า: ช่องคูปองอยู่จอตะกร้าจอเดียว หน้านี้โชว์สรุปกับปุ่มกลับไปแก้
+  // ซื้อทันที/ร้านเซิร์ฟ: ไม่มีจอตะกร้า จึงใช้ช่องคูปองตัวเดียวกันในหน้านี้
+  fromCart?: boolean;
   onClose: () => void;
-  onSuccessClearCart?: () => void;
+  onSuccessClearCart?: (couponCode: string) => void;
 }
 
 type PayTab = 'voucher' | 'promptpay' | 'wallet';
@@ -89,6 +98,7 @@ export function CheckoutModal({
   guildShopId,
   guildWalletPhone,
   guildPayoutConfigured,
+  fromCart = false,
   onClose,
   onSuccessClearCart
 }: CheckoutModalProps) {
@@ -98,9 +108,12 @@ export function CheckoutModal({
     walletPhone: storeWalletPhone,
     refreshWallet,
     openAuthModal,
-    savedCoupons,
+    setCartDrawerOpen,
     showToast
   } = useApp();
+  // ช่องคูปองช่องเดียวใช้ร่วมกับตะกร้า ไม่เก็บโค้ด/ส่วนลดแยกในหน้านี้อีก
+  const couponField = useCouponField();
+  const appliedCoupon = appliedCouponForScope(couponField.applied, guildShopId || '');
 
   // ออเดอร์ร้านยศโชว์เฉพาะเบอร์ของเซิร์ฟนั้น (แบบปิดบางส่วน) ไม่มีเบอร์ก็โชว์ว่าไม่มี
   // ห้ามหยิบเบอร์ร้านหลักมาโชว์แทนเด็ดขาด ลูกค้าจะโอนเข้าผิดบัญชี
@@ -118,10 +131,9 @@ export function CheckoutModal({
   const [referralInput, setReferralInput] = useState('');
   const [serviceInviteUrl, setServiceInviteUrl] = useState('');
   const [serviceThemeColor, setServiceThemeColor] = useState('');
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
-  const [checkingCoupon, setCheckingCoupon] = useState(false);
-  const couponGuardRef = useRef(createCouponRequestGuard());
+  // โค้ดตั้งต้นที่ส่งมาจากตะกร้า/เกม ลองใช้ให้ครั้งเดียวต่อการเปิดหนึ่งรอบ
+  // ผู้ใช้ถอดคูปองเองแล้วต้องไม่ถูกใส่กลับ
+  const initialCouponTriedRef = useRef('');
   // คีย์กันสร้างออเดอร์ซ้ำต่อการกดสั่งซื้อหนึ่งครั้ง เน็ตหลุดกดใหม่ใช้คีย์เดิม เซิร์ฟเวอร์คืนใบเดิมแทนสร้างซ้ำ
   const orderKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [loyalty, setLoyalty] = useState<LoyaltyProfile | null>(null);
@@ -162,40 +174,10 @@ export function CheckoutModal({
       : 0;
   const usingBundlePreview = !appliedCoupon && bundleDiscountPreview > 0 && bundleDiscountPreview >= loyaltyDiscountPreview;
   const autoDiscountPreview = usingBundlePreview ? bundleDiscountPreview : loyaltyDiscountPreview;
-  const discountPreview = appliedCoupon
-    ? Math.min(
-        subtotalPreview > 1 ? Math.round((subtotalPreview - 1) * 100) / 100 : subtotalPreview,
-        Math.max(0, appliedCoupon.discountAmount)
-      )
-    : autoDiscountPreview;
+  // ส่วนลดคำนวณจากเงื่อนไขคูปองด้วยสูตรเดียวกับจอตะกร้าเป๊ะ ยอดสองจอจึงตรงกัน
+  const couponDiscountPreview = computeAppliedCouponDiscount(appliedCoupon, subtotalPreview);
+  const discountPreview = appliedCoupon ? couponDiscountPreview : autoDiscountPreview;
   const netPreview = Math.max(0, Math.round((subtotalPreview - discountPreview) * 100) / 100);
-
-  // ยอดตะกร้าเปลี่ยน ส่วนลดคูปองต้องคำนวณใหม่ตามยอดจริง ไม่ค้างยอดลดเก่า
-  const appliedCouponCode = appliedCoupon?.code || '';
-  useEffect(() => {
-    if (!open || !appliedCouponCode || subtotalPreview <= 0) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      fetch('/api/store/coupons/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: appliedCouponCode, price: subtotalPreview, guildId: guildShopId || '' })
-      })
-        .then(r => r.json())
-        .then(d => {
-          if (cancelled) return;
-          if (d?.ok) {
-            setAppliedCoupon(prev => (prev?.code === appliedCouponCode
-              ? { code: appliedCouponCode, discountAmount: Number(d.discountAmount || 0) }
-              : prev));
-          } else {
-            setAppliedCoupon(prev => (prev?.code === appliedCouponCode ? null : prev));
-          }
-        })
-        .catch(() => {});
-    }, 350);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [open, appliedCouponCode, subtotalPreview, guildShopId]);
 
   useEffect(() => {
     if (open) {
@@ -226,25 +208,6 @@ export function CheckoutModal({
       setServiceInviteUrl(draft.serviceInviteUrl || '');
       setServiceThemeColor(draft.serviceThemeColor || '');
       setContact(draft.contact || (auth?.user?.username ? `@${auth.user.username}` : ''));
-      const cleanCoupon = normalizeCouponCode(couponCode || '');
-      setCouponInput(cleanCoupon);
-      setAppliedCoupon(null);
-      const initialCouponToken = couponGuardRef.current.begin();
-      if (cleanCoupon && subtotalPreview > 0) {
-        fetch('/api/store/coupons/validate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: cleanCoupon, price: subtotalPreview, guildId: guildShopId || '' })
-        })
-          .then(r => r.json())
-          .then(d => {
-            if (!couponGuardRef.current.isCurrent(initialCouponToken)) return;
-            if (d?.ok) {
-              setAppliedCoupon({ code: d.code || cleanCoupon, discountAmount: Number(d.discountAmount || 0) });
-            }
-          })
-          .catch(() => {});
-      }
       if (!guildShopId && auth?.authenticated) {
         void refreshWallet();
         fetch('/api/store/loyalty', { credentials: 'include' })
@@ -258,6 +221,32 @@ export function CheckoutModal({
       }
     }
   }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId, refreshWallet]);
+
+  // โค้ดตั้งต้นจากตะกร้า/เกม: ใช้ผ่านช่องคูปองร่วมครั้งเดียวต่อการเปิดหนึ่งรอบ
+  // แยก effect จากตัวรีเซ็ตฟอร์ม สลับหรือถอดคูปองกลางทางฟอร์มต้องไม่หาย
+  useEffect(() => {
+    if (!open) {
+      initialCouponTriedRef.current = '';
+      return;
+    }
+    const cleanCoupon = normalizeCouponCode(couponCode || '');
+    if (!cleanCoupon || subtotalPreview <= 0) return;
+    const initialKey = `${guildShopId || ''}|${cleanCoupon}`;
+    if (initialCouponTriedRef.current === initialKey) return;
+    const current = appliedCouponForScope(couponFieldStore.getState().applied, guildShopId || '');
+    if (current?.code === cleanCoupon) {
+      initialCouponTriedRef.current = initialKey;
+      return;
+    }
+    initialCouponTriedRef.current = initialKey;
+    void couponFieldStore
+      .apply(cleanCoupon, subtotalPreview, guildShopId || '', validateCouponWithServer)
+      .then(result => {
+        if (!result.ok && result.error) {
+          showToast(`โค้ด ${cleanCoupon} ใช้กับยอดนี้ไม่ได้: ${result.error}`, 'warn');
+        }
+      });
+  }, [open, couponCode, guildShopId, subtotalPreview, showToast]);
 
   useEffect(() => {
     if (!open || order) return;
@@ -308,39 +297,6 @@ export function CheckoutModal({
 
   if (!open) return null;
 
-  const applyCouponCode = async (overrideCode?: string) => {
-    const code = normalizeCouponCode(overrideCode ?? couponInput);
-    const token = couponGuardRef.current.begin();
-    if (!code) {
-      setAppliedCoupon(null);
-      return;
-    }
-    setCouponInput(code);
-    setCheckingCoupon(true);
-    try {
-      const res = await fetch('/api/store/coupons/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, price: subtotalPreview, guildId: guildShopId || '' })
-      });
-      const data = await res.json();
-      if (!couponGuardRef.current.isCurrent(token)) return;
-      if (!res.ok || !data.ok) {
-        setAppliedCoupon(null);
-        showToast(data?.error || 'โค้ดส่วนลดไม่ถูกต้องหรือหมดอายุ', 'warn');
-      } else {
-        setAppliedCoupon({ code: data.code || code, discountAmount: Number(data.discountAmount || 0) });
-        showToast(`ใช้โค้ด ${data.code || code} ลด ฿${data.discountAmount}`, 'success');
-      }
-    } catch {
-      if (couponGuardRef.current.isCurrent(token)) {
-        showToast('ตรวจสอบโค้ดส่วนลดไม่สำเร็จ', 'error');
-      }
-    } finally {
-      if (couponGuardRef.current.isCurrent(token)) setCheckingCoupon(false);
-    }
-  };
-
   const createOrder = async () => {
     if (!items.length) return;
     if (guildPayoutMissing) {
@@ -380,7 +336,7 @@ export function CheckoutModal({
     }
     const idempotencyKey = orderKeyRef.current.key;
     try {
-      const effectiveCoupon = appliedCoupon?.code || '';
+      const effectiveCoupon = appliedCoupon && couponDiscountPreview > 0 ? appliedCoupon.code : '';
       const effectiveDiscordId = auth?.user?.id || cleanExtraId || '';
       let res: Response;
       if (guildShopId) {
@@ -432,6 +388,8 @@ export function CheckoutModal({
         return;
       }
       orderKeyRef.current = null;
+      // ออเดอร์สร้างแล้ว คูปองใบนี้ถูกจองกับออเดอร์ ล้างช่องร่วมกันใช้ซ้ำจอถัดไป
+      if (effectiveCoupon) couponFieldStore.clear();
       setOrder(data.order);
       try {
         localStorage.removeItem(CHECKOUT_DRAFT_KEY);
@@ -444,7 +402,7 @@ export function CheckoutModal({
         createdAt: data.order.createdAt || new Date().toISOString()
       });
       syncOrderToCloudIfBound(data.order, effectiveDiscordId);
-      onSuccessClearCart?.();
+      onSuccessClearCart?.(effectiveCoupon);
       showToast(`สร้างออเดอร์ ${data.order.ref} เรียบร้อย`, 'success');
     } catch {
       showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
@@ -740,72 +698,42 @@ export function CheckoutModal({
               </div>
             </div>
 
-            {/* Coupon code input inside Checkout Modal */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Tag className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={couponInput}
-                    onChange={e => setCouponInput(e.target.value)}
-                    placeholder="กรอกโค้ดส่วนลด (ถ้ามี)"
-                    aria-label="โค้ดส่วนลด"
-                    className="glass-input w-full rounded-full pl-9 pr-3 py-2 text-xs font-mono uppercase"
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={checkingCoupon}
-                  onClick={() => applyCouponCode()}
-                  className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                >
-                  {checkingCoupon ? 'กำลังตรวจ...' : 'ใช้โค้ด'}
-                </button>
-                {appliedCoupon && (
+            {fromCart ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-white/[0.03] border border-white/10 px-4 py-3 text-xs">
+                <span className={appliedCoupon ? 'text-emerald-300' : 'text-zinc-400'}>
+                  {couponField.checking
+                    ? 'กำลังตรวจคูปอง...'
+                    : appliedCoupon
+                      ? couponDiscountPreview > 0
+                        ? `คูปอง ${appliedCoupon.code} ลด ฿${formatBaht(couponDiscountPreview)}`
+                        : `คูปอง ${appliedCoupon.code} ยอดยังไม่ถึงขั้นต่ำ ฿${formatBaht(appliedCoupon.minSpend)} ส่วนลดจึงเป็น ฿0`
+                      : 'ยังไม่ได้ใช้คูปอง'}
+                </span>
+                <span className="inline-flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => { couponGuardRef.current.invalidate(); setCheckingCoupon(false); setAppliedCoupon(null); setCouponInput(''); }}
-                    className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap text-rose-200"
+                    onClick={() => {
+                      onClose();
+                      setCartDrawerOpen(true);
+                    }}
+                    className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    ถอดคูปอง
+                    {appliedCoupon ? 'แก้คูปองในตะกร้า' : 'ใส่คูปองในตะกร้า'}
                   </button>
-                )}
+                  {appliedCoupon && (
+                    <button
+                      type="button"
+                      onClick={() => couponFieldStore.clear()}
+                      className="btn-glass min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap text-rose-200"
+                    >
+                      ถอดคูปอง
+                    </button>
+                  )}
+                </span>
               </div>
-              {!guildShopId && savedCoupons.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-zinc-400">โค้ดที่เก็บไว้:</span>
-                  {savedCoupons.slice(0, 5).map(c => {
-                    const unusable = c.valid === false || (c.status && c.status !== 'active');
-                    return (
-                      <button
-                        key={c.code}
-                        type="button"
-                        disabled={Boolean(unusable)}
-                        title={
-                          unusable
-                            ? c.statusReason || 'ใช้งานไม่ได้'
-                            : c.minSpend
-                              ? `ขั้นต่ำ ฿${c.minSpend}${c.maxDiscount ? ` · ลดสูงสุด ฿${c.maxDiscount}` : ''}`
-                              : c.label
-                        }
-                        onClick={() => applyCouponCode(c.code)}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold ${
-                          unusable
-                            ? 'bg-white/[0.03] border border-white/10 text-zinc-500 line-through cursor-not-allowed'
-                            : appliedCoupon?.code === c.code
-                              ? 'bg-emerald-400 text-zinc-950 cursor-pointer'
-                              : 'bg-white/[0.06] border border-white/15 text-emerald-200 hover:bg-white/[0.12] cursor-pointer'
-                        }`}
-                      >
-                        {c.code}
-                        {unusable && c.statusReason ? ` (${c.statusReason})` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            ) : (
+              <CouponField subtotal={subtotalPreview} guildShopId={guildShopId || ''} />
+            )}
 
             {!guildShopId && hasServiceItem && netPreview >= 20 && (
               <div className="space-y-2 rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">

@@ -137,3 +137,145 @@ export function pickBestCouponForSubtotal(
   }
   return best;
 }
+
+/**
+ * ช่องคูปองช่องเดียวทั้งร้าน ตะกร้ากับหน้าชำระเงินอ่าน/เขียนสถานะก้อนเดียวกัน
+ * ใส่โค้ดในตะกร้าแล้วไปหน้าจ่ายเงินเห็นโค้ดเดิม ส่วนลดคำนวณจากเงื่อนไข
+ * ชุดเดียวกันด้วย computeAppliedCouponDiscount ทั้งสองจอจึงตรงกันเสมอ
+ * คูปองผูกขอบเขตไว้: guildId ว่างคือร้านหลัก มีค่าคือร้านของเซิร์ฟนั้น
+ * โค้ดร้านหลักจึงไม่หลุดไปลดออเดอร์ร้านเซิร์ฟ และกลับกัน
+ */
+export interface AppliedCoupon extends AppliedCouponTerms {
+  code: string;
+  guildId: string;
+}
+
+export interface CouponFieldState {
+  input: string;
+  // ช่องพิมพ์ผูกขอบเขตเดียวกับคูปอง โค้ดที่พิมพ์ค้างของอีกร้านไม่โผล่มาปน
+  inputGuildId: string;
+  applied: AppliedCoupon | null;
+  checking: boolean;
+}
+
+export interface CouponValidateResult {
+  ok: boolean;
+  code?: string;
+  discountType?: string;
+  discountValue?: number;
+  maxDiscount?: number;
+  minSpend?: number;
+  discountAmount?: number;
+  error?: string;
+}
+
+export type CouponValidator = (
+  code: string,
+  subtotal: number,
+  guildId: string
+) => Promise<CouponValidateResult>;
+
+export function appliedCouponForScope(
+  applied: AppliedCoupon | null | undefined,
+  guildId = ''
+): AppliedCoupon | null {
+  if (!applied) return null;
+  return applied.guildId === guildId ? applied : null;
+}
+
+export function couponDiscountForScope(
+  applied: AppliedCoupon | null | undefined,
+  guildId: string,
+  subtotal: number
+): number {
+  return computeAppliedCouponDiscount(appliedCouponForScope(applied, guildId), subtotal);
+}
+
+export interface CouponFieldStore {
+  getState: () => CouponFieldState;
+  subscribe: (listener: () => void) => () => void;
+  setInput: (value: string, guildId?: string) => void;
+  clear: () => void;
+  apply: (
+    rawCode: string,
+    subtotal: number,
+    guildId: string,
+    validate: CouponValidator
+  ) => Promise<CouponValidateResult>;
+}
+
+export function createCouponFieldStore(): CouponFieldStore {
+  let state: CouponFieldState = { input: '', inputGuildId: '', applied: null, checking: false };
+  const listeners = new Set<() => void>();
+  const guard = createCouponRequestGuard();
+  const setState = (next: CouponFieldState) => {
+    state = next;
+    listeners.forEach(listener => listener());
+  };
+
+  return {
+    getState: () => state,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setInput: (value, guildId = '') => setState({ ...state, input: value, inputGuildId: guildId }),
+    clear: () => {
+      // คำตอบตรวจที่ยังค้างอยู่ต้องไม่ทำให้คูปองที่ถอดแล้วกลับมา
+      guard.invalidate();
+      setState({ input: '', inputGuildId: '', applied: null, checking: false });
+    },
+    apply: async (rawCode, subtotal, guildId, validate) => {
+      const code = normalizeCouponCode(rawCode);
+      if (!code) return { ok: false, error: 'ยังไม่ได้กรอกโค้ดส่วนลด' };
+      const token = guard.begin();
+      setState({ ...state, input: code, inputGuildId: guildId, checking: true });
+      let result: CouponValidateResult;
+      try {
+        result = await validate(code, subtotal, guildId);
+      } catch {
+        result = { ok: false, error: 'ตรวจคูปองไม่สำเร็จ ลองกดอีกครั้ง' };
+      }
+      if (!guard.isCurrent(token)) return result;
+      if (result.ok) {
+        setState({
+          input: result.code || code,
+          inputGuildId: guildId,
+          applied: {
+            code: result.code || code,
+            guildId,
+            discountType: result.discountType === 'fixed' ? 'fixed' : 'percent',
+            discountValue: Number(result.discountValue || 0),
+            maxDiscount: Number(result.maxDiscount || 0),
+            minSpend: Number(result.minSpend || 0)
+          },
+          checking: false
+        });
+      } else {
+        // โค้ดใหม่ใช้ไม่ได้ คูปองเดิมที่กดใช้ไว้แล้วยังอยู่ ไม่หลุดหายเพราะพิมพ์ผิด
+        setState({
+          ...state,
+          input: state.applied && state.applied.guildId === guildId ? state.applied.code : code,
+          checking: false
+        });
+      }
+      return result;
+    }
+  };
+}
+
+// ตัวจริงตัวเดียวของทั้งหน้าเว็บ ตะกร้า/ชำระเงิน/ซื้อทันทีใช้ก้อนนี้ร่วมกัน
+export const couponFieldStore = createCouponFieldStore();
+
+export const validateCouponWithServer: CouponValidator = async (code, subtotal, guildId) => {
+  const res = await fetch('/api/store/coupons/validate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, price: subtotal, guildId })
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    return { ok: false, error: data?.error || 'คูปองไม่ถูกต้องหรือใช้ไม่ได้' };
+  }
+  return { ...data, ok: true };
+};

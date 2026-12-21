@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { X, Plus, Minus, Trash2, Tag, ArrowRight, Store, TicketPercent, Sparkles } from 'lucide-react';
+import { useEffect } from 'react';
+import { X, Plus, Minus, Trash2, ArrowRight, Store } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { resolveProductImage } from '../utils/productMedia';
+import { CouponField, useCouponField } from './CouponField';
 import {
+  appliedCouponForScope,
   computeAppliedCouponDiscount,
-  createCouponRequestGuard,
-  evaluateCouponForSubtotal,
-  normalizeCouponCode,
-  pickBestCouponForSubtotal
+  couponFieldStore
 } from '../utils/couponSmart';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
@@ -25,41 +24,18 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
     cartDrawerOpen,
     setCartDrawerOpen,
     requestCartCheckout,
-    savedCoupons,
     updateCartQty,
     removeFromCart,
-    clearCart,
-    showToast
+    clearCart
   } = useApp();
-
-  const [couponInput, setCouponInput] = useState('');
-  // เก็บเงื่อนไขคูปองไว้ ไม่เก็บยอดลดตายตัว ส่วนลดต้องคำนวณใหม่ทุกครั้งที่ยอดตะกร้าเปลี่ยน
-  const [appliedCoupon, setAppliedCoupon] = useState<{
-    code: string;
-    discountType: 'percent' | 'fixed';
-    discountValue: number;
-    maxDiscount: number;
-    minSpend: number;
-  } | null>(null);
-  const [validatingCoupon, setValidatingCoupon] = useState(false);
-  const couponGuardRef = useRef(createCouponRequestGuard());
-
-  const removeCoupon = () => {
-    // คำตอบตรวจคูปองที่ยังค้างอยู่ต้องไม่ทำให้คูปองที่ถอดแล้วกลับมา
-    couponGuardRef.current.invalidate();
-    setValidatingCoupon(false);
-    setAppliedCoupon(null);
-    setCouponInput('');
-  };
+  // ช่องคูปองช่องเดียวใช้ร่วมกับหน้าชำระเงิน สถานะไม่ได้เก็บแยกในตะกร้าอีก
+  const couponField = useCouponField();
+  const appliedCoupon = appliedCouponForScope(couponField.applied, '');
 
   // ล้างตะกร้า/ลบของจนหมด คูปองต้องหายไปด้วย เพิ่มสินค้าใหม่คูปองเก่าต้องไม่กลับมาเอง
   useEffect(() => {
-    if (cart.length === 0 && (appliedCoupon || couponInput)) {
-      couponGuardRef.current.invalidate();
-      setAppliedCoupon(null);
-      setCouponInput('');
-    }
-  }, [cart.length, appliedCoupon, couponInput]);
+    if (cart.length === 0 && appliedCoupon) couponFieldStore.clear();
+  }, [cart.length, appliedCoupon]);
 
   if (!cartDrawerOpen) return null;
 
@@ -72,40 +48,6 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const autoBundleDiscount = !appliedCoupon && bundleSummary.discountAmount > 0 ? bundleSummary.discountAmount : 0;
   const discount = appliedCoupon ? couponDiscount : autoBundleDiscount;
   const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
-
-  const applyCoupon = async (overrideCode?: string) => {
-    const code = normalizeCouponCode(overrideCode ?? couponInput);
-    if (!code) return;
-    const token = couponGuardRef.current.begin();
-    setCouponInput(code);
-    setValidatingCoupon(true);
-    try {
-      const res = await fetch('/api/store/coupons/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, price: subtotal })
-      });
-      const data = await res.json();
-      if (!couponGuardRef.current.isCurrent(token)) return;
-      if (!res.ok || !data.ok) {
-        setAppliedCoupon(null);
-        showToast(data?.error || 'คูปองไม่ถูกต้องหรือใช้ไม่ได้', 'warn');
-      } else {
-        setAppliedCoupon({
-          code: data.code || code,
-          discountType: data.discountType === 'fixed' ? 'fixed' : 'percent',
-          discountValue: Number(data.discountValue || 0),
-          maxDiscount: Number(data.maxDiscount || 0),
-          minSpend: Number(data.minSpend || 0)
-        });
-        showToast(`ใช้คูปอง ${data.code || code} ลด ฿${data.discountAmount}`, 'success');
-      }
-    } catch {
-      if (couponGuardRef.current.isCurrent(token)) showToast('ตรวจคูปองไม่สำเร็จ', 'error');
-    } finally {
-      if (couponGuardRef.current.isCurrent(token)) setValidatingCoupon(false);
-    }
-  };
 
   return (
     <div
@@ -212,91 +154,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
 
         {cart.length > 0 && (
           <div className="pt-4 border-t border-white/10 space-y-3">
-            {savedCoupons.length > 0 && (() => {
-              const best = pickBestCouponForSubtotal(savedCoupons, subtotal);
-              const showBestBtn = best && (!appliedCoupon || best.evaluation.savings > discount);
-              return (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-zinc-400">
-                    <span className="flex items-center gap-1.5">
-                      <TicketPercent className="w-3.5 h-3.5 text-emerald-300" />
-                      <span>กระเป๋าคูปองของคุณ</span>
-                    </span>
-                    {showBestBtn && best && (
-                      <button
-                        type="button"
-                        onClick={() => applyCoupon(best.coupon.code)}
-                        className="inline-flex min-h-[36px] items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold hover:bg-emerald-500/25 cursor-pointer"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>ใช้ใบคุ้มสุด (-฿{formatBaht(best.evaluation.savings)})</span>
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {savedCoupons.slice(0, 6).map(c => {
-                      const active = appliedCoupon?.code === c.code;
-                      const evalInfo = evaluateCouponForSubtotal(c, subtotal);
-                      const disabled = evalInfo.dead || evalInfo.missingSpend > 0;
-                      return (
-                        <button
-                          key={c.code}
-                          type="button"
-                          disabled={disabled}
-                          title={
-                            evalInfo.dead
-                              ? evalInfo.reason
-                              : evalInfo.missingSpend > 0
-                                ? `ขั้นต่ำ ฿${c.minSpend} · ${evalInfo.reason}`
-                                : c.maxDiscount
-                                  ? `ประหยัด ฿${evalInfo.savings} (ลดสูงสุด ฿${c.maxDiscount})`
-                                  : c.label
-                          }
-                          onClick={() => applyCoupon(c.code)}
-                          className={`min-h-[36px] max-w-full px-3 py-1.5 rounded-2xl text-[11px] font-mono font-bold leading-snug break-words text-left transition-colors ${
-                            evalInfo.dead
-                              ? 'bg-white/[0.03] border border-white/10 text-zinc-500 line-through cursor-not-allowed'
-                              : evalInfo.missingSpend > 0
-                                ? 'bg-amber-500/10 border border-amber-400/25 text-amber-200/80 cursor-not-allowed'
-                                : active
-                                  ? 'bg-emerald-400 text-zinc-950 cursor-pointer'
-                                  : 'bg-white/[0.06] border border-white/15 text-emerald-200 hover:bg-white/[0.12] cursor-pointer'
-                          }`}
-                        >
-                          <span>{c.code}</span>
-                          {evalInfo.reason ? (
-                            <span className="ml-1 font-sans font-semibold text-[10px] opacity-90">
-                              {evalInfo.dead ? `(${evalInfo.reason})` : evalInfo.missingSpend > 0 ? `· ${evalInfo.reason}` : `· ${evalInfo.reason}`}
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Tag className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={e => setCouponInput(e.target.value)}
-                  placeholder="โค้ดส่วนลด (ถ้ามี)"
-                  className="glass-input w-full min-h-[44px] rounded-full pl-9 pr-3 py-2 text-base sm:text-xs font-mono uppercase"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={validatingCoupon}
-                onClick={() => applyCoupon()}
-                className="btn-glass min-h-[44px] px-4 py-2 rounded-full text-[13px] font-semibold cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-              >
-                {validatingCoupon ? 'ตรวจ...' : 'ใช้โค้ด'}
-              </button>
-            </div>
+            <CouponField subtotal={subtotal} />
 
             <div className="space-y-1 text-xs">
               <div className="flex justify-between text-zinc-400">
@@ -311,18 +169,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                       <span className="text-amber-300"> · ยอดยังไม่ถึงขั้นต่ำ ฿{formatBaht(appliedCoupon.minSpend)} ส่วนลดจึงเป็น ฿0</span>
                     )}
                   </span>
-                  <span className="inline-flex items-center gap-2">
-                    <span className="font-mono tabular-nums">-฿{formatBaht(couponDiscount)}</span>
-                    <button
-                      type="button"
-                      onClick={removeCoupon}
-                      aria-label={`ถอดคูปอง ${appliedCoupon.code}`}
-                      className="inline-flex min-h-[36px] items-center gap-1 px-3 py-1 rounded-full bg-white/[0.06] border border-white/15 text-zinc-200 text-[11px] font-semibold hover:bg-white/[0.12] cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                      <span>ถอดคูปอง</span>
-                    </button>
-                  </span>
+                  <span className="font-mono tabular-nums">-฿{formatBaht(couponDiscount)}</span>
                 </div>
               )}
               {!appliedCoupon && discount > 0 && (
@@ -341,7 +188,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
               <button
                 type="button"
                 onClick={() => {
-                  removeCoupon();
+                  couponFieldStore.clear();
                   clearCart();
                 }}
                 className="btn-glass min-h-[52px] px-3.5 sm:px-4 py-2.5 rounded-full text-[13px] font-medium cursor-pointer shrink-0"
