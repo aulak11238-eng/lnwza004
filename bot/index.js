@@ -1017,7 +1017,11 @@ function buildClient(withMembersIntent = true) {
             GatewayIntentBits.MessageContent,
             GatewayIntentBits.GuildInvites
         ]
-        : [GatewayIntentBits.Guilds];
+        : [
+            GatewayIntentBits.Guilds,
+            GatewayIntentBits.GuildMessages,
+            GatewayIntentBits.GuildInvites
+        ];
 
     const client = new Client({ intents });
 
@@ -4848,9 +4852,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     return client;
 }
 
-// ล็อกอินค้างต้องไม่เงียบตลอดไป: เกิน 45 วินาทีถือว่าพัง ปิดตัวให้โฮสต์
-// เชื่อมใหม่เอง ส่วนกุญแจใช้ไม่ได้ลองซ้ำก็ไม่ช่วย ส่งเหตุผลชัด ๆ ให้โฮสต์
-// หยุดวนเชื่อม แล้วรอคนแก้กุญแจในที่เก็บลับก่อนกดลองเชื่อมใหม่
+// ล็อกอินค้างต้องไม่เงียบตลอดไป: เกิน 45 วินาทีถือว่าพัง ปิดตัวเชื่อม
+// ทิ้งจริง (ไม่ปล่อยเว็บซ็อกเก็ตค้างแย่งล็อกอินรอบถัดไป) แล้วบอกสาเหตุ
+// ให้โฮสต์ทุกครั้ง สถานะบนเว็บจะได้โชว์ว่าติดอะไร ไม่วนรอเงียบ ๆ
+// กุญแจใช้ไม่ได้อย่างเดียวที่หยุดวน รอคนแก้ในที่เก็บลับก่อนกดลองใหม่
 function loginWithTimeout(client, ms = 45000) {
     return Promise.race([
         client.login(token),
@@ -4861,18 +4866,33 @@ function loginWithTimeout(client, ms = 45000) {
     ]);
 }
 
-function reportFatalLogin(err) {
-    const message = String(err?.message || err || '');
-    const tokenProblem = /invalid token|token.*invalid|incorrect login|401/i.test(message);
-    const messageTh = tokenProblem
-        ? 'กุญแจบอทใช้ไม่ได้ (Discord ปฏิเสธการล็อกอิน) เปลี่ยนกุญแจในที่เก็บลับของเซิร์ฟเวอร์แล้วกดลองเชื่อมใหม่ ปุ่มใน Discord จะยังไม่ตอบจนกว่าจะแก้'
-        : `บอทล็อกอินไม่สำเร็จ: ${message.slice(0, 200)}`;
-    console.error('Discord login error:', message);
-    if (typeof process.send === 'function') {
-        try { process.send({ type: 'fatal', messageTh }); } catch {}
+async function reportLoginFailure(err, client) {
+    let classified = null;
+    try {
+        const mod = await import('../lib/botLogin.js');
+        classified = mod.classifyBotLoginError(err);
+    } catch {}
+    if (!classified) {
+        classified = {
+            kind: 'unknown', fatal: false,
+            messageTh: `บอทล็อกอินไม่สำเร็จ (${String(err?.message || err).slice(0, 160)}) ระบบจะลองใหม่ให้เอง`
+        };
     }
-    // รหัสออก 2 = โฮสต์รู้ว่าลองเชื่อมเองซ้ำไม่ช่วย ไม่วนเชื่อมเปล่า ๆ
-    setTimeout(() => process.exit(2), 300);
+    console.error('Discord login error:', String(err?.message || err));
+    if (typeof process.send === 'function') {
+        try {
+            process.send({
+                type: 'login_failed',
+                kind: classified.kind,
+                fatal: classified.fatal,
+                messageTh: classified.messageTh
+            });
+        } catch {}
+    }
+    try { await client?.destroy(); } catch {}
+    // รหัสออก 2 = ลองซ้ำเองไม่ช่วย โฮสต์หยุดวนรอคนแก้
+    // รหัสออก 1 = ชั่วคราว โฮสต์เว้นระยะแล้วเชื่อมใหม่เอง
+    setTimeout(() => process.exit(classified.fatal ? 2 : 1), 300);
 }
 
 (async () => {
@@ -4881,23 +4901,19 @@ function reportFatalLogin(err) {
         await loginWithTimeout(client);
     } catch (err) {
         if (String(err?.message || '').toLowerCase().includes('disallowed intents')) {
-            console.warn('⚠️ Server Members Intent ยังไม่ได้เปิดใน Discord Portal — กำลังสลับเป็น Standard Intents...');
+            console.warn('⚠️ สวิตช์สิทธิ์อ่านสมาชิก/ข้อความยังไม่เปิดใน Discord Portal — สลับเป็นโหมดพื้นฐาน ปุ่มและคำสั่งใช้ได้ก่อน...');
             try { await client.destroy(); } catch {}
             client = buildClient(false);
             try {
                 await loginWithTimeout(client);
+                // เชื่อมติดโหมดพื้นฐานแล้ว บอกโฮสต์ว่ายังขาดสวิตช์อะไร
+                // สถานะออนไลน์แต่แอดมินเห็นว่าต้องเปิดอะไรเพิ่ม
+                console.warn('เชื่อมต่อโหมดพื้นฐานสำเร็จ เปิดสวิตช์ Server Members กับ Message Content ใน Discord Developer Portal แล้วกดลองเชื่อมใหม่เพื่อใช้ครบทุกอย่าง');
             } catch (retryErr) {
-                if (/ค้างเกิน/.test(String(retryErr?.message || ''))) {
-                    console.error('Discord login error:', retryErr.message);
-                    process.exit(1);
-                }
-                reportFatalLogin(retryErr);
+                await reportLoginFailure(retryErr, client);
             }
-        } else if (/ค้างเกิน/.test(String(err?.message || ''))) {
-            console.error('Discord login error:', err.message);
-            process.exit(1);
         } else {
-            reportFatalLogin(err);
+            await reportLoginFailure(err, client);
         }
     }
 })();
