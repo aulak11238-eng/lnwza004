@@ -489,7 +489,7 @@ test('ร้านยศ: ปุ่มยอดเงินชนกับจ่
         await new Promise(resolve => setTimeout(resolve, 30));
         added.push(r.id);
     };
-    fakeNet.voucher = { ok: 'success', amount: '10', name_owner: 'ผู้ทดสอบ' };
+    fakeNet.voucher = { ok: 'success', amount: '10', name_owner: 'เจ้าของซองจำลอง' };
     try {
         const byButton = fakeInteraction({
             kind: 'button', customId: 'meovv_roleshop_buy:item1', user, guild, member
@@ -532,7 +532,7 @@ test('ร้านยศ: เลือกจากเมนูแล้วได
 // ---------- ร้านสินค้าเดิม ----------
 
 const fakeProduct = {
-    id: 'p1', name_th: 'กรอบทดสอบ', type_label: 'กรอบโปรไฟล์',
+    id: 'p1', name_th: 'กรอบจำลอง', type_label: 'กรอบโปรไฟล์',
     collection_name: 'ชุดจำลอง', price: 100, available: true
 };
 
@@ -634,9 +634,9 @@ test('กัน raid: โพสต์ห้องล่อ/บัญชีให
     assert.equal(normal.action, 'none');
 });
 
-// ---------- โหมดทดสอบ: กดปุ่มทำครบวง ไม่ต้องพิมพ์คำสั่ง ----------
+// ---------- โหมดจำลอง: กดปุ่มทำครบวง ไม่ต้องพิมพ์คำสั่ง ----------
 
-test('แผงร้านยศสาธารณะยังไม่ตั้งเบอร์: บอกว่ายังไม่เปิดขาย ไม่โชว์ปุ่มแอดมิน/โหมดทดสอบ', () => {
+test('แผงร้านยศสาธารณะยังไม่ตั้งเบอร์: บอกว่ายังไม่เปิดขาย ไม่โชว์ปุ่มแอดมิน/โหมดจำลอง', () => {
     const panel = RoleShop.RoleShopPanel(GUILD, {
         walletPhone: '', testMode: false,
         roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
@@ -647,7 +647,7 @@ test('แผงร้านยศสาธารณะยังไม่ตั�
     const ids = panel.components.flatMap(row => row.components.map(b => b.data.custom_id));
     assert.ok(!ids.includes('meovv_setup_phone')); // ปุ่มแอดมินอยู่แผงหลัก ไม่โชว์สาธารณะ
     assert.ok(!ids.includes('meovv_test_panel'));
-    assert.ok(!ids.includes('meovv_test_order')); // ยังไม่เปิดโหมด ไม่มีปุ่มออเดอร์ทดสอบ
+    assert.ok(!ids.includes('meovv_test_order')); // ยังไม่เปิดโหมด ไม่มีปุ่มออเดอร์จำลอง
 
     const testPanel = RoleShop.RoleShopPanel(GUILD, {
         walletPhone: '', testMode: true,
@@ -655,11 +655,11 @@ test('แผงร้านยศสาธารณะยังไม่ตั�
     });
     const testIds = testPanel.components.flatMap(row => row.components.map(b => b.data.custom_id));
     assert.ok(testIds.includes('meovv_test_order'));
-    assert.ok(testIds.includes('meovv_test_role_buy')); // ทดสอบซื้อยศได้แม้ร้านยังไม่เปิด/ไม่มีเบอร์
-    assert.match(JSON.stringify(testPanel.embeds[0].data), /โหมดทดสอบ/);
+    assert.ok(testIds.includes('meovv_test_role_buy')); // ลองซื้อยศได้แม้ร้านยังไม่เปิด/ไม่มีเบอร์
+    assert.match(JSON.stringify(testPanel.embeds[0].data), /โหมดจำลอง/);
 });
 
-test('โหมดทดสอบกดปุ่มครบวง: เปิดโหมด เหรียญรายวัน เปิดซอง ออเดอร์ สลิป อนุมัติ ไม่มอบยศ', async () => {
+test('โหมดจำลองกดปุ่มครบวง: เปิดโหมด เหรียญรายวัน เปิดซอง ออเดอร์ สลิป อนุมัติ ไม่มอบยศ', async () => {
     const adminUser = nextUser();
     const member = nextUser(NEW_ACCOUNT); // บัญชีใหม่ที่เคยติดเหรียญรายวันจริง
 
@@ -671,20 +671,20 @@ test('โหมดทดสอบกดปุ่มครบวง: เปิด
     // แอดมินกดเปิดโหมดจากแผง
     const on = fakeInteraction({ kind: 'button', customId: 'meovv_test_on', user: adminUser, admin: true });
     await TestMode.Handle(on.interaction);
-    assert.match(allText(on.seen), /เปิดโหมดทดสอบแล้ว/);
-    assert.match(allText(on.seen), /สถานะโหมดทดสอบ: \*\*🟢 เปิดอยู่\*\*/);
+    assert.match(allText(on.seen), /เปิดโหมดจำลองแล้ว/);
+    assert.match(allText(on.seen), /สถานะโหมดจำลอง: \*\*🟢 เปิดอยู่\*\*/);
 
-    // บัญชีใหม่รับเหรียญทดสอบรายวันได้ (ไม่เช็กอายุ) แล้วเปิดซองจำลอง
+    // บัญชีใหม่รับเหรียญจำลองรายวันได้ (ไม่เช็กอายุ) แล้วเปิดซองจำลอง
     const daily = fakeInteraction({ kind: 'button', customId: 'meovv_test_daily', user: member });
     await TestMode.Handle(daily.interaction);
-    assert.match(allText(daily.seen), /รับเหรียญทดสอบแล้ว \*\*\+180\*\*/);
+    assert.match(allText(daily.seen), /รับเหรียญจำลองแล้ว \*\*\+180\*\*/);
 
     const pack = fakeInteraction({ kind: 'button', customId: 'meovv_test_pack', user: member });
     await TestMode.Handle(pack.interaction);
     assert.match(allText(pack.seen), /เปิดซองจำลอง/);
     assert.match(allText(pack.seen), /ไม่เข้าคอลเลกชันจริง/);
 
-    // สร้างออเดอร์ทดสอบจากปุ่ม แล้วส่งสลิปจำลองผ่าน modal
+    // สร้างออเดอร์จำลองจากปุ่ม แล้วส่งสลิปจำลองผ่าน modal
     const order = fakeInteraction({ kind: 'button', customId: 'meovv_test_order', user: member });
     await TestMode.Handle(order.interaction);
     const orderText = allText(order.seen);
@@ -710,16 +710,16 @@ test('โหมดทดสอบกดปุ่มครบวง: เปิด
         kind: 'button', customId: `meovv_test_decide:${ref}:approve`, user: adminUser, admin: true
     });
     await TestMode.Handle(approve.interaction);
-    assert.match(allText(approve.seen), /อนุมัติสลิปทดสอบแล้ว/);
+    assert.match(allText(approve.seen), /อนุมัติสลิปจำลองแล้ว/);
     assert.match(allText(approve.seen), /ไม่ได้มอบยศ\/ของจริง/);
 
-    // ปิดโหมดแล้วเหรียญทดสอบใช้ต่อไม่ได้
+    // ปิดโหมดแล้วเหรียญจำลองใช้ต่อไม่ได้
     const off = fakeInteraction({ kind: 'button', customId: 'meovv_test_off', user: adminUser, admin: true });
     await TestMode.Handle(off.interaction);
-    assert.match(allText(off.seen), /ปิดโหมดทดสอบแล้ว/);
+    assert.match(allText(off.seen), /ปิดโหมดจำลองแล้ว/);
     const packAfterOff = fakeInteraction({ kind: 'button', customId: 'meovv_test_pack', user: member });
     await TestMode.Handle(packAfterOff.interaction);
-    assert.match(allText(packAfterOff.seen), /ยังไม่ได้เปิดโหมดทดสอบ/);
+    assert.match(allText(packAfterOff.seen), /ยังไม่ได้เปิดโหมดจำลอง/);
 });
 
 test('ปุ่มตั้งเบอร์รับเงิน: แอดมินกรอกผ่าน modal แล้วบันทึกขั้นต่อไปชัด', async () => {
@@ -747,7 +747,7 @@ test('ปุ่มตั้งเบอร์รับเงิน: แอดม
 
 test('ตัวติดตั้งไม่โชว์รหัสระบบในหัวข้อห้อง และแผงประจำห้องไม่โพสต์ซ้ำ', () => {
     // bot/index.js โหลดแยกไม่ได้ (ล็อกอินตอนโหลด) จึงตรวจจากซอร์สตรง ๆ
-    // กันถอยหลังจุดที่ทดสอบจริงเจอ: หัวข้อ meovv:auto:*, แผงร้านยศซ้ำเพราะ
+    // กันถอยหลังจุดที่ใช้งานจริงเจอ: หัวข้อ meovv:auto:*, แผงร้านยศซ้ำเพราะ
     // เครื่องหมายหาแผงเดิมไม่ตรง custom_id จริง และแผงยืนยันซ้ำสองห้อง
     const source = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
     assert.doesNotMatch(source, /topic: `\$\{topic\} · \$\{marker\}`/);

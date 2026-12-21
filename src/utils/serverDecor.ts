@@ -396,7 +396,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
           chs: [
             { name: '▸・ยืนยันเข้าแคลน-ᴠᴇʀɪғʏ', type: 'text', access: 'public', tag: 'verify', topic: 'กดยืนยันตัวตนเพื่อเข้าสู่ห้องหาตี้และลงซ้อมวอร์' },
             { name: '▸・ตารางแข่ง-sᴄʀɪᴍ-ɴᴏᴛɪᴄᴇ', type: 'text', access: 'member', tag: '', topic: 'ประกาศนัดซ้อมทีมและรายการทัวร์นาเมนต์' },
-            { name: '▸・สมัครเข้าทีม-ᴛɪᴄᴋᴇᴛ', type: 'text', access: 'member', tag: 'ticket', topic: 'เปิด Ticket ส่งโปรไฟล์ Rank เพื่อเทสต์เข้าทีมหลัก' }
+            { name: '▸・สมัครเข้าทีม-ᴛɪᴄᴋᴇᴛ', type: 'text', access: 'member', tag: 'ticket', topic: 'เปิด Ticket ส่งโปรไฟล์ Rank เพื่อคัดเข้าทีมหลัก' }
           ]
         },
         {

@@ -56,7 +56,7 @@ test('missing backend endpoint is explained instead of a raw failure', () => {
 });
 
 test('test resource, delete and recreate live on the same panel', () => {
-  assert.match(panel, /สร้าง\$\{kindWord\}ทดสอบ/);
+  assert.match(panel, /สร้าง\$\{kindWord\}ใช้งาน/);
   assert.match(panel, /ตรวจผลกระทบก่อนลบ/);
   assert.match(panel, /action: 'create'/);
   assert.match(panel, /สร้างใหม่/);

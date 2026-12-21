@@ -18,9 +18,9 @@ const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 
-// ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดทดสอบเสมอ
-// เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นโหมด
-// ทดสอบคนละค่ากับปุ่มเฉพาะตัว กติกาเดียวกับ resolveTestDataDir
+// ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดจำลองเสมอ
+// เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นค่าโหมดจำลอง
+// คนละค่ากับปุ่มเฉพาะตัว กติกาเดียวกับ resolveTestDataDir
 const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '').trim();
 const DATA_DIR = !configuredDataDir
     ? path.join(__dirname, '../XM_DATA')
@@ -140,14 +140,14 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         embed.addFields({
             name: '⚙️ ร้านยังไม่เปิดขาย',
             value: testMode
-                ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **ทดสอบซื้อยศ** ด้านล่างได้เลย ใช้เครดิตทดสอบแยกจากเงินจริง ร้านปิดหรือยังไม่มีเบอร์ก็ทดสอบได้'
-                : 'แอดมินกำลังตั้งค่าร้านอยู่ เปิดขายเมื่อไรปุ่มเลือกยศและเติมซองจะใช้ได้ทันที อยากลองวงซื้อก่อน แอดมินเปิดโหมดทดสอบจากแผงหลักของบอทได้ แล้วปุ่มทดสอบซื้อยศจะโผล่บนแผงนี้'
+                ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดจำลองอยู่ กดปุ่ม **ลองซื้อยศ** ด้านล่างได้เลย ใช้เครดิตจำลองแยกจากเงินจริง ร้านปิดหรือยังไม่มีเบอร์ก็ลองซื้อได้'
+                : 'แอดมินกำลังตั้งค่าร้านอยู่ เปิดขายเมื่อไรปุ่มเลือกยศและเติมซองจะใช้ได้ทันที อยากลองวงซื้อก่อน แอดมินเปิดโหมดจำลองจากแผงหลักของบอทได้ แล้วปุ่มลองซื้อยศจะโผล่บนแผงนี้'
         });
     }
     if (testMode) {
         embed.addFields({
-            name: '🧪 โหมดทดสอบ',
-            value: 'เซิร์ฟเวอร์นี้อยู่ในโหมดทดสอบ ออเดอร์ทดสอบไม่โอนเงินจริง และอนุมัติแล้วก็ไม่มอบยศจริง'
+            name: '🧪 โหมดจำลอง',
+            value: 'เซิร์ฟเวอร์นี้อยู่ในโหมดจำลอง ออเดอร์จำลองไม่โอนเงินจริง และอนุมัติแล้วก็ไม่มอบยศจริง'
         });
     }
     embed
@@ -183,11 +183,11 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             ...(testMode ? [
                 new ButtonBuilder()
                     .setCustomId('meovv_test_role_buy')
-                    .setLabel('👑 ทดสอบซื้อยศ (เครดิตทดสอบ)')
+                    .setLabel('👑 ลองซื้อยศ (เครดิตจำลอง)')
                     .setStyle(ButtonStyle.Primary),
                 new ButtonBuilder()
                     .setCustomId('meovv_test_order')
-                    .setLabel('🧪 สร้างออเดอร์ทดสอบ')
+                    .setLabel('🧪 สร้างออเดอร์จำลอง')
                     .setStyle(ButtonStyle.Secondary)
             ] : [])
         )
@@ -681,7 +681,7 @@ async function Handle(interaction) {
                     new ButtonBuilder().setCustomId('meovv_setup_send_panel')
                         .setLabel('👑 ส่งแผงร้านยศใหม่เข้าห้องนี้').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('meovv_test_panel')
-                        .setLabel('🧪 เปิดแผงโหมดทดสอบ').setStyle(ButtonStyle.Secondary)
+                        .setLabel('🧪 เปิดแผงโหมดจำลอง').setStyle(ButtonStyle.Secondary)
                 )]
             });
         } catch (err) {

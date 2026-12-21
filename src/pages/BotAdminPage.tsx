@@ -452,7 +452,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'admin-guild-server', label: 'เลือกเซิร์ฟเวอร์', keywords: 'เซิร์ฟเวอร์ สิทธิ์ บันทึก ตั้งค่าเฉพาะเซิร์ฟ', tab: 'guild' },
   { id: 'admin-guild-identity', label: 'ชื่อบอทและร้านขายยศ', keywords: 'ชื่อบอท เบอร์รับเงิน ยศที่ขาย กระเป๋าเงิน', tab: 'guild' },
   { id: 'admin-guild-welcome', label: 'ต้อนรับและตั๋วช่วยเหลือ', keywords: 'ต้อนรับ welcome ticket ตั๋ว', tab: 'guild' },
-  { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
+  { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องใช้งาน สร้างยศใช้งาน cleanup', tab: 'guild' },
   { id: 'admin-guild-analytics', label: 'สถิติประจำเซิร์ฟ', keywords: 'สถิติ รายได้', tab: 'guild' },
   { id: 'admin-guild-automod', label: 'ดูแลแชทอัตโนมัติและแต้มเลเวล', keywords: 'automod xp เลเวล เชิญเพื่อน กันสแปม', tab: 'guild' },
   { id: 'admin-guild-orders', label: 'คำสั่งซื้อยศ', keywords: 'ออเดอร์ยศ สลิป อนุมัติ', tab: 'guild' },
@@ -1161,11 +1161,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       });
       const data = await res.json();
       showToast(
-        data?.ok ? 'ส่งการ์ดต้อนรับทดสอบเข้าห้องแล้ว!' : data?.error || 'ส่งทดสอบไม่สำเร็จ',
+        data?.ok ? 'ส่งการ์ดต้อนรับเข้าห้องแล้ว ลองดูได้เลย!' : data?.error || 'ลองส่งการ์ดต้อนรับไม่สำเร็จ',
         data?.ok ? 'success' : 'warn'
       );
     } catch {
-      showToast('ส่งทดสอบไม่สำเร็จ', 'error');
+      showToast('ลองส่งการ์ดต้อนรับไม่สำเร็จ', 'error');
     }
   };
 
@@ -2630,7 +2630,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  // ปิดคูปองที่โฆษณาบนหน้าแรกทันทีหลังทดสอบเสร็จ ไม่ต้องลบโค้ดในช่องแล้วกดบันทึกเอง
+  // ปิดคูปองที่โฆษณาบนหน้าแรกทันทีหลังลองใช้เสร็จ ไม่ต้องลบโค้ดในช่องแล้วกดบันทึกเอง
   // ส่งเฉพาะช่องคูปอง ค่าอื่นที่แก้ค้างในฟอร์มจะไม่ถูกบันทึกตามไปด้วย
   // ตัวคูปองยังอยู่ในร้านเหมือนเดิม แค่ไม่โชว์บนหน้าแรกแล้ว
   const handleClosePromoCoupon = (kind: 'promo' | 'event') => {
@@ -2672,7 +2672,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   // กล่องสถานะคูปองหน้าแรก โชว์ชัดว่ากำลังโฆษณาอยู่ หมดอายุแล้ว หรือปิดอยู่
-  // พร้อมปุ่มปิดทันทีหลังทดสอบ ไม่ต้องเดาว่าโค้ดยังค้างบนหน้าแรกหรือไม่
+  // พร้อมปุ่มปิดทันทีหลังลองใช้ ไม่ต้องเดาว่าโค้ดยังค้างบนหน้าแรกหรือไม่
   const renderPromoCouponStatus = (kind: 'promo' | 'event') => {
     const savedCode = kind === 'promo' ? savedPromoCodes.promo : savedPromoCodes.event;
     if (kind === 'event' && !savedCode) return null;
@@ -2754,7 +2754,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             {savingSiteConfig
               ? 'กำลังปิดคูปองหน้าแรก...'
               : kind === 'promo'
-                ? 'ปิดคูปองหน้าแรกทันที (ทดสอบเสร็จแล้ว)'
+                ? 'ปิดคูปองหน้าแรกทันที (ลองใช้เสร็จแล้ว)'
                 : 'ปิดคูปองอีเวนต์หน้าแรกทันที'}
           </button>
         )}
@@ -3922,7 +3922,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     onClick={handleTestWelcome}
                     className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
                   >
-                    ทดสอบส่งการ์ดต้อนรับ
+                    ลองส่งการ์ดต้อนรับ
                   </button>
                 </div>
 

@@ -1,9 +1,9 @@
-// TestMode — แผงควบคุมโหมดทดสอบประจำเซิร์ฟเวอร์ (ปุ่มเป็นทางหลัก)
+// TestMode — แผงควบคุมโหมดจำลองประจำเซิร์ฟเวอร์ (ปุ่มเป็นทางหลัก)
 // เปิดแผงจากปุ่มบนแผงร้านยศ / ปุ่มในร้าน /store หรือคำสั่ง /test_mode (ทางลัด)
-// ทุกอย่างกดปุ่มทำได้: เปิด/ปิดโหมด เติมเหรียญทดสอบ รับรายวัน เปิดซองจำลอง
-// สร้างออเดอร์ทดสอบ ส่งสลิปจำลอง อนุมัติ/ปฏิเสธ — ไม่ต้องพิมพ์คำสั่ง
+// ทุกอย่างกดปุ่มทำได้: เปิด/ปิดโหมด เติมเหรียญจำลอง รับรายวัน เปิดซองจำลอง
+// สร้างออเดอร์จำลอง ส่งสลิปจำลอง อนุมัติ/ปฏิเสธ — ไม่ต้องพิมพ์คำสั่ง
 // ตรรกะและความปลอดภัยอยู่ใน lib/testMode.js ไฟล์นี้เป็นชั้น Discord อย่างเดียว
-// เหรียญ/ออเดอร์ทดสอบแยกจากของจริงทั้งหมด อนุมัติสลิปทดสอบไม่มอบยศ/ของจริง
+// เหรียญ/ออเดอร์จำลองแยกจากของจริงทั้งหมด อนุมัติสลิปจำลองไม่มอบยศ/ของจริง
 const path = require('path');
 const {
     SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
@@ -14,7 +14,7 @@ const {
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '🧪 แผงโหมดทดสอบปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
+const DISABLED_MESSAGE = '🧪 แผงโหมดจำลองปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
 
 let libsPromise = null;
 let libsError = null;
@@ -32,7 +32,7 @@ function loadLibs() {
                 import('../../lib/discordSync.js')
             ]);
             // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอยู่โฟลเดอร์เดียวกับที่แผงขายยศอ่าน
-            // (guild_settings.json) และร้านในแชทใช้ตัดสินโหมดทดสอบ
+            // (guild_settings.json) และร้านในแชทใช้ตัดสินโหมดจำลอง
             // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์เสมอ ไม่ยึด cwd ของโปรเซส
             // ไม่งั้นบอทที่ fork ด้วย cwd = bot/ กับตัวที่เริ่มจากรากโปรเจกต์
             // จะเปิด cat_cards.db คนละไฟล์ กดครั้งเดียวเกิดออเดอร์สองใบ
@@ -53,7 +53,7 @@ function loadLibs() {
             libsError = err;
             libsPromise = null;
             libsRetryAt = Date.now() + 15000;
-            console.error(`[TestMode] ❌ ปิดแผงโหมดทดสอบชั่วคราว จะลองโหลดใหม่เองใน 15 วินาที: ${err.message}`);
+            console.error(`[TestMode] ❌ ปิดแผงโหมดจำลองชั่วคราว จะลองโหลดใหม่เองใน 15 วินาที: ${err.message}`);
             return null;
         });
     }
@@ -78,31 +78,31 @@ async function refreshRoleShopPanels(interaction, settings) {
     try {
         await roleShopPanelRefresher(interaction.guild, settings);
     } catch (err) {
-        console.error(`[TestMode] รีเฟรชแผงขายยศหลังสลับโหมดทดสอบไม่สำเร็จ: ${err.message}`);
+        console.error(`[TestMode] รีเฟรชแผงขายยศหลังสลับโหมดจำลองไม่สำเร็จ: ${err.message}`);
     }
 }
 
 const commands = [
     new SlashCommandBuilder().setName('test_mode')
-        .setDescription('🧪 เปิดแผงควบคุมโหมดทดสอบของเซิร์ฟเวอร์นี้ (กดปุ่มทำได้ครบ)')
-        .addSubcommand(s => s.setName('panel').setDescription('เปิดแผงควบคุมโหมดทดสอบ'))
-        .addSubcommand(s => s.setName('on').setDescription('เปิดโหมดทดสอบ (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
-        .addSubcommand(s => s.setName('off').setDescription('ปิดโหมดทดสอบ (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
-        .addSubcommand(s => s.setName('give').setDescription('เติมเหรียญทดสอบให้สมาชิก (แอดมิน)')
-            .addUserOption(o => o.setName('สมาชิก').setDescription('สมาชิกที่จะเติมเหรียญทดสอบให้').setRequired(true))
-            .addIntegerOption(o => o.setName('จำนวน').setDescription('จำนวนเหรียญทดสอบ').setRequired(true).setMinValue(1).setMaxValue(100000)))
-        .addSubcommand(s => s.setName('daily').setDescription('รับเหรียญทดสอบรายวัน (ไม่เช็กอายุบัญชี)'))
-        .addSubcommand(s => s.setName('pack').setDescription('เปิดซองจำลองด้วยเหรียญทดสอบ การ์ดไม่เข้าคอลเลกชันจริง'))
-        .addSubcommand(s => s.setName('order').setDescription('สร้างออเดอร์ทดสอบ ไม่โอนเงินจริง'))
-        .addSubcommand(s => s.setName('slip').setDescription('ส่งสลิปจำลองให้ออเดอร์ทดสอบ')
-            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ เช่น TEST-ABC123').setRequired(true))
+        .setDescription('🧪 เปิดแผงควบคุมโหมดจำลองของเซิร์ฟเวอร์นี้ (กดปุ่มทำได้ครบ)')
+        .addSubcommand(s => s.setName('panel').setDescription('เปิดแผงควบคุมโหมดจำลอง'))
+        .addSubcommand(s => s.setName('on').setDescription('เปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('off').setDescription('ปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('give').setDescription('เติมเหรียญจำลองให้สมาชิก (แอดมิน)')
+            .addUserOption(o => o.setName('สมาชิก').setDescription('สมาชิกที่จะเติมเหรียญจำลองให้').setRequired(true))
+            .addIntegerOption(o => o.setName('จำนวน').setDescription('จำนวนเหรียญจำลอง').setRequired(true).setMinValue(1).setMaxValue(100000)))
+        .addSubcommand(s => s.setName('daily').setDescription('รับเหรียญจำลองรายวัน (ไม่เช็กอายุบัญชี)'))
+        .addSubcommand(s => s.setName('pack').setDescription('เปิดซองจำลองด้วยเหรียญจำลอง การ์ดไม่เข้าคอลเลกชันจริง'))
+        .addSubcommand(s => s.setName('order').setDescription('สร้างออเดอร์จำลอง ไม่โอนเงินจริง'))
+        .addSubcommand(s => s.setName('slip').setDescription('ส่งสลิปจำลองให้ออเดอร์จำลอง')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง เช่น TEST-ABC123').setRequired(true))
             .addStringOption(o => o.setName('ข้อความสลิป').setDescription('ข้อความสลิปจำลอง').setRequired(false)))
-        .addSubcommand(s => s.setName('approve').setDescription('อนุมัติสลิปทดสอบ (แอดมิน ไม่มอบยศ/ของจริง)')
-            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
-        .addSubcommand(s => s.setName('reject').setDescription('ปฏิเสธสลิปทดสอบ (แอดมิน)')
-            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
-        .addSubcommand(s => s.setName('cancel').setDescription('ยกเลิกออเดอร์ทดสอบของตัวเอง')
-            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
+        .addSubcommand(s => s.setName('approve').setDescription('อนุมัติสลิปจำลอง (แอดมิน ไม่มอบยศ/ของจริง)')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
+        .addSubcommand(s => s.setName('reject').setDescription('ปฏิเสธสลิปจำลอง (แอดมิน)')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
+        .addSubcommand(s => s.setName('cancel').setDescription('ยกเลิกออเดอร์จำลองของตัวเอง')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
 ];
 
 function isGuildManager(interaction) {
@@ -115,7 +115,7 @@ function isGuildManager(interaction) {
 const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).setDisabled(disabled);
 const backRow = () => new ActionRowBuilder().addComponents(
-    btn('meovv_test_panel', '⬅️ กลับไปแผงทดสอบ', ButtonStyle.Primary)
+    btn('meovv_test_panel', '⬅️ กลับไปแผงจำลอง', ButtonStyle.Primary)
 );
 
 // ---------- แผงหลัก: สถานะชัด ปุ่มครบ ----------
@@ -131,35 +131,35 @@ function panelPayload(libs, interaction, note = '') {
 
     const embed = new EmbedBuilder()
         .setColor(on ? 0x22c55e : 0x94a3b8)
-        .setTitle('🧪 แผงควบคุมโหมดทดสอบ')
+        .setTitle('🧪 แผงควบคุมโหมดจำลอง')
         .setDescription([
             note,
-            `สถานะโหมดทดสอบ: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**${on && settings.testModeBy ? ` (เปิดโดย <@${settings.testModeBy}>)` : ''}`,
-            `เหรียญทดสอบของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญแสงดาวจริง แลกเงินจริงไม่ได้)`,
+            `สถานะโหมดจำลอง: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**${on && settings.testModeBy ? ` (เปิดโดย <@${settings.testModeBy}>)` : ''}`,
+            `เหรียญจำลองของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญแสงดาวจริง แลกเงินจริงไม่ได้)`,
             `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${items.length} รายการ**`,
             on
-                ? 'กดปุ่มด้านล่างทำได้เลย: ทดสอบซื้อยศด้วยเครดิตทดสอบ (ร้านปิดหรือกระเป๋าจริงเป็นศูนย์ก็ได้) รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์ทดสอบ'
+                ? 'กดปุ่มด้านล่างทำได้เลย: ลองซื้อยศด้วยเครดิตจำลอง (ร้านปิดหรือกระเป๋าจริงเป็นศูนย์ก็ได้) รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์จำลอง'
                 : manager
-                    ? 'กด **เปิดโหมดทดสอบ** เพื่อเริ่มเทสต์ เหรียญ/ออเดอร์ทดสอบแยกจากของจริงทั้งหมด'
-                    : 'โหมดทดสอบยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
-            '-# ออเดอร์ทดสอบอนุมัติแล้วก็ไม่มอบยศ/ของจริง · ปิดโหมดเมื่อไรเหรียญทดสอบใช้ต่อไม่ได้ทันที'
+                    ? 'กด **เปิดโหมดจำลอง** เพื่อเริ่มลองใช้ เหรียญ/ออเดอร์จำลองแยกจากของจริงทั้งหมด'
+                    : 'โหมดจำลองยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
+            '-# ออเดอร์จำลองอนุมัติแล้วก็ไม่มอบยศ/ของจริง · ปิดโหมดเมื่อไรเหรียญจำลองใช้ต่อไม่ได้ทันที'
         ].filter(Boolean).join('\n'))
         .setTimestamp();
 
     const rows = [
         new ActionRowBuilder().addComponents(
             btn(on ? 'meovv_test_off' : 'meovv_test_on',
-                on ? '⏹️ ปิดโหมดทดสอบ' : '▶️ เปิดโหมดทดสอบ',
+                on ? '⏹️ ปิดโหมดจำลอง' : '▶️ เปิดโหมดจำลอง',
                 on ? ButtonStyle.Danger : ButtonStyle.Success, !manager),
-            btn('meovv_test_daily', '🎁 รับเหรียญทดสอบรายวัน', ButtonStyle.Primary, !on),
+            btn('meovv_test_daily', '🎁 รับเหรียญจำลองรายวัน', ButtonStyle.Primary, !on),
             btn('meovv_test_pack', '🐾 เปิดซองจำลอง', ButtonStyle.Primary, !on),
-            btn('meovv_test_order', '🧾 สร้างออเดอร์ทดสอบ', ButtonStyle.Primary, !on)
+            btn('meovv_test_order', '🧾 สร้างออเดอร์จำลอง', ButtonStyle.Primary, !on)
         ),
         new ActionRowBuilder().addComponents(
-            btn('meovv_test_role_buy', '👑 ทดสอบซื้อยศ (เครดิตทดสอบ)', ButtonStyle.Success, !on),
+            btn('meovv_test_role_buy', '👑 ลองซื้อยศ (เครดิตจำลอง)', ButtonStyle.Success, !on),
             btn('meovv_test_grant', '🪙 เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
-            btn('meovv_test_approve', '✅ อนุมัติสลิปทดสอบ', ButtonStyle.Success, !on || !manager),
-            btn('meovv_test_reject', '✖️ ปฏิเสธสลิปทดสอบ', ButtonStyle.Danger, !on || !manager),
+            btn('meovv_test_approve', '✅ อนุมัติสลิปจำลอง', ButtonStyle.Success, !on || !manager),
+            btn('meovv_test_reject', '✖️ ปฏิเสธสลิปจำลอง', ButtonStyle.Danger, !on || !manager),
             btn('meovv_test_panel', '🔄 รีเฟรชสถานะ')
         )
     ];
@@ -197,7 +197,7 @@ function orderActionRow(order, sync) {
         buttons.push(btn(`meovv_test_decide:${order.ref}:reject`, '✖️ ปฏิเสธ (แอดมิน)', ButtonStyle.Danger));
     }
     if (actions.includes('cancel')) {
-        buttons.push(btn(`meovv_test_cancel:${order.ref}`, '🚫 ยกเลิกออเดอร์ทดสอบ', ButtonStyle.Secondary));
+        buttons.push(btn(`meovv_test_cancel:${order.ref}`, '🚫 ยกเลิกออเดอร์จำลอง', ButtonStyle.Secondary));
     }
     return buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : [];
 }
@@ -208,12 +208,12 @@ function orderPayload(order, note = '', sync = null) {
         : ({
             awaiting_slip: '⏳ รอส่งสลิปจำลอง',
             slip_submitted: '🧾 ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน',
-            approved_test: '✅ อนุมัติแล้ว (ทดสอบ ไม่มอบยศ/ของจริง)',
-            rejected_test: '✖️ ปฏิเสธแล้ว (ทดสอบ)',
-            cancelled_test: '🚫 ยกเลิกแล้ว (ทดสอบ)'
-        }[order.status] || 'กำลังดำเนินการ (ทดสอบ)');
+            approved_test: '✅ อนุมัติแล้ว (จำลอง ไม่มอบยศ/ของจริง)',
+            rejected_test: '✖️ ปฏิเสธแล้ว (จำลอง)',
+            cancelled_test: '🚫 ยกเลิกแล้ว (จำลอง)'
+        }[order.status] || 'กำลังดำเนินการ (จำลอง)');
     return notePayload(
-        `🧪 ออเดอร์ทดสอบ \`${order.ref}\``,
+        `🧪 ออเดอร์จำลอง \`${order.ref}\``,
         [
             note,
             `**${order.itemTitle}**${order.price ? ` · ฿${order.price}` : ''}${order.roleId ? ` · ยศ <@&${order.roleId}> (ไม่มอบจริง)` : ''}`,
@@ -225,13 +225,13 @@ function orderPayload(order, note = '', sync = null) {
     );
 }
 
-// ข้อความออเดอร์ทดสอบในห้องสาธารณะ: ใบเดียวประจำออเดอร์ แก้ข้อความเดิม
+// ข้อความออเดอร์จำลองในห้องสาธารณะ: ใบเดียวประจำออเดอร์ แก้ข้อความเดิม
 // ทุกขั้น (สร้าง/ส่งสลิป/อนุมัติ/ปฏิเสธ/ยกเลิก) สถานะเก่าจะได้ไม่ค้างในห้อง
 function publicOrderPayload(libs, order) {
     const sync = libs?.discordSync;
     const content = sync?.buildPublicTestOrderText
         ? sync.buildPublicTestOrderText(order)
-        : `🧪 ออเดอร์ทดสอบ \`${order.ref}\` · ${order.itemTitle}`;
+        : `🧪 ออเดอร์จำลอง \`${order.ref}\` · ${order.itemTitle}`;
     return {
         content,
         components: orderActionRow(order, sync),
@@ -285,7 +285,7 @@ function resultNote(libs, out, fresh, okNote) {
         const label = libs?.discordSync?.testOrderStatusLabel
             ? libs.discordSync.testOrderStatusLabel(fresh.status)
             : fresh.status;
-        return `สถานะล่าสุดของออเดอร์ทดสอบใบนี้คือ ${label}`;
+        return `สถานะล่าสุดของออเดอร์จำลองใบนี้คือ ${label}`;
     }
     return out?.ok ? okNote : `❌ ${out?.reason || 'ทำรายการไม่สำเร็จ'}`;
 }
@@ -569,7 +569,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
         }
         return { ok: false, pending: true, order: freshTestOrder(libs, order) };
     } catch (err) {
-        console.error(`[TestMode] อัปเดตข้อความออเดอร์ทดสอบในห้องไม่สำเร็จ: ${err.message}`);
+        console.error(`[TestMode] อัปเดตข้อความออเดอร์จำลองในห้องไม่สำเร็จ: ${err.message}`);
         return { ok: false, error: err.message, order: freshTestOrder(libs, order) };
     }
 }
@@ -691,14 +691,14 @@ function adoptOrderFromMessage(libs, interaction, ref) {
     }
 }
 
-// สร้างออเดอร์ทดสอบจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าทดสอบทั่วไป)
+// สร้างออเดอร์จำลองจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าจำลองทั่วไป)
 function createTestOrderFor(libs, interaction) {
     const settings = libs.store.getGuildSettings(interaction.guildId);
     const item = (settings.roleShopItems || [])[0];
     return libs.testStore.createTestOrder({
         guildId: interaction.guildId,
         buyerId: interaction.user.id,
-        itemTitle: item ? `${item.title} (ทดสอบ)` : 'สินค้าทดสอบ',
+        itemTitle: item ? `${item.title} (จำลอง)` : 'สินค้าจำลอง',
         roleId: item?.roleId || '',
         price: item?.price || 0,
         testModeOn: libs.testMode.isTestModeOn(settings),
@@ -707,15 +707,15 @@ function createTestOrderFor(libs, interaction) {
     });
 }
 
-// ทดสอบซื้อยศ: ใช้รายการยศแรกของเซิร์ฟ ไม่มีรายการก็ใช้ยศจำลอง
-// ไม่สนเบอร์รับเงิน/สถานะเปิดร้าน/ยอดกระเป๋าจริง เครดิตทดสอบแยกต่างหาก
+// ลองซื้อยศ: ใช้รายการยศแรกของเซิร์ฟ ไม่มีรายการก็ใช้ยศจำลอง
+// ไม่สนเบอร์รับเงิน/สถานะเปิดร้าน/ยอดกระเป๋าจริง เครดิตจำลองแยกต่างหาก
 function buyTestRoleFor(libs, interaction, roundKey = '') {
     const settings = libs.store.getGuildSettings(interaction.guildId);
     const item = (settings.roleShopItems || [])[0];
     return libs.testStore.buyTestRole({
         guildId: interaction.guildId,
         buyerId: interaction.user.id,
-        itemTitle: item ? `${item.title} (ทดสอบ)` : 'ยศทดสอบ (จำลอง)',
+        itemTitle: item ? `${item.title} (จำลอง)` : 'ยศจำลอง',
         roleId: item?.roleId || '',
         price: item?.price || 0,
         testModeOn: libs.testMode.isTestModeOn(settings),
@@ -738,7 +738,7 @@ function modal(id, title, fields) {
 // ---------- การกระทำร่วม (ปุ่มและคำสั่งทางลัดใช้ตัวเดียวกัน) ----------
 function setMode(libs, interaction, on) {
     if (!isGuildManager(interaction)) {
-        return { error: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินของเซิร์ฟนี้เท่านั้นที่เปิด/ปิดโหมดทดสอบได้' };
+        return { error: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินของเซิร์ฟนี้เท่านั้นที่เปิด/ปิดโหมดจำลองได้' };
     }
     const settings = libs.store.saveGuildSettings(interaction.guildId, {
         testMode: on, testModeBy: interaction.user.id
@@ -761,18 +761,18 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'on':
         case 'off': {
             const out = setMode(libs, interaction, action === 'on');
-            if (out.error) return reply(notePayload('🧪 โหมดทดสอบ', out.error));
+            if (out.error) return reply(notePayload('🧪 โหมดจำลอง', out.error));
             // แผงขายยศสาธารณะต้องตรงสถานะใหม่ทันที ไม่ค้างป้ายโหมดเก่า
             await refreshRoleShopPanels(interaction, out.settings);
             return reply(panelPayload(libs, interaction,
                 action === 'on'
-                    ? '🟢 เปิดโหมดทดสอบแล้ว เหรียญ/ออเดอร์ทดสอบแยกจากของจริง กดปุ่มด้านล่างเริ่มเทสต์ได้เลย'
-                    : '⚪ ปิดโหมดทดสอบแล้ว เหรียญทดสอบที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง'));
+                    ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มลองใช้ได้เลย'
+                    : '⚪ ปิดโหมดจำลองแล้ว เหรียญจำลองที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง'));
         }
         case 'daily': {
             const out = libs.testStore.claimTestDaily({ guildId, userId: interaction.user.id, testModeOn: on });
             return reply(panelPayload(libs, interaction, out.ok
-                ? `🎁 รับเหรียญทดสอบแล้ว **+${out.granted}** (ไม่เช็กอายุบัญชี) คงเหลือ **${out.balance}**`
+                ? `🎁 รับเหรียญจำลองแล้ว **+${out.granted}** (ไม่เช็กอายุบัญชี) คงเหลือ **${out.balance}**`
                 : `❌ ${out.reason}`));
         }
         case 'pack': {
@@ -782,8 +782,8 @@ async function handleAction(interaction, libs, action, arg = '') {
                 const rarity = libs.catCards.RARITY_BY_ID[c.rarity];
                 return `${rarity.emoji} **${c.name}** · ${rarity.label}${c.pityTriggered ? ' 🎯 การันตี' : ''}`;
             });
-            return reply(notePayload('🧪 เปิดซองจำลอง (เหรียญทดสอบ)',
-                `${lines.join('\n')}\n\nใช้เหรียญทดสอบ ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญแสงดาวจริงไม่ขยับ`));
+            return reply(notePayload('🧪 เปิดซองจำลอง (เหรียญจำลอง)',
+                `${lines.join('\n')}\n\nใช้เหรียญจำลอง ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญแสงดาวจริงไม่ขยับ`));
         }
         case 'order': {
             const out = createTestOrderFor(libs, interaction);
@@ -791,8 +791,8 @@ async function handleAction(interaction, libs, action, arg = '') {
             const fresh = await syncedFreshOrder(libs, interaction, out.order);
             return reply(orderPayload(fresh,
                 resultNote(libs, out, fresh, out.duplicate
-                    ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
-                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'),
+                    ? 'มีออเดอร์จำลองใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
+                    : 'สร้างออเดอร์จำลองแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'),
                 libs.discordSync));
         }
         case 'role_buy': {
@@ -801,24 +801,24 @@ async function handleAction(interaction, libs, action, arg = '') {
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
             const order = out.order;
             return reply(notePayload(
-                out.duplicate ? '👑 ทดสอบซื้อยศ (ใบเดิม)' : '👑 ทดสอบซื้อยศสำเร็จ (จำลอง)',
+                out.duplicate ? '👑 ลองซื้อยศ (ใบเดิม)' : '👑 ลองซื้อยศสำเร็จ (จำลอง)',
                 [
                     out.duplicate
-                        ? 'กดซ้ำติดกัน ระบบใช้ใบเดิมให้ ไม่หักเครดิตทดสอบซ้ำ'
-                        : 'เดินวงซื้อยศครบแล้ว: หักเครดิตทดสอบและจำลองมอบยศให้เรียบร้อย',
+                        ? 'กดซ้ำติดกัน ระบบใช้ใบเดิมให้ ไม่หักเครดิตจำลองซ้ำ'
+                        : 'เดินวงซื้อยศครบแล้ว: หักเครดิตจำลองและจำลองมอบยศให้เรียบร้อย',
                     `**${order.itemTitle}**${order.roleId ? ` · ยศ <@&${order.roleId}> (จำลอง ไม่ได้ให้ยศจริง)` : ' · ยศจำลอง ไม่ได้ให้ยศจริง'}`,
-                    `เลขทดสอบ \`${order.ref}\` · หักเครดิตทดสอบ **${out.cost}**${out.credited ? ` (เติมเครดิตทดสอบให้ก่อน ${out.credited} เพราะยอดเดิมไม่พอ)` : ''} · คงเหลือ **${out.balance}**`,
+                    `เลขออเดอร์จำลอง \`${order.ref}\` · หักเครดิตจำลอง **${out.cost}**${out.credited ? ` (เติมเครดิตจำลองให้ก่อน ${out.credited} เพราะยอดเดิมไม่พอ)` : ''} · คงเหลือ **${out.balance}**`,
                     '-# เงินจริง กระเป๋าจริง และยศจริงไม่ขยับเลยสักอย่าง'
                 ].join('\n'),
                 [new ActionRowBuilder().addComponents(
-                    btn('meovv_test_role_buy_new', '🔁 ทดสอบซื้อรอบใหม่', ButtonStyle.Primary)
+                    btn('meovv_test_role_buy_new', '🔁 ลองซื้อรอบใหม่', ButtonStyle.Primary)
                 )]
             ));
         }
         case 'grant_modal': {
-            if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
-            if (!on) return reply(notePayload('🧪 เติมเหรียญทดสอบ', 'โหมดทดสอบยังปิดอยู่ เปิดโหมดก่อนนะ'));
-            const payload = notePayload('🧪 เติมเหรียญทดสอบ', 'เลือกสมาชิกที่จะเติมเหรียญทดสอบให้จากเมนูด้านล่าง',
+            if (!manager) return reply(notePayload('🧪 เติมเหรียญจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            if (!on) return reply(notePayload('🧪 เติมเหรียญจำลอง', 'โหมดจำลองยังปิดอยู่ เปิดโหมดก่อนนะ'));
+            const payload = notePayload('🧪 เติมเหรียญจำลอง', 'เลือกสมาชิกที่จะเติมเหรียญจำลองให้จากเมนูด้านล่าง',
                 [new ActionRowBuilder().addComponents(
                     new UserSelectMenuBuilder().setCustomId('meovv_test_grant_user')
                         .setPlaceholder('เลือกสมาชิกในเซิร์ฟเวอร์นี้').setMinValues(1).setMaxValues(1)
@@ -827,27 +827,27 @@ async function handleAction(interaction, libs, action, arg = '') {
         }
         case 'approve_modal':
         case 'reject_modal':
-            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
             return interaction.showModal(modal(
                 `meovv_test_decide_modal:${action === 'approve_modal' ? 'approve' : 'reject'}`,
-                action === 'approve_modal' ? '✅ อนุมัติสลิปทดสอบ' : '✖️ ปฏิเสธสลิปทดสอบ',
-                [{ id: 'ref', label: 'เลขออเดอร์ทดสอบ', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
+                action === 'approve_modal' ? '✅ อนุมัติสลิปจำลอง' : '✖️ ปฏิเสธสลิปจำลอง',
+                [{ id: 'ref', label: 'เลขออเดอร์จำลอง', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
             ));
         case 'slip_modal': {
             // ตรวจใบก่อนเปิดฟอร์ม: ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
             // ไม่เปิดฟอร์มให้กรอกแล้วค่อยบอกตอนส่งว่าใช้ไม่ได้
             const target = adoptOrderFromMessage(libs, interaction, arg);
-            if (!target) return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ไม่พบออเดอร์ทดสอบนี้'));
+            if (!target) return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ไม่พบออเดอร์จำลองนี้'));
             if (String(target.guildId) !== String(guildId)) {
-                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น'));
+                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์จำลองใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น'));
             }
             if (String(target.buyerId) !== String(interaction.user.id)) {
-                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้'));
+                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์จำลองนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้'));
             }
             // แผงเก่าสถานะค้าง: ใบเดินไปขั้นอื่นแล้วโชว์สถานะล่าสุดแทนเปิดฟอร์ม
             if (target.status !== 'awaiting_slip') {
                 return reply(orderPayload(freshTestOrder(libs, target),
-                    'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง', libs.discordSync));
+                    'สถานะล่าสุดของออเดอร์จำลองใบนี้ตามด้านล่าง', libs.discordSync));
             }
             return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
                 { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
@@ -855,18 +855,18 @@ async function handleAction(interaction, libs, action, arg = '') {
         }
         case 'decide': {
             const [ref, decision] = arg.split(':');
-            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            if (!manager) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
             adoptOrderFromMessage(libs, interaction, ref);
             const out = libs.testStore.decideTestOrder({
                 ref, guildId, approve: decision === 'approve',
                 actorId: interaction.user.id, testModeOn: on
             });
-            if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+            if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', `❌ ${out.reason}`));
             const fresh = await syncedFreshOrder(libs, interaction, out.order);
             return reply(orderPayload(fresh,
                 resultNote(libs, out, fresh, decision === 'approve'
-                    ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริงตามกติกาโหมดทดสอบ'
-                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น'),
+                    ? '✅ อนุมัติสลิปจำลองแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริงตามกติกาโหมดจำลอง'
+                    : '✖️ ปฏิเสธสลิปจำลองแล้ว ไม่มีการมอบอะไรทั้งสิ้น'),
                 libs.discordSync));
         }
         case 'cancel': {
@@ -875,11 +875,11 @@ async function handleAction(interaction, libs, action, arg = '') {
                 ref: arg, guildId, actorId: interaction.user.id,
                 isManager: manager, testModeOn: on
             });
-            if (!out.ok && !out.order) return reply(notePayload('🧪 ยกเลิกออเดอร์ทดสอบ', `❌ ${out.reason}`));
+            if (!out.ok && !out.order) return reply(notePayload('🧪 ยกเลิกออเดอร์จำลอง', `❌ ${out.reason}`));
             const fresh = await syncedFreshOrder(libs, interaction, out.order);
             return reply(orderPayload(fresh,
                 resultNote(libs, out, fresh,
-                    '🚫 ยกเลิกออเดอร์ทดสอบแล้ว ไม่มีการโอนเงินหรือมอบอะไรทั้งสิ้น'),
+                    '🚫 ยกเลิกออเดอร์จำลองแล้ว ไม่มีการโอนเงินหรือมอบอะไรทั้งสิ้น'),
                 libs.discordSync));
         }
         default:
@@ -896,7 +896,7 @@ async function Handle(interaction) {
     if (!isCommand && !isButton && !isModal && !isUserSelect) return;
     installResponseRouting(interaction);
     if (!interaction.guildId) {
-        return interaction.reply({ content: '🧪 โหมดทดสอบใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
+        return interaction.reply({ content: '🧪 โหมดจำลองใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
     }
     // ตอบรับทันทีก่อนโหลดระบบ/ซิงก์ข้อความสาธารณะ ยกเว้นปุ่มและเมนูที่
     // ต้องเปิดฟอร์ม เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
@@ -913,15 +913,15 @@ async function Handle(interaction) {
     try {
         if (isUserSelect) {
             if (!isGuildManager(interaction)) {
-                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
             }
             const targetId = String(interaction.values?.[0] || '');
             const member = await interaction.guild?.members.fetch(targetId).catch(() => null);
             if (!member || member.user?.bot) {
-                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญจำลอง', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
             }
-            return interaction.showModal(modal(`meovv_test_grant_modal:${targetId}`, '🪙 เติมเหรียญทดสอบให้สมาชิก', [
-                { id: 'amount', label: `จำนวนเหรียญทดสอบให้ ${member.user.username}`.slice(0, 45), placeholder: 'เช่น 600', maxLength: 6 }
+            return interaction.showModal(modal(`meovv_test_grant_modal:${targetId}`, '🪙 เติมเหรียญจำลองให้สมาชิก', [
+                { id: 'amount', label: `จำนวนเหรียญจำลองให้ ${member.user.username}`.slice(0, 45), placeholder: 'เช่น 600', maxLength: 6 }
             ]));
         }
         if (isButton) {
@@ -955,12 +955,12 @@ async function Handle(interaction) {
                 ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
                 : interaction.reply({ ...payload, ...EPHEMERAL }));
             if (customId.startsWith('meovv_test_grant_modal')) {
-                if (!isGuildManager(interaction)) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+                if (!isGuildManager(interaction)) return reply(notePayload('🧪 เติมเหรียญจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
                 const targetId = String(customId.split(':')[1] || '');
                 const member = /^\d{15,22}$/.test(targetId)
                     ? await interaction.guild?.members.fetch(targetId).catch(() => null) : null;
                 if (!member || member.user?.bot) {
-                    return reply(notePayload('🧪 เติมเหรียญทดสอบ', 'ไม่พบสมาชิกคนนี้ในเซิร์ฟเวอร์ เติมให้ไม่ได้ เลือกสมาชิกจากเมนูอีกครั้งนะ'));
+                    return reply(notePayload('🧪 เติมเหรียญจำลอง', 'ไม่พบสมาชิกคนนี้ในเซิร์ฟเวอร์ เติมให้ไม่ได้ เลือกสมาชิกจากเมนูอีกครั้งนะ'));
                 }
                 const amount = Number(String(interaction.fields.getTextInputValue('amount') || '').replace(/\D/g, ''));
                 const out = libs.testStore.grantTestCoins({
@@ -968,7 +968,7 @@ async function Handle(interaction) {
                     actorId: interaction.user.id, testModeOn: on
                 });
                 return reply(panelPayload(libs, interaction, out.ok
-                    ? `🪙 เติมเหรียญทดสอบให้ <@${targetId}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
+                    ? `🪙 เติมเหรียญจำลองให้ <@${targetId}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
                     : `❌ ${out.reason}`));
             }
             if (customId.startsWith('meovv_test_slip_modal:')) {
@@ -986,19 +986,19 @@ async function Handle(interaction) {
                     libs.discordSync));
             }
             if (customId.startsWith('meovv_test_decide_modal:')) {
-                if (!isGuildManager(interaction)) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+                if (!isGuildManager(interaction)) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
                 const decision = customId.slice('meovv_test_decide_modal:'.length);
                 const out = libs.testStore.decideTestOrder({
                     ref: interaction.fields.getTextInputValue('ref'),
                     guildId: interaction.guildId,
                     approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
                 });
-                if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+                if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', `❌ ${out.reason}`));
                 const fresh = await syncedFreshOrder(libs, interaction, out.order);
                 return reply(orderPayload(fresh,
                     resultNote(libs, out, fresh, decision === 'approve'
-                        ? '✅ อนุมัติสลิปทดสอบแล้ว — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'),
+                        ? '✅ อนุมัติสลิปจำลองแล้ว — ไม่ได้มอบยศ/ของจริง'
+                        : '✖️ ปฏิเสธสลิปจำลองแล้ว'),
                     libs.discordSync));
             }
             return undefined;
@@ -1012,12 +1012,12 @@ async function Handle(interaction) {
         const on = libs.testMode.isTestModeOn(settings);
         if (sub === 'give') {
             if (!isGuildManager(interaction)) {
-                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
             }
             const target = interaction.options.getUser('สมาชิก', true);
             const targetMember = await interaction.guild?.members.fetch(target.id).catch(() => null);
             if (!targetMember || target.bot) {
-                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญจำลอง', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
             }
             const out = libs.testStore.grantTestCoins({
                 guildId: interaction.guildId, userId: target.id,
@@ -1026,7 +1026,7 @@ async function Handle(interaction) {
             });
             return interaction.reply({
                 ...panelPayload(libs, interaction, out.ok
-                    ? `🪙 เติมเหรียญทดสอบให้ <@${target.id}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
+                    ? `🪙 เติมเหรียญจำลองให้ <@${target.id}> แล้ว **+${out.granted}** คงเหลือ **${out.balance}**`
                     : `❌ ${out.reason}`),
                 ...EPHEMERAL
             });
@@ -1074,7 +1074,7 @@ async function Handle(interaction) {
     }
 }
 
-// แผงหลักกดโหมดทดสอบครั้งเดียวเห็นแผงเลย ไม่ส่งปุ่มกลางทางให้กดซ้ำ
+// แผงหลักกดโหมดจำลองครั้งเดียวเห็นแผงเลย ไม่ส่งปุ่มกลางทางให้กดซ้ำ
 async function showPanel(interaction) {
     await ackInteraction(interaction, 'reply');
     const libs = await loadLibs();

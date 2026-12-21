@@ -15,7 +15,7 @@
   </g>
 
   <g font-family="'Noto Sans Thai','Plus Jakarta Sans',sans-serif">
-    <text x="84" y="740" font-size="88" font-weight="800" fill="#ffffff">เทสต์บอทตัวเอง</text>
+    <text x="84" y="740" font-size="88" font-weight="800" fill="#ffffff">ลองใช้บอทตัวเอง</text>
     <text x="84" y="872" font-size="88" font-weight="800" fill="#ffffff">แบบลูกค้าก่อน</text>
     <text x="84" y="1004" font-size="88" font-weight="800" fill="#e12d84">ค่อยเปิดให้คนใช้</text>
     <text x="84" y="1140" font-size="46" font-weight="600" fill="#a1a1aa">ยืนยันตัวตน · ปุ่มยศ Owner ถูกบล็อก · Ticket</text>
@@ -23,5 +23,5 @@
   </g>
 
   <rect x="84" y="1560" width="912" height="150" rx="28" fill="#17171f" stroke="#2a2a35" stroke-width="2"/>
-  <text x="540" y="1652" text-anchor="middle" font-family="'Noto Sans Thai',sans-serif" font-size="48" font-weight="700" fill="#ffffff">ถ่ายจากเซิร์ฟเวอร์ทดสอบจริง</text>
+  <text x="540" y="1652" text-anchor="middle" font-family="'Noto Sans Thai',sans-serif" font-size="48" font-weight="700" fill="#ffffff">ถ่ายจากเซิร์ฟเวอร์ใช้งานจริง</text>
 </svg>
