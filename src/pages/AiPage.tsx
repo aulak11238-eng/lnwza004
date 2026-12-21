@@ -2328,7 +2328,7 @@ export function AiPage() {
         )}
 
         {/* Main chat panel */}
-        <section className="glass-panel flex h-[calc(100dvh-10rem)] min-h-[540px] min-w-0 flex-col overflow-hidden rounded-[28px] lg:h-[calc(100dvh-6.75rem)]">
+        <section className="glass-panel flex h-[calc(100dvh-13.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-[28px] lg:h-[calc(100dvh-6.75rem)]">
           {/* Header */}
           <header className="border-b border-white/10 bg-white/[0.03] px-3 py-3 sm:px-4">
             <div className="flex items-center gap-2.5">
@@ -2538,7 +2538,7 @@ export function AiPage() {
             </div>
 
             {/* Persona chips */}
-            <div className="chip-row mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5 pr-7" role="group" aria-label="เลือกบุคลิก AI">
+            <div className="mt-2.5 flex flex-wrap gap-1.5 pb-0.5" role="group" aria-label="เลือกบุคลิก AI">
               {personas.map(p => (
                 <button
                   key={p.id}
@@ -2552,7 +2552,6 @@ export function AiPage() {
                       : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
                   }`}
                 >
-                  {p.emoji ? `${p.emoji} ` : ''}
                   {p.name}
                 </button>
               ))}

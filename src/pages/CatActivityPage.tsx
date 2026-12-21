@@ -264,13 +264,13 @@ export function CatActivityPage() {
           {inDiscord && ' ถ้าเปิดจากใน Discord แล้วยังไม่เห็นชื่อตัวเอง ให้เปิดหน้านี้ในเบราว์เซอร์แล้วล็อกอินหนึ่งรอบก่อน'}
         </p>
         <div className="mx-auto mt-6 max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-5 text-left">
-          <h2 className="text-sm font-extrabold text-white">เล่นยังไง</h2>
+          <h2 className="text-base font-extrabold text-white">เล่นยังไง</h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-zinc-300">
             <li>รับเหรียญแสงดาวฟรีทุกวัน แล้วใช้เหรียญเปิดซองการ์ด</li>
             <li>สะสมการ์ดให้ครบชุดเพื่อรับเหรียญโบนัส ใบที่อยากได้กดใส่รายการที่อยากได้ไว้ก่อน</li>
             <li>เปิดครบ 30 ใบโดยไม่ได้ระดับหายากขึ้นไป ใบที่ 30 การันตีหายากขึ้นไป</li>
           </ol>
-          <h3 className="mt-4 text-sm font-extrabold text-white">อัตราออกการ์ด</h3>
+          <h3 className="mt-4 text-base font-extrabold text-white">อัตราออกการ์ด</h3>
           <ul className="mt-2 space-y-1 text-sm text-zinc-300">
             <li>ธรรมดา 60% · ไม่ธรรมดา 25% · หายาก 10%</li>
             <li>ตำนาน 4% · แสงชมพูเหนือเมือง 1%</li>
@@ -399,7 +399,7 @@ export function CatActivityPage() {
 
       {drawn.length > 0 && (
         <section className="mt-6 rounded-3xl border border-pink-300/25 bg-pink-400/[0.06] p-4">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+          <h2 className="flex items-center gap-2 text-base font-bold text-white">
             <Sparkles className="h-4 w-4 text-pink-300" /> ซองล่าสุดที่เปิด
           </h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -446,7 +446,7 @@ export function CatActivityPage() {
       )}
 
       <section className="mt-6 rounded-3xl border border-white/10 bg-white/[0.04] p-4">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+        <h2 className="flex items-center gap-2 text-base font-bold text-white">
           <Trophy className="h-4 w-4 text-amber-300" /> Battle Pass ซีซันนี้
         </h2>
         {pass ? (
@@ -466,7 +466,7 @@ export function CatActivityPage() {
       </section>
 
       <section className="mt-6">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+        <h2 className="flex items-center gap-2 text-base font-bold text-white">
           <Layers className="h-4 w-4 text-sky-300" /> ชุดการ์ด
           <span className="text-xs font-normal text-zinc-500">เก็บครบรับโบนัสเหรียญครั้งเดียวต่อชุด</span>
         </h2>
@@ -493,7 +493,7 @@ export function CatActivityPage() {
 
       <section className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold text-white">คอลเลกชันของฉัน</h2>
+          <h2 className="text-base font-bold text-white">คอลเลกชันของฉัน</h2>
           <div className="flex gap-1.5">
             {([
               ['all', 'ทั้งหมด'],
@@ -565,7 +565,7 @@ export function CatActivityPage() {
                     </span>
                   </button>
                   <p className="mb-1 text-[11px] text-zinc-500">{card.artCode} · {card.typeLabel || card.role || 'การ์ดต้นฉบับ'}</p>
-                  <h3 className="mt-1 text-sm font-bold leading-5 text-white">
+                  <h3 className="mt-1 text-base font-bold leading-5 text-white">
                     {owned ? card.name : '???'}
                   </h3>
                   <p className="mt-1 min-h-8 text-xs leading-4 text-zinc-400">

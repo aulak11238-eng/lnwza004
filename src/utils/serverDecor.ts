@@ -585,7 +585,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'dev_bot_hub',
     category: 'work',
     label: 'สตูดิโอบอท & Dev Hub',
-    summary: '4 หมวด · 12 ห้อง · 4 ยศ — สไตล์ Tech // ◈ :: ครบทั้ง Docs, Bug Report, Code Help และ DevOps',
+    summary: '4 หมวด · 12 ห้อง · 4 ยศ — สายเขียนโค้ด มีห้องเอกสาร แจ้งบั๊ก ขอความช่วยเหลือเรื่องโค้ด และดูแลระบบ',
     blueprint: {
       themeColor: '#22d3ee',
       cats: [

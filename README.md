@@ -1,23 +1,30 @@
-# meovv — Discord Studio, Storefront & Bot (v2.0.0)
+# meovvverse
 
-ระบบบริหารเซิร์ฟเวอร์และร้านค้า Discord แบบครบวงจร (Studio + Digital Storefront + Invite HUD + Discord Bot + Admin Hub v2.0)
+เว็บร้านค้าและบอท Discord สำหรับร้านไทย ลูกค้าซื้อของ จ่ายเงิน และรับของได้เอง
+เจ้าของร้านเชิญบอทเข้าเซิร์ฟเวอร์แล้วระบบสร้างห้อง ยศ และแผงร้านให้เอง
+ทุกอย่างกดปุ่มเป็นหลัก ไม่ต้องพิมพ์คำสั่งซ้ำ ๆ และไม่ต้องตั้งค่าเองหลังซื้อ
 
-## อัปเดตเวอร์ชัน v2.0.0
-- **Smart DiscordUserPicker**: ค้นหาลูกค้า/ทีมงานได้จาก `@username`, ชื่อแสดง, เลขออเดอร์ `MV-...`, ช่องทางติดต่อ หรือ Discord ID
-- **Admin Hub v2.0**: Action Queue แจ้งเตือนงานเร่งด่วน + Customer 360 + Store Ban + Bulk Retry DeCoS + Bulk Order Status + Low-Stock Alert + CSV Export แบบปลอดภัย + ล้างไฟล์อัปโหลดเก่ากว่า 30 วัน + ยืนยัน 2 ชั้นสำหรับปุ่มรีสตาร์ต/ปิดบอท
-- **Server Builder Safe Undo & Cleanup**: Diff Preview ก่อน Deploy, บันทึก Deploy History ลง SQLite, เลือกลบหรือซ่อนเก็บ (`📦-archive`), และโหมด Cleanup พร้อมระบบป้องกันยศสำคัญ (`@everyone`, ยศบอท, ยศสูงกว่าบอท, ห้องสุดท้าย)
-- **Security Hardening**: Security Headers (รองรับ iframe), CSRF Origin Guard, บังคับล็อกอิน Discord ก่อนอัปโหลดรูป, Rate Limiting, Schema v2 และ `/api/health` + `/api/version`
-- **Resilience, SEO & PWA**: `ErrorBoundary`, `PolicyModal`, OpenGraph/Twitter Card เต็มรูปแบบ (`https://meovvverse.ai.studio`), `manifest.webmanifest`, `robots.txt` และ `sitemap.xml`
+ในเว็บมีหน้าร้าน ตะกร้า ชำระเงิน แพ็กสมาชิก กระเป๋าเงิน คูปอง แชท AI
+เกมการ์ดลูมาดริฟต์ และหน้าแอดมินสำหรับดูแลออเดอร์ สลิป และลูกค้า
 
-## โครงสร้างโปรเจกต์
-- `src/` — React 19 + Vite 8 + Tailwind CSS v4 + TypeScript 7 (`StorePage`, `ServerBuilderPage`, `CardStudioPage`, `BotAdminPage`, `GuildShopPage`)
-- `server.js` + `lib/` — Express server, Discord OAuth2 (SQLite single-use states), Store/Orders manager, TrueMoney & PromptPay/Slip verification, Rate Limiter, Security helpers, Admin Upgrade Hub, Version info, และ Bot IPC Manager
-- `bot/` — บอท Discord (`discord.js` v14) รองรับสร้างเซิร์ฟเวอร์, Archive/Delete อย่างปลอดภัย, Ticket, Role Shop, Welcome Card, และคำสั่ง Slash
+## รันในเครื่อง
 
-## Endpoints สำคัญ
-- `GET /api/health` — สถานะระบบ, ฐานข้อมูล, บอท และเวอร์ชัน
-- `GET /api/version` — รายละเอียดเวอร์ชันแอป, Schema, Runtime และ Changelog
-- `GET /api/auth/status` — สถานะ Discord OAuth2 และ Session
+ต้องมี Node.js ก่อน แล้วทำตามนี้
 
-## การตั้งค่า Secrets / Environment Variables
-ดูรายการใน `.env.example` แล้วกำหนดค่าใน **Settings → Secrets**
+```bash
+npm install
+npm run build
+npm start
+```
+
+เซิร์ฟเวอร์จะเปิดเว็บและบอทให้ในตัวเดียว
+
+ค่าตั้งต้นและรหัสลับดูรายการชื่อตัวแปรใน `.env.example`
+ค่าจริงใส่ในที่เก็บลับของระบบที่เผยแพร่เท่านั้น ไม่เขียนลงไฟล์ใน repo นี้
+
+## เอกสารหลัก
+
+- [docs/PHASES-TO-LAUNCH-TH.md](docs/PHASES-TO-LAUNCH-TH.md) แผนเป็นเฟสจนเปิดใช้จริง และงานที่ต้องมือเจ้าของ
+- [docs/README.md](docs/README.md) สารบัญเอกสารทั้งหมด บอกไฟล์ไหนยังใช้ ไฟล์ไหนเป็นบันทึกเก่า
+- [docs/LAUNCH-TH.md](docs/LAUNCH-TH.md) วิธีเริ่มใช้ครั้งแรก
+- [docs/AI-KEYS-SETUP.md](docs/AI-KEYS-SETUP.md) ตั้งกุญแจ AI ให้แชทตอบได้จริง

@@ -98,7 +98,7 @@ export function AdminConfirmModal({
         {needText && (
           <div className="space-y-1.5">
             <label className="block text-xs text-zinc-300">
-              {request.requireTextHint || 'พิมพ์คำยืนยันต่อไปนี้ให้ตรงเพื่อดำเนินการต่อ:'}{' '}
+              {request.requireTextHint || 'พิมพ์คำนี้ให้ตรง แล้วกดยืนยัน:'}{' '}
               <strong className="text-white font-mono">{request.requireText}</strong>
             </label>
             <input
@@ -109,7 +109,7 @@ export function AdminConfirmModal({
               autoComplete="off"
               className="glass-input w-full rounded-full px-4 py-2.5 text-sm font-mono"
             />
-            {typed && !textOk && <p className="text-[11px] text-rose-300">คำที่พิมพ์ยังไม่ตรง กรุณาตรวจอีกครั้ง</p>}
+            {typed && !textOk && <p className="text-[11px] text-rose-300">คำที่พิมพ์ยังไม่ตรง เช็กอีกครั้ง</p>}
           </div>
         )}
 
@@ -134,7 +134,7 @@ export function AdminConfirmModal({
                   : 'btn-glow-white'
             }`}
           >
-            {busy ? 'กำลังดำเนินการ...' : request.confirmLabel || 'ยืนยัน'}
+            {busy ? 'กำลังทำ...' : request.confirmLabel || 'ยืนยัน'}
           </button>
         </div>
       </div>

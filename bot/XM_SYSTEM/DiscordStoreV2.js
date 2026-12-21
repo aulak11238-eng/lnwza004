@@ -1,8 +1,8 @@
-// DiscordStoreV2 — ร้านค้าในแชท Discord ด้วย Components V2 (เฟส 3 ส่วน C)
-// คำสั่ง /store เปิดแคตตาล็อก (ephemeral เห็นเฉพาะผู้กด) ตะกร้า/ของขวัญ/รหัสแนะนำ
+// DiscordStoreV2 — ร้านค้าในแชท Discord ด้วย แผงปุ่มแบบใหม่ (เฟส 3 ส่วน C)
+// คำสั่ง /store เปิดแคตตาล็อก (เห็นเฉพาะคนกด เห็นเฉพาะผู้กด) ตะกร้า/ของขวัญ/รหัสแนะนำ
 // จ่าย PromptPay (QR + ส่งสลิป) หรือซองอั่งเปา TrueMoney แล้วส่งของ/ให้ยศอัตโนมัติ
 //
-// ตรรกะ/payload อยู่ใน lib/discordStoreV2.js (ESM) ไฟล์นี้เป็นชั้น Discord (CJS)
+// ตรรกะ/ชุดข้อมูลที่ส่ง อยู่ใน lib/discordStoreV2.js (ESM) ไฟล์นี้เป็นชั้น Discord (CJS)
 // ข้อมูลร้าน/ออเดอร์/การตัดสินเงินใช้ระบบเดิมทั้งหมดแบบไม่แก้ไฟล์เดิม:
 //   lib/store.js      createStoreManager (DB SQLite ตัวเดียวกับเว็บ, WAL)
 //   lib/payments.js   buildPromptPayPayload / verifySlipViaApi
@@ -14,7 +14,7 @@
 //   lib/slipImage.js  รับรูปสลิปจากไฟล์แนบ (/pay-slip) ถอด QR บนสลิปแล้ว
 //     ส่งให้ระบบตรวจเงินเดิมตัดสิน ถอด QR ไม่ได้ = รอแอดมินตรวจรูปมือ
 // บอทไม่ตัดสินยอดเงินเอง: ส่งของเฉพาะเมื่อระบบเดิมยืนยันออเดอร์ paid/delivered แล้ว
-// กันส่งซ้ำด้วย ledger ใน bot/XM_DATA/discord_store_v2.db (ไฟล์ *.db อยู่ใน .gitignore)
+// กันส่งซ้ำด้วย สมุดบัญชี ใน bot/XM_DATA/discord_store_v2.db (ไฟล์ *.db อยู่ใน .gitignore)
 const fs = require('fs');
 const path = require('path');
 const { SlashCommandBuilder, AttachmentBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
@@ -82,7 +82,7 @@ function loadLibs() {
     return libsPromise;
 }
 
-// ledger กันส่งของ/ให้ยศซ้ำ เก็บลง SQLite แยกไฟล์ (gitignore *.db) ข้ามการรีสตาร์ทบอทได้
+// สมุดบัญชี กันส่งของ/ให้ยศซ้ำ เก็บลง SQLite แยกไฟล์ (gitignore *.db) ข้ามการรีสตาร์ทบอทได้
 // ถ้าเปิด DB ไม่ได้ ใช้หน่วยความจำแทนและเตือนใน log (กันซ้ำได้เฉพาะรอบการรันนี้)
 function createLedger(v2) {
     try {
@@ -264,12 +264,12 @@ async function notifyAdmin(interaction, order, headline) {
 }
 let libsCache = null;
 
-// ส่งของ/ให้ยศหลังระบบเดิมยืนยันชำระแล้ว — hook ที่ระบบเดิมเรียกซ้ำได้ (idempotent)
+// ส่งของ/ให้ยศหลังระบบเดิมยืนยันชำระแล้ว — hook ที่ระบบเดิมเรียกซ้ำได้ (ทำซ้ำได้ไม่ซ้ำซ้อน)
 // ใช้ทั้งหลังจ่ายในแชท และตอนผู้ใช้กดเช็กสถานะ (ลองให้ยศ/ส่ง DM ที่ค้างซ้ำให้เอง)
 async function onOrderPaid(libs, interaction, order) {
     const guild = interaction.guild || null;
     // เปิดโควตา AI/สิทธิ์แพ็กผ่าน hook เดียวกับเว็บก่อนส่งของ/ให้ยศ
-    // idempotent: กดเช็กสถานะซ้ำไม่เปิดซ้ำ ไม่รีเซ็ตโทเคนที่ใช้ไป
+    // ทำซ้ำได้ไม่ซ้ำซ้อน: กดเช็กสถานะซ้ำไม่เปิดซ้ำ ไม่รีเซ็ตโทเคนที่ใช้ไป
     const entitlement = libs.finalizer.finalizeOrderEntitlements(order, { guildId: guild?.id || interaction.guildId || '' });
     if (entitlement.errors.length) {
         console.error(`[DiscordStoreV2] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlement.errors.join(' | ')}`);
@@ -808,7 +808,7 @@ async function Handle(interaction) {
                 }
                 let note = '';
                 if (v2.isPaymentConfirmed(order)) {
-                    // ลองส่งของ/ให้ยศที่ค้างซ้ำ (idempotent ไม่ส่งซ้ำของที่สำเร็จแล้ว)
+                    // ลองส่งของ/ให้ยศที่ค้างซ้ำ (ทำซ้ำได้ไม่ซ้ำซ้อน ไม่ส่งซ้ำของที่สำเร็จแล้ว)
                     note = fulfillmentNote(await onOrderPaid(libs, interaction, order));
                 }
                 const payload = v2.buildOrderStatusPayload({

@@ -285,7 +285,7 @@ GPL AGPL ปิดซอร์ส ห้ามใช้ซ้ำ ดูไอเ
 | 45 | EASYSLIP-CO-LTD/sdk-go | https://github.com/EASYSLIP-CO-LTD/sdk-go | ตรวจสลิปโควตาคงเหลือ เตือนก่อนโควตาหมด ไม่เห็น |
 | 46 | kuronekouwu/promptparse-go | https://github.com/kuronekouwu/promptparse-go | อ่านสร้างตรวจ QR PromptPay กรองสลิปโครงผิดก่อนเสียโควตา MIT |
 | 47 | Checkslip/sdk-js | https://github.com/Checkslip/sdk-js | เงินเป็นสตางค์ มาตรฐานเก็บเงินจำนวนเต็มสตางค์ ไม่เห็น |
-| 48 | sirilerklab/storeapi | https://github.com/sirilerklab/storeapi | API ร้านไทยครบวงจร เทียบรายการ API ที่ต้องมี ไม่เห็น |
+| 48 | sirilerklab/storeapi | https://github.com/sirilerklab/storeapi | API ร้านไทยที่จบในตัว เทียบรายการ API ที่ต้องมี ไม่เห็น |
 | 49 | 4ngel2769/Helix | https://github.com/4ngel2769/Helix | economy ประมูล ตลาดประมูลการ์ดไอเทมหายาก ไม่เห็น |
 | 50 | NeelFrostrain/Advanced-Discord-Bot | https://github.com/NeelFrostrain/Advanced-Discord-Bot | economy wallet bank shop เช็กลิสต์คำสั่งกระเป๋าร้าน ไม่เห็น |
 | 51 | AzzamCyber/Discord-Bot-Game | https://github.com/AzzamCyber/Discord-Bot-Game | สองสกุลเงินแยกแต้มฟรีเติมเงิน ไม่เห็นชื่อบอกห้ามขายเช็กก่อน |

@@ -109,9 +109,193 @@ interface BotAdminPageProps {
 }
 
 interface GuildResourceData {
-  textChannels: { id: string; name: string }[];
-  categories: { id: string; name: string }[];
-  roles: { id: string; name: string; dangerous?: boolean; dangerousPermissions?: string[] }[];
+  textChannels: GuildChannelOption[];
+  categories: GuildCategoryOption[];
+  roles: GuildRoleOption[];
+}
+
+// ---- ป้ายชื่อในช่องเลือกห้อง/ยศ ----
+// เซิร์ฟเวอร์ใหญ่ ๆ มีห้องชื่อเดียวกันหลายหมวด ยศชื่อเดียวกันหลายตัว
+// ถ้า backend ส่ง label ที่แยกให้แล้วมา ใช้ label นั้นตรง ๆ
+// ถ้าไม่ส่ง หน้าเว็บแยกเองจากหมวดของห้อง ลำดับ/สี/จำนวนสมาชิกของยศ
+// สุดท้ายถ้ายังแยกไม่ออก เติมรหัสท้ายให้รู้ว่าเป็นตัวไหน
+export interface GuildChannelOption {
+  id: string;
+  name: string;
+  label?: string;
+  parentId?: string;
+  parentName?: string;
+  categoryName?: string;
+  position?: number;
+}
+
+export interface GuildCategoryOption {
+  id: string;
+  name: string;
+  label?: string;
+  position?: number;
+}
+
+export interface GuildRoleOption {
+  id: string;
+  name: string;
+  label?: string;
+  color?: string;
+  position?: number;
+  memberCount?: number;
+  dangerous?: boolean;
+  dangerousPermissions?: string[];
+}
+
+function normalizeOptionName(name: string | null | undefined): string {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function optionIdTail(id: string | null | undefined): string {
+  const value = String(id || '').trim();
+  return value.length > 4 ? value.slice(-4) : value;
+}
+
+function sameNameOptions<T extends { name: string }>(item: T, list: T[]): T[] {
+  const key = normalizeOptionName(item.name);
+  return list.filter(other => normalizeOptionName(other.name) === key);
+}
+
+function channelParentLabel(
+  channel: GuildChannelOption,
+  categories: GuildCategoryOption[]
+): string {
+  const fromBackend = String(channel.parentName || channel.categoryName || '').trim();
+  if (fromBackend) return fromBackend;
+  const parent = categories.find(c => c.id && c.id === channel.parentId);
+  if (!parent) return '';
+  if (String(parent.label || '').trim()) return String(parent.label).trim();
+  // หมวดชื่อซ้ำกันเอง ต้องเติมรหัสท้ายของหมวดด้วย ไม่งั้นแยกห้องไม่ออกอยู่ดี
+  return sameNameOptions(parent, categories).length > 1
+    ? `${parent.name} (หมวดรหัสท้าย ${optionIdTail(parent.id)})`
+    : parent.name;
+}
+
+export function channelOptionLabel(
+  channel: GuildChannelOption,
+  channels: GuildChannelOption[],
+  categories: GuildCategoryOption[] = []
+): string {
+  const backendLabel = String(channel.label || '').trim();
+  if (backendLabel) return backendLabel;
+  const base = `# ${channel.name}`;
+  const dupes = sameNameOptions(channel, channels);
+  if (dupes.length <= 1) return base;
+  const parentLabel = channelParentLabel(channel, categories);
+  const sameParentCount = parentLabel
+    ? dupes.filter(other => channelParentLabel(other, categories) === parentLabel).length
+    : 0;
+  if (parentLabel && sameParentCount === 1) return `${base} · หมวด ${parentLabel}`;
+  if (parentLabel) return `${base} · หมวด ${parentLabel} · รหัสท้าย ${optionIdTail(channel.id)}`;
+  return `${base} · รหัสท้าย ${optionIdTail(channel.id)}`;
+}
+
+export function roleOptionLabel(
+  role: GuildRoleOption,
+  roles: GuildRoleOption[],
+  options: { dangerousNote?: boolean } = {}
+): string {
+  const dangerousNote =
+    options.dangerousNote !== false && role.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : '';
+  const backendLabel = String(role.label || '').trim();
+  if (backendLabel) {
+    return dangerousNote && !backendLabel.includes('ห้าม') ? `${backendLabel}${dangerousNote}` : backendLabel;
+  }
+  const base = `@${role.name}`;
+  const dupes = sameNameOptions(role, roles);
+  if (dupes.length <= 1) return `${base}${dangerousNote}`;
+
+  const distinguisher = (r: GuildRoleOption): string[] => {
+    const parts: string[] = [];
+    if (typeof r.position === 'number' && Number.isFinite(r.position)) {
+      parts.push(`ลำดับยศ ${r.position}`);
+    }
+    if (typeof r.memberCount === 'number' && Number.isFinite(r.memberCount)) {
+      parts.push(`สมาชิก ${r.memberCount.toLocaleString('th-TH')} คน`);
+    }
+    const color = String(r.color || '').trim();
+    if (color && color.toLowerCase() !== '#000000' && color.toLowerCase() !== '#949ba4') {
+      parts.push(`สี ${color}`);
+    }
+    return parts;
+  };
+
+  const parts = distinguisher(role);
+  const candidate = parts.length ? `${base} · ${parts.join(' · ')}` : base;
+  const stillAmbiguous = dupes.some(other => {
+    if (other.id === role.id) return false;
+    const otherParts = distinguisher(other);
+    const otherCandidate = otherParts.length ? `${base} · ${otherParts.join(' · ')}` : base;
+    return otherCandidate === candidate;
+  });
+  const separated = stillAmbiguous ? `${candidate} · รหัสท้าย ${optionIdTail(role.id)}` : candidate;
+  return `${separated}${dangerousNote}`;
+}
+
+// เซิร์ฟเวอร์ชื่อซ้ำกันก็แยกด้วยรหัสท้ายเหมือนกัน ใช้ในช่องเลือกเซิร์ฟเวอร์
+export function guildOptionLabel(
+  guild: { id: string; name: string; label?: string; botPresent?: boolean },
+  guilds: { id: string; name: string }[]
+): string {
+  const backendLabel = String(guild.label || '').trim();
+  const status = guild.botPresent ? ' · บอทพร้อมใช้งาน' : ' · ยังไม่มีบอทในเซิร์ฟ';
+  if (backendLabel) return backendLabel;
+  const dupes = sameNameOptions(guild, guilds);
+  const base = dupes.length > 1 ? `${guild.name} · รหัสท้าย ${optionIdTail(guild.id)}` : guild.name;
+  return `${base}${status}`;
+}
+
+// ---- สถานะคูปองที่โฆษณาบนหน้าแรก ----
+// หน้าแรกสาธารณะซ่อนโค้ดที่หมดอายุ/ปิดอยู่/สิทธิ์หมดให้เองจากฝั่งเซิร์ฟเวอร์
+// ตรงนี้บอกแอดมินให้เห็นชัดว่าโค้ดที่ตั้งไว้อยู่สถานะไหน และควรปิดทิ้งหรือยัง
+export type PromoCouponState =
+  | 'off'
+  | 'live'
+  | 'expired'
+  | 'inactive'
+  | 'exhausted'
+  | 'missing'
+  | 'unknown';
+
+export interface PromoCouponStatus {
+  state: PromoCouponState;
+  code: string;
+  expiresAt: string;
+  remainingUses: number | null;
+}
+
+export function promoCouponStatus(
+  code: string | null | undefined,
+  coupons: (CouponRecord & { reservedCount?: number })[],
+  nowMs: number = Date.now()
+): PromoCouponStatus {
+  const clean = String(code || '')
+    .trim()
+    .toUpperCase();
+  if (!clean) return { state: 'off', code: '', expiresAt: '', remainingUses: null };
+  if (!coupons.length) return { state: 'unknown', code: clean, expiresAt: '', remainingUses: null };
+  const coupon = coupons.find(c => !c.guildId && String(c.code || '').trim().toUpperCase() === clean);
+  if (!coupon) return { state: 'missing', code: clean, expiresAt: '', remainingUses: null };
+  const expiresAt = String(coupon.expiresAt || '');
+  const maxUses = Number(coupon.maxUses || 0);
+  const used = Number(coupon.usedCount || 0) + Number(coupon.reservedCount || 0);
+  const remainingUses = maxUses > 0 ? Math.max(0, maxUses - used) : null;
+  if (!coupon.active) return { state: 'inactive', code: clean, expiresAt, remainingUses };
+  if (expiresAt && Number.isFinite(Date.parse(expiresAt)) && Date.parse(expiresAt) < nowMs) {
+    return { state: 'expired', code: clean, expiresAt, remainingUses };
+  }
+  if (remainingUses !== null && remainingUses <= 0) {
+    return { state: 'exhausted', code: clean, expiresAt, remainingUses };
+  }
+  return { state: 'live', code: clean, expiresAt, remainingUses };
 }
 
 interface GuildPermStatus {
@@ -392,6 +576,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     };
   } | null>(null);
   const [restoringBackup, setRestoringBackup] = useState(false);
+  const [backupPassword, setBackupPassword] = useState('');
+  const [backupPasswordConfirm, setBackupPasswordConfirm] = useState('');
 
   const [guildAutoReplies, setGuildAutoReplies] = useState<GuildAutoReply[]>([]);
   const [replyTrigger, setReplyTrigger] = useState('');
@@ -409,6 +595,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     showDecos: false
   });
   const [savingSiteConfig, setSavingSiteConfig] = useState(false);
+  // โค้ดคูปองที่บันทึกจริงบนหน้าแรก แยกจากช่องที่กำลังพิมพ์แก้อยู่
+  // สถานะและปุ่มปิดทันทีอ้างอิงตัวที่บันทึกจริงเท่านั้น
+  const [savedPromoCodes, setSavedPromoCodes] = useState<{ promo: string; event: string }>({
+    promo: '',
+    event: ''
+  });
+  // เดินเวลาไว้เช็กคูปองหมดอายุเอง หน้าแอดมินเปิดค้างไว้สถานะจะเปลี่ยนตามเวลา
+  const [siteConfigNowMs, setSiteConfigNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (subTab !== 'owner') return;
+    const timer = window.setInterval(() => setSiteConfigNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [subTab]);
 
   const [walletAdjustUserId, setWalletAdjustUserId] = useState('');
   const [walletAdjustUserLabel, setWalletAdjustUserLabel] = useState('');
@@ -546,11 +745,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       }
       if (resJson?.ok) {
         // ห้อง/หมวด/ยศที่ซ้ำกันตามรหัสให้เหลือรายการเดียว
-        const channels = dedupeById<{ id: string; name: string }>(Array.isArray(resJson.textChannels) ? resJson.textChannels : []);
+        const channels = dedupeById<GuildChannelOption>(Array.isArray(resJson.textChannels) ? resJson.textChannels : []);
         setResources({
           textChannels: channels,
-          categories: dedupeById<{ id: string; name: string }>(Array.isArray(resJson.categories) ? resJson.categories : []),
-          roles: dedupeById<{ id: string; name: string }>(Array.isArray(resJson.roles) ? resJson.roles : [])
+          categories: dedupeById<GuildCategoryOption>(Array.isArray(resJson.categories) ? resJson.categories : []),
+          roles: dedupeById<GuildRoleOption>(Array.isArray(resJson.roles) ? resJson.roles : [])
         });
         // ไม่เลือกห้องส่งแผงขายยศให้เอง ผู้ใช้ต้องเลือกเองก่อนส่ง
         setRolePanelChannelId(prev => (prev && channels.some(c => c.id === prev) ? prev : ''));
@@ -666,7 +865,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (clj?.ok && Array.isArray(clj.claims)) setWarrantyClaims(clj.claims);
       if (stfJ?.ok && Array.isArray(stfJ.staff)) setStaffMembers(stfJ.staff);
       if (audJ?.ok && Array.isArray(audJ.logs)) setAuditLogs(audJ.logs);
-      if (scJson?.ok && scJson.config) setSiteConfig(scJson.config);
+      if (scJson?.ok && scJson.config) {
+        setSiteConfig(scJson.config);
+        setSavedPromoCodes({
+          promo: String(scJson.config.promoCouponCode || ''),
+          event: String(scJson.config.eventCouponCode || '')
+        });
+      }
       if (quotaJ?.ok) {
         setQuotaLoaded(true);
         const quotas: AiQuotaRow[] = Array.isArray(quotaJ.quotas) ? quotaJ.quotas : [];
@@ -1799,13 +2004,24 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   const handleDownloadBackup = async () => {
+    if (backupPassword.length < 12) {
+      showToast('ตั้งรหัสผ่านไฟล์สำรองอย่างน้อย 12 ตัวอักษรก่อนดาวน์โหลด ลืมรหัสผ่านแล้วเปิดไฟล์ไม่ได้', 'warn');
+      return;
+    }
+    if (backupPassword !== backupPasswordConfirm) {
+      showToast('รหัสผ่านไฟล์สำรองที่พิมพ์สองครั้งไม่ตรงกัน', 'warn');
+      return;
+    }
     try {
       const res = await fetch('/api/admin/backup-db', {
+        method: 'POST',
         headers: adminHeaders(),
-        credentials: 'include'
+        credentials: 'include',
+        body: JSON.stringify({ password: backupPassword, confirmPassword: backupPasswordConfirm })
       });
       if (!res.ok) {
-        showToast('ส่งออกไฟล์สำรองข้อมูลไม่สำเร็จ', 'error');
+        const err = await res.json().catch(() => null);
+        showToast(err?.error || 'ส่งออกไฟล์สำรองข้อมูลไม่สำเร็จ', 'error');
         return;
       }
       const data = await res.json();
@@ -1813,12 +2029,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `meovv-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `meovv-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('ดาวน์โหลดไฟล์สำรองข้อมูลแล้ว', 'success');
+      showToast('ดาวน์โหลดไฟล์สำรองเข้ารหัสแล้ว เก็บรหัสผ่านแยกจากไฟล์', 'success');
     } catch {
       showToast('สำรองข้อมูลไม่สำเร็จ', 'error');
     }
@@ -1833,7 +2049,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         method: 'POST',
         headers: adminHeaders(),
         credentials: 'include',
-        body: JSON.stringify({ snapshot, apply: false })
+        body: JSON.stringify({ snapshot, apply: false, password: backupPassword })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -1862,17 +2078,19 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           // เก็บ snapshot ปัจจุบันไว้ก่อน เพื่อให้ปุ่มเลิกทำย้อนกลับได้จริง
           let previousSnapshot: Record<string, unknown> | null = null;
           try {
-            const backupRes = await fetch('/api/admin/backup-db', {
+            const backupRes = backupPassword.length >= 12 ? await fetch('/api/admin/backup-db', {
+              method: 'POST',
               headers: adminHeaders(),
-              credentials: 'include'
-            });
-            if (backupRes.ok) previousSnapshot = await backupRes.json().catch(() => null);
+              credentials: 'include',
+              body: JSON.stringify({ password: backupPassword, confirmPassword: backupPassword })
+            }) : null;
+            if (backupRes?.ok) previousSnapshot = await backupRes.json().catch(() => null);
           } catch {}
           const res = await fetch('/api/admin/restore-db', {
             method: 'POST',
             headers: adminHeaders(),
             credentials: 'include',
-            body: JSON.stringify({ snapshot: snapshotToRestore, apply: true })
+            body: JSON.stringify({ snapshot: snapshotToRestore, apply: true, password: backupPassword })
           });
           const data = await res.json();
           if (!res.ok || !data.ok) {
@@ -1888,7 +2106,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 method: 'POST',
                 headers: adminHeaders(),
                 credentials: 'include',
-                body: JSON.stringify({ snapshot: previousSnapshot, apply: true })
+                body: JSON.stringify({ snapshot: previousSnapshot, apply: true, password: backupPassword })
               });
               const undoData = await undoRes.json().catch(() => null);
               if (undoData?.ok) {
@@ -1906,6 +2124,32 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         }
       }
     });
+  };
+
+  const handleSimulatedSlip = async (order: WebOrder, action: 'submit' | 'approve' | 'reject') => {
+    const url = action === 'submit'
+      ? `/api/admin/orders/${encodeURIComponent(order.ref)}/simulated-slip`
+      : `/api/admin/orders/${encodeURIComponent(order.ref)}/simulated-slip/decide`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: adminHeaders(),
+      credentials: 'include',
+      body: JSON.stringify(action === 'submit' ? {} : { approve: action === 'approve' })
+    });
+    const data = await res.json().catch(() => null);
+    if (!data?.ok) {
+      showToast(data?.error || 'สลิปจำลองไม่สำเร็จ', 'warn');
+      return;
+    }
+    showToast(
+      action === 'submit'
+        ? 'ส่งสลิปจำลองแล้ว ไม่ใช่เงินจริง'
+        : action === 'approve'
+          ? 'อนุมัติสลิปจำลองและส่งมอบจำลองแล้ว ไม่มอบสิทธิ์จริง'
+          : 'ปฏิเสธสลิปจำลองแล้ว ออเดอร์กลับไปรอส่งใหม่',
+      'success'
+    );
+    void loadOwnerConsole();
   };
 
   const handleConfirmRefundOrder = async () => {
@@ -2217,7 +2461,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         showToast(data?.error || 'บันทึกประกาศหน้าร้านไม่สำเร็จ', 'error');
         return;
       }
-      if (data.config) setSiteConfig(data.config);
+      if (data.config) {
+        setSiteConfig(data.config);
+        setSavedPromoCodes({
+          promo: String(data.config.promoCouponCode || ''),
+          event: String(data.config.eventCouponCode || '')
+        });
+      }
       showToast('อัปเดตประกาศและตั้งค่าหน้าร้านแล้ว', 'success');
       loadOwnerConsole();
     } catch {
@@ -2225,6 +2475,138 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     } finally {
       setSavingSiteConfig(false);
     }
+  };
+
+  // ปิดคูปองที่โฆษณาบนหน้าแรกทันทีหลังทดสอบเสร็จ ไม่ต้องลบโค้ดในช่องแล้วกดบันทึกเอง
+  // ส่งเฉพาะช่องคูปอง ค่าอื่นที่แก้ค้างในฟอร์มจะไม่ถูกบันทึกตามไปด้วย
+  // ตัวคูปองยังอยู่ในร้านเหมือนเดิม แค่ไม่โชว์บนหน้าแรกแล้ว
+  const handleClosePromoCoupon = (kind: 'promo' | 'event') => {
+    const code = kind === 'promo' ? savedPromoCodes.promo : savedPromoCodes.event;
+    if (!code) return;
+    askConfirm({
+      title: kind === 'promo' ? 'ปิดคูปองหน้าแรกทันที?' : 'ปิดคูปองอีเวนต์หน้าแรกทันที?',
+      description: `โค้ด ${code} จะหายจากหน้าแรกทันทีหลังยืนยัน ตัวคูปองยังอยู่ในร้านและคนที่เก็บโค้ดไว้แล้วยังใช้ได้ตามเงื่อนไขเดิม ถ้าจะโชว์อีกค่อยใส่โค้ดแล้วบันทึกใหม่`,
+      confirmLabel: 'ปิดคูปองหน้าแรกเลย',
+      tone: 'danger',
+      onConfirm: async () => {
+        setSavingSiteConfig(true);
+        try {
+          const res = await fetch('/api/admin/site-config', {
+            method: 'POST',
+            headers: adminHeaders(),
+            credentials: 'include',
+            body: JSON.stringify(
+              kind === 'promo' ? { promoCouponCode: '' } : { eventCouponCode: '' }
+            )
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.ok) {
+            showToast(data?.error || 'ปิดคูปองหน้าแรกไม่สำเร็จ ลองอีกครั้ง', 'error');
+            return;
+          }
+          setSavedPromoCodes(prev => ({ ...prev, [kind]: '' }));
+          setSiteConfig(prev =>
+            kind === 'promo' ? { ...prev, promoCouponCode: '' } : { ...prev, eventCouponCode: '' }
+          );
+          showToast(`ปิดคูปอง ${code} บนหน้าแรกแล้ว`, 'success');
+        } catch {
+          showToast('ปิดคูปองหน้าแรกไม่สำเร็จ ลองอีกครั้ง', 'error');
+        } finally {
+          setSavingSiteConfig(false);
+        }
+      }
+    });
+  };
+
+  // กล่องสถานะคูปองหน้าแรก โชว์ชัดว่ากำลังโฆษณาอยู่ หมดอายุแล้ว หรือปิดอยู่
+  // พร้อมปุ่มปิดทันทีหลังทดสอบ ไม่ต้องเดาว่าโค้ดยังค้างบนหน้าแรกหรือไม่
+  const renderPromoCouponStatus = (kind: 'promo' | 'event') => {
+    const savedCode = kind === 'promo' ? savedPromoCodes.promo : savedPromoCodes.event;
+    if (kind === 'event' && !savedCode) return null;
+    const status = promoCouponStatus(savedCode, adminCoupons, siteConfigNowMs);
+    const expiryText = status.expiresAt
+      ? new Date(status.expiresAt).toLocaleString('th-TH', {
+          dateStyle: 'medium',
+          timeStyle: 'short'
+        })
+      : '';
+    const remainMs = status.expiresAt ? Date.parse(status.expiresAt) - siteConfigNowMs : 0;
+    const remainText =
+      remainMs > 0
+        ? remainMs >= 86_400_000
+          ? `เหลือประมาณ ${Math.ceil(remainMs / 86_400_000)} วัน`
+          : remainMs >= 3_600_000
+            ? `เหลือประมาณ ${Math.ceil(remainMs / 3_600_000)} ชั่วโมง`
+            : `เหลือประมาณ ${Math.max(1, Math.ceil(remainMs / 60_000))} นาที`
+        : '';
+    const label = kind === 'promo' ? 'คูปองหน้าแรก' : 'คูปองอีเวนต์หน้าแรก';
+    const boxCls =
+      status.state === 'off'
+        ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-100'
+        : status.state === 'live' || status.state === 'unknown'
+          ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+          : 'border-rose-400/40 bg-rose-500/10 text-rose-100';
+    const headline =
+      status.state === 'off'
+        ? `${label}ปิดอยู่ ไม่โชว์โค้ดใดบนหน้าแรก`
+        : status.state === 'live'
+          ? `กำลังโชว์${label}: ${status.code}`
+          : status.state === 'expired'
+            ? `โค้ด ${status.code} หมดอายุแล้ว หน้าแรกซ่อนให้เองอัตโนมัติ`
+            : status.state === 'inactive'
+              ? `โค้ด ${status.code} ถูกปิดใช้งานอยู่ หน้าแรกไม่โชว์แล้ว`
+              : status.state === 'exhausted'
+                ? `โค้ด ${status.code} ใช้ครบสิทธิ์แล้ว หน้าแรกซ่อนให้เองอัตโนมัติ`
+                : status.state === 'missing'
+                  ? `ไม่พบคูปอง ${status.code} ในร้าน หน้าแรกจะไม่โชว์โค้ดนี้`
+                  : `ตั้งโค้ด ${status.code} ไว้บนหน้าแรก แต่ตรวจสถานะคูปองตอนนี้ไม่ได้`;
+    const formCode =
+      kind === 'promo' ? siteConfig.promoCouponCode : siteConfig.eventCouponCode || '';
+    const hasUnsavedChange = formCode.trim().toUpperCase() !== savedCode.trim().toUpperCase();
+
+    return (
+      <div className={`rounded-2xl border px-3.5 py-3 space-y-2 text-xs ${boxCls}`} role="status">
+        <div className="font-bold leading-snug break-words">{headline}</div>
+        {status.state === 'live' && (
+          <div className="leading-relaxed break-words">
+            {expiryText
+              ? `คูปองหมดอายุ ${expiryText} (${remainText}) พอหมดอายุหน้าแรกจะซ่อนโค้ดให้เอง`
+              : 'คูปองนี้ไม่มีวันหมดอายุ จะโชว์บนหน้าแรกต่อไปจนกว่าจะกดปิด'}
+            {status.remainingUses !== null
+              ? ` · เหลือสิทธิ์อีก ${status.remainingUses.toLocaleString('th-TH')} ครั้ง`
+              : ''}
+          </div>
+        )}
+        {(status.state === 'expired' ||
+          status.state === 'inactive' ||
+          status.state === 'exhausted' ||
+          status.state === 'missing') && (
+          <div className="leading-relaxed">
+            โค้ดยังค้างอยู่ในช่องตั้งค่า กดปุ่มด้านล่างเพื่อล้างออกให้จบ
+            {expiryText ? ` (หมดอายุ ${expiryText})` : ''}
+          </div>
+        )}
+        {hasUnsavedChange && (
+          <div className="leading-relaxed">
+            ช่องโค้ดมีการแก้ที่ยังไม่บันทึก สถานะด้านบนคือโค้ดที่บันทึกจริงบนหน้าแรกตอนนี้
+          </div>
+        )}
+        {savedCode && (
+          <button
+            type="button"
+            disabled={savingSiteConfig}
+            onClick={() => handleClosePromoCoupon(kind)}
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-rose-500 hover:bg-rose-400 text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-50"
+          >
+            {savingSiteConfig
+              ? 'กำลังปิดคูปองหน้าแรก...'
+              : kind === 'promo'
+                ? 'ปิดคูปองหน้าแรกทันที (ทดสอบเสร็จแล้ว)'
+                : 'ปิดคูปองอีเวนต์หน้าแรกทันที'}
+          </button>
+        )}
+      </div>
+    );
   };
 
   const postWalletAdjust = async (userId: string, delta: number, reason: string, username = '') => {
@@ -2876,7 +3258,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   >
                     {(auth.managedGuilds || []).map(g => (
                       <option key={g.id} value={g.id}>
-                        {g.name} {g.botPresent ? '· บอทพร้อมใช้งาน' : '· ยังไม่มีบอทในเซิร์ฟ'}
+                        {guildOptionLabel(g, auth.managedGuilds || [])}
                       </option>
                     ))}
                   </select>
@@ -3034,7 +3416,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- ไม่ระบุ --</option>
                       {resources.textChannels.map(c => (
                         <option key={c.id} value={c.id}>
-                          # {c.name}
+                          {channelOptionLabel(c, resources.textChannels, resources.categories)}
                         </option>
                       ))}
                     </select>
@@ -3162,7 +3544,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           <option value="">เลือกยศ</option>
                           {resources.roles.map(r => (
                             <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
-                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
+                              {roleOptionLabel(r, resources.roles)}
                             </option>
                           ))}
                         </select>
@@ -3215,7 +3597,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">เลือกห้องส่งแผงขายยศ...</option>
                       {resources.textChannels.map(c => (
                         <option key={c.id} value={c.id}>
-                          # {c.name}
+                          {channelOptionLabel(c, resources.textChannels, resources.categories)}
                         </option>
                       ))}
                     </select>
@@ -3256,7 +3638,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- เลือกห้อง --</option>
                       {resources.textChannels.map(c => (
                         <option key={c.id} value={c.id}>
-                          # {c.name}
+                          {channelOptionLabel(c, resources.textChannels, resources.categories)}
                         </option>
                       ))}
                     </select>
@@ -3271,7 +3653,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- ไม่แจก --</option>
                       {resources.roles.map(r => (
                         <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
-                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
+                              {roleOptionLabel(r, resources.roles)}
                             </option>
                       ))}
                     </select>
@@ -3355,7 +3737,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- อัตโนมัติ (หายศทีมงานให้เอง) --</option>
                       {resources.roles.map(r => (
                         <option key={r.id} value={r.id}>
-                          @{r.name}
+                          {roleOptionLabel(r, resources.roles, { dangerousNote: false })}
                         </option>
                       ))}
                     </select>
@@ -3591,7 +3973,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- ไม่ระบุ --</option>
                       {resources.textChannels.map(c => (
                         <option key={c.id} value={c.id}>
-                          # {c.name}
+                          {channelOptionLabel(c, resources.textChannels, resources.categories)}
                         </option>
                       ))}
                     </select>
@@ -3674,7 +4056,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">ห้องที่คุยล่าสุด</option>
                       {resources.textChannels.map(c => (
                         <option key={c.id} value={c.id}>
-                          # {c.name}
+                          {channelOptionLabel(c, resources.textChannels, resources.categories)}
                         </option>
                       ))}
                     </select>
@@ -3702,7 +4084,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <option value="">-- เลือกยศรางวัล --</option>
                       {resources.roles.map(r => (
                         <option key={r.id} value={r.id} disabled={Boolean(r.dangerous)}>
-                              @{r.name}{r.dangerous ? ' ⛔ สิทธิ์ผู้ดูแล ห้ามแจก/ขาย' : ''}
+                              {roleOptionLabel(r, resources.roles)}
                             </option>
                       ))}
                     </select>
@@ -4239,13 +4621,31 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             </div>
             {ownerAuthInfo.isOwner && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <input
+                  type="password"
+                  value={backupPassword}
+                  onChange={e => setBackupPassword(e.target.value)}
+                  placeholder="รหัสผ่านไฟล์สำรอง 12 ตัวขึ้นไป"
+                  aria-label="รหัสผ่านไฟล์สำรอง"
+                  autoComplete="new-password"
+                  className="glass-input rounded-full px-3 py-1.5 text-xs w-52"
+                />
+                <input
+                  type="password"
+                  value={backupPasswordConfirm}
+                  onChange={e => setBackupPasswordConfirm(e.target.value)}
+                  placeholder="พิมพ์รหัสผ่านอีกครั้ง"
+                  aria-label="ยืนยันรหัสผ่านไฟล์สำรอง"
+                  autoComplete="new-password"
+                  className="glass-input rounded-full px-3 py-1.5 text-xs w-44"
+                />
                 <button
                   type="button"
                   onClick={handleDownloadBackup}
                   className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>สำรองข้อมูล</span>
+                  <span>สำรองข้อมูลเข้ารหัส</span>
                 </button>
                 <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
                 <label
@@ -4555,6 +4955,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         {aiQuotaGuilds.map(g => (
                           <option key={g.id} value={g.id}>
                             {g.name}
+                            {aiQuotaGuilds.filter(other => other.name === g.name).length > 1
+                              ? ` · รหัสท้าย ${g.id.slice(-4)}`
+                              : ''}
                             {g.memberCount ? ` (${g.memberCount} คน)` : ''}
                           </option>
                         ))}
@@ -5330,6 +5733,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     className="glass-input rounded-full px-4 py-2 text-xs font-mono"
                   />
                 </div>
+                {renderPromoCouponStatus('promo')}
+                {renderPromoCouponStatus('event')}
                 {siteConfig.maintenanceMode && (
                   <input
                     type="text"
@@ -6073,6 +6478,33 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                 </span>
                               )}
                             </span>
+                            {o.isTest && o.status === 'pending_payment' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleSimulatedSlip(o, 'submit')}
+                                className="px-3 py-1 rounded-full bg-violet-500/20 text-violet-100 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                ส่งสลิปจำลอง
+                              </button>
+                            )}
+                            {o.isTest && o.status === 'pending_review' && String(o.slipRef || '').startsWith('TEST-SLIP-') && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSimulatedSlip(o, 'approve')}
+                                  className="px-3 py-1 rounded-full bg-violet-400 text-zinc-950 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                                >
+                                  อนุมัติสลิปจำลอง
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSimulatedSlip(o, 'reject')}
+                                  className="px-3 py-1 rounded-full bg-white/[0.08] text-zinc-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                                >
+                                  ปฏิเสธสลิปจำลอง
+                                </button>
+                              </>
+                            )}
                             {canRefund && (
                               <button
                                 type="button"

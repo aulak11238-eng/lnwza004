@@ -538,16 +538,18 @@ mod http {
     }
 
     async fn shadow_commerce(Json(body): Json<Value>) -> Json<Value> {
-        use meovv_core::commerce_shadow::{diff_verdict, Observed};
+        use meovv_core::commerce_shadow::{diff_verdict, summarize_by_domain, Observed};
         let cases = body.get("cases").and_then(Value::as_array).cloned().unwrap_or_default();
         // เพดานต่อรอบกันคำขอใหญ่ผิดปกติ เงาเป็นงานพื้นหลัง ไม่ใช่งานหน้าบ้าน
         let cases: Vec<Value> = cases.into_iter().take(200).collect();
         let mut matched = 0usize;
         let mut results = Vec::new();
+        let mut summary_cases: Vec<(String, bool, Vec<String>)> = Vec::new();
         for case in &cases {
             let domain = v_str(case, "domain");
             let input = case.get("input").cloned().unwrap_or(Value::Null);
             let Some(verdict) = commerce_verdict(&domain, &input) else {
+                summary_cases.push((domain.clone(), false, Vec::new()));
                 results.push(json!({
                     "domain": domain, "clean": false,
                     "error": "ไม่รู้จักสายเทียบนี้",
@@ -566,6 +568,10 @@ mod http {
             if clean {
                 matched += 1;
             }
+            summary_cases.push((
+                domain.clone(), clean,
+                verdict.risk_flags.iter().map(|f| f.to_string()).collect(),
+            ));
             results.push(json!({
                 "domain": domain,
                 "clean": clean,
@@ -591,6 +597,11 @@ mod http {
             "matched": matched,
             "mismatched": cases.len() - matched,
             "clean": matched == cases.len(),
+            "byDomain": summarize_by_domain(&summary_cases).iter().map(|d| json!({
+                "domain": d.domain, "total": d.total, "matched": d.matched,
+                "mismatched": d.mismatched, "zeroDiff": d.zero_diff,
+                "riskFlags": d.risk_flags,
+            })).collect::<Vec<_>>(),
             "results": results,
         }))
     }

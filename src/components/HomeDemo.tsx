@@ -108,11 +108,11 @@ prompt: '“ทำเซิร์ฟแคลนเกม แยกห้อง�
 serverName: 'แคลนเมี้ยวไฟต์',
 categories: [
 {
-name: '',
+name: '「 ตารางทีม 」',
 channels: [{ name: 'ตารางซ้อม'}, { name: 'ผลแข่ง'}, { name: 'รับสมัครสมาชิก'}]
 },
 {
-name: '',
+name: '「 หาตี้ 」',
 channels: [{ name: 'หาตี้ LFG'}, { name: 'คุยกลยุทธ์'}, { name: 'คลิปไฮไลต์'}]
 },
 {
@@ -142,9 +142,9 @@ const SCENARIO_TABS: { id: DemoScenario; label: string}[] = [
 
 // ตัวอย่างจำลองแผงปุ่มที่สมาชิกเห็นจริงใน Discord กดแล้วมีผลตอบกลับทันที
 const PANEL_BUTTONS: { id: string; label: string; reply: string}[] = [
-{ id: 'ticket', label: '🎫 เปิดตั๋วสั่งซื้อ', reply: 'บอทเปิดห้องส่วนตัวให้ลูกค้าคนนั้นทันที ทีมงานเห็นเฉพาะห้องของตัวเอง'},
-{ id: 'verify', label: '✅ ยืนยันตัวตน', reply: 'สมาชิกได้ยศยืนยันตัวตนแล้ว เข้าห้องหลักของเซิร์ฟได้เลย'},
-{ id: 'role', label: '🎨 รับยศสีชมพู', reply: 'ชื่อสมาชิกเปลี่ยนเป็นสีชมพู กดซ้ำเพื่อถอดยศออกเองได้'}
+{ id: 'ticket', label: 'เปิดตั๋วสั่งซื้อ', reply: 'บอทเปิดห้องส่วนตัวให้ลูกค้าคนนั้นทันที ทีมงานเห็นเฉพาะห้องของตัวเอง'},
+{ id: 'verify', label: 'ยืนยันตัวตน', reply: 'สมาชิกได้ยศยืนยันตัวตนแล้ว เข้าห้องหลักของเซิร์ฟได้เลย'},
+{ id: 'role', label: 'รับยศสีชมพู', reply: 'ชื่อสมาชิกเปลี่ยนเป็นสีชมพู กดซ้ำเพื่อถอดยศออกเองได้'}
 ];
 
 const SHOP_ROWS: { name: string; price: string; note: string}[] = [
@@ -208,7 +208,7 @@ aria-live="polite"
 <>
 <button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-2xl">
 <span className="card-rarity-badge">{card.rarity}</span>
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-40 rounded-2xl shadow-2xl transition duration-700 ${revealing ? 'scale-110 blur-md brightness-150' : 'scale-100 blur-0'}`} />
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-32 sm:w-40 rounded-2xl shadow-2xl transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
 <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 border border-white/25 px-2 py-0.5 text-[10px] font-bold text-white"><ZoomIn className="w-3 h-3" />แตะขยาย</span>
 </button>
 <div className="text-base font-extrabold text-white">{card.name}</div>
@@ -219,7 +219,7 @@ aria-live="polite"
 </>
 ): (
 <>
-<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-40 rounded-2xl shadow-2xl" />
+<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-32 sm:w-40 rounded-2xl shadow-2xl" />
 <div className="text-base font-extrabold text-white">ซองยังไม่เปิด</div>
 <p className="text-xs text-zinc-300 leading-relaxed max-w-[280px]">
 การ์ดต้นฉบับ 24 แบบจากเมืองลอยฟ้า ท่าเรือเมฆ หอระฆังดาว และป่าแสงเหนือ
@@ -279,9 +279,9 @@ className="tactile-btn px-3.5 py-1.5 text-xs font-bold"
 
 <div key={template.id} className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-3 min-w-0">
 <div className="rounded-xl bg-rose-500/10 border border-rose-400/25 px-3 py-2 text-xs text-rose-100 leading-relaxed break-words">
-💬 {template.prompt}
+{template.prompt}
 </div>
-<div className="text-sm font-extrabold text-white truncate">🐱 {template.serverName}</div>
+<div className="flex items-center gap-2 text-sm font-extrabold text-white"><img src="/brand/meovv-avatar.svg" alt="" className="h-6 w-6 rounded-lg shrink-0" /><span className="truncate">{template.serverName}</span></div>
 <div className="space-y-2.5">
 {template.categories.map(cat => (
 <div key={cat.name} className="min-w-0">
@@ -319,7 +319,7 @@ className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-
 
 {scenario === 'panel' && (
 <div key="panel" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-3 min-w-0">
-<div className="text-sm font-extrabold text-white">📌 แผงบริการของร้าน</div>
+<div className="text-sm font-extrabold text-white">แผงบริการของร้าน</div>
 <p className="text-xs text-zinc-300 leading-relaxed">สมาชิกกดปุ่มเองได้เลย ไม่ต้องพิมพ์คำสั่ง ลองกดดูว่าบอทตอบอะไร</p>
 <div className="flex flex-wrap gap-2">
 {PANEL_BUTTONS.map(btn => (
@@ -338,7 +338,7 @@ className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-
 
 {scenario === 'shop' && (
 <div key="shop" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-2.5 min-w-0">
-<div className="text-sm font-extrabold text-white">🛒 ร้านขายยศประจำเซิร์ฟ</div>
+<div className="text-sm font-extrabold text-white">ร้านขายยศประจำเซิร์ฟ</div>
 {SHOP_ROWS.map(row => (
 <div key={row.name} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5">
 <div className="min-w-0">

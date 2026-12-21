@@ -151,7 +151,7 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
           </p>
         </div>
         <div className="flex items-center gap-2 text-[11px] font-bold text-emerald-200 border border-emerald-400/25 bg-emerald-400/10 rounded-full px-3 py-1.5">
-          <BadgeCheck className="w-3.5 h-3.5" /> ไม่ขอสิทธิ์ Administrator
+          <BadgeCheck className="w-3.5 h-3.5" /> ไม่ขอสิทธิ์ผู้ดูแลสูงสุด
         </div>
       </div>
 
@@ -207,14 +207,14 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
             <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
-              <HelpCircle className="w-4 h-4 text-sky-300" /> ถาม AI support ของร้าน
+              <HelpCircle className="w-4 h-4 text-sky-300" /> ถามผู้ช่วยตอบคำถามของร้าน
             </div>
             <div className="flex gap-2">
               <input
                 value={question} onChange={e => setQuestion(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') void askSupport(); }}
                 placeholder="เช่น จ่ายเงินช่องทางไหนได้บ้าง"
-                aria-label="คำถามถึง AI support"
+                aria-label="คำถามถึงผู้ช่วยตอบคำถามของร้าน"
                 className="flex-1 min-w-0 rounded-xl bg-black/30 border border-white/10 px-3 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-sky-400/50"
               />
               <button type="button" onClick={() => void askSupport()} disabled={asking}
@@ -228,16 +228,16 @@ export function GrowthHub({ onTryBuilder, onInviteBot, showToast }: {
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   {typeof support.confidence === 'number' && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-white/15 px-2 py-0.5">
-                      <Star className="w-3 h-3 text-amber-300" /> ความมั่นใจ {Math.round(support.confidence * 100)}%
+                      <Star className="w-3 h-3 text-amber-300" /> ตรงคำถาม {Math.round(support.confidence * 100)}%
                     </span>
                   )}
                   {support.handoff && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 text-amber-200 px-2 py-0.5">
-                      <ShieldCheck className="w-3 h-3" /> ไม่มั่นใจพอ ส่งต่อคนจริง
+                      <ShieldCheck className="w-3 h-3" /> ตอบเองไม่ชัวร์ ส่งต่อทีมงาน
                     </span>
                   )}
                   {(support.citations || []).map((c, i) => (
-                    <span key={i} className="text-zinc-500">แหล่ง: {c.title || c.sourceType || 'ฐานความรู้ร้าน'}</span>
+                    <span key={i} className="text-zinc-500">แหล่ง: {c.title || c.sourceType || 'ข้อมูลร้าน'}</span>
                   ))}
                 </div>
               </div>

@@ -49,7 +49,7 @@ async function StockPanel(customColor) {
                 const warranty = Number(p.warrantyDays || 0) > 0 ? ` · 🛡️ ประกัน ${p.warrantyDays} วัน` : '';
                 return `**${idx + 1}. ${p.title}**\n　\`฿${Number(p.price || 0).toLocaleString('th-TH')}\` · ${badge}${warranty}`;
             }).join('\n')
-            : 'ยังไม่มีสินค้าในสต็อก กรุณาเพิ่มผ่านหน้า Studio')
+            : 'ยังไม่มีสินค้าในสต็อก เพิ่มสินค้าที่หน้าเว็บร้านก่อน')
         .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งมอบอัตโนมัติ 24 ชม.` });
 
     const row = items.length ? new ActionRowBuilder().addComponents(

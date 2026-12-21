@@ -61,7 +61,8 @@ import { collectProofStats } from './lib/proofStats.js';
 import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
 import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
-import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
+import { cleanupOldUploads, collectReferencedUploadFilenames, restoreUploadCleanup } from './lib/uploadTrash.js';
+import { createRustShadow } from './lib/rustShadow.js';
 import {
   canViewSlip,
   migrateLegacySlips,
@@ -100,7 +101,11 @@ import {
   sessionFingerprint,
   summarizeAiQuotas,
   validateQuotaReset,
-  validateWalletAdjust
+  validateWalletAdjust,
+  encryptBackupSnapshot,
+  encryptedBackupFilename,
+  unwrapBackupSnapshot,
+  validateBackupPassword
 } from './lib/adminSafety.js';
 import QRCode from 'qrcode';
 import {
@@ -162,6 +167,10 @@ const reviewManager = createReviewManager(store.db, { ownerDiscordIds: String(pr
 const freeUsage = createFreeUsageStore(store.db, { salt: process.env.FREE_USAGE_SALT || process.env.SESSION_SECRET || '' });
 const checkoutTrust = createCheckoutTrust(store.db);
 const ledgerPromotion = createLedgerPromotion(store.db);
+const rustShadow = createRustShadow({
+  recordRun: run => ledgerPromotion.recordShadowRun(run),
+  recordCommerce: (result, opts) => ledgerPromotion.recordCommerceRun(result, opts)
+});
 const analytics = createAnalytics(store.db, { salt: process.env.SESSION_SECRET || '' });
 const aiAgent = createAiAgent({ router: aiRouter });
 const community = createCommunity();
@@ -295,7 +304,7 @@ function guardOrderLookup(req, res, rawRef, secret, sessionUserId) {
     if (decision.code === 'rate_limited') {
       res.status(429).json({ ok: false, error: decision.reason, retryAfterMs: decision.retryAfterMs || 0 });
     } else if (decision.code === 'secret_required') {
-      res.status(401).json({ ok: false, error: 'กรุณากรอกรหัสลับใบเสร็จ (receipt secret) เพื่อเช็กออเดอร์นี้' });
+      res.status(401).json({ ok: false, error: 'ใส่รหัสลับใบเสร็จก่อน ถึงจะเช็กออเดอร์นี้ได้' });
     } else if (decision.code === 'invalid_code') {
       res.status(400).json({ ok: false, error: decision.reason });
     } else {
@@ -344,15 +353,34 @@ function assertNotStoreBanned(discordUserId) {
   return null;
 }
 
+// ห้องแจ้งเตือนแอดมินต้องมีเองอัตโนมัติ: ใช้ห้องที่ตั้งไว้ก่อน
+// ไม่มีก็ให้บอทสร้าง/ใช้ห้องเดิมในเซิร์ฟที่ตั้งค่าไว้ ไม่รอแอดมินกรอกเอง
+async function resolveAdminAlertChannel() {
+  const cfgCh = String(store.sanitizeBotConfig(store.readBotConfigRaw())?.Channel_Order_Admin || '').replace(/[^0-9]/g, '');
+  if (isValidDiscordId(cfgCh)) return cfgCh;
+  try {
+    const row = store.db.prepare(
+      "SELECT guild_id, payment_log_channel_id FROM guild_settings WHERE payment_log_channel_id GLOB '[0-9]*' ORDER BY updated_at DESC LIMIT 1"
+    ).get();
+    if (isValidDiscordId(String(row?.payment_log_channel_id || ''))) return String(row.payment_log_channel_id);
+    const guildRow = row || store.db.prepare('SELECT guild_id FROM guild_settings ORDER BY updated_at DESC LIMIT 1').get();
+    if (guildRow?.guild_id && bot.runtime.running) {
+      const ensured = await bot.ensureAdminAlertChannel(guildRow.guild_id, 'sales-report').catch(() => null);
+      if (isValidDiscordId(String(ensured?.channelId || ''))) return String(ensured.channelId);
+    }
+  } catch {}
+  return '';
+}
+
 let lastLowStockAlertAt = 0;
 async function sendLowStockAlertIfNeeded(force = false) {
   const now = Date.now();
   if (!force && now - lastLowStockAlertAt < 6 * 60 * 60 * 1000) return { ok: true, skipped: true };
   const q = adminUpgrade.buildActionQueue(store, LOW_STOCK_THRESHOLD);
   if (!q.outOfStock && !q.lowStock) return { ok: true, skipped: true, outOfStock: 0, lowStock: 0 };
-  const announceCh = String(store.sanitizeBotConfig(store.readBotConfigRaw())?.Channel_Order_Admin || '').replace(/[^0-9]/g, '');
+  const announceCh = await resolveAdminAlertChannel();
   if (!isValidDiscordId(announceCh) || !bot.runtime.running) {
-    return { ok: false, error: 'ยังไม่ได้ตั้งห้องแจ้งเตือนแอดมิน หรือบอทออฟไลน์', queue: q };
+    return { ok: false, error: 'ตั้งห้องแจ้งเตือนแอดมินอัตโนมัติไม่สำเร็จ หรือบอทออฟไลน์', queue: q };
   }
   const lines = [
     ...q.outOfStockItems.map(i => `🔴 **หมดสต็อก:** ${i.title} (เหลือ 0)`),
@@ -492,9 +520,9 @@ async function sendDailySalesReportIfNeeded(force = false) {
     const bkkHour = new Date(Date.now() + 7 * 60 * 60 * 1000).getUTCHours();
     if (bkkHour < 8) return { ok: true, skipped: true };
   }
-  const announceCh = String(store.sanitizeBotConfig(store.readBotConfigRaw())?.Channel_Order_Admin || '').replace(/[^0-9]/g, '');
+  const announceCh = await resolveAdminAlertChannel();
   if (!isValidDiscordId(announceCh) || !bot.runtime.running) {
-    return { ok: false, error: 'ยังไม่ได้ตั้งห้องแจ้งเตือนแอดมิน หรือบอทออฟไลน์' };
+    return { ok: false, error: 'ตั้งห้องแจ้งเตือนแอดมินอัตโนมัติไม่สำเร็จ หรือบอทออฟไลน์' };
   }
   const orders = store.readWebOrders ? store.readWebOrders() : [];
   const summary = buildDailySalesSummary(orders, todayKey);
@@ -4114,19 +4142,32 @@ app.get('/api/admin/analytics', auth.requireAdmin, (_req, res) => {
 });
 
 app.get('/api/admin/backup-db', auth.requireAdmin, (_req, res) => {
-  const snap = store.exportBackupSnapshot();
-  adminUpgrade.setMetaValue('last_backup_at', new Date().toISOString());
-  res.setHeader('Content-Disposition', `attachment; filename="meovv-backup-${new Date().toISOString().slice(0, 10)}.json"`);
-  res.json(snap);
+  // ไม่แจกไฟล์สำรอง JSON เปล่าอีก ข้างในมีคีย์สต็อกจริง
+  res.status(400).json({ ok: false, error: 'ไฟล์สำรองต้องเข้ารหัสด้วยรหัสผ่านที่แอดมินตั้ง กรุณากดดาวน์โหลดไฟล์สำรองเข้ารหัสในหลังบ้าน' });
+});
+
+app.post('/api/admin/backup-db', auth.requireAdmin, (req, res) => {
+  const check = validateBackupPassword(req.body?.password, req.body?.confirmPassword);
+  if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
+  try {
+    const envelope = encryptBackupSnapshot(store.exportBackupSnapshot(), req.body.password);
+    adminUpgrade.setMetaValue('last_backup_at', new Date().toISOString());
+    auditFromReq(req, 'backup_db_encrypted', 'database', 'backup', 'ดาวน์โหลดไฟล์สำรองเข้ารหัส (ไม่บันทึกค่ารหัสผ่าน)');
+    res.setHeader('Content-Disposition', `attachment; filename="${encryptedBackupFilename()}"`);
+    return res.json(envelope);
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
 });
 
 app.post('/api/admin/restore-db', auth.requireAdmin, express.json({ limit: '15mb' }), (req, res) => {
   try {
-    const out = store.previewOrRestoreBackup(req.body?.snapshot, Boolean(req.body?.apply));
+    const unwrapped = unwrapBackupSnapshot(req.body?.snapshot, req.body?.password);
+    const out = store.previewOrRestoreBackup(unwrapped.snapshot, Boolean(req.body?.apply));
     if (out.applied) {
       auditFromReq(req, 'restore_db', 'database', 'backup', `กู้คืนข้อมูล: สินค้า ${out.summary.restoredStock}, คูปอง ${out.summary.restoredCoupons}, เซิร์ฟ ${out.summary.restoredGuilds}`);
     }
-    res.json({ ok: true, ...out });
+    res.json({ ok: true, ...out, encrypted: unwrapped.encrypted, legacy: unwrapped.legacy });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -4240,7 +4281,7 @@ app.post('/api/admin/orders/bulk-retry-decos', auth.requireAdmin, async (req, re
       const auto = await autoFulfillDecosOrder(order);
       if (auto.ok) {
         succeeded.push(order.ref);
-        bot.notifyWebOrder(auto.order, 'ส่งมอบกรอบโปรไฟล์อัตโนมัติ (Bulk Retry)');
+        bot.notifyWebOrder(auto.order, 'ส่งมอบกรอบโปรไฟล์ที่ค้างให้อัตโนมัติ');
         broadcastOrderUpdate(auto.order.ref);
       } else {
         failed.push({ ref: order.ref, error: auto.error });
@@ -4249,7 +4290,7 @@ app.post('/api/admin/orders/bulk-retry-decos', auth.requireAdmin, async (req, re
       failed.push({ ref: order.ref, error: err.message });
     }
   }
-  auditFromReq(req, 'bulk_retry_decos', 'order', 'bulk', `Retry DeCoS ${targets.length} รายการ: สำเร็จ ${succeeded.length}, ไม่สำเร็จ ${failed.length}`);
+  auditFromReq(req, 'bulk_retry_decos', 'order', 'bulk', `ลองส่งมอบกรอบที่ค้างซ้ำ ${targets.length} รายการ: สำเร็จ ${succeeded.length}, ไม่สำเร็จ ${failed.length}`);
   res.json({ ok: true, total: targets.length, succeeded, failed });
 });
 
@@ -4331,11 +4372,11 @@ function handleAiQuotaUpgrade(req, res) {
     if (String(req.body?.action || '') === 'reset') {
       return res.status(400).json({
         ok: false,
-        error: 'การรีเซ็ตโควตาแยกจากอัปเกรด กรุณาใช้ POST /api/admin/ai-quota/reset พร้อมพิมพ์ Guild ID ยืนยัน'
+        error: 'รีเซ็ตโควตาใช้ปุ่มรีเซ็ตแยกต่างหาก และต้องพิมพ์รหัสเซิร์ฟเวอร์ยืนยันก่อน'
       });
     }
     if (!/^\d{15,22}$/.test(guildId)) {
-      return res.status(400).json({ ok: false, error: 'กรุณาระบุ Guild ID ตัวเลข 15–22 หลัก' });
+      return res.status(400).json({ ok: false, error: 'กรุณาระบุ รหัสเซิร์ฟเวอร์ ตัวเลข 15–22 หลัก' });
     }
     const before = aiQuota.getQuota(guildId);
     const activated = planCode && planCode !== 'custom'
@@ -4364,7 +4405,7 @@ function handleAiQuotaUpgrade(req, res) {
 app.post('/api/admin/ai-quota', auth.requireAdmin, handleAiQuotaUpgrade);
 app.post('/api/admin/ai-quota/upgrade', auth.requireAdmin, handleAiQuotaUpgrade);
 
-// รีเซ็ตโควตา AI: แยก endpoint และต้องพิมพ์ Guild ID ยืนยันให้ตรง
+// รีเซ็ตโควตา AI: แยก endpoint และต้องพิมพ์ รหัสเซิร์ฟเวอร์ ยืนยันให้ตรง
 app.post('/api/admin/ai-quota/reset', auth.requireAdmin, (req, res) => {
   const check = validateQuotaReset(req.body || {});
   if (!check.ok) return res.status(400).json({ ok: false, error: check.error });
@@ -4388,9 +4429,18 @@ app.post('/api/admin/ai-quota/reset', auth.requireAdmin, (req, res) => {
 // ล้างรูปเก่า = ย้ายไปถังพักพร้อม manifest ไม่ลบถาวร เลิกทำย้ายกลับได้จริง
 app.post('/api/admin/uploads/cleanup', auth.requireAdmin, (_req, res) => {
   const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  const out = cleanupOldUploads({ uploadsDir: UPLOADS_DIR, trashDir: UPLOADS_TRASH_DIR, cutoffMs: cutoff });
+  // หลักฐานอ้างอิงต้องครบก่อนกวาด: snapshot สำรองครอบสินค้า คูปอง ออเดอร์
+  // ตั้งค่าเซิร์ฟ ร้านสาธารณะ คำขอเคลม และไฟล์ตั้งค่าบอทที่อ่านได้
+  const references = [store.exportBackupSnapshot()];
+  try { references.push(fs.readFileSync(path.join(BOT_DIR, 'config.json'), 'utf8')); } catch {}
+  const out = cleanupOldUploads({
+    uploadsDir: UPLOADS_DIR, trashDir: UPLOADS_TRASH_DIR, cutoffMs: cutoff,
+    references, evidenceComplete: true,
+    evidenceSources: ['backup-snapshot', 'bot-config']
+  });
+  if (!out.ok) return res.status(400).json(out);
   auditFromReq(_req, 'cleanup_uploads', 'storage', 'uploads', `ย้ายไฟล์อัปโหลดเก่ากว่า 30 วันไปถังพัก ${out.removed} ไฟล์ (batch ${out.batchId || '-'})`);
-  res.json({ ok: true, removed: out.removed, batchId: out.batchId });
+  res.json({ ok: true, removed: out.removed, batchId: out.batchId, referencedCount: out.referencedCount });
 });
 
 app.post('/api/admin/uploads/cleanup/:batchId/undo', auth.requireAdmin, (req, res) => {
@@ -4790,7 +4840,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
   const webhookUrl = String(req.body?.webhookUrl || '').trim();
   const match = webhookUrl.match(/^https:\/\/(?:ptb\.|canary\.)?discord\.com\/api\/webhooks\/(\d{15,22})\/([A-Za-z0-9._-]+)$/);
   if (!match) {
-    return res.status(400).json({ ok: false, error: 'กรุณาวางลิงก์ Discord Webhook ให้ถูกต้อง (https://discord.com/api/webhooks/...)' });
+    return res.status(400).json({ ok: false, error: 'ลิงก์แจ้งเตือน Discord ไม่ถูก ต้องขึ้นต้นด้วย https://discord.com/api/webhooks/' });
   }
   const safeWebhookUrl = `https://discord.com/api/webhooks/${match[1]}/${match[2]}`;
   const embeds = Array.isArray(req.body?.embeds) ? req.body.embeds : [];
@@ -4990,6 +5040,9 @@ async function startServer() {
     return next();
   };
 
+  // ไอคอนเก่าไม่มีไฟล์แล้ว เบราว์เซอร์เก่าขอมาตรง ๆ ให้ไปตัวใหม่แทน
+  app.get('/favicon.ico', (_req, res) => res.redirect(301, '/favicon.svg'));
+
   if (isProd) {
     app.use(express.static(distDir));
     app.use(fallback);
@@ -5068,6 +5121,41 @@ async function startServer() {
         }, { limit: 30 });
         await sendLowStockAlertIfNeeded(false);
         await sendDailySalesReportIfNeeded(false);
+        // ออเดอร์ทดสอบค้างหมดอายุคืนสต็อก/สิทธิ์คูปอง คูปองทดสอบปิดเอง
+        try { store.expireStalePendingOrders(); } catch {}
+        try { store.expireTestCoupons(); } catch {}
+        // Rust เทียบเงาจากยอดจริงต่อเนื่อง อ่านอย่างเดียว ปิดเป็นค่าเริ่มต้น
+        // เปิดด้วย MEOVV_RUST_SHADOW=1 + โทเคนในที่เก็บลับเท่านั้น
+        if (rustShadow.status().configured && Date.now() - (globalThis.__meovvRustShadowAt || 0) >= 60 * 60 * 1000) {
+          globalThis.__meovvRustShadowAt = Date.now();
+          try {
+            const rows = store.db.prepare(
+              'SELECT discord_user_id, balance_satang FROM wallet_accounts LIMIT 5000'
+            ).all();
+            const balances = {};
+            for (const r of rows) balances[r.discord_user_id] = Number(r.balance_satang || 0) / 100;
+            await rustShadow.compareBalances(balances, { source: 'wallet-accounts' });
+            const nowMs = Date.now();
+            const cases = store.readWebOrders().slice(0, 50).map(order => ({
+              domain: 'order_expire_gate',
+              ref: order.ref,
+              input: {
+                order_status: order.status,
+                paid_satang: Math.round(Number(order.paidAmount || 0) * 100),
+                has_slip_ref: Boolean(order.slipRef),
+                has_slip_image: Boolean(order.slipImageUrl),
+                created_at_ms: Date.parse(order.createdAt || '') || nowMs,
+                now_ms: nowMs,
+                ttl_ms: order.isTest ? 2 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000
+              },
+              observed: {
+                ok: order.status === 'cancelled',
+                status: order.status
+              }
+            }));
+            if (cases.length) await rustShadow.compareCommerce(cases);
+          } catch {}
+        }
       } catch {}
     }, 60_000);
   });

@@ -90,6 +90,41 @@ pub fn diff_verdict(verdict: &Verdict, observed: &Observed) -> Vec<FieldDiff> {
     diffs
 }
 
+/// สรุปผลเทียบแยกสาย อ่านอย่างเดียว ไม่ตัดสินเงิน
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DomainSummary {
+    pub domain: String,
+    pub total: usize,
+    pub matched: usize,
+    pub mismatched: usize,
+    pub zero_diff: bool,
+    pub risk_flags: Vec<String>,
+}
+
+pub fn summarize_by_domain(cases: &[(String, bool, Vec<String>)]) -> Vec<DomainSummary> {
+    let mut out: Vec<DomainSummary> = Vec::new();
+    for (domain, clean, flags) in cases {
+        let entry = match out.iter_mut().find(|e| &e.domain == domain) {
+            Some(e) => e,
+            None => {
+                out.push(DomainSummary {
+                    domain: domain.clone(), total: 0, matched: 0, mismatched: 0,
+                    zero_diff: true, risk_flags: Vec::new(),
+                });
+                out.last_mut().expect("just pushed")
+            }
+        };
+        entry.total += 1;
+        if *clean { entry.matched += 1; } else { entry.mismatched += 1; }
+        entry.zero_diff = entry.mismatched == 0;
+        for f in flags {
+            if !entry.risk_flags.contains(f) { entry.risk_flags.push(f.clone()); }
+        }
+    }
+    out.sort_by(|a, b| a.domain.cmp(&b.domain));
+    out
+}
+
 /// Discord ID 15–22 หลัก ตรง regex ที่ Node ใช้ทุกจุดตัดสินเงิน
 pub fn valid_discord_id(id: &str) -> bool {
     let id = id.trim();
@@ -968,6 +1003,20 @@ mod tests {
     use super::*;
 
     const USER: &str = "123456789012345678";
+
+    #[test]
+    fn summarize_by_domain_reports_zero_and_nonzero() {
+        let cases = vec![
+            ("coupon_claim".to_string(), true, vec![]),
+            ("coupon_claim".to_string(), false, vec!["risk".to_string()]),
+            ("stock_check".to_string(), true, vec![]),
+        ];
+        let out = summarize_by_domain(&cases);
+        assert_eq!(out.len(), 2);
+        assert!(!out[0].zero_diff);
+        assert_eq!(out[0].mismatched, 1);
+        assert!(out[1].zero_diff);
+    }
 
     #[test]
     fn wallet_adjust_matches_node_bounds() {

@@ -84,7 +84,7 @@ export const DiscordUserPicker: React.FC<DiscordUserPickerProps> = ({
         onChange(opt.id, opt);
       }
     } catch {
-      // keep silent fallback
+      // ค้นไม่สำเร็จก็เงียบไว้ ใช้รายชื่อเดิมต่อ
     }
   };
 

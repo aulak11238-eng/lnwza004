@@ -1,4 +1,4 @@
-# Meow Claw Cards — Activity + LiveOps (Season / Pass / Raid / UGC)
+# เกมการ์ดใน Discord — ซีซัน พาส เรด และของที่ผู้เล่นทำเอง
 
 เฟส 2 ตาม `docs/COMMERCE-OS-ROADMAP.md` — โค้ดรอบนี้:
 

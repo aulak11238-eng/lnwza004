@@ -264,10 +264,10 @@ export function MemberCardModal({
 
       // Stats grid
       const stats = [
-        { k: 'ARCADE XP', v: `${rankXp}` },
-        { k: 'CHECK-IN STREAK', v: `${streakDays} DAYS` },
-        { k: 'WALLET BALANCE', v: isGuest ? '-' : `฿${formatBaht(walletBalance)}` },
-        { k: 'ACTIVE COUPONS', v: `${activeCoupons}` }
+        { k: 'แต้มเกม', v: `${rankXp}` },
+        { k: 'เช็กอินติดกัน', v: `${streakDays} วัน` },
+        { k: 'ยอดกระเป๋า', v: isGuest ? '-' : `฿${formatBaht(walletBalance)}` },
+        { k: 'คูปองที่ใช้ได้', v: `${activeCoupons}` }
       ];
       stats.forEach((st, idx) => {
         const x = 72 + idx * 270;

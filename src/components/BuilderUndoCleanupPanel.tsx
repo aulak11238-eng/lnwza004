@@ -245,7 +245,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
       const archivedCount = data.result?.archived?.length || 0;
       const skippedCount = data.result?.skipped?.length || 0;
       onNotify(
-        `${mode === 'archive' ? `ย้ายเข้า Archive ${archivedCount}` : `ลบ ${deletedCount}`} รายการ${skippedCount ? ` (ข้าม ${skippedCount} เพื่อความปลอดภัย)` : ''}`,
+        `${mode === 'archive' ? `ซ่อนเก็บแล้ว ${archivedCount}` : `ลบ ${deletedCount}`} รายการ${skippedCount ? ` (ข้าม ${skippedCount} เพื่อความปลอดภัย)` : ''}`,
         'ok'
       );
       await loadLiveResources();
@@ -263,7 +263,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-sm sm:text-base font-semibold text-white">ตรวจสอบก่อนสร้าง &amp; ย้อนกลับอย่างปลอดภัย</h3>
-          <p className="text-xs text-zinc-400">ดู Diff ก่อน Deploy, ลบหรือซ่อนเก็บ (Archive) เฉพาะห้อง/ยศที่ไม่ชอบ พร้อมระบบป้องกันยศสำคัญ</p>
+          <p className="text-xs text-zinc-400">ดูก่อนสร้างจริงว่าจะเพิ่มอะไรบ้าง ลบหรือซ่อนเก็บเฉพาะห้อง/ยศที่ไม่ชอบ ยศสำคัญระบบไม่แตะให้</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -296,7 +296,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
           <div className="flex items-start gap-2.5 text-xs text-amber-100">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
             <div>
-              <strong>ยืนยันการ{pendingConfirm.mode === 'archive' ? 'ซ่อนเก็บ (Archive)' : 'ลบทิ้งถาวร'} {pendingConfirm.count} รายการ?</strong>
+              <strong>ยืนยันการ{pendingConfirm.mode === 'archive' ? 'ซ่อนเก็บ' : 'ลบทิ้งถาวร'} {pendingConfirm.count} รายการ?</strong>
               <p className="text-amber-200/80 mt-0.5">
                 {pendingConfirm.mode === 'archive'
                   ? 'ระบบจะย้ายห้องที่เลือกไปไว้ในหมวด 📦-archive และซ่อนจาก @everyone (กู้คืนได้)'
@@ -340,14 +340,14 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
             className="inline-flex items-center gap-2 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white transition cursor-pointer"
           >
             {diffLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
-            ตรวจสอบสิ่งที่จะสร้าง (Diff Preview)
+            ตรวจสิ่งที่จะสร้างก่อนกดจริง
           </button>
 
           {diff && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5">
                 <div className="font-semibold text-white flex items-center justify-between">
-                  <span>ยศ (Roles)</span>
+                  <span>ยศที่จะสร้าง</span>
                   <span className="text-emerald-300">+{diff.summary.createRolesCount} ใหม่</span>
                 </div>
                 {diff.toCreateRoles.length > 0 && (
@@ -364,7 +364,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
 
               <div className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-1.5">
                 <div className="font-semibold text-white flex items-center justify-between">
-                  <span>หมวดหมู่ (Categories)</span>
+                  <span>หมวดที่จะสร้าง</span>
                   <span className="text-emerald-300">+{diff.summary.createCatsCount} ใหม่</span>
                 </div>
                 {diff.toCreateCats.length > 0 && (
@@ -415,7 +415,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
           </div>
           {!historyLoading && history.length === 0 && (
             <div className="rounded-xl border border-white/5 bg-black/25 p-4 text-center text-xs text-zinc-400">
-              ยังไม่มีประวัติการ Deploy ในเซิร์ฟเวอร์นี้ (เมื่อกดสร้างครั้งถัดไป ระบบจะจดจำทุกห้องและยศไว้ให้ย้อนกลับได้)
+              ยังไม่มีประวัติการสร้างโครงในเซิร์ฟเวอร์นี้ (เมื่อกดสร้างครั้งถัดไป ระบบจะจดจำทุกห้องและยศไว้ให้ย้อนกลับได้)
             </div>
           )}
           <div className="space-y-3">
@@ -426,7 +426,7 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
                 <div key={entry.id} className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">Deploy #{entry.id}</span>
+                      <span className="font-semibold text-white">สร้างครั้งที่ #{entry.id}</span>
                       <span className="text-zinc-400">โดย {entry.actorTag}</span>
                       <span className="text-zinc-500">{new Date(entry.createdAt).toLocaleString('th-TH')}</span>
                     </div>

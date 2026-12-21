@@ -1,8 +1,8 @@
 // Luma Drift Cards — LiveOps ในบอท: Season / Battle Pass / Guild Raid / UGC Contest
-// ตรรกะทั้งหมดอยู่ใน lib/catActivity.js (ESM, pure, deterministic ไม่มีสุ่มขาย)
+// ตรรกะทั้งหมดอยู่ใน lib/catActivity.js (ESM, pure, ผลคงที่ทุกครั้ง ไม่มีสุ่มขาย)
 // ไฟล์นี้เป็นชั้น Discord + เก็บสถานะ LiveOps ใน bot/XM_DATA/cat_activity.json (สร้างตอนใช้ครั้งแรก)
 // รางวัลทุกชิ้น (เหรียญ/การ์ด/ฉายา/ตรา-เหรียญรางวัล battle pass/จบซีซัน/raid/UGC):
-// บันทึกเป็น pending ledger ก่อนปิดสถานะเคลมเสมอ แล้วมอบจริงผ่าน store การ์ด
+// บันทึกเป็น pending สมุดบัญชี ก่อนปิดสถานะเคลมเสมอ แล้วมอบจริงผ่าน store การ์ด
 // ตัวเดียวกันกับ CatCards (getSharedStore หรือ init({ catCardStore })) ด้วย
 // grantReward ที่ใช้ id รางวัลเป็นคีย์กันซ้ำใน transaction เดียว
 // มอบไม่สำเร็จ (store ปิด/พัง) = ค้าง pending ไว้ flush ใหม่ทุกคำสั่ง ไม่หาย
@@ -118,7 +118,7 @@ async function flushPendingRewards() {
     return { granted, stillPending: state.pendingRewards.filter(r => !r.granted).length };
 }
 
-// บันทึกรางวัลลง ledger ก่อนปิดสถานะเคลม/ปิดรอบเสมอ แล้ว flush ทันที
+// บันทึกรางวัลลง สมุดบัญชี ก่อนปิดสถานะเคลม/ปิดรอบเสมอ แล้ว flush ทันที
 // ตายหลังบันทึกแต่ก่อนปิดเคลม = เคลมใหม่ได้ id เดิม dedupe + grant กันซ้ำ
 // คืนแถวรางวัล (รวมแถวเดิมถ้า id ซ้ำ) ให้ผู้เรียกบอกผู้ใช้ได้ว่ามอบแล้วหรือค้าง
 async function recordRewards(rewards) {
@@ -187,17 +187,17 @@ const commands = [
         .addSubcommand(s => s.setName('claim').setDescription('เคลมรางวัล pass ทุกขั้นที่ถึงเลเวลแล้ว'))
         .addSubcommand(s => s.setName('checkin').setDescription('เช็กอินเควสประจำวัน รับ XP pass')),
     new SlashCommandBuilder().setName('cat_raid')
-        .setDescription('⚔️ Guild Raid ตีบอสประจำเซิร์ฟเวอร์แบบ async คนละเวลาได้')
+        .setDescription('⚔️ ตีบอสประจำเซิร์ฟเวอร์ ต่างคนต่างเวลาก็ช่วยกันได้')
         .addSubcommand(s => s.setName('status').setDescription('ดู HP บอสและอันดับผู้ร่วมตี'))
         .addSubcommand(s => s.setName('attack').setDescription('ตีบอสหนึ่งครั้ง (คูลดาวน์ 4 ชม. สูงสุด 3 ครั้ง/วัน)'))
-        .addSubcommand(s => s.setName('start').setDescription('[แอดมิน] เปิด raid บอสตัวใหม่ของเซิร์ฟเวอร์')
+        .addSubcommand(s => s.setName('start').setDescription('[แอดมิน] เปิดบอสตัวใหม่ของเซิร์ฟเวอร์')
             .addStringOption(o => o.setName('บอส').setDescription('เลือกบอส').setRequired(true)
                 .addChoices(
                     { name: '🐀 ราชาหนูท่อตลาดเช้า (HP 5000)', value: 'market_rat_king' },
                     { name: '🐦‍⬛ อีกายักษ์บนหลังคา (HP 8000)', value: 'rooftop_crow' },
                     { name: '🐟 ปลาดุกยักษ์ในคลอง (HP 12000)', value: 'canal_catfish' }
                 )))
-        .addSubcommand(s => s.setName('finalize').setDescription('[แอดมิน] ปิด raid และแจกรางวัลตามส่วนร่วม')),
+        .addSubcommand(s => s.setName('finalize').setDescription('[แอดมิน] ปิดรอบตีบอสและแจกรางวัลตามส่วนร่วม')),
     new SlashCommandBuilder().setName('cat_ugc')
         .setDescription('🎨 ประกวดการ์ดลูมาดริฟต์ต้นฉบับของผู้เล่น (แอดมินอนุมัติก่อนเผยแพร่)')
         .addSubcommand(s => s.setName('submit').setDescription('ส่งการ์ดต้นฉบับเข้าประกวด')
@@ -210,7 +210,7 @@ const commands = [
             .addStringOption(o => o.setName('รหัสผลงาน').setDescription('รหัสผลงานจาก /cat_ugc list').setRequired(true)))
         .addSubcommand(s => s.setName('start').setDescription('[แอดมิน] เปิดประกวดรอบใหม่ (ส่ง 7 วัน โหวตต่อ 7 วัน)')
             .addStringOption(o => o.setName('หัวข้อ').setDescription('หัวข้อประกวด เช่น แมวต้นฉบับในตลาดเช้า').setRequired(true)))
-        .addSubcommand(s => s.setName('pending').setDescription('[แอดมิน] ดูผลงานรอตรวจพร้อม flag เบื้องต้น'))
+        .addSubcommand(s => s.setName('pending').setDescription('[แอดมิน] ดูผลงานรอตรวจพร้อมเครื่องหมายเตือนเบื้องต้น'))
         .addSubcommand(s => s.setName('review').setDescription('[แอดมิน] อนุมัติ/ปฏิเสธผลงาน')
             .addStringOption(o => o.setName('รหัสผลงาน').setDescription('รหัสผลงาน').setRequired(true))
             .addBooleanOption(o => o.setName('อนุมัติ').setDescription('true = อนุมัติเผยแพร่, false = ปฏิเสธ').setRequired(true)))
@@ -315,12 +315,12 @@ async function handlePass(lib, interaction) {
 async function handleRaid(lib, interaction) {
     const sub = interaction.options.getSubcommand();
     const guildId = interaction.guildId;
-    if (!guildId) return reply(interaction, '⚔️ Guild Raid ใช้ในเซิร์ฟเวอร์เท่านั้น');
+    if (!guildId) return reply(interaction, '⚔️ ตีบอสใช้ในเซิร์ฟเวอร์เท่านั้น');
     const state = loadState();
     const raid = state.raids[guildId];
 
     if (sub === 'start') {
-        if (!isAdmin(interaction)) return reply(interaction, '⚔️ เฉพาะแอดมิน (Manage Server) เปิด raid ได้');
+        if (!isAdmin(interaction)) return reply(interaction, '⚔️ เฉพาะแอดมินที่มีสิทธิ์จัดการเซิร์ฟเวอร์ เปิดตีบอสได้');
         const check = lib.canStartRaid(raid ? [raid] : [], guildId);
         if (!check.ok) return reply(interaction, `⚔️ ${check.reason}`);
         const season = lib.getCurrentSeason();
@@ -335,7 +335,7 @@ async function handleRaid(lib, interaction) {
         return reply(interaction,
             `⚔️ เปิด raid แล้ว: **${created.raid.bossLabel}** HP ${created.raid.maxHp} · ปิด <t:${Math.floor(Date.parse(created.raid.endsAt) / 1000)}:R>\nสมาชิกใช้ /cat_raid attack ตีคนละเวลาได้เลย`);
     }
-    if (!raid) return reply(interaction, '⚔️ เซิร์ฟเวอร์นี้ยังไม่มี raid แอดมินเปิดด้วย /cat_raid start');
+    if (!raid) return reply(interaction, '⚔️ เซิร์ฟเวอร์นี้ยังไม่มีบอส แอดมินเปิดด้วย /cat_raid start');
 
     if (sub === 'status') {
         const s = lib.raidSummary(raid);
@@ -366,7 +366,7 @@ async function handleRaid(lib, interaction) {
             + (result.defeated ? '\n🏆 บอสพ่ายแล้ว! แอดมินใช้ /cat_raid finalize แจกรางวัลตามส่วนร่วม' : ''));
     }
     if (sub === 'finalize') {
-        if (!isAdmin(interaction)) return reply(interaction, '⚔️ เฉพาะแอดมินปิด raid ได้');
+        if (!isAdmin(interaction)) return reply(interaction, '⚔️ เฉพาะแอดมินปิดรอบตีบอสได้');
         const result = lib.finalizeRaid(raid);
         if (!result.ok) return reply(interaction, `⚔️ ${result.reason}`);
         const rows = await recordRewards(result.rewards.map(r => ({
@@ -497,8 +497,8 @@ async function Handle(interaction) {
         if (interaction.commandName === 'cat_raid') return await handleRaid(lib, interaction);
         if (interaction.commandName === 'cat_ugc') return await handleUgc(lib, interaction);
     } catch (err) {
-        console.error(`[CatActivity] ❌ ระบบ LiveOps ทำงานผิดพลาด (${interaction.commandName}): ${err.message}`);
-        const payload = { content: '🐾 ระบบซีซัน/pass/raid/ประกวดปิดชั่วคราว ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log นะ', ...EPHEMERAL };
+        console.error(`[CatActivity] ❌ ระบบซีซัน/ตีบอสทำงานผิดพลาด (${interaction.commandName}): ${err.message}`);
+        const payload = { content: '🐾 ระบบซีซัน พาส ตีบอส และประกวดปิดชั่วคราว ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจบันทึกข้อผิดพลาดนะ', ...EPHEMERAL };
         try {
             if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
             return await interaction.reply(payload);
@@ -510,6 +510,6 @@ async function Handle(interaction) {
 
 module.exports = {
     Handle, commands, init, unlockPremiumForUser, grantQuestXpForUser,
-    // เปิดให้เทสต์/coordinator ตรวจรางวัลค้างและสั่ง flush เองได้
+    // เปิดให้เทสต์/ตัวประสานงานหลัก ตรวจรางวัลค้างและสั่ง flush เองได้
     recordRewards, flushPendingRewards
 };

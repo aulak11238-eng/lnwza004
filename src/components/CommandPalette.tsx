@@ -234,12 +234,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   };
 
   const navItems = [
-    { id: 'store', label: t('ร้านค้า (Store)', 'Store'), icon: Store, run: () => { navigate('store'); onClose(); } },
-    { id: 'builder', label: t('จัดเซิร์ฟเวอร์ (Server Builder)', 'Server Builder'), icon: LayoutGrid, run: () => { navigate('builder'); onClose(); } },
-    { id: 'studio', label: t('แต่งการ์ด Embed (Card Studio)', 'Card Studio'), icon: Sparkles, run: () => { navigate('studio'); onClose(); } },
-    { id: 'bot', label: t('ตั้งค่าบอทเซิร์ฟเวอร์', 'Bot Dashboard'), icon: Sliders, run: () => { navigate('bot'); onClose(); } },
+    { id: 'store', label: t('ร้านค้า', 'Store'), icon: Store, run: () => { navigate('store'); onClose(); } },
+    { id: 'builder', label: t('จัดเซิร์ฟเวอร์', 'Server Builder'), icon: LayoutGrid, run: () => { navigate('builder'); onClose(); } },
+    { id: 'studio', label: t('แต่งการ์ดประกาศ', 'Card Studio'), icon: Sparkles, run: () => { navigate('studio'); onClose(); } },
+    { id: 'bot', label: t('ตั้งค่าบอทเซิร์ฟเวอร์', 'Bot Settings'), icon: Sliders, run: () => { navigate('bot'); onClose(); } },
     { id: 'ai', label: t('meovv AI แชทและสร้างรูป', 'meovv AI Chat & Image'), icon: Bot, run: () => { navigate('ai'); onClose(); } },
-    { id: 'status', label: t('สถานะระบบ (Status)', 'System Status'), icon: Activity, run: () => { navigate('status'); onClose(); } },
+    { id: 'status', label: t('สถานะระบบ', 'System Status'), icon: Activity, run: () => { navigate('status'); onClose(); } },
     ...(auth?.isAdmin ? [{ id: 'admin', label: t('หลังบ้านแอดมินร้าน', 'Owner Admin'), icon: Shield, run: () => { navigate('admin'); onClose(); } }] : []),
     { id: 'timeline', label: t('เช็กคิวงาน / การ์ดใบเสร็จ', 'Order Timeline & Receipt Card'), icon: Clock, run: () => setMode('timeline') },
     { id: 'xp', label: t('แลกแต้ม XP เป็นคูปองส่วนลด', 'Redeem XP for Coupons'), icon: Gift, run: () => setMode('xp') },

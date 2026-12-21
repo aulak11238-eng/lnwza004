@@ -90,8 +90,8 @@ export function StatusPage() {
 
       {loading && !status && (
         <div className="mt-5 space-y-3" role="status" aria-label="กำลังโหลดสถานะ">
-          <div className="h-20 rounded-3xl bg-white/[0.06] animate-pulse" />
-          <div className="h-40 rounded-3xl bg-white/[0.06] animate-pulse" />
+          <div className="h-20 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" />
+          <div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" />
         </div>
       )}
 

@@ -72,16 +72,16 @@ const commands = [
     new SlashCommandBuilder().setName('cat_daily')
         .setDescription('🪙 รับเหรียญแสงดาวฟรีประจำวันสำหรับเปิดซองการ์ดลูมาดริฟต์'),
     new SlashCommandBuilder().setName('cat_coins')
-        .setDescription('👛 เช็คเหรียญแสงดาว อัตราออกการ์ด และตัวนับการันตี (pity)'),
+        .setDescription('👛 เช็กเหรียญแสงดาว อัตราออกการ์ด และตัวนับการันตี'),
     new SlashCommandBuilder().setName('cat_collection')
         .setDescription('🗂️ ดูคอลเลกชันการ์ดลูมาดริฟต์และความคืบหน้าชุดการ์ด')
         .addUserOption(o => o.setName('สมาชิก').setDescription('ดูคอลเลกชันของสมาชิกคนอื่น (เว้นว่างเพื่อดูของตัวเอง)').setRequired(false)),
     new SlashCommandBuilder().setName('cat_wishlist')
-        .setDescription('💖 จัดการ wishlist การ์ดลูมาดริฟต์ที่อยากได้')
-        .addSubcommand(s => s.setName('list').setDescription('ดู wishlist ของตัวเอง'))
-        .addSubcommand(s => s.setName('add').setDescription('เพิ่มการ์ดเข้า wishlist')
+        .setDescription('💖 รายการการ์ดลูมาดริฟต์ที่อยากได้')
+        .addSubcommand(s => s.setName('list').setDescription('ดูรายการอยากได้ของตัวเอง'))
+        .addSubcommand(s => s.setName('add').setDescription('เพิ่มการ์ดเข้ารายการอยากได้')
             .addStringOption(o => o.setName('การ์ด').setDescription('ชื่อไทยหรือรหัสการ์ด เช่น มะลิ หรือ mali').setRequired(true)))
-        .addSubcommand(s => s.setName('remove').setDescription('เอาการ์ดออกจาก wishlist')
+        .addSubcommand(s => s.setName('remove').setDescription('เอาการ์ดออกจากรายการอยากได้')
             .addStringOption(o => o.setName('การ์ด').setDescription('ชื่อไทยหรือรหัสการ์ด').setRequired(true))),
     new SlashCommandBuilder().setName('cat_trade')
         .setDescription('🔄 เทรดการ์ดลูมาดริฟต์กับผู้เล่นอื่นแบบแลก 1 ต่อ 1 ยืนยันสองฝ่าย')
@@ -138,7 +138,7 @@ async function revealPack(interaction, lib, user, result, pullId, viaUpdate = fa
 function packEmbed(lib, user, result) {
     const best = rarityOf(lib, result.bestRarity);
     const lines = result.cards.map(c =>
-        `${cardLine(lib, c)}${c.isNew ? ' ✨ **ใบใหม่!**' : ''}${c.pityTriggered ? ' 🎯 **การันตี pity**' : ''}\n> ${c.flavor}${c.outfit ? `\n> ชุด: ${c.outfit}` : ''}`);
+        `${cardLine(lib, c)}${c.isNew ? ' ✨ **ใบใหม่!**' : ''}${c.pityTriggered ? ' 🎯 **การันตีออกใบดี**' : ''}\n> ${c.flavor}${c.outfit ? `\n> ชุด: ${c.outfit}` : ''}`);
     const embed = new EmbedBuilder()
         .setColor(best.color)
         .setTitle(`✨ เปิดซอง Luma Drift Cards — ดีที่สุด: ${best.emoji} ${best.label}`)
@@ -582,10 +582,10 @@ async function handleInteraction(interaction) {
                     const c = lib.CARD_BY_ID[id];
                     return `${cardLine(lib, c)} (\`${c.id}\`)${state.collection[id] ? ' ✅ มีแล้ว' : ''}`;
                 }).join('\n')
-                : 'wishlist ว่างอยู่ เพิ่มการ์ดที่อยากได้จากเมนู wishlist 💖';
+                : 'รายการอยากได้ยังว่าง เพิ่มการ์ดที่อยากได้จากเมนูรายการอยากได้ 💖';
             return interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0xec4899)
-                    .setTitle('💖 Wishlist การ์ดลูมาดริฟต์ของคุณ').setDescription(lines)],
+                    .setTitle('💖 การ์ดลูมาดริฟต์ที่อยากได้').setDescription(lines)],
                 ...EPHEMERAL
             });
         }
@@ -598,7 +598,7 @@ async function handleInteraction(interaction) {
         const outcome = (() => {
             const has = readPlayer(store, user.id).wishlist.includes(found.id);
             if ((sub === 'add' && has) || (sub === 'remove' && !has)) {
-                return { error: sub === 'add' ? 'การ์ดนี้อยู่ใน wishlist แล้ว' : 'การ์ดนี้ไม่ได้อยู่ใน wishlist' };
+                return { error: sub === 'add' ? 'การ์ดนี้อยู่ในรายการอยากได้แล้ว' : 'การ์ดนี้ไม่ได้อยู่ในรายการอยากได้' };
             }
             const result = store.toggleWishlist(user.id, found.id);
             if (!result.ok) return { error: `❌ ${result.reason}` };
@@ -701,7 +701,7 @@ async function handleInteraction(interaction) {
 }
 
 // ตัวห่อชั้นนอก: error ใด ๆ ในระบบการ์ด (โหลด lib ไม่ได้, store พังกลางทาง)
-// ต้องไม่ทำให้บอททั้งตัวหรือ handler ระบบอื่นพังตาม — log ชัด ๆ แล้วตอบผู้ใช้แบบ ephemeral
+// ต้องไม่ทำให้บอททั้งตัวหรือ handler ระบบอื่นพังตาม — log ชัด ๆ แล้วตอบผู้ใช้แบบ เห็นเฉพาะคนกด
 async function Handle(interaction) {
     const isCommand = interaction.isChatInputCommand() && COMMAND_NAMES.has(interaction.commandName);
     const isButton = interaction.isButton() && String(interaction.customId || '').startsWith('cc_');

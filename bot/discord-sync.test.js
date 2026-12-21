@@ -178,3 +178,30 @@ test('เติมเหรียญผ่านฟอร์มแล้วแ�
     assert.ok(text.includes(`เหรียญทดสอบของคุณในเซิร์ฟนี้: **${before + 250}**`),
         'แผงเดิมต้องโชว์ยอดใหม่ทันที');
 });
+
+// bot/index.js โหลดแยกไม่ได้ (ล็อกอินตอนโหลด) จึงตรวจสายไฟจากซอร์สตรง ๆ
+// กันจุดเรียกสำคัญหลุดหายตอนแก้รอบหน้า ตรรกะล้วนเทสต์ใน lib/discordSync.test.js
+test('สายไฟบอท: ห้องแจ้งเตือนตั้งเองทุกทางเข้า แผงร้านบันทึกทุกห้อง ซิงก์ทุกแผง', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    // ห้องแจ้งเตือนแอดมิน: เข้าเซิร์ฟเวอร์ เปิดเครื่อง ตั้งค่า ส่งแผงร้าน ยอดขายแรก
+    for (const marker of [
+        "ensureAdminAlertChannel(g, { reason: 'join' })",
+        "ensureAdminAlertChannel(g, { reason: 'ready' })",
+        "ensureAdminAlertChannel(guild, { reason: 'first-sale' })",
+        "ensureAdminAlertChannel(guild, { reason: 'shop-panel' })",
+        "msg.type === 'ensure_admin_alert_channel'",
+        'planAdminAlertChannel'
+    ]) assert.ok(src.includes(marker), marker);
+    // แผงร้าน: บันทึกเลขห้องทุกครั้งที่ส่ง และรีเฟรชวนทุกห้องในแผน
+    for (const marker of [
+        'recordRoleShopPanelChannel(guildId, channel.id, result.messageId)',
+        'planRoleShopPanelSync',
+        'refreshedCount: panels.length',
+        'panelChannelIds'
+    ]) assert.ok(src.includes(marker), marker);
+    // ชื่อซ้ำส่งให้เว็บพร้อมป้ายชื่อ ทั้ง inspect ปกติและตรวจสุขภาพ
+    assert.ok((src.match(/labelDuplicateChannels/g) || []).length >= 2);
+    assert.ok((src.match(/labelDuplicateRoles/g) || []).length >= 2);
+    // เก็บกวาดห้องซ้ำตรวจซ้ำก่อนลบ มีข้อความคนหรืออ่านไม่ครบห้ามลบ
+    assert.ok(src.includes('if (!proven || evidence.hasHumanMessage || !evidence.historyKnown) return keepRoom();'));
+});

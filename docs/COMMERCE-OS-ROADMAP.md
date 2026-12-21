@@ -1,6 +1,6 @@
-# meovvverse — Discord Commerce OS สำหรับไทย/SEA
+# meovvverse — ระบบขายใน Discord สำหรับไทยและเพื่อนบ้าน
 
-ทิศทาง: ไม่ลอก Whop หรือ Discord สหรัฐฯ เพราะ Premium Apps เปิดเฉพาะนักพัฒนา US/UK/EU และ Server Subscriptions เป็น US-only ช่องว่างคือระบบขายครบวงจรใน Discord สำหรับไทย/SEA ที่รับ PromptPay/TrueMoney และเข้าใจภาษาไทย
+ทิศทาง: ไม่ลอก Whop หรือ Discord สหรัฐฯ เพราะ Premium Apps เปิดเฉพาะนักพัฒนา US/UK/EU และ Server Subscriptions เป็น US-only ช่องว่างคือระบบขายใน Discord สำหรับไทย/SEA ที่จบในตัว ที่รับ PromptPay/TrueMoney และเข้าใจภาษาไทย
 
 ## ลำดับเฟสที่ทำได้จริง
 
@@ -21,7 +21,7 @@
 - Guild raid แบบ async เล่นไม่พร้อมกันได้, UGC contest ผลงานต้นฉบับมีอนุมัติ
 - เหรียญเกมแยกเงินจริง ถอนเงินจริงไม่ได้
 
-### เฟส 3 Creator OS
+### เฟส 3 เครื่องมือคนทำคอนเทนต์
 - เทมเพลตแฟนด้อมไทย T-pop/GL/BL แบบไม่ใช้ IP ไม่มีสิทธิ์ (เครื่องมือ/พื้นที่/ตัวละครต้นฉบับเท่านั้น)
 - Payout ไทยสำหรับครีเอเตอร์, Giveaway Compliance Kit (กติกา จับรางวัลตรวจซ้ำได้ ประกาศผล)
 

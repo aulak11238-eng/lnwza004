@@ -210,16 +210,18 @@ body {
     transform: scale(1.11) !important;
   }
 
-  /* แถบเมนูล่างบนมือถือ แบบกระจกโปร่ง */
+  /* แถบเมนูล่างบนมือถือ แบบกระจกโปร่ง
+     จอแคบสุด 320px ก็ต้องเห็นป้ายครบทุกช่องและแตะง่าย
+     เลยลดช่องไฟกับระยะขอบก่อน ไม่ตัดตัวหนังสือทิ้ง */
   .glass-dock {
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     padding: 5px;
     width: 100%;
     max-width: 28rem;
-    border-radius: 24px;
+    border-radius: 26px;
     background: rgba(18, 18, 24, 0.92);
     backdrop-filter: blur(28px) saturate(185%);
     -webkit-backdrop-filter: blur(28px) saturate(185%);
@@ -237,10 +239,11 @@ body {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    height: 48px;
+    height: 54px;
+    min-height: 52px;
     min-width: 0;
-    padding: 4px 2px;
-    border-radius: 18px;
+    padding: 5px 1px;
+    border-radius: 20px;
     color: #d4d4d8;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -262,13 +265,13 @@ body {
     box-shadow: 0 0 24px rgba(255, 255, 255, 0.32), 0 8px 20px rgba(0, 0, 0, 0.35);
   }
 
+  /* ป้ายเมนูล่างห้ามตัดด้วยจุดไข่ปลา คำยาวสุดคือ "จัดเซิร์ฟ"
+     ที่ขนาดนี้กว้างราว 37px ช่องแคบสุดบนจอ 320px ยังเหลือราว 45px */
   .dock-label {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
-    line-height: 1.15;
+    line-height: 1.2;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     max-width: 100%;
   }
 
@@ -276,19 +279,29 @@ body {
     transform: scale(0.96);
   }
 
-  /* จอแคบมาก ป้ายยังต้องอ่านออก ลดช่องไฟแทนการตัดตัวหนังสือ */
-  @media (max-width: 380px) {
+  /* มือถือทั่วไปถึงจอแคบมาก ลดช่องไฟก่อน ป้ายยังครบและช่องแตะยังสูงพอ */
+  @media (max-width: 430px) {
     .glass-dock {
       gap: 2px;
       padding: 4px;
+      border-radius: 24px;
     }
     .dock-pill {
-      height: 46px;
-      padding: 3px 1px;
-      border-radius: 15px;
+      height: 52px;
+      padding: 4px 1px;
+      border-radius: 18px;
     }
     .dock-label {
-      font-size: 9.5px;
+      font-size: 10.5px;
+    }
+  }
+
+  @media (max-width: 359px) {
+    .dock-label {
+      font-size: 10px;
+    }
+    .dock-pill {
+      padding: 4px 0;
     }
   }
 }
@@ -443,7 +456,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 /* หน้าแอดมินตัวหนังสือเล็กไปทั้งหน้า ขยับขึ้นหนึ่งขั้น ช่องกรอกสูงพอแตะบนมือถือ */
 .admin-page h2 { font-size: 15px; }
 .admin-page input:not([type="checkbox"]):not([type="radio"]),
-.admin-page select { min-height: 40px; }
+.admin-page select { min-height: 44px; }
 .admin-page input::placeholder,
 .admin-page textarea::placeholder { color: #71717a; }
 
@@ -522,4 +535,28 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
   font-weight: 800;
   color: #fff;
   white-space: nowrap;
+}
+
+/* ข้อความแจ้งเตือนลอยเข้ามาจากด้านบนบนมือถือ จะได้ไม่บังปุ่มชำระเงินด้านล่าง */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.toast-in {
+  animation: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ช่องเลือกห้อง/ยศบนมือถือ: สูงพอแตะ ตัวหนังสือไม่ล้นกรอบ */
+@media (max-width: 767px) {
+  select.glass-input {
+    min-height: 44px;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
 }

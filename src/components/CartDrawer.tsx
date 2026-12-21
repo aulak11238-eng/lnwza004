@@ -116,23 +116,23 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
     >
       <aside
         aria-label="ตะกร้าสินค้า"
-        className="glass-panel-elevated w-full max-w-md h-full flex flex-col p-6"
+        className="glass-panel-elevated w-full max-w-md h-full max-h-dvh flex flex-col p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6"
       >
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
-          <h2 className="text-base font-extrabold text-white">
+          <h2 className="text-base font-extrabold text-white min-w-0 break-words">
             ตะกร้าสินค้า ({cart.reduce((s, i) => s + i.qty, 0)})
           </h2>
           <button
             type="button"
             onClick={() => setCartDrawerOpen(false)}
             aria-label="ปิดตะกร้า"
-            className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+            className="btn-glass w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto py-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 space-y-3">
           {cart.length === 0 ? (
             <div className="text-center py-14 space-y-4">
               <div className="text-sm text-zinc-400">
@@ -146,7 +146,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                     navigate('store');
                   }
                 }}
-                className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                className="btn-glow-white min-h-[48px] px-5 py-2.5 rounded-full text-[13px] font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Store className="w-3.5 h-3.5" />
                 <span>ไปเลือกสินค้าหน้าร้าน</span>
@@ -156,17 +156,17 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
             cart.map(item => (
               <div
                 key={item.productId}
-                className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10"
+                className="flex items-center gap-2.5 sm:gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10"
               >
                 <img
                   src={resolveProductImage(item.productId, item.image, item.category)}
                   alt={item.title}
                   referrerPolicy="no-referrer"
-                  className="w-14 h-12 rounded-xl object-cover shrink-0 bg-zinc-950"
+                  className="w-12 h-12 sm:w-14 rounded-xl object-cover shrink-0 bg-zinc-950"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="text-xs font-bold text-white truncate">{item.title}</div>
-                  <div className="text-xs text-zinc-400 font-mono tabular-nums mt-0.5 flex items-center gap-2">
+                  <div className="text-[13px] font-bold text-white leading-snug break-words line-clamp-2">{item.title}</div>
+                  <div className="text-xs text-zinc-400 font-mono tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>฿{formatBaht(item.price)}</span>
                     {typeof item.maxQty === 'number' && (
                       <span className="text-[10px] text-amber-300/90 font-sans">
@@ -177,32 +177,32 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.productId, -1)}
                     aria-label="ลดจำนวน"
-                    className="btn-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+                    className="btn-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
                   >
-                    <Minus className="w-3 h-3" />
+                    <Minus className="w-4 h-4" />
                   </button>
-                  <span className="w-6 text-center text-xs font-mono tabular-nums text-white">{item.qty}</span>
+                  <span className="w-7 text-center text-[13px] font-mono tabular-nums text-white">{item.qty}</span>
                   <button
                     type="button"
                     disabled={typeof item.maxQty === 'number' && item.qty >= item.maxQty}
                     onClick={() => updateCartQty(item.productId, 1)}
                     aria-label="เพิ่มจำนวน"
-                    className="btn-glass w-7 h-7 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="btn-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
                     onClick={() => removeFromCart(item.productId)}
                     aria-label="ลบรายการ"
-                    className="w-7 h-7 rounded-full text-rose-400 hover:bg-rose-500/15 flex items-center justify-center cursor-pointer ml-1"
+                    className="w-9 h-9 rounded-full text-rose-400 hover:bg-rose-500/15 flex items-center justify-center cursor-pointer ml-0.5"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -226,7 +226,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                       <button
                         type="button"
                         onClick={() => applyCoupon(best.coupon.code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold hover:bg-emerald-500/25 cursor-pointer"
+                        className="inline-flex min-h-[36px] items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold hover:bg-emerald-500/25 cursor-pointer"
                       >
                         <Sparkles className="w-3 h-3" />
                         <span>ใช้ใบคุ้มสุด (-฿{formatBaht(best.evaluation.savings)})</span>
@@ -253,7 +253,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                                   : c.label
                           }
                           onClick={() => applyCoupon(c.code)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-colors ${
+                          className={`min-h-[36px] max-w-full px-3 py-1.5 rounded-2xl text-[11px] font-mono font-bold leading-snug break-words text-left transition-colors ${
                             evalInfo.dead
                               ? 'bg-white/[0.03] border border-white/10 text-zinc-500 line-through cursor-not-allowed'
                               : evalInfo.missingSpend > 0
@@ -278,21 +278,21 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
             })()}
 
             <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-0">
                 <Tag className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={couponInput}
                   onChange={e => setCouponInput(e.target.value)}
                   placeholder="โค้ดส่วนลด (ถ้ามี)"
-                  className="glass-input w-full rounded-full pl-9 pr-3 py-2 text-xs font-mono uppercase"
+                  className="glass-input w-full min-h-[44px] rounded-full pl-9 pr-3 py-2 text-base sm:text-xs font-mono uppercase"
                 />
               </div>
               <button
                 type="button"
                 disabled={validatingCoupon}
                 onClick={() => applyCoupon()}
-                className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="btn-glass min-h-[44px] px-4 py-2 rounded-full text-[13px] font-semibold cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
               >
                 {validatingCoupon ? 'ตรวจ...' : 'ใช้โค้ด'}
               </button>
@@ -304,7 +304,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                 <span className="font-mono tabular-nums">฿{formatBaht(subtotal)}</span>
               </div>
               {appliedCoupon && (
-                <div className="flex items-center justify-between gap-2 text-emerald-300">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-emerald-300">
                   <span>
                     ส่วนลด ({appliedCoupon.code})
                     {!couponUsable && (
@@ -317,7 +317,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                       type="button"
                       onClick={removeCoupon}
                       aria-label={`ถอดคูปอง ${appliedCoupon.code}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/15 text-zinc-200 text-[11px] font-semibold hover:bg-white/[0.12] cursor-pointer"
+                      className="inline-flex min-h-[36px] items-center gap-1 px-3 py-1 rounded-full bg-white/[0.06] border border-white/15 text-zinc-200 text-[11px] font-semibold hover:bg-white/[0.12] cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                       <span>ถอดคูปอง</span>
@@ -326,7 +326,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                 </div>
               )}
               {!appliedCoupon && discount > 0 && (
-                <div className="flex justify-between text-emerald-300">
+                <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-emerald-300">
                   <span>{`ส่วนลดจัดเซ็ตอัตโนมัติ (-${bundleSummary.discountPercent}%)`}</span>
                   <span className="font-mono tabular-nums">-฿{formatBaht(discount)}</span>
                 </div>
@@ -344,7 +344,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   removeCoupon();
                   clearCart();
                 }}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-medium cursor-pointer"
+                className="btn-glass min-h-[52px] px-3.5 sm:px-4 py-2.5 rounded-full text-[13px] font-medium cursor-pointer shrink-0"
               >
                 ล้างตะกร้า
               </button>
@@ -359,7 +359,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                     requestCartCheckout(chosenCode);
                   }
                 }}
-                className="btn-glow-white flex-1 py-2.5 px-4 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                className="btn-glow-white flex-1 min-w-0 min-h-[52px] py-2.5 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>ดำเนินการชำระเงิน</span>
                 <ArrowRight className="w-3.5 h-3.5" />

@@ -4,35 +4,35 @@
 
 สร้างไฟล์ใหม่ด้วย `node scripts/generate-luma-card-art.mjs` ทุกครั้งที่แก้โค้ดวาด เทสต์ `lib/lumaCardArt.test.js` เช็กว่าไฟล์นิ่งตรงกับโค้ดและทะเบียนนี้ครบทุกไฟล์
 
-| ไฟล์ | รหัส | ที่มา | ใบอนุญาต |
-| --- | --- | --- | --- |
-| `public/cards/luma/luma_prao.svg` | LD-001 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/luma_thian.svg` | LD-002 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/luma_nara.svg` | LD-003 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/luma_first_light.svg` | LD-004 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/luma_pink_sky.svg` | LD-005 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/port_wind.svg` | LD-006 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/port_maliwan.svg` | LD-007 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/port_kirin.svg` | LD-008 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/port_storm.svg` | LD-009 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/port_legend.svg` | LD-010 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/bell_arin.svg` | LD-011 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/bell_sai.svg` | LD-012 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/bell_echo.svg` | LD-013 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/bell_midnight.svg` | LD-014 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/aurora_pha.svg` | LD-015 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/aurora_nam.svg` | LD-016 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/aurora_river.svg` | LD-017 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/aurora_king.svg` | LD-018 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_summer.svg` | LD-019 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_sun.svg` | LD-020 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_rain.svg` | LD-021 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_rain_pink.svg` | LD-022 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_winter.svg` | LD-023 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/drift_newyear.svg` | LD-024 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/back.svg` | BACK | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/share.svg` | SHARE | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
-| `public/cards/luma/shop-banner.svg` | SHOP | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ |
+| ไฟล์ | รหัส | ที่มา | ใบอนุญาต | ใช้ตรงไหน |
+| --- | --- | --- | --- | --- |
+| `public/cards/luma/luma_prao.svg` | LD-001 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/luma_thian.svg` | LD-002 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/luma_nara.svg` | LD-003 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/luma_first_light.svg` | LD-004 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/luma_pink_sky.svg` | LD-005 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/port_wind.svg` | LD-006 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/port_maliwan.svg` | LD-007 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/port_kirin.svg` | LD-008 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/port_storm.svg` | LD-009 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/port_legend.svg` | LD-010 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/bell_arin.svg` | LD-011 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/bell_sai.svg` | LD-012 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/bell_echo.svg` | LD-013 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/bell_midnight.svg` | LD-014 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/aurora_pha.svg` | LD-015 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/aurora_nam.svg` | LD-016 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/aurora_river.svg` | LD-017 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/aurora_king.svg` | LD-018 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_summer.svg` | LD-019 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_sun.svg` | LD-020 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_rain.svg` | LD-021 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_rain_pink.svg` | LD-022 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_winter.svg` | LD-023 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/drift_newyear.svg` | LD-024 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
+| `public/cards/luma/back.svg` | BACK | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | หลังการ์ด หน้าเกมการ์ด หน้าแรก และแผง Discord |
+| `public/cards/luma/share.svg` | SHARE | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ภาพแชร์ลิงก์ (og:image ใน index.html) หน้าเกมการ์ด และแผง Discord |
+| `public/cards/luma/shop-banner.svg` | SHOP | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ภาพสินค้าชุดการ์ดในร้าน (lib/store.js) |
 
 ตัวอย่างต่างชาติที่ดูหลักการประกอบ Karuta เรื่องเลขพิมพ์และสภาพการ์ด Cardonomy เรื่องขอบสีอ่านระดับได้ทันที Gachord เรื่องจังหวะเฉลยตอนเปิดซองและการันตีโชว์ชัด เอาเฉพาะหลักการ ไม่คัดลอกภาพ ตัวละคร กรอบเฉพาะ หรือหน้าตาของใคร
 
@@ -42,7 +42,67 @@
 
 | ไฟล์ | รหัส | ที่มา | ใช้ตรงไหน | ขนาดไฟล์ |
 | --- | --- | --- | --- | --- |
-| `public/banner/home-mascot.svg` | MV-HOME-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×630 | ภาพหลักหน้าแรกและการ์ดแชร์ลิงก์ | 8,852 ไบต์ |
-| `public/banner/shop-mascot.svg` | MV-SHOP-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×400 | แบนเนอร์หัวหน้าร้านค้าและแผงร้านใน Discord | 9,917 ไบต์ |
+| `public/banner/home-mascot.svg` | MV-HOME-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×630 | ภาพปกหลักของเว็บ (src/utils/brand.ts) และ preload ใน index.html | 9,181 ไบต์ |
+| `public/banner/shop-mascot.svg` | MV-SHOP-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×400 | ยังไม่วางบนหน้าเว็บ มีแค่ตารางแปลงภาพใน lib/discordSync.js รอสายหลักวางจุดใช้ | 9,917 ไบต์ |
 
-ทั้งสองใบเป็นงานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ รอบนี้วางไฟล์ไว้ใน `public/banner/` พร้อมใช้ก่อน ยังไม่ได้ต่อเข้าโค้ดหน้าเว็บ ฝั่งเว็บเลือกจุดวางเองแล้วอ้างไฟล์สองใบนี้ได้เลย ถ้าจะเลิกใช้ก็ลบไฟล์กับแถวในทะเบียนนี้ ไม่มีจุดอื่นผูกอยู่
+ทั้งสองใบเป็นงานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ ใบหน้าแรกต่อเข้าเว็บแล้ว ส่วนใบร้านค้ายังรอวางจุดใช้จริง
+
+## ภาพแบรนด์ แบนเนอร์ และไอคอนที่ใช้บนเว็บ
+
+ชุดนี้เป็น SVG วาดเองทั้งหมด ไม่มีภาพออนไลน์หรือภาพสต็อกปน
+เทสต์ `lib/brandAssets.test.js` เช็กว่าไฟล์มีจริงและไม่มีจุดไหนกลับไปอ้างภาพไบนารีชุดเก่า
+
+| ไฟล์ | ที่มา | สิทธิ์ | ใช้ตรงไหน | ขนาดไฟล์ |
+| --- | --- | --- | --- | --- |
+| `public/brand/meovv-avatar.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | โลโก้ใน index.html หน้าแรก และค่าคงที่ BRAND_AVATAR_URL | 4,666 ไบต์ |
+| `public/brand/meovv-cover.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพปกเด่นในรายการ GIF ของร้าน (lib/assets.js) และตารางแปลงภาพ Discord | 9,721 ไบต์ |
+| `public/favicon.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ไอคอนแท็บเบราว์เซอร์ใน index.html และ manifest | 1,619 ไบต์ |
+| `public/banner/cosmos.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้า/แพ็กเกจเริ่มต้น การ์ดสตูดิโอ และแผงแอดมินบอท | 10,555 ไบต์ |
+| `public/banner/aurora.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้า แพ็กเกจ และการ์ดสตูดิโอ | 8,691 ไบต์ |
+| `public/banner/grid.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้าหมวดบริการ แพ็กเกจ และการ์ดสตูดิโอ | 8,056 ไบต์ |
+| `public/banner/nebula.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ตัวเลือกภาพในการ์ดสตูดิโอ และภาพสำรองฝั่ง Discord | 11,772 ไบต์ |
+| `public/banner/paw.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพแพ็กเกจและการ์ดสตูดิโอ | 7,584 ไบต์ |
+| `public/banner/glow.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ตัวเลือกภาพในการ์ดสตูดิโอ | 3,756 ไบต์ |
+
+แบนเนอร์หกใบข้างบนมีเส้นทาง `/banner/<ชื่อ>.png` ที่เซิร์ฟเวอร์วาด PNG ให้ตอนใช้งาน
+(`lib/banners.js`) สำหรับ Discord ที่แสดง SVG ใน embed ไม่ได้ ไม่ต้องเก็บไฟล์ PNG ไว้ใน repo
+
+## GIF แอนิเมชันที่โค้ดวาดเอง (ราก repo)
+
+สี่ไฟล์นี้สร้างจากโค้ดวาดใน `lib/gifs.js` (`ensureCuratedGifAssets`) ขนาด 360×120
+เซิร์ฟเวอร์เสิร์ฟที่ `/meovv-<ชื่อ>.gif` และร้านใช้เป็นตัวเลือกภาพปก
+ถ้าไฟล์หาย เซิร์ฟเวอร์วาดใหม่ให้เอง เป็นงานต้นฉบับของ meovvverse
+
+| ไฟล์ | ใช้ตรงไหน | ขนาดไฟล์ |
+| --- | --- | --- |
+| `meovv-cat.gif` | มาสคอตขยับตา ภาพปกเริ่มต้นของร้าน (lib/store.js) | 115,275 ไบต์ |
+| `meovv-aurora.gif` | ตัวเลือกภาพปกในร้าน | 137,589 ไบต์ |
+| `meovv-cyber.gif` | ตัวเลือกภาพปกในร้าน | 145,536 ไบต์ |
+| `meovv-vip.gif` | ตัวเลือกภาพปกในร้าน | 144,845 ไบต์ |
+
+## ภาพแรสเตอร์ของเจ้าของ (ใช้เฉพาะฝั่ง Discord)
+
+สองไฟล์นี้เป็นไฟล์ของเจ้าของเอง คัดลอกจาก `public/assets/aistudio/` เข้า `public/brand/`
+(แฮชตรงกันทุกไบต์กับต้นฉบับในโฟลเดอร์นั้น) สิทธิ์เป็นของเจ้าของร้าน
+หน้าเว็บไม่โหลดสองไฟล์นี้แล้ว ใช้ SVG ข้างบนแทน เหลือใช้เฉพาะ embed ใน Discord
+ที่ต้องการภาพแรสเตอร์ ผ่าน `bot/index.js` จุดเดียว
+
+| ไฟล์ | ที่มา | ใช้ตรงไหน | ขนาดไฟล์ |
+| --- | --- | --- | --- |
+| `public/brand/meovv-avatar.png` | ไฟล์เจ้าของ แมวขาว 1254×1254 | ภาพย่อ (thumbnail) ใน embed แผงร้าน Discord | 1,213,864 ไบต์ |
+| `public/brand/meovv-cover.gif` | ไฟล์เจ้าของ 476×356 9 เฟรม | ภาพแบนเนอร์ใน embed แผงร้าน Discord | 454,026 ไบต์ |
+
+ไฟล์ avatar ใหญ่เกินจำเป็นสำหรับภาพย่อ ถ้าจะลดน้ำหนัก ให้สายหลักย่อไฟล์นี้
+หรือชี้ embed ไปภาพ PNG ที่เซิร์ฟเวอร์วาดให้ (`/banner/paw.png`) แทน
+แต่อย่าลบไฟล์เจ้าของทิ้งโดยไม่ถาม
+
+## ไฟล์ส่วนตัวและไฟล์ที่ย้ายเก็บ
+
+- `public/assets/aistudio/` คือไฟล์ที่เจ้าของวางไว้เอง 16 ไฟล์ มีภาพหน้าจอปน
+  ไม่ได้ใช้บนเว็บ ถูกกันออกจาก `dist/` ใน `vite.config.ts` และกันออกจาก Git ใน `.gitignore`
+  ห้ามลบและห้ามเอาขึ้นเว็บ สองไฟล์ในนั้นคือต้นฉบับของภาพแรสเตอร์ข้างบน
+- ภาพที่ไม่มีใครใช้แล้วย้ายไปเก็บที่ `docs/archive-assets/` มีบันทึกที่มาใน
+  `docs/archive-assets/README.md` ได้แก่ภาพแพ็กเกจชุดแรก 3 ไฟล์
+  (สิทธิ์ไม่มีบันทึก ห้ามใช้จนกว่าเจ้าของยืนยัน) และ `favicon.ico` ชุดเก่าที่ซ้ำกันสองที่
+- ไอคอนเซิร์ฟเวอร์และรูปโปรไฟล์ Discord ที่เว็บแสดง ดึงจาก CDN ของ Discord ตามบัญชีผู้ใช้
+  ไม่ใช่แอสเซ็ตของร้าน จึงไม่อยู่ในทะเบียนนี้

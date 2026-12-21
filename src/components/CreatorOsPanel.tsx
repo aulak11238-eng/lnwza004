@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCheck, Copy, Gift, LayoutGrid, Lock, ShieldCheck, Wallet } from 'lucide-react';
 
-// Creator OS รอบสี่ ส่วน C — แผงเทมเพลตแฟนด้อมไทยต้นฉบับ (T-pop / GL / BL)
-// ห้องฝากผลงานอนุมัติ, payout ค้างจ่าย/อนุมัติ (ไม่โอนเงินจริงในระบบ)
-// และ Giveaway Compliance Kit (เช็กลิสต์เตือน ไม่ใช่คำปรึกษากฎหมาย)
+// แผงครีเอเตอร์แฟนด้อมไทยต้นฉบับ (T-pop / GL / BL)
+// ห้องฝากผลงานรอตรวจ ยอดค้างจ่ายรอทีมงานอนุมัติ (ไม่โอนเงินจริงในระบบ)
+// และชุดตรวจเงื่อนไขแจกรางวัล (เช็กลิสต์เตือน ไม่ใช่คำปรึกษากฎหมาย)
 // ตรรกะจริงอยู่ฝั่งเซิร์ฟเวอร์ lib/creatorOs.js ไฟล์นี้เรียก /api/creator-os/* เท่านั้น
 // การ mount: วาง <CreatorOsPanel loggedIn onRequireLogin showToast /> ในหน้าที่ต้องการ
 // (ยังไม่ผูกเข้าหน้าใหญ่เพื่อเลี่ยงชนงาน worker อื่น — ดู docs/CREATOR-OS.md)
@@ -222,11 +222,11 @@ export function CreatorOsPanel({
       <div className="space-y-1.5">
         <h2 className="text-lg sm:text-xl font-extrabold text-white inline-flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-rose-300" />
-          Creator OS สำหรับครีเอเตอร์แฟนด้อมไทย
+          เครื่องมือครีเอเตอร์แฟนด้อมไทย
         </h2>
         <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
           เทมเพลตต้นฉบับ T-pop / GL / BL ที่แต่งเองทั้งหมด ไม่มีชื่อหรือภาพศิลปิน/ค่าย
-          ฝากผลงานผ่านการอนุมัติก่อนเผยแพร่ ยอด payout เป็นยอดค้างจ่ายรอทีมงานอนุมัติ
+          ฝากผลงาน ทีมงานตรวจก่อนเผยแพร่ ยอดค้างจ่ายรอทีมงานอนุมัติก่อนโอน
           ไม่มีการโอนเงินจริงในระบบ และชุดตรวจเงื่อนไขแจกรางวัลเป็นเช็กลิสต์เตือน ไม่ใช่คำปรึกษากฎหมาย
         </p>
       </div>
@@ -430,7 +430,7 @@ export function CreatorOsPanel({
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono tabular-nums text-zinc-300">
                 <span>ค้างจ่ายรวม ฿{Number(transparency.openAmountThb || 0).toLocaleString('th-TH')} ({transparency.openCount} รายการ)</span>
                 <span className={transparency.overdueCount ? 'text-red-300' : 'text-emerald-300'}>
-                  เกิน SLA {transparency.overdueCount} รายการ
+                  ค้างเกินเวลาที่ตั้งไว้ {transparency.overdueCount} รายการ
                 </span>
                 <span>จ่ายยืนยันแล้ว 30 วัน ฿{Number(transparency.paidLast30dAmountThb || 0).toLocaleString('th-TH')}</span>
                 {transparency.zeroBacklog && <span className="text-emerald-300 font-bold">ไม่มีค้างจ่าย ✓</span>}
@@ -453,7 +453,7 @@ export function CreatorOsPanel({
                 ['พักยอดอยู่', payout.pendingHoldThb],
                 ['จองไว้ในคำขอเบิก', payout.reservedThb],
                 ['ยืนยันโอนภายนอกแล้ว', payout.paidManualThb],
-                ['หนี้ clawback ค้างหัก', payout.debtThb]
+                ['ยอดที่ต้องหักคืน', payout.debtThb]
               ].map(([label, value]) => (
                 <div key={String(label)} className="rounded-2xl bg-white/[0.035] border border-white/10 p-4">
                   <div className="text-base font-extrabold font-mono tabular-nums text-white">

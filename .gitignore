@@ -56,3 +56,13 @@ Thumbs.db
 *.swp
 bot/XM_DATA/cat_cards.json
 *.pre-sqlite.bak
+
+# --- Runtime data ที่หลุดจากรายการเดิม (เติม 2026-12-21) -----------------------
+# XM_DATA คือข้อมูลจริงทั้งก้อน: guild_settings.json, blueprint.json,
+# season_announce_state.json, private-claim-proofs/, upload-trash/ ฯลฯ
+# กันทั้งโฟลเดอร์แทนไล่ชื่อทีละไฟล์ เหลือ .gitkeep ไว้ตัวเดียว
+bot/XM_DATA/*
+!bot/XM_DATA/.gitkeep
+# ไฟล์สำรองฐานข้อมูลที่แอดมินดาวน์โหลด (เข้ารหัสแล้วก็ยังเป็นข้อมูลจริง)
+meovv-backup-*.encrypted.json
+*.bak

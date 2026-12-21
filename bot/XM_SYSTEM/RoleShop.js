@@ -271,7 +271,7 @@ async function grantGuildRoleOrder(interaction, item, settings) {
             embeds: [
                 new EmbedBuilder()
                     .setColor(0x22c55e)
-                    .setTitle('👑 ขายยศสำเร็จ (Role Shop)')
+                    .setTitle('👑 ขายยศสำเร็จ')
                     .setDescription(`ลูกค้า: <@${interaction.user.id}>\nแพ็กเกจ: **${item.title}** (<@&${role.id}>)\nราคา: \`${item.price}฿\`\nRef: \`${ref}\``)
                     .setTimestamp()
             ]

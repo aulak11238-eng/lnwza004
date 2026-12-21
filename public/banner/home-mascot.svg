@@ -23,8 +23,8 @@
 <rect x="282" y="278" width="52" height="8" rx="4" fill="#38bdf8"/>
 <circle cx="140" cy="348" r="17" fill="#f472b6" opacity=".9"/><circle cx="196" cy="348" r="17" fill="#a78bfa" opacity=".9"/><circle cx="252" cy="348" r="17" fill="#38bdf8" opacity=".9"/>
 <path d="M133 348 l6 6 10 -12 M189 348 l6 6 10 -12 M245 348 l6 6 10 -12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="118" y="398" width="330" height="20" rx="10" fill="#ffffff" opacity=".28"/>
-<rect x="118" y="434" width="238" height="20" rx="10" fill="#ffffff" opacity=".18"/>
+<text x="118" y="418" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="30" font-weight="700" fill="#f5f3ff">ร้าน · บอท · AI · เกมการ์ด</text>
+<text x="118" y="462" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="24" fill="#ddd6fe">กดปุ่มเดียว ระบบตั้งค่าให้เอง</text>
 <g transform="translate(880 300) scale(1.02)">
 <path d="M118 128 Q196 108 188 28 Q184 -18 142 -26" fill="none" stroke="#312e81" stroke-width="34" stroke-linecap="round"/>
 <path d="M118 128 Q196 108 188 28" fill="none" stroke="#6366f1" stroke-width="20" stroke-linecap="round" opacity=".55"/>
@@ -40,8 +40,7 @@
 <path d="M-108 -28 A108 108 0 0 1 108 -28" fill="none" stroke="#a5b4fc" stroke-width="3" opacity=".5"/>
 <ellipse cx="-62" cy="8" rx="20" ry="11" fill="#f9a8d4" opacity=".75"/>
 <ellipse cx="62" cy="8" rx="20" ry="11" fill="#f9a8d4" opacity=".75"/>
-<path d="M-66 -34 Q-46 -52 -26 -34" fill="none" stroke="#f5f3ff" stroke-width="8" stroke-linecap="round"/>
-<path d="M26 -34 Q46 -52 66 -34" fill="none" stroke="#f5f3ff" stroke-width="8" stroke-linecap="round"/>
+<ellipse cx="-46" cy="-36" rx="15" ry="19" fill="#f5f3ff"/><ellipse cx="46" cy="-36" rx="15" ry="19" fill="#f5f3ff"/><circle cx="-46" cy="-34" r="8" fill="#312e81"/><circle cx="46" cy="-34" r="8" fill="#312e81"/><circle cx="-49" cy="-39" r="3" fill="#ffffff"/><circle cx="43" cy="-39" r="3" fill="#ffffff"/>
 <path d="M-9 -8 Q0 -16 9 -8 Q0 2 -9 -8Z" fill="#fb7185"/>
 <path d="M0 -2 Q0 10 -14 12 M0 -2 Q0 10 14 12" fill="none" stroke="#f5f3ff" stroke-width="5" stroke-linecap="round"/>
 <path d="M-104 -2 L-58 4 M-100 20 L-58 14 M104 -2 L58 4 M100 20 L58 14" stroke="#c7d2fe" stroke-width="4" stroke-linecap="round" opacity=".8"/>

@@ -353,13 +353,13 @@ export function CheckoutModal({
     }
     const cleanExtraId = manualDiscordId.replace(/\s+/g, '').trim();
     if (cleanExtraId && !/^\d{15,22}$/.test(cleanExtraId)) {
-      showToast('Discord User ID ต้องเป็นตัวเลข 15–22 หลัก', 'warn');
+      showToast('รหัสบัญชี Discord ต้องเป็นตัวเลข 15–22 หลัก', 'warn');
       return;
     }
     if (!guildShopId && isGift) {
       const cleanGift = giftDiscordId.replace(/\s+/g, '').trim();
       if (!/^\d{15,22}$/.test(cleanGift)) {
-        showToast('กรุณากรอก Discord User ID ของผู้รับของขวัญ (15–22 หลัก)', 'warn');
+        showToast('กรอกรหัสบัญชี Discord ของผู้รับของขวัญ (ตัวเลข 15–22 หลัก)', 'warn');
         return;
       }
     }

@@ -728,7 +728,7 @@ export function CardStudioPage() {
   const handleCopyEmbedJson = async () => {
     try {
       await navigator.clipboard.writeText(jsonText);
-      showToast('คัดลอก Embed JSON แล้ว', 'success');
+      showToast('คัดลอกโค้ดการ์ดแล้ว วางใช้ต่อได้เลย', 'success');
     } catch {
       showToast('คัดลอกไม่สำเร็จ', 'warn');
     }
@@ -738,7 +738,7 @@ export function CardStudioPage() {
     if (sendMode === 'webhook') {
       const trimmedUrl = webhookUrl.trim();
       if (!trimmedUrl) {
-        showToast('กรุณาวางลิงก์ Discord Webhook ก่อนส่ง', 'warn');
+        showToast('วางลิงก์ Webhook ของ Discord ก่อนกดส่ง', 'warn');
         return;
       }
       if (!/^https:\/\/(?:ptb\.|canary\.)?discord\.com\/api\/webhooks\/\d{15,22}\/[A-Za-z0-9._-]+$/.test(trimmedUrl)) {
@@ -1353,7 +1353,7 @@ export function CardStudioPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-white flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-amber-300" />
-                    <span>ตั้งเวลาส่งประกาศอัตโนมัติ (Scheduled Embeds)</span>
+                    <span>ตั้งเวลาส่งประกาศล่วงหน้า</span>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
