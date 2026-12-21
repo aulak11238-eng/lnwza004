@@ -171,7 +171,7 @@ pub fn is_ticket_channel(name: &str, parent_id: Option<&str>, ticket_category_id
 /// ไม่ขอ: Administrator, ManageGuild, BanMembers, ManageWebhooks,
 /// ManageNicknames, AddReactions (โค้ดไม่ได้ใช้)
 /// ลำดับชื่อตรงกับ `BOT_INVITE_PERMISSION_BITS` ใน JS
-pub const BOT_INVITE_PERMISSIONS_LIST: [(&str, u64); 12] = [
+pub const BOT_INVITE_PERMISSIONS_LIST: [(&str, u64); 14] = [
     ("KickMembers", 1 << 1),
     ("ManageChannels", 1 << 4),
     ("ViewChannel", 1 << 10),
@@ -184,6 +184,8 @@ pub const BOT_INVITE_PERMISSIONS_LIST: [(&str, u64); 12] = [
     ("ChangeNickname", 1 << 26),
     ("ManageRoles", 1 << 28),
     ("ModerateMembers", 1 << 40),
+    ("ManageGuildExpressions", 1 << 30),
+    ("CreateGuildExpressions", 1 << 43),
 ];
 
 pub const BOT_INVITE_PERMISSIONS: u64 = {
@@ -329,8 +331,12 @@ mod tests {
         ] {
             assert!(bot_invite_permission_names().contains(&name), "ขาด {name}");
         }
+        assert!(bot_invite_permission_names().contains(&"ManageGuildExpressions"));
+        assert!(bot_invite_permission_names().contains(&"CreateGuildExpressions"));
+        assert_eq!(BOT_INVITE_PERMISSIONS & (1u64 << 30), 1u64 << 30);
+        assert_eq!(BOT_INVITE_PERMISSIONS & (1u64 << 43), 1u64 << 43);
         // ตัวเลขเดียวกับ BOT_INVITE_PERMISSIONS ใน JS
-        assert_eq!(BOT_INVITE_PERMISSIONS.to_string(), "1099847560210");
+        assert_eq!(BOT_INVITE_PERMISSIONS.to_string(), "9897014324242");
     }
 
     #[test]

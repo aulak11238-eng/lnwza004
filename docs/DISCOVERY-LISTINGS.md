@@ -30,12 +30,12 @@
 ### ลิงก์เชิญบอท (สิทธิ์ขั้นต่ำ ไม่ใช่ Administrator)
 
 ```
-https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&permissions=1099847560210&scope=bot%20applications.commands
+https://discord.com/oauth2/authorize?client_id=<DISCORD_CLIENT_ID>&permissions=9897014324242&scope=bot%20applications.commands
 ```
 
 - แทน `<DISCORD_CLIENT_ID>` ด้วย Application ID จริงจาก Discord Developer Portal ของเจ้าของแอป
   (เอกสารนี้ไม่ใส่เลขจริงไว้ เพื่อกันการคัดลอกไปใช้ผิดแอป)
-- `permissions=1099847560210` คือสิทธิ์ขั้นต่ำตามงานจริงในโค้ด (นิยามใน `lib/roleGuard.js`)
+- `permissions=9897014324242` คือสิทธิ์ขั้นต่ำตามงานจริงในโค้ด (นิยามใน `lib/roleGuard.js`)
   **ไม่ใช่ Administrator (`permissions=8`)** ห้ามเปลี่ยนเป็น 8 ตอนกรอกแบบฟอร์ม
 - สิทธิ์ที่ขอและเหตุผล (ใช้ตอบช่องอธิบายสิทธิ์ถ้าแพลตฟอร์มถาม):
 
@@ -204,7 +204,7 @@ The invite link requests only the permissions actually used — never Administra
 
 ### 5.2 ลิงก์และสิทธิ์
 
-- [ ] ลิงก์เชิญใช้ `permissions=1099847560210` และ `scope=bot%20applications.commands`
+- [ ] ลิงก์เชิญใช้ `permissions=9897014324242` และ `scope=bot%20applications.commands`
       (ไม่ใช่ Administrator) และแทน Application ID จริงแล้ว
 - [ ] ตรวจลิงก์เชิญในเซิร์ฟเวอร์ใช้งานที่ไม่มีบอทอยู่ เชิญเข้าได้และคำสั่งขึ้นครบ
 - [ ] ลิงก์เว็บไซต์ `/store` `/builder` `/ai` เปิดได้จริงจากภายนอก ไม่ติดหน้าเข้าสู่ระบบก่อนเห็นเนื้อหา

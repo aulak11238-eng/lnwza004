@@ -770,6 +770,7 @@ const SETUP_PERMISSION_FLAGS = [
     ['ManageMessages', PermissionFlagsBits.ManageMessages, 'จัดการข้อความ (Manage Messages)'],
     ['ModerateMembers', PermissionFlagsBits.ModerateMembers, 'ดูแลสมาชิก (Moderate Members)'],
     ['ManageGuildExpressions', PermissionFlagsBits.ManageGuildExpressions, 'จัดการอิโมจิ (Manage Expressions)'],
+    ['CreateGuildExpressions', PermissionFlagsBits.CreateGuildExpressions, 'สร้างการแสดงความรู้สึก (Create Expressions)'],
     ['Administrator', PermissionFlagsBits.Administrator, 'ผู้ดูแลสูงสุด (Administrator)']
 ];
 function botGuildPermissionState(guild, meOverride = null) {
@@ -790,7 +791,11 @@ function botGuildPermissionState(guild, meOverride = null) {
 // อัปโหลดไม่ได้ (ไม่มีสิทธิ์จัดการอิโมจิหรือช่องอิโมจิเต็ม) คืนค่าว่าง
 // ผู้เรียกตกไปอิโมจิธรรมดากับรูปย่อเคลื่อนไหวเดิม แผงยังใช้ได้ตามเดิม
 const ANIMATED_EMOJI_FILES = {
-    ticket: { name: 'meovv_ticket', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.gif' },
+    // ไฟล์ GIF ต้นฉบับของตั๋วใหญ่เกินเพดานอิโมจิ Discord 256 KiB
+    // ใช้ไฟล์ WebP เคลื่อนไหวต้นฉบับจาก Google ชุดเดียวกันแทน
+    // ขนาดเล็กกว่าเพดานและยังขยับ ไม่สร้างหรือแก้รูปเอง
+    ticket: { name: 'meovv_ticket', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.webp' },
+    sparkles: { name: 'meovv_sparkles', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif' },
     cat: { name: 'meovv_cat', url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif' }
 };
 async function ensureGuildAnimatedEmoji(guild, kind = 'ticket') {
@@ -806,19 +811,31 @@ async function ensureGuildAnimatedEmoji(guild, kind = 'ticket') {
         if (existing) return existing;
     }
     const state = await refreshBotPermissionState(guild).catch(() => null);
-    const canManage = Boolean(state?.me?.permissions?.has?.(
-        PermissionFlagsBits.ManageGuildExpressions));
-    if (!canManage || typeof guild.emojis.create !== 'function') return null;
+    // อัปโหลดอิโมจิใหม่ต้องมีสิทธิ์สร้างการแสดงความรู้สึก
+    // มีแค่จัดการอิโมจิ ช่องอิโมจิว่างก็อัปโหลดไม่ได้ตามที่กดจริงเจอ
+    const canCreate = Boolean(state?.me?.permissions?.has?.(
+        PermissionFlagsBits.CreateGuildExpressions));
+    if (!canCreate || typeof guild.emojis.create !== 'function') return null;
     try {
         const res = await fetch(def.url, { signal: AbortSignal.timeout(10000) });
         if (!res.ok) return null;
         const buffer = Buffer.from(await res.arrayBuffer());
         if (!buffer.length || buffer.length > 256 * 1024) return null;
-        return await guild.emojis.create({
+        const created = await guild.emojis.create({
             attachment: buffer,
             name: def.name,
             reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
         }).catch(() => null);
+        if (!created) return null;
+        if (!created.animated) {
+            // Discord รับไฟล์แต่เก็บเป็นภาพนิ่ง ปุ่มจะไม่ขยับ
+            // ลบเฉพาะอิโมจิที่บอทเพิ่งสร้างใบนี้ ไม่แตะอิโมจิเดิมของใคร
+            if (typeof created.delete === 'function') {
+                await created.delete('meovv อิโมจิที่อัปโหลดไม่เคลื่อนไหว').catch(() => null);
+            }
+            return null;
+        }
+        return created;
     } catch {
         return null;
     }
@@ -829,6 +846,9 @@ function guildAnimatedEmojiRef(guild, kind = 'ticket') {
     const found = [...guild.emojis.cache.values()]
         .find(e => e?.animated && String(e.name || '') === def.name);
     return found ? { id: found.id, name: found.name, animated: true } : null;
+}
+function animatedButtonEmoji(guild, kind, fallback) {
+    return guildAnimatedEmojiRef(guild, kind) || fallback;
 }
 function ticketOpenButton(guild, label = 'เปิดตั๋ว', style = ButtonStyle.Primary) {
     const animated = guildAnimatedEmojiRef(guild, 'ticket');
@@ -922,13 +942,17 @@ async function ensureBotCanUseRoom(room, botUserId) {
     }
     // สิทธิ์ที่ใช้ได้จริงในห้องนี้ครบแล้ว ไม่ต้องเติมสิทธิ์รายห้องเพิ่ม
     // ห้องสาธารณะที่บอทเห็นและโพสต์ได้อยู่แล้วจะไม่ถูกแตะสิทธิ์เลย
-    let effective = null;
-    try {
-        effective = typeof room.permissionsFor === 'function'
-            ? room.permissionsFor(botUserId) : null;
-    } catch {
-        effective = null;
-    }
+    const effectiveNow = () => {
+        try {
+            if (typeof room.permissionsFor !== 'function') return null;
+            // ส่งตัวสมาชิกบอทตรง ๆ แคชสมาชิกอาจยังไม่มีบอท
+            // ส่งแค่รหัสแล้วอ่านสิทธิ์ไม่ได้ เลยเคยสรุปผิดว่าใช้ห้องได้
+            return room.permissionsFor(room.guild?.members?.me || botUserId);
+        } catch {
+            return null;
+        }
+    };
+    let effective = effectiveNow();
     if (effective?.has && needed.every(([, flag]) => effective.has(flag))) {
         recordSetupRepairError(room, '');
         return { ok: true, errorTh: '' };
@@ -972,8 +996,14 @@ async function ensureBotCanUseRoom(room, botUserId) {
             ({ repaired, dropped } = await tryRepair(guildState));
         }
     }
-    const ok = repaired && !dropped.length;
-    const blockedTh = ok ? '' : blockedThFor(dropped);
+    // แก้สิทธิ์รายห้องแล้วต้องเห็นผลจริงในห้องนั้นก่อนบอกว่าผ่าน
+    // Discord ตอบแก้สำเร็จแต่สิทธิ์ที่ใช้ได้จริงยังขาด ให้บอกเจ้าของตรง ๆ
+    const after = effectiveNow();
+    const stillMissing = after?.has
+        ? needed.filter(([, flag]) => !after.has(flag)).map(([name]) => name)
+        : [];
+    const ok = repaired && !dropped.length && !stillMissing.length;
+    const blockedTh = ok ? '' : blockedThFor([...dropped, ...stillMissing]);
     recordSetupRepairError(room, blockedTh);
     return { ok, errorTh: blockedTh };
 }
@@ -1205,7 +1235,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                 const welcomePanel = await postOrUpdatePanelMessage(createdCh, botUserId, ['meovv_welcome_info', 'meovv_verify'], {
                     embeds: [currentPanelEmbed(welcomeText.title, welcomeText.description, bp.themeColor || 0xe12d84)],
                     components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('meovv_welcome_info').setLabel('วิธีเริ่มต้น').setEmoji('👋').setStyle(ButtonStyle.Primary)
+                        new ButtonBuilder().setCustomId('meovv_welcome_info').setLabel('วิธีเริ่มต้น').setEmoji(animatedButtonEmoji(guild, 'sparkles', '👋')).setStyle(ButtonStyle.Primary)
                     )]
                 }, { pin: true }).catch(() => null);
                 if (welcomePanel?.error) panelErrors.push(`แผงห้องต้อนรับในห้อง #${createdCh.name}: ${welcomePanel.error}`);
@@ -3618,7 +3648,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     embeds: [currentPanelEmbed(welcomeText.title, welcomeText.description)],
                     components: [new ActionRowBuilder().addComponents(
                         new ButtonBuilder().setCustomId('meovv_welcome_info')
-                            .setLabel('วิธีเริ่มต้น').setEmoji('👋').setStyle(ButtonStyle.Primary)
+                            .setLabel('วิธีเริ่มต้น').setEmoji(animatedButtonEmoji(guild, 'sparkles', '👋')).setStyle(ButtonStyle.Primary)
                     )]
                 };
             }
@@ -3628,7 +3658,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     components: [new ActionRowBuilder().addComponents(
                         new ButtonBuilder()
                             .setCustomId(context.memberRole ? `meovv_verify:${context.memberRole.id}` : 'meovv_verify')
-                            .setLabel('ยืนยันตัวตน').setEmoji('✅').setStyle(ButtonStyle.Success)
+                            .setLabel('ยืนยันตัวตน').setEmoji(animatedButtonEmoji(guild, 'sparkles', '✅')).setStyle(ButtonStyle.Success)
                     )]
                 };
             case 'ticket':
@@ -3642,7 +3672,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 return {
                     embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                     components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji('🐾').setStyle(ButtonStyle.Primary),
+                        new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
                         new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
                         new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
                     )]
@@ -3723,15 +3753,35 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const refreshed = [];
         const errors = [];
         let removedDuplicates = 0;
+        const botUserId = client.user?.id || '';
+        const localSettings = loadBotLocalSettings(guild.id);
+        const setupRoomIds = new Set(Object.values(localSettings.setupRoomIds || {}).map(String));
+        const panelRoomIds = new Set(Object.keys(localSettings.panelRegistry || {})
+            .map(key => String(key).split(':')[0]));
+        // ซ่อมสิทธิ์รายห้องเฉพาะห้องที่พิสูจน์ได้ว่าเป็นห้องระบบ
+        // ห้องส่วนตัวของคนอื่นบอทไม่เปิดสิทธิ์ให้ตัวเองเข้าไปอ่าน
+        const provenSystemRoom = room => Boolean(systemRoomKeyForChannel(room))
+            || setupRoomIds.has(String(room.id))
+            || panelRoomIds.has(String(room.id))
+            || roomHasBotOverwrite(room, botUserId);
+        const repairRoomAccess = async room => {
+            const parent = room.parentId
+                ? guild.channels.cache.get(room.parentId) : null;
+            if (parent?.permissionOverwrites?.edit) {
+                await ensureBotCanUseRoom(parent, botUserId).catch(() => null);
+            }
+            return ensureBotCanUseRoom(room, botUserId).catch(() => null);
+        };
         for (const room of roomsById.values()) {
+            // ห้องระบบและห้องซ้ำของระบบซ่อมสิทธิ์รายห้องก่อนอ่านประวัติ
+            // เดิมขั้นนี้ซ่อมเฉพาะห้องหลัก แผงเก่าในห้องอื่นเลยไม่รีเฟรช
+            if (provenSystemRoom(room)) await repairRoomAccess(room);
             const recent = await fetchRecentChannelMessages(room, 5).catch(() => null);
             if (!recent) {
                 // ห้องระบบหรือห้องหลักที่อ่านไม่ได้ต้องบอกเจ้าของ ไม่เงียบ
                 // แล้วสรุปว่ารีเฟรชครบ ห้องทั่วไปที่บอทไม่ได้เข้าไม่ต้องเตือน
-                const isSystemRoom = Boolean(systemRoomKeyForChannel(room))
-                    || /ห้องใช้งาน|ห้องทดสอบ/.test(String(room.name || ''))
-                    || Object.values(loadBotLocalSettings(guild.id).setupRoomIds || {})
-                        .map(String).includes(String(room.id));
+                const isSystemRoom = provenSystemRoom(room)
+                    || /ห้องใช้งาน|ห้องทดสอบ/.test(String(room.name || ''));
                 if (isSystemRoom) {
                     errors.push(`ห้อง #${room.name} บอทอ่านประวัติแชทไม่ได้ จึงตรวจแผงเก่าในห้องนี้ไม่ได้ เจ้าของเพิ่มสิทธิ์เห็นห้องและอ่านประวัติแชทให้บอทในห้องนี้ แล้วกดตั้งค่าทั้งหมดอีกครั้ง`);
                 }
@@ -3753,22 +3803,30 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             });
             for (const item of plan.refresh) {
                 try {
-                    let result;
-                    if (item.kind === 'roleshop') {
-                        const { safeItems } = await partitionRoleShopItems(
-                            guild, context.settings?.roleShopItems);
-                        result = await postOrUpdateRoleShopPanel(
-                            room, guild.id,
-                            { ...(context.settings || {}), roleShopItems: safeItems },
-                            { createIfMissing: false, returnResult: true }
-                        );
-                    } else {
+                    const refreshOnce = async () => {
+                        if (item.kind === 'roleshop') {
+                            const { safeItems } = await partitionRoleShopItems(
+                                guild, context.settings?.roleShopItems);
+                            return postOrUpdateRoleShopPanel(
+                                room, guild.id,
+                                { ...(context.settings || {}), roleShopItems: safeItems },
+                                { createIfMissing: false, returnResult: true }
+                            );
+                        }
                         const payload = await currentSystemPanelPayload(item.kind, guild, context);
-                        if (!payload) continue;
-                        result = await postOrUpdatePanelMessage(
+                        if (!payload) return null;
+                        return postOrUpdatePanelMessage(
                             room, client.user.id, item.markers, payload,
                             { createIfMissing: false }
                         );
+                    };
+                    let result = await refreshOnce();
+                    if (!result) continue;
+                    if (result?.error) {
+                        // แก้แผงพลาดเพราะสิทธิ์รายห้อง ซ่อมแล้วลองอีกครั้ง
+                        // แผงของบอทอยู่ในห้องนี้แล้ว จึงไม่ใช่ห้องส่วนตัวของคนอื่น
+                        const repair = await repairRoomAccess(room);
+                        if (repair?.ok) result = await refreshOnce();
                     }
                     if (result?.error) {
                         errors.push(`${item.labelTh}ในห้อง #${room.name}: ${result.error}`);
@@ -4078,10 +4136,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         for (const key of [...setupRepairErrors.keys()]) {
             if (key.startsWith(`${guild.id}:`)) setupRepairErrors.delete(key);
         }
-        const [freshBotState, , ticketEmoji] = await Promise.all([
+        const [freshBotState, , ticketEmoji, sparklesEmoji] = await Promise.all([
             refreshBotPermissionState(guild),
             guild.channels.fetch().catch(() => null),
-            ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null)
+            ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null),
+            ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null)
         ]);
         const me = freshBotState.me;
         // แยกประตูสิทธิ์ตามขั้น: ขาดสิทธิ์สร้างยศอย่างเดียวไม่ล้มทั้งงาน
@@ -4136,13 +4195,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 error: permissionDiag.fixTh.split('\n').find(line => line.includes('ลากยศบอท')) || permissionDiag.fixTh
             });
         }
-        // มีสิทธิ์จัดการอิโมจิแล้วแต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวไม่ได้
-        // ส่วนใหญ่ช่องอิโมจิของเซิร์ฟเวอร์เต็ม บอกเจ้าของตรง ๆ ไม่เงียบ
-        // ขาดสิทธิ์จัดการอิโมจิตัววินิจฉัยด้านบนบอกพร้อมปุ่มเติมสิทธิ์แล้ว
-        if (!ticketEmoji && freshBotState.has?.ManageGuildExpressions) {
+        // มีสิทธิ์สร้างแล้วแต่ยังอัปโหลดไม่ได้ บอกจำนวนช่องจริง
+        // ช่องว่างอยู่ห้ามสรุปว่าเต็ม ขาดสิทธิ์ตัววินิจฉัยด้านบนบอกแล้ว
+        if (!ticketEmoji && freshBotState.has?.CreateGuildExpressions) {
+            const animatedCount = [...(guild.emojis.cache?.values() || [])]
+                .filter(emoji => emoji?.animated).length;
+            const animatedLimit = Number(guild.maximumEmojis) || 50;
             errors.push({
                 labelTh: 'อิโมจิตั๋วเคลื่อนไหว',
-                error: 'บอทมีสิทธิ์จัดการอิโมจิแล้ว แต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวจาก Google Noto เข้าเซิร์ฟเวอร์ไม่ได้ ช่องอิโมจิของเซิร์ฟเวอร์อาจเต็ม เจ้าของลบอิโมจิที่ไม่ได้ใช้ในตั้งค่าเซิร์ฟเวอร์ > อิโมจิ แล้วกดตั้งค่าทั้งหมดอีกครั้ง ปุ่มเปิดตั๋วจะขยับทันที'
+                error: animatedCount >= animatedLimit
+                    ? `ช่องอิโมจิเคลื่อนไหวเต็มแล้ว ${animatedCount}/${animatedLimit} เจ้าของลบอิโมจิเคลื่อนไหวที่ไม่ได้ใช้ในตั้งค่าเซิร์ฟเวอร์ > อิโมจิ แล้วกดตั้งค่าทั้งหมดอีกครั้ง ปุ่มเปิดตั๋วจะขยับทันที`
+                    : `บอทมีสิทธิ์สร้างการแสดงความรู้สึกแล้ว แต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวจาก Google Noto ไม่ได้ ช่องอิโมจิเคลื่อนไหวยังว่าง ${animatedCount}/${animatedLimit} ไม่ได้เต็ม เจ้าของกดตั้งค่าทั้งหมดอีกครั้ง ถ้ายังไม่ได้ให้ตรวจว่ายศบอทมีสิทธิ์สร้างการแสดงความรู้สึกจริง`
             });
         }
         // ชื่อเก่าของห้อง/ยศระบบเปลี่ยนเป็นชื่อใช้งานจริงก่อนตั้งค่าต่อ
@@ -4306,7 +4369,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 ? onboardingApi.welcomePanelText({ guildName: guild.name, welcomeEnabled })
                 : { title: `👋 ยินดีต้อนรับสู่ ${guild.name}`.slice(0, 240), description: 'สมาชิกใหม่ไปห้องยืนยันตัวตน รับยศแล้วเข้าห้องอื่น ๆ ได้เลย' };
             const welcomeButtons = [
-                new ButtonBuilder().setCustomId('meovv_welcome_info').setLabel('วิธีเริ่มต้น').setEmoji('👋').setStyle(ButtonStyle.Primary)
+                new ButtonBuilder().setCustomId('meovv_welcome_info').setLabel('วิธีเริ่มต้น').setEmoji(animatedButtonEmoji(guild, 'sparkles', '👋')).setStyle(ButtonStyle.Primary)
             ];
             if (rooms.verify?.id) {
                 welcomeButtons.unshift(new ButtonBuilder()
@@ -4329,7 +4392,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         if (rooms.verify) await panelStep('แผงยืนยันตัวตน', () =>
             postPanelIfMissing(rooms.verify, 'meovv_verify', {
                 embeds: [currentPanelEmbed('🛡️ ยืนยันตัวตน', 'กดปุ่มเดียว รับยศสมาชิกและเข้าห้องต่าง ๆ ได้เลย')],
-                components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(memberRole ? `meovv_verify:${memberRole.id}` : 'meovv_verify').setLabel('ยืนยันตัวตน').setEmoji('✅').setStyle(ButtonStyle.Success))]
+                components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(memberRole ? `meovv_verify:${memberRole.id}` : 'meovv_verify').setLabel('ยืนยันตัวตน').setEmoji(animatedButtonEmoji(guild, 'sparkles', '✅')).setStyle(ButtonStyle.Success))]
             }, { pin: true }));
         if (rooms.shop) {
             await panelStep('แผงร้าน', async () => {
@@ -4346,7 +4409,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             postPanelIfMissing(rooms.cards, 'cc_open', {
                 embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                 components: [new ActionRowBuilder().addComponents(
-                    new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji('🐾').setStyle(ButtonStyle.Primary),
+                    new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
                     new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
                 )]
@@ -4445,7 +4508,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // ปุ่มเติมสิทธิ์: ลิงก์เชิญขอเฉพาะสิทธิ์ที่ต้องใช้ ไม่ขอผู้ดูแล
         // สูงสุด เลือกเซิร์ฟนี้ไว้ให้เลย เจ้าของกดอนุญาตแล้วกดตั้งค่าซ้ำ
         await roleGuardReady;
-        const invitePermissions = roleGuardApi?.BOT_INVITE_PERMISSIONS || '1100921302034';
+        const invitePermissions = roleGuardApi?.BOT_INVITE_PERMISSIONS || '9897014324242';
         const permissionFix = {
             missing: permissionDiag.missing,
             hierarchyBlocked: permissionDiag.hierarchyBlocked,
@@ -4534,10 +4597,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         components: [new ActionRowBuilder().addComponents(ticketOpenButton(interaction.guild))]
                     }, { pin: true });
                 } else if (roomDef.key === 'cards') {
+                    await ensureGuildAnimatedEmoji(interaction.guild, 'sparkles').catch(() => null);
                     panelResult = await postPanelIfMissing(room, 'cc_open', {
                         embeds: [currentPanelEmbed('🐾 การ์ดลูมาดริฟต์', 'กดปุ่มเปิดซอง รับเหรียญ และสะสมการ์ดต้นฉบับ')],
                         components: [new ActionRowBuilder().addComponents(
-                            new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji('🐾').setStyle(ButtonStyle.Primary),
+                            new ButtonBuilder().setCustomId('cc_open').setLabel('เปิดซอง').setEmoji(animatedButtonEmoji(interaction.guild, 'sparkles', '🐾')).setStyle(ButtonStyle.Primary),
                             new ButtonBuilder().setCustomId('cc_daily').setLabel('รับเหรียญวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
                             new ButtonBuilder().setCustomId('cc_coins').setLabel('เช็กเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary)
                         )]
@@ -4766,7 +4830,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             .setThumbnail(panelThumbnailUrl())],
                         components: [new ActionRowBuilder().addComponents(
                             new ButtonBuilder().setCustomId(`meovv_verify:${role.id}`)
-                                .setLabel('ยืนยันตัวตน').setEmoji('✅').setStyle(ButtonStyle.Success))]
+                                .setLabel('ยืนยันตัวตน').setEmoji(animatedButtonEmoji(interaction.guild, 'sparkles', '✅')).setStyle(ButtonStyle.Success))]
                     }, { pin: true });
                 }
             } catch (err) {

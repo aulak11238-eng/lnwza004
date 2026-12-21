@@ -1119,3 +1119,23 @@ test('สายไฟบอท: แบบร่างผูกห้องระ
     // สร้างห้องไม่ล้มทั้งห้องเพราะสิทธิ์รายห้อง ลองใหม่แบบเหลือจำเป็น
     assert.match(src, /createSetupChannel\(guild, \{/);
 });
+
+// อาการจริง 2.40.0: มีสิทธิ์จัดการอิโมจิแต่ไม่มีสร้าง ช่องว่าง 0/50
+// ก็อัปโหลดไม่ได้ และแผงเก่าในห้องซ้ำไม่รีเฟรชเพราะติดสิทธิ์รายห้อง
+test('สายไฟบอท: อิโมจิต้องมีสิทธิ์สร้าง ไฟล์ตั๋วไม่เกินเพดาน ซ่อมห้องก่อนรีเฟรชแผง', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.match(src, /CreateGuildExpressions/);
+    assert.match(src, /PermissionFlagsBits\.CreateGuildExpressions/);
+    assert.match(src, /9897014324242/);
+    // GIF ตั๋วต้นฉบับใหญ่เกิน 256 KiB ใช้ WebP เคลื่อนไหวต้นฉบับแทน
+    assert.match(src, /1f39f\/512\.webp/);
+    assert.doesNotMatch(src, /1f39f\/512\.gif/);
+    assert.match(src, /if \(!created\.animated\)/);
+    assert.match(src, /ช่องอิโมจิเคลื่อนไหวยังว่าง/);
+    // ห้องระบบและห้องซ้ำซ่อมสิทธิ์รายห้องก่อนอ่านประวัติและแก้แผง
+    assert.match(src, /provenSystemRoom\(room\)\) await repairRoomAccess\(room\)/);
+    assert.match(src, /const repair = await repairRoomAccess\(room\);/);
+    assert.match(src, /room\.permissionsFor\(room\.guild\?\.members\?\.me \|\| botUserId\)/);
+    // คู่มือใช้รูปหัวจากทะเบียนภาพแจกฟรีและรูปย่อเคลื่อนไหว Google Noto
+    assert.match(src, /bannerUrl: panelBannerUrl\(\),\s*thumbnailUrl: panelThumbnailUrl\(\)/);
+});
