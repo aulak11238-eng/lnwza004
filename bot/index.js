@@ -702,13 +702,43 @@ function takeSetupDuplicateReports(guildId) {
     return { kept, removed };
 }
 
+// ยศทุกใบที่บอทถืออยู่ รวมยศประจำตัวบอทที่ระบบสร้างให้ เผื่อแคช
+// สมาชิกยังไม่มีตัวบอท สิทธิ์ที่ยศเหล่านี้ได้รับอนุญาตในห้องใช้ได้จริง
+function botRoleIdsForRoom(room, botUserId) {
+    const guildId = String(room?.guildId || room?.guild?.id || '');
+    const ids = new Set();
+    const me = room?.guild?.members?.me || null;
+    for (const roleId of me?.roles?.cache?.keys?.() || []) ids.add(String(roleId));
+    for (const role of room?.guild?.roles?.cache?.values?.() || []) {
+        if (role?.managed && String(role.tags?.botId || '') === String(botUserId)) {
+            ids.add(String(role.id));
+        }
+    }
+    ids.delete(guildId);
+    return ids;
+}
+
+// สิทธิ์รายห้องที่ตัวบอทหรือยศบอทได้รับอนุญาต รวมกันครบตามที่ต้องใช้
+// ไหม การปิดสิทธิ์แยกของตัวบอทชนะทุกอย่าง ส่วนการอนุญาตของยศบอท
+// ชนะการปิดของ @everyone ตามกฎ Discord เดิมดูเฉพาะรายการของตัวบอท
+// ห้องที่ยศบอทอนุญาตครบเลยถูกสรุปว่าใช้ไม่ได้และต้องซ่อมทุกครั้ง
+function roomOverwritesAllowBot(room, botUserId, flags) {
+    const cache = room?.permissionOverwrites?.cache;
+    if (!cache?.get) return false;
+    const botEntry = cache.get(botUserId);
+    if (flags.some(flag => botEntry?.deny?.has(flag))) return false;
+    return flags.every(flag => botEntry?.allow?.has(flag)
+        || [...botRoleIdsForRoom(room, botUserId)]
+            .some(roleId => cache.get(roleId)?.allow?.has(flag)));
+}
+
 // บอทเห็นห้องนี้จริงไหม จากสิทธิ์ที่ใช้ได้จริงในห้องนั้น
 // ไม่รู้ให้คืน null จะได้ไม่ตัดสินห้องซ้ำจากข้อมูลที่ไม่มี
 function botCanSeeRoom(room, botUserId) {
     if (!room || !botUserId) return null;
     try {
         const effective = typeof room.permissionsFor === 'function'
-            ? room.permissionsFor(botUserId) : null;
+            ? room.permissionsFor(room.guild?.members?.me || botUserId) : null;
         if (effective?.has) {
             return Boolean(effective.has(PermissionFlagsBits.ViewChannel)
                 && effective.has(PermissionFlagsBits.ReadMessageHistory));
@@ -719,8 +749,11 @@ function botCanSeeRoom(room, botUserId) {
     const cache = room.permissionOverwrites?.cache;
     if (!cache) return null;
     const botEntry = cache.get(botUserId);
-    if (botEntry?.deny?.has(PermissionFlagsBits.ViewChannel)) return false;
-    if (botEntry?.allow?.has(PermissionFlagsBits.ViewChannel)) return true;
+    if (botEntry?.deny?.has(PermissionFlagsBits.ViewChannel)
+        || botEntry?.deny?.has(PermissionFlagsBits.ReadMessageHistory)) return false;
+    if (roomOverwritesAllowBot(room, botUserId, [PermissionFlagsBits.ViewChannel])) {
+        return true;
+    }
     const guildId = String(room.guildId || room.guild?.id || '');
     const everyone = guildId ? cache.get(guildId) : null;
     if (everyone?.deny?.has(PermissionFlagsBits.ViewChannel)) return false;
@@ -802,7 +835,8 @@ async function ensureGuildAnimatedEmoji(guild, kind = 'ticket') {
     const def = ANIMATED_EMOJI_FILES[kind];
     if (!guild?.emojis || !def) return null;
     const findExisting = () => [...(guild.emojis.cache?.values() || [])]
-        .find(e => e?.animated && String(e.name || '') === def.name) || null;
+        .find(e => e?.animated
+            && String(e.name || '').toLowerCase() === def.name) || null;
     let existing = findExisting();
     if (existing) return existing;
     if (guild.emojis.fetch) {
@@ -844,7 +878,7 @@ function guildAnimatedEmojiRef(guild, kind = 'ticket') {
     const def = ANIMATED_EMOJI_FILES[kind];
     if (!guild?.emojis?.cache || !def) return null;
     const found = [...guild.emojis.cache.values()]
-        .find(e => e?.animated && String(e.name || '') === def.name);
+        .find(e => e?.animated && String(e.name || '').toLowerCase() === def.name);
     return found ? { id: found.id, name: found.name, animated: true } : null;
 }
 function animatedButtonEmoji(guild, kind, fallback) {
@@ -935,13 +969,15 @@ async function ensureBotCanUseRoom(room, botUserId) {
         }
         return `ห้อง ${roomName} สิทธิ์รวมของบอทครบ แต่ Discord ไม่ให้บอทแก้สิทธิ์รายห้องนี้ ส่วนใหญ่เพราะยศบอทอยู่ต่ำกว่ายศที่คุมห้องนี้อยู่ เจ้าของเปิดตั้งค่าเซิร์ฟเวอร์ > ยศ ลากยศบอทขึ้นไปเหนือยศสมาชิก ลูกค้า และทีมงาน หรือเพิ่มสิทธิ์เห็นห้อง / ส่งข้อความ / อ่านประวัติแชท / ฝังการ์ดให้บอทในห้อง ${roomName} เอง แล้วกดตั้งค่าทั้งหมดอีกครั้ง ระบบใช้ห้องเดิมไม่สร้างซ้ำ`;
     };
-    if (!room?.permissionOverwrites?.edit || !botUserId) {
+    if (!botUserId) {
         const blockedTh = blockedThFor();
         recordSetupRepairError(room, blockedTh);
         return { ok: false, errorTh: blockedTh };
     }
     // สิทธิ์ที่ใช้ได้จริงในห้องนี้ครบแล้ว ไม่ต้องเติมสิทธิ์รายห้องเพิ่ม
     // ห้องสาธารณะที่บอทเห็นและโพสต์ได้อยู่แล้วจะไม่ถูกแตะสิทธิ์เลย
+    // เช็กว่าใช้ห้องได้ก่อนตัดสินว่าต้องซ่อม ห้องที่ใช้ได้อยู่แล้วไม่ต้อง
+    // พึ่งตัวแก้สิทธิ์รายห้องเลย เดิมห้องแบบนั้นก็ถูกตอบว่าติดสิทธิ์
     const effectiveNow = () => {
         try {
             if (typeof room.permissionsFor !== 'function') return null;
@@ -957,19 +993,23 @@ async function ensureBotCanUseRoom(room, botUserId) {
         recordSetupRepairError(room, '');
         return { ok: true, errorTh: '' };
     }
-    const current = room.permissionOverwrites.cache?.get(botUserId);
-    if (current && needed.every(([, flag]) => current.allow?.has(flag)
-        && !current.deny?.has(flag))) {
+    const current = room.permissionOverwrites?.cache?.get(botUserId);
+    if (roomOverwritesAllowBot(room, botUserId, needed.map(([, flag]) => flag))) {
         recordSetupRepairError(room, '');
         return { ok: true, errorTh: '' };
     }
     // ไม่มีข้อมูลสิทธิ์ที่ใช้ได้จริงและห้องไม่ได้ปิด @everyone ไว้
     // ถือว่าใช้ได้ ไม่ไปเติมสิทธิ์ทับห้องสาธารณะของเจ้าของโดยไม่จำเป็น
     const guildId = String(room.guildId || room.guild?.id || '');
-    const everyone = guildId ? room.permissionOverwrites.cache?.get(guildId) : null;
+    const everyone = guildId ? room.permissionOverwrites?.cache?.get(guildId) : null;
     if (!effective && !current && !everyone?.deny?.has(PermissionFlagsBits.ViewChannel)) {
         recordSetupRepairError(room, '');
         return { ok: true, errorTh: '' };
+    }
+    if (!room?.permissionOverwrites?.edit) {
+        const blockedTh = blockedThFor();
+        recordSetupRepairError(room, blockedTh);
+        return { ok: false, errorTh: blockedTh };
     }
     // ขอเฉพาะสิทธิ์ที่บอทมีจริงในเซิร์ฟนี้ ตัวที่บอทไม่มีปนไปตัวเดียว
     // Discord ปฏิเสธทั้งก้อน สิทธิ์หลักที่ขอได้เลยไม่ได้ไปด้วย
@@ -1067,6 +1107,12 @@ function wrapInteractionReplies(interaction, transform) {
 }
 
 async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
+    // เตรียมอิโมจิเคลื่อนไหวประจำเซิร์ฟเวอร์ก่อนวางแผงทุกใบ ทางนี้เดิม
+    // ไม่เคยเตรียมเลย แผงจากแบบร่างจึงได้ปุ่มนิ่งแม้เซิร์ฟเวอร์มีตัวขยับ
+    await Promise.all([
+        ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null),
+        ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null)
+    ]);
     const roleMap = new Map();
     const totalRoles = (bp.roles || []).length;
     const totalCats = (bp.cats || []).length;
@@ -1207,7 +1253,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                         .setImage(panelImageUrl('verify'))
                         .setThumbnail(panelThumbnailUrl())],
                     components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('meovv_verify').setLabel('✅ ยืนยันตัวตน').setStyle(ButtonStyle.Success)
+                        new ButtonBuilder().setCustomId('meovv_verify').setLabel('ยืนยันตัวตน').setEmoji(animatedButtonEmoji(guild, 'sparkles', '✅')).setStyle(ButtonStyle.Success)
                     )]
                 }, { pin: true }).catch(() => null);
                 if (verifyPanel?.error) panelErrors.push(`แผงยืนยันตัวตนในห้อง #${createdCh.name}: ${verifyPanel.error}`);
@@ -1221,7 +1267,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                         .setImage(ticketPanelImageUrl())
                         .setThumbnail(ticketPanelThumbnailUrl())],
                     components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('meovv_ticket_open:ติดต่อสอบถาม').setLabel('🎫 เปิด Ticket').setStyle(ButtonStyle.Primary)
+                        ticketOpenButton(guild, 'เปิด Ticket')
                     )]
                 }, { pin: true }).catch(() => null);
                 if (ticketPanel?.error) panelErrors.push(`แผงเปิดตั๋วในห้อง #${createdCh.name}: ${ticketPanel.error}`);
@@ -1751,18 +1797,23 @@ async function syncGuildInvites(guild) {
 }
 
 function buildClient(withMembersIntent = true) {
+    // ต้องมี intent อิโมจิประจำเซิร์ฟเวอร์ด้วย ไม่งั้นอิโมจิเคลื่อนไหว
+    // ที่อัปโหลดระหว่างบอทออนไลน์ (หรืออีกโปรเซสอัปโหลดให้) จะไม่เข้า
+    // แคชเลย ปุ่มแผงเลยตกไปอิโมจิยูนิโคดนิ่งทั้งที่เซิร์ฟเวอร์มีตัวขยับแล้ว
     const intents = withMembersIntent
         ? [
             GatewayIntentBits.Guilds,
             GatewayIntentBits.GuildMembers,
             GatewayIntentBits.GuildMessages,
             GatewayIntentBits.MessageContent,
-            GatewayIntentBits.GuildInvites
+            GatewayIntentBits.GuildInvites,
+            GatewayIntentBits.GuildEmojisAndStickers
         ]
         : [
             GatewayIntentBits.Guilds,
             GatewayIntentBits.GuildMessages,
-            GatewayIntentBits.GuildInvites
+            GatewayIntentBits.GuildInvites,
+            GatewayIntentBits.GuildEmojisAndStickers
         ];
 
     const client = new Client({ intents });
@@ -3580,6 +3631,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // แผงปัจจุบันของแต่ละชนิด ใช้รีเฟรชแผงเก่าในห้องระบบโดยแก้ข้อความ
     // เดิม รูปชัดจากทะเบียนภาพแจกฟรีทุกใบ ไม่สร้างรูปเอง
     async function currentSystemPanelPayload(kind, guild, context = {}) {
+        // แผงรีเฟรชต้องหยิบอิโมจิเคลื่อนไหวจากเซิร์ฟเวอร์จริงก่อนประกอบ
+        // ปุ่ม เดิมอ่านแคชอย่างเดียว แคชไม่มีตัวที่อัปโหลดไว้ (บอทเพิ่ง
+        // เริ่ม อีกโปรเซสอัปโหลด หรือเจ้าของอัปโหลดเอง) ปุ่มเลยนิ่งต่อ
+        // ทั้งที่แผงถูกตัดสินว่าเก่าเพราะปุ่มไม่ขยับและกำลังจะรีเฟรช
+        if (kind === 'ticket') {
+            await ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null);
+        } else if (kind === 'welcome' || kind === 'verify' || kind === 'cards') {
+            await ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null);
+        }
         const settings = context.settings || loadGuildSettings(guild.id);
         const ownerInteraction = {
             guild,
@@ -3817,7 +3877,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         if (!payload) return null;
                         return postOrUpdatePanelMessage(
                             room, client.user.id, item.markers, payload,
-                            { createIfMissing: false }
+                            // คู่มือปักหมุดไว้ รอบตั้งค่าหน้าจะได้หาเจอและ
+                            // ตรวจรูปหัวได้เสมอ ไม่จมหายไปกับแชทห้องทีมงาน
+                            { createIfMissing: false, pin: item.kind === 'guide' }
                         );
                     };
                     let result = await refreshOnce();
@@ -4436,7 +4498,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 thumbnailUrl: panelThumbnailUrl()
             });
             if (rooms.staff) await panelStep('คู่มือเริ่มต้น', () =>
-                postPanelIfMissing(rooms.staff, 'cp_interest:', guidePayload));
+                postPanelIfMissing(rooms.staff, 'cp_interest:', guidePayload, { pin: true }));
         }
         // สิทธิ์ห้อง/หมวดที่ซ่อมเองไม่ได้ รวมเข้าขั้นที่ยังทำไม่ได้
         // พร้อมชื่อห้องและทางแก้ ไม่ปล่อยให้ขั้นค้างเป็นตัวเลขลอย ๆ
@@ -5139,6 +5201,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     }
                 });
             }
+            await ensureGuildAnimatedEmoji(interaction.guild, 'ticket').catch(() => null);
             const ticketPanelResult = await postPanelIfMissing(interaction.channel, ['meovv_ticket_select', 'meovv_ticket_open'], {
                 embeds: [new EmbedBuilder()
                     .setColor(getGuildEmbedColor(interaction.guildId))
@@ -5158,6 +5221,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             description: o.description,
                             emoji: o.emoji
                         })))
+                ), new ActionRowBuilder().addComponents(
+                    ticketOpenButton(interaction.guild)
                 )]
             }, { pin: true });
             if (ticketPanelResult?.error) {
