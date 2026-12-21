@@ -783,7 +783,22 @@ async function applyGuildBranding(guild, settings = {}) {
     return result;
 }
 
-const token = (process.env.DISCORD_BOT_TOKEN || '').trim() || (config.TokenBot && !String(config.TokenBot).includes('ใส่โทเคน') ? String(config.TokenBot).trim() : '');
+// กุญแจสองแหล่ง: ที่เก็บลับของเซิร์ฟเวอร์มาก่อน ไฟล์ตั้งค่าเดิมเป็นตัวสำรอง
+// ล้างเครื่องหมายคำพูด คำนำหน้า และช่องว่างที่ติดมาตอนวางค่า ไม่งั้นกุญแจ
+// ที่ถูกจริงก็ล็อกอินไม่ได้ ตัวหลักใช้ไม่ได้และตัวสำรองเป็นคนละค่า จะลอง
+// ตัวสำรองให้ครั้งเดียวก่อนยอมแพ้ ไม่ตายเงียบทั้งที่ยังมีกุญแจที่ใช้ได้
+function cleanTokenValue(raw) {
+    let value = String(raw || '').trim();
+    if (!value || value.includes('ใส่โทเคน')) return '';
+    value = value.replace(/^["']+|["']+$/g, '').trim();
+    value = value.replace(/^bot\s+/i, '').trim();
+    return value.replace(/\s+/g, '');
+}
+const tokenCandidates = [
+    cleanTokenValue(process.env.DISCORD_BOT_TOKEN),
+    cleanTokenValue(config.TokenBot)
+].filter((value, index, list) => value && list.indexOf(value) === index);
+let token = tokenCandidates[0] || '';
 if (!token) {
     console.error('ไม่พบ DISCORD_BOT_TOKEN — กรุณาตั้งค่าใน Secrets / .env ก่อนเริ่มบอท');
     process.exit(1);
@@ -4895,25 +4910,48 @@ async function reportLoginFailure(err, client) {
     setTimeout(() => process.exit(classified.fatal ? 2 : 1), 300);
 }
 
-(async () => {
+async function classifyLoginError(err) {
+    try {
+        const mod = await import('../lib/botLogin.js');
+        return mod.classifyBotLoginError(err);
+    } catch {
+        return { kind: 'unknown', fatal: false, messageTh: '' };
+    }
+}
+
+async function tryLoginOnce() {
     let client = buildClient(true);
     try {
         await loginWithTimeout(client);
+        return { client };
     } catch (err) {
-        if (String(err?.message || '').toLowerCase().includes('disallowed intents')) {
-            console.warn('⚠️ สวิตช์สิทธิ์อ่านสมาชิก/ข้อความยังไม่เปิดใน Discord Portal — สลับเป็นโหมดพื้นฐาน ปุ่มและคำสั่งใช้ได้ก่อน...');
-            try { await client.destroy(); } catch {}
-            client = buildClient(false);
-            try {
-                await loginWithTimeout(client);
-                // เชื่อมติดโหมดพื้นฐานแล้ว บอกโฮสต์ว่ายังขาดสวิตช์อะไร
-                // สถานะออนไลน์แต่แอดมินเห็นว่าต้องเปิดอะไรเพิ่ม
-                console.warn('เชื่อมต่อโหมดพื้นฐานสำเร็จ เปิดสวิตช์ Server Members กับ Message Content ใน Discord Developer Portal แล้วกดลองเชื่อมใหม่เพื่อใช้ครบทุกอย่าง');
-            } catch (retryErr) {
-                await reportLoginFailure(retryErr, client);
-            }
-        } else {
-            await reportLoginFailure(err, client);
+        const classified = await classifyLoginError(err);
+        if (classified.kind !== 'intents') return { client, err, classified };
+        console.warn('⚠️ สวิตช์สิทธิ์อ่านสมาชิก/ข้อความยังไม่เปิดใน Discord Developer Portal — สลับเป็นโหมดพื้นฐาน ปุ่มและคำสั่งใช้ได้ก่อน...');
+        try { await client.destroy(); } catch {}
+        client = buildClient(false);
+        try {
+            await loginWithTimeout(client);
+            console.warn('เชื่อมต่อโหมดพื้นฐานสำเร็จ เปิดสวิตช์ Server Members กับ Message Content ใน Discord Developer Portal แล้วกดลองเชื่อมใหม่เพื่อใช้ครบทุกอย่าง');
+            return { client };
+        } catch (retryErr) {
+            return { client, err: retryErr, classified: await classifyLoginError(retryErr) };
         }
+    }
+}
+
+(async () => {
+    for (let index = 0; index < tokenCandidates.length; index += 1) {
+        token = tokenCandidates[index];
+        const result = await tryLoginOnce();
+        if (!result.err) return;
+        const hasFallback = index + 1 < tokenCandidates.length;
+        if (result.classified?.kind === 'token' && hasFallback) {
+            console.warn('กุญแจตัวหลักใช้ไม่ได้ ลองกุญแจสำรองจากไฟล์ตั้งค่าเดิมให้ครั้งเดียว ถ้าติดให้ย้ายค่านั้นไปไว้ในที่เก็บลับแทน');
+            try { await result.client?.destroy(); } catch {}
+            continue;
+        }
+        await reportLoginFailure(result.err, result.client);
+        return;
     }
 })();

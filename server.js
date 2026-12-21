@@ -621,9 +621,11 @@ function computeRealHealthChecks() {
 function currentPublicStatus() {
   let dbOk = false;
   try { store.db.prepare('SELECT 1').get(); dbOk = true; } catch {}
+  const botStatusNow = bot.getBotStatus();
   const base = buildPublicStatus({
     dbOk,
-    botRunning: bot.getBotStatus().online,
+    botRunning: botStatusNow.online,
+    botNoteTh: botStatusNow.messageTh,
     aiConfigured: aiRouter.getStatus().configured,
     ledgerMode: ledgerPromotion.getMode().mode
   });
