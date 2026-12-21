@@ -1,0 +1,56 @@
+// เทสต์รูปการ์ดต้อนรับ: ต้องเป็นลิงก์เต็มที่ Discord โหลดได้เสมอ
+// เดิมพาธสั้นอย่าง /meovv-cat.gif พึ่ง WEB_URL อย่างเดียว ถ้า WEB_URL เป็น
+// โดเมนหลังบ้าน run.app หรือไม่ได้ตั้ง รูปในการ์ดจะพังหรือไม่ขึ้นเลย
+// รัน: node --test bot/welcome-image.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { resolveImageUrl, publicWebBase } = require('./XM_EM/XM_HoMe');
+
+test('พาธสั้นเติมโดเมนสาธารณะเป็นลิงก์เต็ม แม้ WEB_URL เป็นโดเมนหลังบ้าน', () => {
+    const env = { WEB_URL: 'https://ais-dev-example.asia-east1.run.app' };
+    assert.equal(resolveImageUrl('/meovv-cat.gif', env), 'https://meovvverse.ai.studio/meovv-cat.gif');
+    assert.equal(resolveImageUrl('/brand/meovv-cover.gif', {}), 'https://meovvverse.ai.studio/brand/meovv-cover.gif');
+    assert.equal(resolveImageUrl('meovv-cat.gif', {}), 'https://meovvverse.ai.studio/meovv-cat.gif');
+    assert.equal(publicWebBase({ WEB_URL: 'http://localhost:3000' }), 'https://meovvverse.ai.studio');
+    // ลิงก์เต็มโดเมนหลังบ้านที่เก็บไว้เดิม เปลี่ยนเป็นโดเมนสาธารณะพาธเดิม
+    assert.equal(
+        resolveImageUrl('https://ais-dev-example.asia-east1.run.app/uploads/welcome.png', {}),
+        'https://meovvverse.ai.studio/uploads/welcome.png'
+    );
+});
+
+test('โดเมนเว็บที่ตั้งเองใช้ตามนั้น ไม่บังคับโดเมนหลัก', () => {
+    const env = { WEB_URL: 'https://shop.example.com/' };
+    assert.equal(resolveImageUrl('/uploads/welcome.png', env), 'https://shop.example.com/uploads/welcome.png');
+    assert.equal(
+        resolveImageUrl('https://cdn.example.com/banner.jpg', env),
+        'https://cdn.example.com/banner.jpg'
+    );
+    assert.equal(
+        resolveImageUrl('//cdn.example.com/banner.webp', env),
+        'https://cdn.example.com/banner.webp'
+    );
+});
+
+test('ไฟล์ SVG ที่ Discord แสดงไม่ได้ เปลี่ยนเป็นไฟล์ภาพคู่กันบนเว็บเรา', () => {
+    assert.equal(resolveImageUrl('/brand/meovv-cover.svg', {}), 'https://meovvverse.ai.studio/brand/meovv-cover.gif');
+    assert.equal(resolveImageUrl('/brand/meovv-avatar.svg', {}), 'https://meovvverse.ai.studio/brand/meovv-avatar.png');
+    assert.equal(resolveImageUrl('/banner/nebula.svg', {}), 'https://meovvverse.ai.studio/banner/nebula.png');
+    // SVG จากที่อื่นแปลงให้ไม่ได้ คืนค่าว่างให้ชั้นการ์ดใช้ปกแบรนด์แทนรูปพัง
+    assert.equal(resolveImageUrl('https://example.com/art.svg', {}), null);
+});
+
+test('รูปว่างหรือใช้ไม่ได้คืนค่าว่าง ไม่เดาลิงก์มั่วให้การ์ด', () => {
+    assert.equal(resolveImageUrl('', {}), null);
+    assert.equal(resolveImageUrl('รูป Emdeb', {}), null);
+    assert.equal(resolveImageUrl('/not-an-image.txt', {}), null);
+    assert.equal(resolveImageUrl(null, {}), null);
+});
+
+test('ไฟล์ปกแบรนด์สำรองของการ์ดต้อนรับมีอยู่จริงในเว็บ', () => {
+    const cover = path.join(__dirname, '..', 'public', 'brand', 'meovv-cover.gif');
+    assert.equal(fs.existsSync(cover), true);
+    assert.ok(fs.statSync(cover).size > 0);
+});

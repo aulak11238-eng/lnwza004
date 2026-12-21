@@ -90,7 +90,7 @@ import {
   verifyClaimProofViewToken
 } from './lib/claimProofStorage.js';
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
-import { createCatCardStore } from './lib/catCards.js';
+import { createCatCardStore, resolveCatCardDataDir } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
   LOW_STOCK_THRESHOLD,
@@ -457,12 +457,21 @@ app.post('/api/store/xp-redeem', aiLimiter, (req, res) => {
 // เกมการ์ดลูมาดริฟต์หน้าเว็บ (/activity): ข้อมูลชุดเดียวกับคำสั่งบอท ใช้ store SQLite
 // ไฟล์เดียวกัน (WAL ข้ามโปรเซส) ล็อกอินด้วย session Discord เดิมของเว็บ
 // เปิด store แบบ lazy ครั้งแรกที่มีคนเล่น เปิดไม่สำเร็จตอบ 503 ชัด ๆ ไม่ล้มทั้งเว็บ
+// เปิดพลาดชั่วคราวไม่ปิดค้างจนรีสตาร์ท รอสิบห้าวินาทีแล้วลองใหม่เอง
+// แบบเดียวกับฝั่งบอท (bot/XM_SYSTEM/CatCards.js)
 let catGameApi = null;
 let catGameApiError = null;
+let catGameApiRetryAt = 0;
 function getCatGameApi() {
-  if (catGameApi || catGameApiError) return catGameApi;
+  if (catGameApi) return catGameApi;
+  if (catGameApiError && Date.now() < catGameApiRetryAt) return null;
   try {
-    const dataDir = process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR;
+    // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ให้ตรงกับฝั่งบอทเสมอ
+    const dataDir = resolveCatCardDataDir({
+      configured: process.env.MEOVV_XM_DATA_DIR,
+      baseDir: __dirname,
+      fallbackDir: BOT_DATA_DIR
+    });
     const activityStatePath = process.env.CAT_ACTIVITY_STATE_PATH
       || path.join(dataDir, 'cat_activity.json');
     catGameApi = createCatGameApi({
@@ -474,9 +483,13 @@ function getCatGameApi() {
         try { return JSON.parse(fs.readFileSync(activityStatePath, 'utf8')); } catch { return null; }
       }
     });
+    catGameApiError = null;
+    catGameApiRetryAt = 0;
   } catch (err) {
+    catGameApi = null;
     catGameApiError = err;
-    console.error(`[CatActivityWeb] เปิดฐานข้อมูลการ์ดไม่สำเร็จ: ${err.message}`);
+    catGameApiRetryAt = Date.now() + 15000;
+    console.error(`[CatActivityWeb] เปิดฐานข้อมูลการ์ดไม่สำเร็จ จะลองใหม่เองใน 15 วินาที: ${err.message}`);
   }
   return catGameApi;
 }
@@ -602,8 +615,11 @@ function computeRealHealthChecks() {
   } catch {
     checks.push({ id: 'memberCard', labelTh: 'การ์ดสมาชิก กระเป๋า และเช็กอิน', status: 'outage', noteTh: 'อ่านกระเป๋า ประวัติเช็กอิน หรือออเดอร์ของสมาชิกไม่ได้ชั่วคราว' });
   }
-  if (catGameApiError) {
-    checks.push({ id: 'cards', labelTh: 'เกมการ์ดลูมาดริฟต์', status: 'degraded', noteTh: 'ฐานข้อมูลการ์ดเปิดไม่สำเร็จ เล่นผ่านคำสั่งบอทแทนก่อนได้' });
+  // ต้องลองเปิดฐานข้อมูลการ์ดจริงตรงนี้ ไม่งั้นถ้ายังไม่มีใครเล่นหน้าเว็บ
+  // หน้าสถานะจะบอกปกติทั้งที่คำสั่งบอทเปิดฐานไม่ได้ (getCatGameApi
+  // เองก็พักรอบลองใหม่ไว้สิบห้าวินาที ไม่เปิดซ้ำรัว ๆ)
+  if (!getCatGameApi() && catGameApiError) {
+    checks.push({ id: 'cards', labelTh: 'เกมการ์ดลูมาดริฟต์', status: 'degraded', noteTh: 'ฐานข้อมูลการ์ดเปิดไม่สำเร็จ ระบบการ์ดปิดชั่วคราว ระบบอื่นยังใช้ได้ปกติ' });
   }
   try {
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());

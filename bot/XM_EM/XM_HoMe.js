@@ -1,14 +1,67 @@
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const config = require('../config.js');
 
-function resolveImageUrl(img) {
+// รูปในการ์ด Discord ต้องเป็นลิงก์เต็มที่เครื่องของ Discord โหลดได้เอง
+// พาธสั้นอย่าง /meovv-cat.gif หรือโดเมนหลังบ้าน run.app โหลดไม่ผ่าน
+// การ์ดเลยโชว์รูปพัง ทั้งที่ไฟล์อยู่บนเว็บเราจริง
+const PUBLIC_WEB_BASE = 'https://meovvverse.ai.studio';
+// ไฟล์แบรนด์ต้นฉบับเป็น SVG ซึ่ง Discord ไม่แสดงในการ์ดฝัง
+// ใช้ไฟล์ภาพคู่กันที่เว็บเสิร์ฟอยู่แล้วแทน ชื่อเดียวกันต่างแค่นามสกุล
+const SVG_TO_IMAGE = {
+    '/brand/meovv-cover.svg': '/brand/meovv-cover.gif',
+    '/brand/meovv-avatar.svg': '/brand/meovv-avatar.png'
+};
+
+function publicWebBase(env = process.env) {
+    for (const key of ['PUBLIC_URL', 'SITE_URL', 'WEB_URL']) {
+        const value = String(env?.[key] || '').trim().replace(/\/+$/, '');
+        if (!/^https?:\/\/[^/\s]+$/i.test(value)) continue;
+        const host = value.replace(/^https?:\/\//i, '').toLowerCase();
+        // โดเมนหลังบ้าน/เครื่องพัฒนา Discord โหลดรูปจากตรงนั้นไม่ได้
+        // ใช้โดเมนหลักของเว็บแทน ไฟล์รูปชุดเดียวกันเสิร์ฟอยู่ที่นั่น
+        if (host.endsWith('.run.app') || host === 'localhost' || host.startsWith('localhost:')) continue;
+        return value;
+    }
+    return PUBLIC_WEB_BASE;
+}
+
+function resolveImageUrl(img, env = process.env) {
     if (!img || typeof img !== 'string') return null;
     const trimmed = img.trim();
     if (!trimmed || trimmed === 'รูป Emdeb') return null;
-    if (/^https?:\/\//i.test(trimmed)) return trimmed;
-    const base = (process.env.WEB_URL || '').trim().replace(/\/+$/, '');
-    if (base && trimmed.startsWith('/')) return base + trimmed;
-    return null;
+    // ลิงก์เต็มอยู่แล้วใช้ตามเดิม ยกเว้นไฟล์ SVG ที่ Discord แสดงไม่ได้
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('//')) {
+        const full = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+        let parsed;
+        try { parsed = new URL(full); } catch { return null; }
+        if (/\.svg$/i.test(parsed.pathname)) {
+            const mapped = SVG_TO_IMAGE[parsed.pathname.toLowerCase()];
+            if (mapped) return publicWebBase(env) + mapped;
+            const banner = parsed.pathname.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
+            if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
+            return null;
+        }
+        // ลิงก์เต็มที่ชี้โดเมนหลังบ้าน/เครื่องพัฒนา Discord โหลดไม่ได้
+        // ไฟล์เดียวกันอยู่บนโดเมนหลัก ใช้พาธเดิมกับโดเมนสาธารณะแทน
+        const host = parsed.hostname.toLowerCase();
+        if (host.endsWith('.run.app') || host === 'localhost') {
+            if (!/\.(png|jpe?g|gif|webp)$/i.test(parsed.pathname)) return null;
+            return publicWebBase(env) + encodeURI(parsed.pathname) + parsed.search;
+        }
+        return full;
+    }
+    // พาธสั้นบนเว็บเรา เติมโดเมนสาธารณะให้เป็นลิงก์เต็ม
+    const rawPath = trimmed.startsWith('/') ? trimmed : `/${trimmed.replace(/^\.?\//, '')}`;
+    const [pathOnly, query = ''] = rawPath.split('?', 2);
+    if (/\.svg$/i.test(pathOnly)) {
+        const mapped = SVG_TO_IMAGE[pathOnly.toLowerCase()];
+        if (mapped) return publicWebBase(env) + mapped;
+        const banner = pathOnly.match(/^\/banner\/([a-z0-9_-]+)\.svg$/i);
+        if (banner) return `${publicWebBase(env)}/banner/${banner[1].toLowerCase()}.png`;
+        return null;
+    }
+    if (!/\.(png|jpe?g|gif|webp)$/i.test(pathOnly)) return null;
+    return publicWebBase(env) + encodeURI(pathOnly) + (query ? `?${query}` : '');
 }
 
 function HomeRows() {
@@ -44,4 +97,4 @@ const BalanceEmbed = (user, balance) => new EmbedBuilder().setColor(config.Color
     .setAuthor({ name: user.username, iconURL: user.displayAvatarURL() })
     .setDescription(`\`\`ยอดเงิน ${balance.toFixed(2)} บ.\`\``);
 
-module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl };
+module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase };

@@ -32,13 +32,15 @@ function loadLibs() {
                 import('../../lib/catCards.js'),
                 import('../../lib/discordSync.js')
             ]);
-            // ปกติข้อมูลอยู่ bot/XM_DATA ตรงกับเว็บ/โฮสต์ เทสต์จำลองชี้โฟลเดอร์ชั่วคราวแทน
-            const botDir = process.env.MEOVV_XM_DATA_DIR ? path.join(DATA_DIR, 'bot') : BOT_DIR;
+            // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอยู่โฟลเดอร์เดียวกับที่แผงขายยศอ่าน
+            // (DATA_DIR/guild_settings.json) และร้านในแชทใช้ตัดสินโหมดทดสอบ
+            // เดิมชี้ botDir ไป DATA_DIR/bot สำเนาตั้งค่าเลยไปตกอีกโฟลเดอร์
+            // แผงขายยศจึงค้างสถานะเก่า ส่วนร้านในแชทก็เห็นโหมดคนละค่า
             return {
                 testMode,
                 discordSync,
                 catCards,
-                store: storeLib.createStoreManager(ROOT_DIR, botDir),
+                store: storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir: DATA_DIR }),
                 testStore: testMode.createTestModeStore({ dbPath: path.join(DATA_DIR, 'cat_cards.db') })
             };
         })().catch(err => {
@@ -56,6 +58,22 @@ function loadLibs() {
 async function getSharedStoreManager() {
     const libs = await loadLibs();
     return libs?.store || null;
+}
+
+// เปิด/ปิดโหมดแล้วแผงขายยศสาธารณะต้องแก้ตามทันที ไม่งั้นแผงเดิมค้างเขียนว่า
+// เปิดโหมดอยู่ทั้งที่ปิดไปแล้ว ตัวบอทหลักลงทะเบียนตัวรีเฟรชแผงทุกห้องไว้ให้
+// (ทะเบียนแผงอยู่ฝั่งบอทหลัก ไฟล์นี้ไม่รู้จักห้องทั้งหมดเอง)
+let roleShopPanelRefresher = null;
+function setRoleShopPanelRefresher(fn) {
+    roleShopPanelRefresher = typeof fn === 'function' ? fn : null;
+}
+async function refreshRoleShopPanels(interaction, settings) {
+    if (!roleShopPanelRefresher || !interaction?.guild) return;
+    try {
+        await roleShopPanelRefresher(interaction.guild, settings);
+    } catch (err) {
+        console.error(`[TestMode] รีเฟรชแผงขายยศหลังสลับโหมดทดสอบไม่สำเร็จ: ${err.message}`);
+    }
 }
 
 const commands = [
@@ -350,6 +368,8 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'off': {
             const out = setMode(libs, interaction, action === 'on');
             if (out.error) return reply(notePayload('🧪 โหมดทดสอบ', out.error));
+            // แผงขายยศสาธารณะต้องตรงสถานะใหม่ทันที ไม่ค้างป้ายโหมดเก่า
+            await refreshRoleShopPanels(interaction, out.settings);
             return reply(panelPayload(libs, interaction,
                 action === 'on'
                     ? '🟢 เปิดโหมดทดสอบแล้ว เหรียญ/ออเดอร์ทดสอบแยกจากของจริง กดปุ่มด้านล่างเริ่มเทสต์ได้เลย'
@@ -613,4 +633,4 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager };
+module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };

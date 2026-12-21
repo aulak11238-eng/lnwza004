@@ -22,6 +22,8 @@ Module._load = function (request, ...rest) {
 };
 
 const TestMode = require('./XM_SYSTEM/TestMode');
+const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
+const RoleShop = require('./XM_SYSTEM/RoleShop');
 const { MessageFlags, PermissionFlagsBits } = require('discord.js');
 
 const GUILD = '111111111111111111';
@@ -85,6 +87,7 @@ function fakeInteraction({ customId = '', userId = BUYER, channel, message = nul
         isButton: () => !modal,
         isModalSubmit: () => modal,
         isUserSelectMenu: () => false,
+        isStringSelectMenu: () => false,
         reply: async payload => { calls.reply.push(payload); return payload; },
         update: async payload => { calls.update.push(payload); return payload; },
         showModal: async payload => { calls.showModal.push(payload); return payload; },
@@ -203,8 +206,15 @@ test('สายไฟบอท: ห้องแจ้งเตือนตั้
     // ชื่อซ้ำส่งให้เว็บพร้อมป้ายชื่อ ทั้ง inspect ปกติและตรวจสุขภาพ
     assert.ok((src.match(/labelDuplicateChannels/g) || []).length >= 2);
     assert.ok((src.match(/labelDuplicateRoles/g) || []).length >= 2);
-    // เก็บกวาดห้องซ้ำตรวจซ้ำก่อนลบ มีข้อความคนหรืออ่านไม่ครบห้ามลบ
-    assert.ok(src.includes('if (!proven || evidence.hasHumanMessage || !evidence.historyKnown) return keepRoom();'));
+    // เก็บกวาดห้องซ้ำตรวจซ้ำก่อนลบ มีข้อความคนหรืออ่านไม่ครบห้ามลบห้อง
+    // เก็บห้องไว้แต่ลบเฉพาะแผงซ้ำของบอท ห้องตั๋วที่เปิดค้างไม่แตะเลย
+    assert.ok(src.includes('if (!proven) return keepRoom();'));
+    assert.ok(src.includes('if (evidence.hasHumanMessage || !evidence.historyKnown) {'));
+    assert.ok(src.includes('removeBotPanelMessages(room, client.user.id'));
+    assert.ok(src.includes("if (/^ticket-/i.test(String(room.name || ''))) return false;"));
+    // ห้องจากแบบร่างชื่อแต่งต้องถูกนับเป็นห้องระบบเดิม ไม่สร้างห้องซ้อน
+    assert.ok(src.includes('nameMatchesKey'));
+    assert.ok(src.includes('plan?.panelCleanupIds'));
 });
 
 test('กดสร้างออเดอร์ทดสอบซ้ำรัว ๆ ได้ออเดอร์และข้อความสาธารณะใบเดียว', async () => {
@@ -267,4 +277,79 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     assert.ok(src.includes('buildCleanupSnapshot(guild, { countMembers: false })'));
     // รายการห้อง/ยศดึงสด พลาดอย่างหนึ่งใช้แคชล่าสุด ไม่ทิ้งทั้งชุด
     assert.ok(src.includes('guild.roles.fetch().catch(() => guild.roles.cache)'));
+});
+
+// อาการจริงรุ่น 2.26.0: ปุ่มบนข้อความสาธารณะเดินได้ แต่ปุ่มข้อความเฉพาะตัว
+// (ร้านในแชท) บอกทำต่อไม่ได้ และแผงขายยศค้างเขียนว่าเปิดโหมดทดสอบอยู่
+// ต้นเหตุคือค่าตั้งค่าเซิร์ฟเวอร์แยกกันสามที่ ต้องเห็นชุดเดียวกันทุกสาย
+test('ออเดอร์ทดสอบข้ามสาย: สาธารณะสร้าง เฉพาะตัวส่งสลิป/อนุมัติ/ยกเลิก แผงขายยศตรงสถานะ', async () => {
+    const buyer = '666666666666666666';
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000020', flags: 0 };
+    const refreshCalls = [];
+    TestMode.setRoleShopPanelRefresher(async (guild, settings) => {
+        refreshCalls.push({ guildId: guild.id, testMode: settings.testMode });
+    });
+    try {
+        // แอดมินเปิดโหมดจากแผงทดสอบ แผงขายยศต้องเห็นสถานะเดียวกันทันที
+        const on = fakeInteraction({ customId: 'meovv_test_on', userId: ADMIN, channel, message: panel });
+        await TestMode.Handle(on.interaction);
+        const panelOn = RoleShop.RoleShopPanel(GUILD);
+        const panelOnIds = panelOn.components.flatMap(row => row.components.map(b => b.data.custom_id));
+        assert.ok(panelOnIds.includes('meovv_test_order'), 'เปิดโหมดแล้วแผงขายยศต้องมีปุ่มออเดอร์ทดสอบ');
+
+        // สร้างออเดอร์จากปุ่มสาธารณะ แล้วส่งสลิปจากข้อความเฉพาะตัว
+        const created = fakeInteraction({ customId: 'meovv_test_order', userId: buyer, channel, message: panel });
+        await TestMode.Handle(created.interaction);
+        const publicMessage = channel.sent[0];
+        const ref = publicMessage.payload.content.match(/TEST-[A-Z0-9]+/)[0];
+        const slip = fakeInteraction({
+            customId: `dsv2:test_slip_submit:${buyer}:${ref}`, userId: buyer, channel,
+            message: panel, modal: true, fields: { test_slip_note: 'โอนจำลองแล้ว' }
+        });
+        await DiscordStoreV2.Handle(slip.interaction);
+        const slipText = payloadText(slip.calls.reply[0] || slip.calls.update[0]);
+        assert.match(slipText, /รับสลิปจำลองแล้ว/);
+        assert.doesNotMatch(slipText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ/);
+        assert.match(publicMessage.payload.content, /ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน/);
+
+        // แอดมินคนละบัญชีกับผู้ซื้อกดอนุมัติจากข้อความเฉพาะตัวได้
+        const approve = fakeInteraction({
+            customId: `dsv2:test_approve:${buyer}:${ref}`, userId: ADMIN, channel, message: panel
+        });
+        await DiscordStoreV2.Handle(approve.interaction);
+        const approveText = payloadText(approve.calls.reply[0] || approve.calls.update[0]);
+        assert.match(approveText, /อนุมัติสลิปทดสอบแล้ว/);
+        assert.doesNotMatch(approveText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ|ของคนอื่น/);
+        assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+
+        // ใบใหม่ยกเลิกจากข้อความเฉพาะตัวโดยแอดมิน ข้อความสาธารณะแก้ตาม
+        const created2 = fakeInteraction({ customId: 'meovv_test_order', userId: buyer, channel, message: panel });
+        await TestMode.Handle(created2.interaction);
+        const public2 = channel.sent[1];
+        const ref2 = public2.payload.content.match(/TEST-[A-Z0-9]+/)[0];
+        assert.notEqual(ref2, ref);
+        const cancel = fakeInteraction({
+            customId: `dsv2:test_cancel:${buyer}:${ref2}`, userId: ADMIN, channel, message: panel
+        });
+        await DiscordStoreV2.Handle(cancel.interaction);
+        const cancelText = payloadText(cancel.calls.reply[0] || cancel.calls.update[0]);
+        assert.match(cancelText, /ยกเลิกออเดอร์ทดสอบแล้ว/);
+        assert.doesNotMatch(cancelText, /ไม่พบออเดอร์|ยังไม่ได้เปิดโหมดทดสอบ|ของคนอื่น/);
+        assert.match(public2.payload.content, /ยกเลิกแล้ว \(ทดสอบ\)/);
+
+        // ปิดโหมดแล้วแผงขายยศต้องเลิกเขียนว่าเปิดอยู่ และตัวรีเฟรชถูกเรียก
+        const off = fakeInteraction({ customId: 'meovv_test_off', userId: ADMIN, channel, message: panel });
+        await TestMode.Handle(off.interaction);
+        const panelOff = RoleShop.RoleShopPanel(GUILD);
+        const panelOffIds = panelOff.components.flatMap(row => row.components.map(b => b.data.custom_id));
+        assert.ok(!panelOffIds.includes('meovv_test_order'), 'ปิดโหมดแล้วแผงขายยศต้องไม่มีปุ่มออเดอร์ทดสอบ');
+        assert.doesNotMatch(JSON.stringify(panelOff.embeds[0].data), /อยู่ในโหมดทดสอบ|เปิดโหมดทดสอบอยู่/);
+        assert.deepEqual(refreshCalls, [
+            { guildId: GUILD, testMode: true },
+            { guildId: GUILD, testMode: false }
+        ], 'สลับโหมดทุกครั้งต้องรีเฟรชแผงขายยศสาธารณะ');
+    } finally {
+        TestMode.setRoleShopPanelRefresher(null);
+    }
 });

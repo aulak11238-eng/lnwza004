@@ -12,7 +12,16 @@ const {
     ButtonBuilder, ButtonStyle, MessageFlags
 } = require('discord.js');
 
-const DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA');
+// โฟลเดอร์ข้อมูลเดียวกับฝั่งเว็บ (server.js) เสมอ บอทถูก fork ด้วย
+// cwd = bot/ ถ้า MEOVV_XM_DATA_DIR เป็นเส้นทางสัมพัทธ์แล้วตีความตาม cwd
+// บอทกับเว็บจะเปิด cat_cards.db คนละไฟล์กัน ค่าสัมพัทธ์จึงยึดรากโปรเจกต์
+// กติกาเดียวกับ resolveCatCardDataDir ใน lib/catCards.js
+const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '').trim();
+const DATA_DIR = !configuredDataDir
+    ? path.join(__dirname, '../XM_DATA')
+    : path.isAbsolute(configuredDataDir)
+        ? path.resolve(configuredDataDir)
+        : path.resolve(__dirname, '../..', configuredDataDir);
 const DB_PATH = path.join(DATA_DIR, 'cat_cards.db');
 const JSON_PATH = path.join(DATA_DIR, 'cat_cards.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
@@ -78,7 +87,7 @@ function getStore(lib) {
         store = null;
         storeRetryAt = Date.now() + 15000;
         console.error(`[CatCards] ❌ ปิดระบบการ์ดลูมาดริฟต์ชั่วคราว จะลองเปิดฐานข้อมูลใหม่เองใน 15 วินาที: ${err.message}`);
-        console.error('[CatCards] ระบบอื่นของบอทยังทำงานปกติ ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ ถ้ายังเปิดไม่ได้ต่อเนื่องให้ตรวจไฟล์ bot/XM_DATA/cat_cards.json และ cat_cards.db');
+        console.error(`[CatCards] ระบบอื่นของบอทยังทำงานปกติ ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ ถ้ายังเปิดไม่ได้ต่อเนื่องให้ตรวจโฟลเดอร์ข้อมูล ${DATA_DIR} (ไฟล์ cat_cards.json และ cat_cards.db) ว่ามีอยู่และเขียนได้`);
     }
     return store;
 }

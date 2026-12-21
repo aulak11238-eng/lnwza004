@@ -51,7 +51,12 @@ function loadLibs() {
                 import('../../lib/reviews.js'),
                 import('../../lib/aiSupport.js')
             ]);
-            const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR);
+            // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดทดสอบและแผงขายยศเสมอ
+            // เดิมไม่ส่ง dataDir พอมีการชี้โฟลเดอร์ข้อมูลแยก ร้านในแชทเลย
+            // อ่านค่าตั้งค่าเซิร์ฟเวอร์จากฐานคนละใบ เห็นโหมดทดสอบคนละค่า
+            // กับแผงที่แอดมินเพิ่งเปิด ปุ่มออเดอร์ทดสอบเฉพาะตัวจึงพัง
+            // ทั้งที่ปุ่มบนข้อความสาธารณะเดินได้ปกติ
+            const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir: BOT_DATA_DIR });
             return {
                 v2,
                 store,
@@ -72,8 +77,9 @@ function loadLibs() {
                 carts: v2.createCartStore(),
                 ledger: createLedger(v2),
                 testModeLib,
+                // ไฟล์เดียวกับออเดอร์ทดสอบฝั่งแผงสาธารณะเป๊ะ ๆ
                 testStore: testModeLib.createTestModeStore({
-                    dbPath: path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'cat_cards.db')
+                    dbPath: path.join(BOT_DATA_DIR, 'cat_cards.db')
                 })
             };
         })().catch(err => {
@@ -544,12 +550,16 @@ async function Handle(interaction) {
         }
 
         // ปุ่ม/เมนู/modal ทุกอันผูกเจ้าของไว้ใน custom_id คนอื่นกดแทนไม่ได้
+        // ยกเว้นปุ่มตัดสิน/ยกเลิกออเดอร์ทดสอบ: ปุ่มผูกชื่อผู้ซื้อไว้ แต่คนกด
+        // จริงคือแอดมินที่ไม่ได้ซื้อเอง เหมือนปุ่มบนข้อความสาธารณะที่ไม่มี
+        // ตัวล็อกเจ้าของ ข้างในยังตรวจสิทธิ์แอดมินและเจ้าของใบซ้ำอีกชั้น
         const parsed = v2.parseCustomId(customId);
         if (!parsed) return;
-        if (parsed.ownerId !== userId) {
+        const { action, arg } = parsed;
+        const testDecisionAction = ['test_approve', 'test_reject', 'test_cancel'].includes(action);
+        if (parsed.ownerId !== userId && !testDecisionAction) {
             return replyError(interaction, 'ปุ่มนี้เป็นตะกร้า/ออเดอร์ของคนอื่น กดแทนกันไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดร้านของคุณเอง');
         }
-        const { action, arg } = parsed;
 
         if (interaction.isModalSubmit()) {
             if (action === 'slip_submit') return handlePaymentSubmit(interaction, libs, arg, 'slip');
