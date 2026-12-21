@@ -207,6 +207,7 @@ body {
     justify-content: center;
     gap: 5px;
     padding: 5px;
+    max-width: calc(100vw - 1.5rem);
     border-radius: 9999px;
     background: rgba(18, 18, 24, 0.92);
     backdrop-filter: blur(28px) saturate(185%);
@@ -257,6 +258,24 @@ body {
 
   .dock-pill:active {
     transform: scale(1.1) !important;
+  }
+
+  /* จอแคบมาก เมนูล่างต้องหดตาม ไม่ล้นขอบจอ */
+  @media (max-width: 380px) {
+    .glass-dock {
+      gap: 3px;
+      padding: 4px;
+    }
+    .dock-pill {
+      min-width: 36px;
+      height: 38px;
+      padding: 0 7px;
+      gap: 4px;
+    }
+    .dock-pill[data-active="true"] {
+      padding-left: 10px;
+      padding-right: 10px;
+    }
   }
 }
 
@@ -434,4 +453,59 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 }
 .skip-link:focus-visible {
   top: 1rem;
+}
+
+/* รูปโหลดช้าหรือโหลดไม่ขึ้น: พื้นไล่สีรองรับไว้ ไม่ปล่อยจอดำเปล่า */
+.img-fallback-bg {
+  background:
+    radial-gradient(320px circle at 78% 16%, rgba(225, 45, 132, 0.32), transparent 60%),
+    radial-gradient(320px circle at 16% 88%, rgba(88, 101, 242, 0.3), transparent 62%),
+    linear-gradient(140deg, #241423 0%, #14121f 55%, #0d1526 100%);
+}
+
+/* แถบสรุปยอดค้างหัวหน้าต่างชำระเงิน เลื่อนฟอร์มยาวแค่ไหนยอดยังเห็น */
+.checkout-sticky-head {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 5;
+  margin: -1.5rem -1.5rem 0;
+  padding: 1.25rem 1.5rem 0.85rem;
+  background: rgba(16, 16, 22, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px 24px 0 0;
+}
+
+/* จุดกำลังคิดในแชท AI ขยับทีละจุด อ่านออกว่ายังทำงานอยู่ */
+@keyframes typing-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.typing-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: typing-dot 1.1s ease-in-out infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+/* ป้ายระดับการ์ดตำแหน่งเดิมทุกใบ มุมซ้ายบนของการ์ดเสมอ เทียบกันตอนซ้อนได้ */
+.card-rarity-badge {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
 }

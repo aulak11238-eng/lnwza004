@@ -552,17 +552,17 @@ test('กัน raid: โพสต์ห้องล่อ/บัญชีให
 
 // ---------- โหมดทดสอบ: กดปุ่มทำครบวง ไม่ต้องพิมพ์คำสั่ง ----------
 
-test('แผงร้านยศยังไม่ตั้งเบอร์: มีขั้นตั้งค่าชัดและปุ่มตั้งเบอร์/แผงทดสอบ', () => {
+test('แผงร้านยศสาธารณะยังไม่ตั้งเบอร์: บอกว่ายังไม่เปิดขาย ไม่โชว์ปุ่มแอดมิน/โหมดทดสอบ', () => {
     const panel = RoleShop.RoleShopPanel(GUILD, {
         walletPhone: '', testMode: false,
         roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
     });
     const text = JSON.stringify(panel.embeds[0].data);
-    assert.match(text, /ตั้งค่าเบอร์รับเงินก่อนเปิดขาย/);
-    assert.match(text, /\/setup_shop/);
+    assert.match(text, /ร้านยังไม่เปิดขาย/);
+    assert.doesNotMatch(text, /setup_shop/);
     const ids = panel.components.flatMap(row => row.components.map(b => b.data.custom_id));
-    assert.ok(ids.includes('meovv_setup_phone'));
-    assert.ok(ids.includes('meovv_test_panel'));
+    assert.ok(!ids.includes('meovv_setup_phone')); // ปุ่มแอดมินอยู่แผงหลัก ไม่โชว์สาธารณะ
+    assert.ok(!ids.includes('meovv_test_panel'));
     assert.ok(!ids.includes('meovv_test_order')); // ยังไม่เปิดโหมด ไม่มีปุ่มออเดอร์ทดสอบ
 
     const testPanel = RoleShop.RoleShopPanel(GUILD, {
@@ -658,4 +658,24 @@ test('ปุ่มตั้งเบอร์รับเงิน: แอดม
     assert.match(allText(submit.seen), /ขั้นที่ 2/);
     const ids = submit.seen.edits[0].components.flatMap(row => row.components.map(b => b.data.custom_id));
     assert.ok(ids.includes('meovv_setup_send_panel'));
+});
+
+test('ตัวติดตั้งไม่โชว์รหัสระบบในหัวข้อห้อง และแผงประจำห้องไม่โพสต์ซ้ำ', () => {
+    // bot/index.js โหลดแยกไม่ได้ (ล็อกอินตอนโหลด) จึงตรวจจากซอร์สตรง ๆ
+    // กันถอยหลังจุดที่ทดสอบจริงเจอ: หัวข้อ meovv:auto:*, แผงร้านยศซ้ำเพราะ
+    // เครื่องหมายหาแผงเดิมไม่ตรง custom_id จริง และแผงยืนยันซ้ำสองห้อง
+    const source = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    assert.doesNotMatch(source, /topic: `\$\{topic\} · \$\{marker\}`/);
+    assert.doesNotMatch(source, /postPanelIfMissing\(rooms\.shop, 'role_shop'/);
+    assert.match(source, /postOrUpdateRoleShopPanel\(rooms\.shop/);
+    assert.match(source, /\['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'\]/);
+    assert.match(source, /setupRoomIds/);
+    assert.match(source, /cleanupDuplicateSetupRoom/);
+    // ห้องต้อนรับเป็นข้อความทัก + ปุ่มไปห้องยืนยัน ไม่ใช่แผงยืนยันตัวตนอันที่สอง
+    assert.match(source, /meovv_welcome_info/);
+    assert.match(source, /ไปห้องยืนยันตัวตน/);
+    // /stock บอกขอบเขตสต็อกร้านหลัก และข้อความห้องการ์ดแปลงแท็กดิบเป็นชื่อ
+    assert.match(source, /สต็อกร้านหลักของ meovv \(ใช้ร่วมทุกเซิร์ฟเวอร์/);
+    assert.match(source, /ensureChannelMentionSafe\(interaction\.channel\)/);
+    assert.match(source, /fixMentionPayloadForGuild/);
 });

@@ -96,7 +96,22 @@ async function Reconcile(bot) {
         for (const order of Object.values(store.read('orders_pending'))) {
             if (Date.now() - order.createdAt < 90000) continue;
             const done = await CheckOrder(order);
-            if (done) await Deliver(bot, done);
+            if (done) { await Deliver(bot, done); continue; }
+            // ค้างเกิน 15 นาที: บอกสถานะจริงบนข้อความสาธารณะครั้งเดียว
+            // และแจ้งห้องแอดมิน ไม่ปล่อยให้ค้าง "กำลังดำเนินการ" โดยไม่มีใครรู้
+            if (Date.now() - order.createdAt > 15 * 60 * 1000 && !order.staleNotified) {
+                order.staleNotified = true;
+                store.set('orders_pending', order.ref, order);
+                if (order.channelId && order.messageId) {
+                    const channel = await bot.channels.fetch(order.channelId).catch(() => null);
+                    await channel?.messages.edit(order.messageId, {
+                        embeds: [EM.StatusEmbed({ ...order, status: 'stale' })]
+                    }).catch(() => null);
+                }
+                await send(bot, config.Channel_Order_Admin, {
+                    content: `⏳ ออเดอร์ \`${order.ref}\` ค้างรอผู้ให้บริการเกิน 15 นาที ลูกค้า <@${order.discordUserId || order.userId}> ทีมงานตรวจให้หน่อย`
+                });
+            }
         }
     } catch (error) {
         console.error('Reconcile', error);

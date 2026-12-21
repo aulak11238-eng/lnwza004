@@ -94,7 +94,14 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
 
   ctx.fillStyle = '#f9a8d4';
   ctx.font = '18px sans-serif';
-  ctx.fillText(`Status: ${order.status.toUpperCase()}${order.serviceStatus ? ` / ${order.serviceStatus}` : ''}`, 52, 326);
+  const statusTh: Record<string, string> = {
+    pending_payment: 'รอชำระเงิน',
+    pending_review: 'รอตรวจสลิป',
+    paid: 'ชำระแล้ว',
+    delivered: 'ส่งมอบแล้ว',
+    cancelled: 'ยกเลิกแล้ว'
+  };
+  ctx.fillText(`สถานะ: ${statusTh[order.status] || order.status}`, 52, 326);
 
   ctx.fillStyle = '#71717a';
   ctx.font = '14px monospace';
@@ -121,12 +128,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState('');
 
   const [refInput, setRefInput] = useState('');
+  const [secretInput, setSecretInput] = useState('');
   const [tlLoading, setTlLoading] = useState(false);
   const [tlData, setTlData] = useState<TimelineResponse | null>(null);
   const [tlError, setTlError] = useState('');
 
   const [xpLoading, setXpLoading] = useState(false);
   const [xpData, setXpData] = useState<XpRewardsResponse | null>(null);
+  const [xpError, setXpError] = useState('');
   const [redeemBusy, setRedeemBusy] = useState('');
   const [lastCode, setLastCode] = useState('');
 
@@ -140,12 +149,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const loadXp = async () => {
     setXpLoading(true);
+    setXpError('');
     try {
       const res = await fetch('/api/store/xp-rewards', { credentials: 'include' });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) setXpData(data);
+      if (res.ok && data.ok) {
+        setXpData(data);
+      } else if (res.status !== 401) {
+        setXpError(t('โหลดแต้ม XP ไม่สำเร็จ ลองอีกครั้ง', 'Could not load XP, try again'));
+      }
     } catch {
-      // ignore
+      setXpError(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ ลองอีกครั้ง', 'Connection failed, try again'));
     } finally {
       setXpLoading(false);
     }
@@ -159,17 +173,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const lookupTimeline = async () => {
     const clean = refInput.trim().toUpperCase();
-    if (!clean) return;
+    if (!clean) {
+      setTlError(t('กรอกเลขออเดอร์ก่อน', 'Enter your order number first'));
+      return;
+    }
+    if (!auth?.authenticated && !secretInput.trim()) {
+      setTlError(
+        t(
+          'กรอกรหัสลับใบเสร็จที่ได้รับตอนสั่งซื้อด้วย หรือเข้าสู่ระบบด้วยบัญชีที่สั่งซื้อ',
+          'Enter the receipt secret from your order, or sign in with the buyer account'
+        )
+      );
+      return;
+    }
     setTlLoading(true);
     setTlError('');
     setTlData(null);
     try {
       const res = await fetch(`/api/store/orders/${encodeURIComponent(clean)}/timeline`, {
-        credentials: 'include'
+        credentials: 'include',
+        headers: secretInput.trim() ? { 'x-order-secret': secretInput.trim() } : {}
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setTlError(data.error || t('ไม่พบออเดอร์นี้', 'Order not found'));
+        setTlError(t('ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ตรง ลองตรวจอีกครั้ง', 'Order not found, or the receipt secret does not match'));
         return;
       }
       setTlData(data);
@@ -268,6 +295,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               />
             </div>
             <div className="max-h-72 overflow-y-auto space-y-1">
+              {navItems.length === 0 && (
+                <p className="px-3 py-3 text-xs text-zinc-400">
+                  {t(`ไม่พบเมนูที่ตรงกับ "${query}" ลองคำอื่น เช่น ร้านค้า บอท เช็กออเดอร์`, `No menu matches "${query}"`)}
+                </p>
+              )}
               {navItems.map(({ id, label, icon: Icon, run }) => (
                 <button
                   key={id}
@@ -303,6 +335,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 {tlLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('ตรวจสอบ', 'Track')}
               </button>
             </div>
+            <input
+              type="password"
+              value={secretInput}
+              onChange={(e) => setSecretInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void lookupTimeline(); }}
+              placeholder={t('รหัสลับใบเสร็จ (ได้ตอนสั่งซื้อ)', 'Receipt secret from your order')}
+              aria-label={t('รหัสลับใบเสร็จ', 'Receipt secret')}
+              autoComplete="off"
+              className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none"
+            />
+            <p className="text-[11px] text-zinc-500">
+              {auth?.authenticated
+                ? t('ล็อกอินอยู่ เช็กออเดอร์ของบัญชีนี้ได้เลยโดยไม่ต้องกรอกรหัสลับ', 'Signed in: your own orders need no secret')
+                : t('ต้องใช้เลขออเดอร์คู่กับรหัสลับใบเสร็จ คนอื่นเดาเลขออเดอร์อย่างเดียวเช็กแทนไม่ได้', 'Order number plus receipt secret are both required')}
+            </p>
             {tlError && <div className="text-xs text-rose-300">{tlError}</div>}
             {tlData && (
               <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-3">
@@ -348,6 +395,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               <div className="flex items-center gap-2 text-xs text-zinc-400 py-4 justify-center">
                 <Loader2 className="w-4 h-4 animate-spin text-pink-400" />
                 {t('กำลังโหลดแต้ม XP...', 'Loading XP...')}
+              </div>
+            ) : xpError ? (
+              <div className="text-center text-xs text-zinc-300 py-4 space-y-2">
+                <p>{xpError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadXp()}
+                  className="rounded-lg bg-pink-600 hover:bg-pink-500 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                >
+                  {t('ลองโหลดใหม่', 'Retry')}
+                </button>
               </div>
             ) : !xpData?.authenticated ? (
               <div className="text-center text-xs text-zinc-400 py-4">

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840" viewBox="0 0 600 840" role="img" aria-label="พราว นักเก็บแสงดาว">
+  <title>พราว นักเก็บแสงดาว · LD-001</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17142e"/><stop offset=".52" stop-color="#fde68a"/><stop offset="1" stop-color="#f9a8d4"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cbd5e1"/><stop offset=".45" stop-color="#94a3b8"/><stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <clipPath id="art"><rect x="34" y="34" width="532" height="578" rx="34"/></clipPath>
+  </defs>
+  <rect width="600" height="840" rx="46" fill="url(#frame)"/>
+  <rect x="14" y="14" width="572" height="812" rx="38" fill="#120e24"/>
+  <g clip-path="url(#art)">
+    <rect x="34" y="34" width="532" height="578" fill="url(#sky)"/>
+    <rect x="34" y="34" width="532" height="578" fill="#17142e" opacity=".38"/>
+    <circle cx="533" cy="377" r="2.5" fill="#fff" opacity="0.99"/><circle cx="540" cy="479" r="2.3" fill="#fff" opacity="1.00"/><circle cx="368" cy="459" r="3.3" fill="#fff" opacity="0.85"/><circle cx="320" cy="359" r="1.1" fill="#fff" opacity="0.56"/><circle cx="374" cy="347" r="2.4" fill="#fff" opacity="0.91"/><circle cx="49" cy="220" r="2.5" fill="#fff" opacity="0.42"/><circle cx="359" cy="503" r="1.8" fill="#fff" opacity="0.45"/><circle cx="34" cy="195" r="2.6" fill="#fff" opacity="0.38"/><circle cx="388" cy="409" r="1.7" fill="#fff" opacity="0.99"/><circle cx="273" cy="388" r="2.0" fill="#fff" opacity="0.90"/><circle cx="175" cy="198" r="1.6" fill="#fff" opacity="0.52"/><circle cx="485" cy="317" r="2.7" fill="#fff" opacity="0.76"/><circle cx="30" cy="330" r="3.1" fill="#fff" opacity="0.78"/><circle cx="40" cy="362" r="2.8" fill="#fff" opacity="0.63"/><circle cx="46" cy="197" r="2.6" fill="#fff" opacity="0.96"/><circle cx="540" cy="387" r="1.7" fill="#fff" opacity="0.85"/><circle cx="281" cy="499" r="1.4" fill="#fff" opacity="0.53"/><circle cx="575" cy="366" r="1.4" fill="#fff" opacity="0.55"/><circle cx="294" cy="139" r="1.4" fill="#fff" opacity="0.79"/><circle cx="305" cy="377" r="1.4" fill="#fff" opacity="0.68"/><circle cx="229" cy="415" r="2.1" fill="#fff" opacity="0.64"/><circle cx="426" cy="404" r="1.2" fill="#fff" opacity="0.58"/><circle cx="131" cy="215" r="1.1" fill="#fff" opacity="0.82"/><circle cx="472" cy="383" r="1.6" fill="#fff" opacity="0.50"/><circle cx="282" cy="255" r="1.8" fill="#fff" opacity="0.39"/><circle cx="332" cy="503" r="1.4" fill="#fff" opacity="0.85"/><circle cx="308" cy="98" r="3.1" fill="#fff" opacity="0.42"/><circle cx="558" cy="426" r="2.8" fill="#fff" opacity="0.86"/><circle cx="406" cy="242" r="1.8" fill="#fff" opacity="0.55"/><circle cx="357" cy="82" r="2.3" fill="#fff" opacity="0.54"/><circle cx="254" cy="71" r="2.8" fill="#fff" opacity="0.82"/><circle cx="457" cy="264" r="2.4" fill="#fff" opacity="0.69"/><circle cx="575" cy="448" r="1.4" fill="#fff" opacity="0.88"/><circle cx="338" cy="400" r="1.7" fill="#fff" opacity="0.44"/><circle cx="184" cy="392" r="2.3" fill="#fff" opacity="0.61"/><circle cx="339" cy="80" r="2.9" fill="#fff" opacity="0.56"/><circle cx="112" cy="169" r="3.2" fill="#fff" opacity="0.76"/><circle cx="336" cy="403" r="2.4" fill="#fff" opacity="0.44"/><circle cx="440" cy="225" r="1.3" fill="#fff" opacity="0.97"/><circle cx="543" cy="284" r="2.3" fill="#fff" opacity="0.83"/><circle cx="350" cy="368" r="2.1" fill="#fff" opacity="0.55"/><circle cx="531" cy="491" r="1.1" fill="#fff" opacity="0.88"/><circle cx="282" cy="82" r="3.3" fill="#fff" opacity="0.49"/><circle cx="373" cy="448" r="2.8" fill="#fff" opacity="0.99"/><circle cx="111" cy="401" r="2.9" fill="#fff" opacity="0.35"/><circle cx="565" cy="127" r="1.5" fill="#fff" opacity="0.58"/><circle cx="550" cy="317" r="1.4" fill="#fff" opacity="0.45"/><circle cx="200" cy="427" r="1.6" fill="#fff" opacity="0.36"/><circle cx="568" cy="469" r="1.7" fill="#fff" opacity="0.69"/><circle cx="546" cy="282" r="2.3" fill="#fff" opacity="0.83"/><circle cx="243" cy="488" r="3.2" fill="#fff" opacity="0.94"/><circle cx="255" cy="171" r="1.4" fill="#fff" opacity="0.76"/><circle cx="178" cy="101" r="1.1" fill="#fff" opacity="0.58"/><circle cx="391" cy="165" r="1.1" fill="#fff" opacity="0.90"/><circle cx="282" cy="489" r="2.9" fill="#fff" opacity="0.90"/><circle cx="528" cy="411" r="1.4" fill="#fff" opacity="0.66"/><circle cx="92" cy="166" r="1.2" fill="#fff" opacity="0.85"/><circle cx="271" cy="110" r="2.0" fill="#fff" opacity="0.60"/><circle cx="96" cy="353" r="3.4" fill="#fff" opacity="0.77"/><circle cx="108" cy="263" r="2.7" fill="#fff" opacity="0.45"/><circle cx="196" cy="475" r="3.2" fill="#fff" opacity="0.89"/><circle cx="515" cy="501" r="1.8" fill="#fff" opacity="0.41"/>
+    <circle cx="108" cy="132" r="34" fill="#fef9c3" opacity=".92"/>
+    <circle cx="126" cy="120" r="30" fill="#fde68a" opacity=".55"/>
+    
+    
+  <g>
+    <path d="M54 492 L168 442 L282 492 L238 548 L104 548 Z" fill="#312e4d"/>
+    <path d="M318 492 L438 436 L552 492 L508 550 L362 550 Z" fill="#3b3558"/>
+    <path d="M168 442 L282 492 L104 548 L54 492 Z" fill="#241f3d" opacity=".55"/>
+    <rect x="92" y="392" width="64" height="78" rx="8" fill="#5b4a7a"/>
+        <path d="M84 396 L124 358 L164 396 Z" fill="#2b2145"/>
+        <rect x="106.08" y="414" width="13" height="18" rx="6" fill="#fde68a"/>
+        <rect x="131.68" y="434" width="13" height="18" rx="6" fill="#f9a8d4"/><rect x="164" y="362" width="78" height="108" rx="8" fill="#6d568c"/>
+        <path d="M156 366 L203 328 L250 366 Z" fill="#2b2145"/>
+        <rect x="181.16" y="384" width="13" height="18" rx="6" fill="#fde68a"/>
+        <rect x="212.36" y="404" width="13" height="18" rx="6" fill="#f9a8d4"/><rect x="388" y="372" width="72" height="92" rx="8" fill="#5b4a7a"/>
+        <path d="M380 376 L424 338 L468 376 Z" fill="#2b2145"/>
+        <rect x="403.84" y="394" width="13" height="18" rx="6" fill="#fde68a"/>
+        <rect x="432.64" y="414" width="13" height="18" rx="6" fill="#f9a8d4"/><rect x="466" y="398" width="58" height="66" rx="8" fill="#7a5f8f"/>
+        <path d="M458 402 L495 364 L532 402 Z" fill="#2b2145"/>
+        <rect x="478.76" y="420" width="13" height="18" rx="6" fill="#fde68a"/>
+        <rect x="501.96" y="440" width="13" height="18" rx="6" fill="#f9a8d4"/>
+    <path d="M118 468 Q300 520 482 468" fill="none" stroke="#c4b5fd" stroke-width="7" stroke-linecap="round"/>
+    <path d="M150 452 L150 492 M230 474 L230 506 M370 474 L370 506 M450 452 L450 492" stroke="#8b7bb8" stroke-width="5"/>
+    <circle cx="150" cy="446" r="11" fill="#fde68a"/><circle cx="150" cy="446" r="20" fill="#fde68a" opacity=".22"/><circle cx="230" cy="446" r="11" fill="#fde68a"/><circle cx="230" cy="446" r="20" fill="#fde68a" opacity=".22"/><circle cx="370" cy="446" r="11" fill="#fde68a"/><circle cx="370" cy="446" r="20" fill="#fde68a" opacity=".22"/><circle cx="450" cy="446" r="11" fill="#fde68a"/><circle cx="450" cy="446" r="20" fill="#fde68a" opacity=".22"/>
+  </g>
+    
+    <g fill="#e0e7ff" opacity="0.5">
+    <ellipse cx="92" cy="586" rx="118" ry="34"/><ellipse cx="210" cy="568" rx="96" ry="38"/>
+    <ellipse cx="410" cy="578" rx="128" ry="40"/><ellipse cx="540" cy="594" rx="104" ry="32"/>
+  </g>
+    <g>
+    <ellipse cx="300" cy="590" rx="118" ry="22" fill="#000" opacity=".3"/>
+    <path d="M266 520 L258 584 h34 l10-48 l10 48 h34 L334 520 Z" fill="#2f2a44"/>
+    <path d="M252 584 h42 v14 h-52 Z M308 584 h42 l10 14 h-52 Z" fill="#3f2d20"/>
+    <path d="M234 548 C242 440 256 398 300 392 C344 398 358 440 366 548 L334 560 L300 532 L266 560 Z" fill="#f5e6c8"/>
+    <path d="M270 398 L300 452 L330 398 L316 390 L300 420 L284 390 Z" fill="#ec4899"/>
+    <rect x="252" y="486" width="96" height="17" rx="8" fill="#3f2d20"/>
+    <rect x="287" y="483" width="26" height="23" rx="5" fill="#fde68a"/>
+    <path d="M248 420 Q196 462 208 516" fill="none" stroke="#f5e6c8" stroke-width="30" stroke-linecap="round"/>
+    <path d="M352 420 Q404 452 404 486" fill="none" stroke="#f5e6c8" stroke-width="30" stroke-linecap="round"/>
+    <circle cx="208" cy="522" r="16" fill="#f2c9a4"/>
+    <circle cx="404" cy="490" r="16" fill="#f2c9a4"/>
+    <path d="M248 416 C234 322 256 272 300 270 C344 272 366 322 352 416 L330 404 L334 324 L266 324 L270 404 Z" fill="#7c3f4d"/>
+    <circle cx="300" cy="330" r="48" fill="#f2c9a4"/>
+    <path d="M252 324 C254 276 346 276 348 324 C322 296 278 296 252 324" fill="#7c3f4d"/>
+    <circle cx="283" cy="334" r="5" fill="#241f2e"/>
+    <circle cx="317" cy="334" r="5" fill="#241f2e"/>
+    <path d="M289 352 Q300 361 311 352" fill="none" stroke="#9a4a3a" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="269" cy="348" rx="10" ry="6" fill="#f9a8d4" opacity=".65"/>
+    <ellipse cx="331" cy="348" rx="10" ry="6" fill="#f9a8d4" opacity=".65"/>
+    
+    <g><rect x="398" y="456" width="48" height="58" rx="14" fill="#e0f2fe" opacity=".88" stroke="#fff" stroke-width="4"/>
+      <rect x="405" y="444" width="34" height="14" rx="6" fill="#92400e"/><path d="M422 469 L426.76 481.24 L439 486 L426.76 490.76 L422 503 L417.24 490.76 L405 486 L417.24 481.24 Z" fill="#fde68a" opacity="0.9"/><path d="M409 494 L411.24 499.76 L417 502 L411.24 504.24 L409 510 L406.76 504.24 L401 502 L406.76 499.76 Z" fill="#f9a8d4" opacity="0.9"/></g>
+  </g>
+    
+    <rect x="34" y="34" width="532" height="578" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+  </g>
+  <g font-family="'Noto Sans Thai',sans-serif">
+    <rect x="48" y="52" width="118" height="38" rx="19" fill="#120e24" opacity=".78"/>
+    <text x="107" y="78" text-anchor="middle" font-size="21" font-weight="800" fill="#fff">LD-001</text>
+    <circle cx="512" cy="78" r="34" fill="#120e24" opacity=".82" stroke="#94a3b8" stroke-width="4"/>
+    <rect x="501" y="65" width="22" height="27" rx="7" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M504 59 h16" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="34" y="612" width="532" height="194" rx="30" fill="#1e293b"/>
+    <rect x="34" y="612" width="532" height="194" rx="30" fill="none" stroke="#94a3b8" stroke-width="3"/>
+    <path d="M252 634 l10 13 l-10 13 l-10-13 Z" fill="#94a3b8" stroke="#fff" stroke-width="2"/>
+    <text x="300" y="704" text-anchor="middle" font-size="40" font-weight="800" fill="#fff">พราว นักเก็บแสงดาว</text>
+    <text x="300" y="736" text-anchor="middle" font-size="20" font-weight="700" fill="#cbd5e1">พราว · นักเก็บแสง · เก็บแสง</text>
+    <text x="300" y="764" text-anchor="middle" font-size="17" fill="#e7e5f4">เก็บแสงที่หล่นจากหลังคาเมืองใส่ขวดแก้วทุกเช้า</text>
+    <text x="56" y="800" font-size="16" font-weight="700" fill="#cbd5e1">เมืองลอยฟ้าพราวแสง</text>
+    <text x="544" y="800" text-anchor="end" font-size="16" font-weight="800" fill="#cbd5e1">ธรรมดา</text>
+    <g transform="translate(512 560)">
+      <path d="M0 -42 L42 0 L0 42 L-42 0 Z" fill="#120e24" opacity=".88" stroke="#94a3b8" stroke-width="4"/>
+      <text y="-2" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">LD-001</text>
+      <text y="19" text-anchor="middle" font-size="12" fill="#cbd5e1">ต้นฉบับ</text>
+    </g>
+  </g>
+</svg>

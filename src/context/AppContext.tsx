@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import type { AppRoute, AuthStatus, CartItem, SavedCouponItem, StockProduct, ToastItem, WalletTransaction } from '../types';
 import { getCloudBoundDiscordId, signOutGoogleCloud } from '../lib/firebase';
 import { clearRecentOrderRefs } from '../utils/recentOrders';
+import { isSingleUnitProduct, maxQtyForProduct } from '../utils/cartRules';
 
 const LAST_DISCORD_UID_KEY = 'meovv_last_discord_uid';
 const ACCOUNT_LOCAL_KEYS = [
@@ -147,9 +148,9 @@ function routeToPath(route: AppRoute, guildShopId = '', publicShopSlug = ''): st
 }
 
 export function formatPhoneDisplay(raw: string): string {
-  const d = String(raw || '0969732390').replace(/[^0-9]/g, '');
+  const d = String(raw || '').replace(/[^0-9]/g, '');
   if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
-  return d || '096-973-2390';
+  return d;
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -190,7 +191,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const raw = JSON.parse(localStorage.getItem('meovv_cart_v2') || '[]');
-      return Array.isArray(raw) ? raw : [];
+      if (!Array.isArray(raw)) return [];
+      return raw.map((item: CartItem) =>
+        isSingleUnitProduct(item.productId, item.category)
+          ? { ...item, qty: 1, maxQty: 1 }
+          : item
+      );
     } catch {
       return [];
     }
@@ -218,7 +224,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [walletBalance, setWalletBalance] = useState(0);
-  const [walletPhone, setWalletPhone] = useState('0969732390');
+  const [walletPhone, setWalletPhone] = useState('');
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -617,7 +623,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setCart(prev =>
             prev.map(i => (i.productId === item.productId ? { ...i, qty: cap, maxQty: cap } : i))
           );
-          showToast(`"${item.title}" มีสต็อกสูงสุด ${cap} ชิ้น`, 'warn');
+          showToast(
+            cap === 1 && isSingleUnitProduct(item.productId, item.category)
+              ? `"${item.title}" อยู่ในตะกร้าแล้ว แพ็กนี้ซื้อได้ครั้งละ 1 ชิ้นต่อออเดอร์`
+              : `"${item.title}" มีสต็อกสูงสุด ${cap} ชิ้น`,
+            'warn'
+          );
           return;
         }
         setCart(prev =>
@@ -639,7 +650,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addToCart = useCallback(
     (product: StockProduct) => {
       const activePrice = Number(product.effectivePrice ?? product.price ?? 0);
-      const maxQty = product.unlimited ? undefined : Math.max(0, Number(product.availableCount ?? 0));
+      const maxQty = maxQtyForProduct(product);
       addCustomToCart({
         productId: product.id,
         source: 'stock',

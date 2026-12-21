@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["meovv-core"]
+members = ["meovv-core", "meovv-bot"]
 
 [workspace.package]
 edition = "2021"

@@ -1,7 +1,56 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Download, Copy, Crown, Flame, TicketPercent, Sparkles, LogIn, Award } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { formatBaht } from '../utils/money';
 import type { CheckinStatus, LoyaltyProfile, PlayerArcadeProfile, ReferralProfile } from '../types';
+
+interface PlanSubscriptionView {
+  planId: string;
+  status: string;
+  guildId?: string;
+  startsAt: string;
+  expiresAt: string;
+}
+
+interface MemberPlanView {
+  planId: string;
+  memberLabelTh: string;
+  expiresAt: string;
+  daysLeft: number;
+  storeDiscountPercent: number;
+}
+
+// เลือกแพ็กชั้นสูงสุดที่เริ่มแล้วและยังไม่หมดอายุจากทุกเซิร์ฟเวอร์
+// ซื้อ Pro แล้วบัตรต้องเป็นสมาชิก Pro พร้อมวันหมดอายุ ไม่ค้างเป็นสมาชิกทั่วไป
+function pickMemberPlan(subscriptions: unknown): MemberPlanView | null {
+  if (!Array.isArray(subscriptions)) return null;
+  const rank: Record<string, number> = { free: 0, pro: 1, studio: 2 };
+  const now = Date.now();
+  const live = (subscriptions as PlanSubscriptionView[])
+    .filter(sub => sub && sub.status === 'active'
+      && Date.parse(sub.startsAt) <= now && Date.parse(sub.expiresAt) > now
+      && (rank[sub.planId] || 0) > 0)
+    .sort((a, b) => (rank[b.planId] || 0) - (rank[a.planId] || 0)
+      || Date.parse(b.expiresAt) - Date.parse(a.expiresAt));
+  const current = live[0];
+  if (!current) return null;
+  const name = current.planId === 'studio' ? 'Studio' : 'Pro';
+  return {
+    planId: current.planId,
+    memberLabelTh: `สมาชิก ${name}`,
+    expiresAt: current.expiresAt,
+    daysLeft: Math.max(0, Math.ceil((Date.parse(current.expiresAt) - now) / 86400000)),
+    storeDiscountPercent: current.planId === 'studio' ? 5 : 3
+  };
+}
+
+function formatThaiDate(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  return new Date(ms).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric'
+  });
+}
 
 interface MemberCardModalProps {
   open: boolean;
@@ -25,6 +74,7 @@ export function MemberCardModal({
   const [loyalty, setLoyalty] = useState<LoyaltyProfile | null>(initialLoyalty ?? null);
   const [checkin, setCheckin] = useState<CheckinStatus | null>(initialCheckin ?? null);
   const [referral, setReferral] = useState<ReferralProfile | null>(initialReferral ?? null);
+  const [memberPlan, setMemberPlan] = useState<MemberPlanView | null>(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -50,8 +100,9 @@ export function MemberCardModal({
       fetch(`/api/minigame/me?sessionKey=${encodeURIComponent(sk)}`, { credentials: 'include' })
         .then(r => r.json())
         .catch(() => null),
-      !initialLoyalty
-        ? fetch('/api/store/loyalty', { credentials: 'include' }).then(r => r.json()).catch(() => null)
+      fetch('/api/store/loyalty', { credentials: 'include' }).then(r => r.json()).catch(() => null),
+      auth?.authenticated
+        ? fetch('/api/store/my-plan', { credentials: 'include' }).then(r => r.json()).catch(() => null)
         : Promise.resolve(null),
       !initialCheckin
         ? fetch('/api/store/checkin', { credentials: 'include' }).then(r => r.json()).catch(() => null)
@@ -59,10 +110,23 @@ export function MemberCardModal({
       !initialReferral && auth?.authenticated
         ? fetch('/api/store/referral', { credentials: 'include' }).then(r => r.json()).catch(() => null)
         : Promise.resolve(null)
-    ]).then(([arc, loy, chk, ref]) => {
+    ]).then(([arc, loy, planRes, chk, ref]) => {
       if (!active) return;
       if (arc?.ok && arc.profile) setArcadeProfile(arc.profile);
-      if (loy?.ok && loy.profile) setLoyalty(loy.profile);
+      // /api/store/loyalty ส่งโปรไฟล์แบบแบน (ไม่มีตัวห่อ profile) รองรับทั้งสองแบบ
+      const loyaltyProfile = loy?.profile || (loy?.ok && loy.label ? loy : null);
+      if (loyaltyProfile) setLoyalty(loyaltyProfile);
+      // แพ็กจาก loyalty (เซิร์ฟเวอร์รวมให้แล้ว) หรือจากรายการ subscription โดยตรง
+      const planFromLoyalty = loyaltyProfile?.plan?.isPaid
+        ? {
+            planId: loyaltyProfile.plan.planId,
+            memberLabelTh: loyaltyProfile.plan.memberLabelTh,
+            expiresAt: loyaltyProfile.plan.expiresAt,
+            daysLeft: loyaltyProfile.plan.daysLeft,
+            storeDiscountPercent: loyaltyProfile.plan.storeDiscountPercent
+          }
+        : null;
+      setMemberPlan(planFromLoyalty || pickMemberPlan(planRes?.subscriptions));
       if (chk?.ok && chk.status) setCheckin(chk.status);
       if (ref?.ok && ref.profile) setReferral(ref.profile);
     });
@@ -91,14 +155,21 @@ export function MemberCardModal({
 
   const displayName = auth?.user?.globalName || auth?.user?.username || 'meovv Guest';
   const userTag = auth?.user?.id ? `ID ···${auth.user.id.slice(-6)}` : 'ยังไม่ได้เข้าสู่ระบบ';
-  const vipLabel = loyalty?.label || 'สมาชิกใหม่';
-  const vipDiscount = Number(loyalty?.discountPercent || 0);
+  const vipLabel = memberPlan?.memberLabelTh || loyalty?.label || 'สมาชิกทั่วไป';
+  const vipDiscount = Math.max(
+    Number(loyalty?.discountPercent || 0),
+    Number(memberPlan?.storeDiscountPercent || 0)
+  );
+  const planExpiryLabel = memberPlan
+    ? `แพ็กหมดอายุ ${formatThaiDate(memberPlan.expiresAt)}${memberPlan.daysLeft ? ` · เหลือ ${memberPlan.daysLeft} วัน` : ''}`
+    : '';
   const rankLabel = arcadeProfile?.rank?.label || 'มือใหม่ Arcade';
   const rankXp = Number(arcadeProfile?.rank?.xp || 0);
   const rankPct = Number(arcadeProfile?.rank?.progressPct || 0);
   const streakDays = Number(checkin?.streak || 0);
   const activeCoupons = savedCoupons.filter(c => c.valid !== false && (!c.status || c.status === 'active')).length;
-  const refCode = referral?.code || 'MEOVV-VIP';
+  const refCode = referral?.code || '';
+  const isGuest = !auth?.authenticated;
 
   const handleDownloadPng = useCallback(async () => {
     setExporting(true);
@@ -148,6 +219,11 @@ export function MemberCardModal({
       ctx.fillStyle = '#f9a8d4';
       ctx.font = '700 22px "JetBrains Mono", monospace';
       ctx.fillText(vipLabel.toUpperCase(), 72, 136);
+      if (planExpiryLabel) {
+        ctx.fillStyle = '#e4e4e7';
+        ctx.font = '600 20px "Noto Sans Thai", sans-serif';
+        ctx.fillText(planExpiryLabel, 72, 168);
+      }
 
       // Avatar circle
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
@@ -190,7 +266,7 @@ export function MemberCardModal({
       const stats = [
         { k: 'ARCADE XP', v: `${rankXp}` },
         { k: 'CHECK-IN STREAK', v: `${streakDays} DAYS` },
-        { k: 'WALLET BALANCE', v: `฿${walletBalance.toLocaleString('th-TH')}` },
+        { k: 'WALLET BALANCE', v: isGuest ? '-' : `฿${formatBaht(walletBalance)}` },
         { k: 'ACTIVE COUPONS', v: `${activeCoupons}` }
       ];
       stats.forEach((st, idx) => {
@@ -214,7 +290,7 @@ export function MemberCardModal({
       // Footer
       ctx.fillStyle = '#d4d4d8';
       ctx.font = '600 22px "JetBrains Mono", monospace';
-      ctx.fillText(`REF CODE: ${refCode}`, 72, 654);
+      ctx.fillText(refCode ? `REF CODE: ${refCode}` : 'เข้าสู่ระบบเพื่อรับรหัสแนะนำเพื่อน', 72, 654);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#71717a';
       ctx.fillText('meovv Discord Studio & Store', W - 72, 654);
@@ -222,7 +298,7 @@ export function MemberCardModal({
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `meovv-member-card-${refCode.toLowerCase()}.png`;
+      a.download = `meovv-member-card${refCode ? `-${refCode.toLowerCase()}` : ''}.png`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -232,7 +308,7 @@ export function MemberCardModal({
     } finally {
       setExporting(false);
     }
-  }, [activeCoupons, displayName, rankLabel, rankPct, rankXp, refCode, showToast, streakDays, userTag, vipLabel, walletBalance]);
+  }, [activeCoupons, displayName, isGuest, planExpiryLabel, rankLabel, rankPct, rankXp, refCode, showToast, streakDays, userTag, vipLabel, walletBalance]);
 
   if (!open) return null;
 
@@ -296,6 +372,11 @@ export function MemberCardModal({
                     <span>{vipLabel}</span>
                     {vipDiscount > 0 && <span className="text-emerald-300">· ลด {vipDiscount}%</span>}
                   </div>
+                  {planExpiryLabel && (
+                    <div className="mt-0.5 text-[11px] font-semibold text-zinc-200 whitespace-nowrap">
+                      {planExpiryLabel}
+                    </div>
+                  )}
                 </div>
                 <div className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] sm:text-[11px] font-bold text-white whitespace-nowrap shrink-0">
                   <Award className="w-3.5 h-3.5 text-sky-300 shrink-0" />
@@ -327,7 +408,7 @@ export function MemberCardModal({
                   <span>Arcade Rank XP</span>
                   <span>
                     {rankXp} XP
-                    {arcadeProfile?.rank?.nextXp ? ` / ${arcadeProfile.rank.nextXp}` : ' (MAX)'}
+                    {arcadeProfile?.rank?.nextXp ? ` / ${arcadeProfile.rank.nextXp}` : ''}
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-black/55 overflow-hidden border border-white/10">
@@ -352,7 +433,7 @@ export function MemberCardModal({
                 <div className="rounded-2xl bg-black/40 border border-white/10 px-2 py-2.5 flex flex-col items-center justify-between">
                   <div className="text-[10px] text-zinc-400 whitespace-nowrap">ยอดกระเป๋า</div>
                   <div className="text-sm sm:text-base font-mono font-extrabold text-emerald-300 tabular-nums mt-1 whitespace-nowrap">
-                    ฿{walletBalance.toLocaleString('th-TH')}
+                    {isGuest ? '—' : `฿${formatBaht(walletBalance)}`}
                   </div>
                 </div>
                 <div className="rounded-2xl bg-black/40 border border-white/10 px-2 py-2.5 flex flex-col items-center justify-between">
@@ -368,7 +449,8 @@ export function MemberCardModal({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px] font-mono">
-                <span className="text-zinc-300">REF: {refCode}</span>
+                <span className="text-zinc-300">{refCode ? `รหัสแนะนำเพื่อน: ${refCode}` : 'รหัสแนะนำเพื่อนมีให้หลังเข้าสู่ระบบ'}</span>
+                {refCode && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -382,6 +464,7 @@ export function MemberCardModal({
                   <Copy className="w-3 h-3" />
                   <span>คัดลอกรหัส</span>
                 </button>
+                )}
               </div>
             </div>
           </div>

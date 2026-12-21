@@ -228,9 +228,10 @@ function isShopOwner(req) {
   return Boolean(actor.authenticated && actor.isOwner);
 }
 
-// เบอร์รับเงิน: เจ้าของร้านที่ปลดล็อกแล้วเห็นเต็ม API อื่นเห็นแบบปิดบัง
+// เบอร์รับเงินบน API สาธารณะและฝั่งลูกค้า: ปิดบังเสมอ ไม่ว่าใครล็อกอินอยู่
+// เบอร์เต็มเห็นเฉพาะในหน้าแอดมินที่ปลดล็อกสิทธิ์เจ้าของร้านแล้วเท่านั้น
 function walletPhoneForViewer(req, phone) {
-  return receiverPhoneForViewer(phone, { isOwner: isShopOwner(req) });
+  return receiverPhoneForViewer(phone, { isOwner: false });
 }
 
 // เช็กออเดอร์รหัสสั้น: rate limit + ต้องมี receipt secret (หรือเจ้าของออเดอร์/
@@ -642,7 +643,7 @@ app.get('/api/public-shop/:slug', (req, res) => {
     products: store.listPublicStock(),
     reviews: reviewManager.listPublicReviews({ limit: 50 }),
     orders: store.readWebOrders(),
-    coupons: [],
+    coupons: store.listCoupons(),
     baseUrl
   });
   if (!page) return res.status(404).json({ ok: false, error: 'ไม่พบหน้าร้านนี้' });
@@ -1241,7 +1242,8 @@ app.get('/api/public/guild-shop/:guildId', async (req, res) => {
     guildName,
     iconUrl,
     embedColor: gs.embedColor || '#e12d84',
-    walletPhone: walletPhoneForViewer(req, gs.walletPhone || cfg.WalletPhone),
+    walletPhone: walletPhoneForViewer(req, gs.walletPhone || ''),
+    payoutConfigured: Boolean(gs.walletPhone),
     roleShopItems: Array.isArray(gs.roleShopItems) ? gs.roleShopItems : []
   });
 });
@@ -1285,7 +1287,8 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
         status: order.status,
         createdAt: order.createdAt
       },
-      walletPhone: walletPhoneForViewer(req, gs.walletPhone || cfg.WalletPhone)
+      walletPhone: walletPhoneForViewer(req, gs.walletPhone || ''),
+      payoutConfigured: Boolean(gs.walletPhone)
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -1382,8 +1385,9 @@ function resolveOrderWalletPhone(order) {
     const guildId = String(order.items?.[0]?.guildId || '').trim();
     if (/^\d{15,22}$/.test(guildId)) {
       const gs = store.getGuildSettings(guildId);
-      if (gs.walletPhone) return gs.walletPhone;
+      return gs.walletPhone || '';
     }
+    return '';
   }
   return cfg.WalletPhone;
 }
@@ -1395,6 +1399,9 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
   const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
   if (!order) return;
   const targetPhone = resolveOrderWalletPhone(order);
+  if (!targetPhone || targetPhone === '0800000000') {
+    return res.json({ ok: true, ref: order.ref, configured: false, walletPhone: '', walletPhoneMasked: '', error: 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้' });
+  }
   const remaining = Math.max(1, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
   try {
     const payload = buildPromptPayPayload(targetPhone, remaining);
@@ -2010,6 +2017,43 @@ function triggerOrderRoles(order) {
   return anyTriggered;
 }
 
+// ตัวทำงานคิวหลังจ่าย ใช้ทั้งตอนจ่ายเสร็จทันทีและรอบลองซ้ำอัตโนมัติทุกนาที
+// ห้องส่งมอบเปิดใน Discord จริงเมื่อรู้เซิร์ฟเวอร์ ไม่รู้เซิร์ฟเวอร์ให้เลื่อนรอ
+// ไม่ทำเครื่องหมายเสร็จเงียบ ๆ ลูกค้าจะได้ไม่เข้าใจว่าของส่งแล้วทั้งที่ยังไม่ส่ง
+async function runPostPayJob(order, job) {
+  if (!order) throw new Error(`ไม่พบออเดอร์ ${job.orderRef}`);
+  if (job.kind === 'role_grant') {
+    return { triggered: order.status === 'delivered' ? triggerOrderRoles(order) : false };
+  }
+  if (job.kind === 'customer_dm') {
+    const sent = bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
+    if (order.giftDiscordId && order.giftDiscordId !== order.discordUserId && order.status === 'delivered') {
+      bot.sendCustomerOrderDm(order, '🎁 คุณได้รับของขวัญจากร้าน meovv!', order.giftDiscordId);
+    }
+    if (!sent && /^\d{15,22}$/.test(String(order.discordUserId || ''))) {
+      return { defer: true, retryAfterMs: 5 * 60_000, reason: 'บอทยังส่ง DM ไม่ได้ รอรอบหน้า' };
+    }
+    return { sent: Boolean(sent) };
+  }
+  if (job.kind === 'delivery_room' || job.kind === 'key_send') {
+    const guildId = String(job.payload?.guildId || order.guildId || order.items?.[0]?.guildId || '');
+    if (!/^\d{15,22}$/.test(guildId)) {
+      // ออเดอร์เว็บล้วนไม่มีเซิร์ฟเวอร์ ห้องส่งมอบคือหน้าของที่ฉันซื้อบนเว็บ
+      return { room: 'my_orders', path: '/store?tab=orders' };
+    }
+    if (job.kind === 'key_send' && !order.deliveredItem) {
+      return { defer: true, retryAfterMs: 5 * 60_000, reason: 'ของยังไม่พร้อมส่ง รอรอบหน้า' };
+    }
+    const res = await bot.deliveryRoomAction(job.kind, order, guildId);
+    if (!res?.ok) {
+      if (res?.defer) return { defer: true, retryAfterMs: 5 * 60_000, reason: res.error || 'รอรอบหน้า' };
+      throw new Error(res?.error || 'เปิดห้องส่งมอบไม่สำเร็จ');
+    }
+    return { channelId: res.channelId, created: Boolean(res.created), sent: Boolean(res.sent) };
+  }
+  return { skipped: true };
+}
+
 async function finalizePaidOrderDelivery(updated) {
   let order = updated;
   let decosAutoDelivered = false;
@@ -2035,26 +2079,10 @@ async function finalizePaidOrderDelivery(updated) {
   // คิวงานหลังจ่ายแยกชิ้น เก็บถาวร ชิ้นพังลองซ้ำเฉพาะชิ้นนั้น
   let roleGrantTriggered = false;
   if (order.status === 'paid' || order.status === 'delivered') {
-    postPayQueue.enqueue(order.ref);
+    postPayQueue.enqueue(order.ref, undefined, { guildId: String(order.guildId || order.items?.[0]?.guildId || '') });
     for (const job of postPayQueue.listForOrder(order.ref).filter(j => j.state !== 'done')) {
-      await postPayQueue.runJob(job, async () => {
-        if (job.kind === 'role_grant') {
-          roleGrantTriggered = order.status === 'delivered' ? triggerOrderRoles(order) : false;
-          return { triggered: roleGrantTriggered };
-        }
-        if (job.kind === 'customer_dm') {
-          bot.sendCustomerOrderDm(order, 'ใบเสร็จคำสั่งซื้อ meovv ของคุณ');
-          if (order.giftDiscordId && order.giftDiscordId !== order.discordUserId && order.status === 'delivered') {
-            bot.sendCustomerOrderDm(order, '🎁 คุณได้รับของขวัญจากร้าน meovv!', order.giftDiscordId);
-          }
-          return { sent: true };
-        }
-        if (job.kind === 'key_send') {
-          return { delivered: order.status === 'delivered', hasItem: Boolean(order.deliveredItem) };
-        }
-        // ห้องส่งมอบคือหน้าของที่ฉันซื้อ ลูกค้ากลับมาดูคีย์และสถานะงานเองได้
-        return { room: 'my_orders', path: '/store?tab=orders' };
-      });
+      const outcome = await postPayQueue.runJob(job, j => runPostPayJob(order, j));
+      if (job.kind === 'role_grant' && outcome?.result?.triggered) roleGrantTriggered = true;
     }
   }
   broadcastOrderUpdate(order.ref);
@@ -2066,6 +2094,17 @@ async function finalizePaidOrderDelivery(updated) {
   };
 }
 
+// จ่ายออเดอร์ได้เฉพาะเจ้าของ ผู้รับของขวัญ หรือคนมีรหัสลับใบเสร็จ
+// รู้แค่เลขออเดอร์จ่ายแทนแล้วรับคีย์แทนเจ้าของไม่ได้
+function isOrderPayer(req, order, session) {
+  const uid = String(session?.user?.id || '');
+  if (uid && (uid === String(order?.discordUserId || '') || uid === String(order?.giftDiscordId || ''))) return true;
+  const secret = String(req.get('x-order-secret') || req.body?.receiptSecret || '');
+  const a = Buffer.from(secret);
+  const b = Buffer.from(String(order?.receiptSecret || ''));
+  return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) => {
   if (req.headers.cookie && !isTrustedCookieMutation(req, isAllowedRequestOrigin)) {
     return res.status(403).json({ ok: false, error: 'Forbidden origin' });
@@ -2074,6 +2113,9 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
   const session = getDiscordSession(sid);
   const check = store.canAutoDeliverOrder(req.params.ref);
   if (!check.ok) return res.status(check.status).json({ ok: false, error: check.error });
+  if (!isOrderPayer(req, check.order, session)) {
+    return res.status(403).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่ของคุณ เปิดจากหน้าเว็บที่สร้างออเดอร์หรือเข้าสู่ระบบเจ้าของก่อนจ่าย' });
+  }
   const banMsg = assertNotStoreBanned(session?.user?.id) || assertNotStoreBanned(check.order?.discordUserId);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
@@ -2131,6 +2173,10 @@ app.post('/api/store/orders/:ref/pay-wallet', async (req, res) => {
     return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนชำระด้วยยอดกระเป๋า' });
   }
   try {
+    const existing = store.getOrderRaw(String(req.params.ref || '').trim().toUpperCase());
+    if (!existing || !isOrderPayer(req, existing, session)) {
+      return res.status(403).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่ของคุณ ชำระด้วยกระเป๋าแทนเจ้าของไม่ได้' });
+    }
     const result = store.payOrderWithWallet(req.params.ref, session.user.id);
     const fin = await finalizePaidOrderDelivery(result.order);
     const updated = fin.order;
@@ -2169,6 +2215,10 @@ app.post('/api/store/orders/:ref/pay-balance', async (req, res) => {
     return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนชำระงวดสุดท้าย' });
   }
   try {
+    const existing = store.getOrderRaw(String(req.params.ref || '').trim().toUpperCase());
+    if (!existing || !isOrderPayer(req, existing, session)) {
+      return res.status(403).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่ของคุณ ชำระงวดสุดท้ายแทนเจ้าของไม่ได้' });
+    }
     const result = store.payOrderWithWallet(req.params.ref, session.user.id);
     const fin = await finalizePaidOrderDelivery(result.order);
     const updated = fin.order;
@@ -2177,7 +2227,7 @@ app.post('/api/store/orders/:ref/pay-balance', async (req, res) => {
       ok: true,
       amountReceived: result.paid,
       balance: result.balance,
-      order: updated
+      order: { ref: updated.ref, title: updated.title, price: updated.price, paidAmount: updated.paidAmount, status: updated.status, deliveredItem: updated.status === 'delivered' ? updated.deliveredItem : null }
     });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
@@ -2193,6 +2243,9 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
     const session = getDiscordSession(sid);
     const check = store.canAutoDeliverOrder(req.params.ref);
     if (!check.ok) return res.status(check.status).json({ ok: false, error: check.error });
+    if (!isOrderPayer(req, check.order, session)) {
+      return res.status(403).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่ของคุณ เปิดจากหน้าเว็บที่สร้างออเดอร์หรือเข้าสู่ระบบเจ้าของก่อนจ่าย' });
+    }
     const banMsg = assertNotStoreBanned(session?.user?.id) || assertNotStoreBanned(check.order?.discordUserId);
     if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
@@ -2273,7 +2326,7 @@ app.get('/api/store/my-plan', (req, res) => {
   const session = getDiscordSession(sid);
   if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
   const guildId = String(req.query.guildId || '');
-  res.json({ ok: true, subscriptions: planManager.listSubscriptions(session.user.id, { guildId }), effective: guildId ? planManager.getEffectivePlan(session.user.id, guildId) : null });
+  res.json({ ok: true, subscriptions: planManager.listSubscriptions(session.user.id, { guildId }), effective: guildId ? planManager.getEffectivePlan({ discordUserId: session.user.id, guildId }) : null, summary: planManager.getUserPlanSummary(session.user.id) });
 });
 // --- Checkout trust: refund/dispute, reconciliation, subscription, receipt ---
 app.post('/api/store/orders/:ref/refund-case', voucherLimiter, (req, res) => {
@@ -2671,7 +2724,7 @@ app.post('/api/store/reviews', reviewLimiter, (req, res) => {
     });
     try {
       reviewManager.grantReviewCredit(order.ref, ({ discordUserId, amountThb }) => {
-        const balanceAfter = store.adjustBotBalance(discordUserId, amountThb);
+        const balanceAfter = store.adjustBotBalance(discordUserId, amountThb).balance;
         store.recordWalletTransaction({ discordUserId, kind: 'review_credit', amount: amountThb, balanceAfter, ref: order.ref, note: 'เครดิตรีวิวออเดอร์ที่ส่งของแล้ว' });
         return true;
       });
@@ -3076,7 +3129,7 @@ app.post('/api/admin/discord-unlock', authLimiter, (req, res) => {
 });
 
 app.post('/api/admin/claim', authLimiter, (req, res) => {
-  const out = auth.claimFirstRun(req.body?.passcode);
+  const out = auth.claimFirstRun(req.body?.passcode, req.body?.claimCode);
   if (out.error) return res.status(out.status).json({ ok: false, error: out.error });
   auditEvent(out.actor, 'admin_claim', 'session', 'owner', 'ตั้งรหัสแอดมินครั้งแรกและเข้าสู่ระบบ');
   res.json({ ok: true, token: out.token });
@@ -4347,6 +4400,20 @@ app.post('/api/admin/orders/:ref/reveal-secret', auth.requirePermission('orders'
   return res.json({ ok: true, ref: order.ref, receiptSecret: order.receiptSecret, deliveredItem: order.deliveredItem });
 });
 
+// ติด/ถอดธงออเดอร์ทดสอบย้อนหลัง ไม่ลบข้อมูล ยอดทดสอบแยกจากยอดขายจริง
+app.post('/api/admin/orders/:ref/test-flag', auth.requirePermission('orders'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const isTest = req.body?.isTest !== false;
+    const order = store.markOrderAsTest(req.params.ref, isTest, String(req.body?.reason || 'แอดมินติดธงออเดอร์ทดสอบ'));
+    if (!order) return res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์นี้' });
+    auditFromReq(req, isTest ? 'mark_order_test' : 'unmark_order_test', 'order', order.ref, `${isTest ? 'ติดธงออเดอร์ทดสอบ' : 'ถอดธงออเดอร์ทดสอบ'} ${order.ref}`);
+    return res.json({ ok: true, order: { ref: order.ref, isTest: Boolean(order.isTest), testReason: order.testReason || '' }, testOrders: store.getTestOrderSummary() });
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
 app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (req, res) => {
   try {
     const reason = String(req.body?.reason || 'คืนเงินตามคำขอ').slice(0, 120);
@@ -4725,6 +4792,12 @@ async function startServer() {
             } catch {}
           }
         }
+        // คิวหลังจ่ายลองซ้ำเอง: ห้องส่งมอบ ส่งคีย์ ให้ยศ แจ้งลูกค้า ชิ้นพังไม่ทำชิ้นเสร็จซ้ำ
+        await postPayQueue.runDue(async job => {
+          const order = store.readWebOrders().find(o => o.ref === job.orderRef);
+          if (!order) throw new Error(`ไม่พบออเดอร์ ${job.orderRef}`);
+          return runPostPayJob(order, job);
+        }, { limit: 30 });
         await sendLowStockAlertIfNeeded(false);
         await sendDailySalesReportIfNeeded(false);
       } catch {}

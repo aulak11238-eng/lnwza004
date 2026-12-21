@@ -28,6 +28,11 @@ interface CatCard {
   outfit?: string;
   place?: string;
   palette?: string[];
+  image?: string;
+  artCode?: string;
+  typeLabel?: string;
+  printNo?: number;
+  conditionLabel?: string;
   special?: boolean;
   count: number;
   wishlist: boolean;
@@ -103,7 +108,9 @@ export function CatActivityPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [drawn, setDrawn] = useState<DrawnCard[]>([]);
+  const [revealed, setRevealed] = useState(0);
   const [filter, setFilter] = useState<Filter>('all');
+  const [expandedCard, setExpandedCard] = useState<CatCard | null>(null);
   // เปิดจากใน Discord (Activity) จะมี frame_id ติดมากับ URL
   const inDiscord = useMemo(
     () => new URLSearchParams(window.location.search).has('frame_id'),
@@ -174,7 +181,12 @@ export function CatActivityPage() {
       ? crypto.randomUUID()
       : `pull-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
     const out = await postJson('/api/activity/pack', { pullId });
-    setDrawn(out.cards as DrawnCard[]);
+    const cards = out.cards as DrawnCard[];
+    setDrawn(cards);
+    setRevealed(0);
+    cards.forEach((_, i) => {
+      window.setTimeout(() => setRevealed(i + 1), 650 + i * 620);
+    });
     const bonus = (out.setBonuses || [])
       .map((b: { label: string; bonusCoins: number }) => `เก็บครบชุด${b.label} +${b.bonusCoins} เหรียญ`)
       .join(' · ');
@@ -200,12 +212,34 @@ export function CatActivityPage() {
   if (needLogin) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <Sparkles className="mx-auto h-12 w-12 text-pink-300" />
+        <img src="/cards/luma/share.svg" alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
+        <div className="mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
+          <img src="/cards/luma/luma_prao.svg" alt="พราว นักเก็บแสงดาว" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
+          <img src="/cards/luma/luma_pink_sky.svg" alt="พราวใต้ฟ้าชมพู" className="z-10 w-28 rounded-xl shadow-2xl" />
+          <img src="/cards/luma/port_legend.svg" alt="เรือตำนานแห่งท่าเมฆ" className="w-24 rotate-6 rounded-xl shadow-2xl" />
+        </div>
         <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
           เข้าสู่ระบบด้วย Discord ก่อน แล้วเหรียญ การ์ด และคอลเลกชันจะตรงกับที่เล่นผ่านคำสั่งบอทเป๊ะ
           {inDiscord && ' ถ้าเปิดจากใน Discord แล้วยังไม่เห็นชื่อตัวเอง ให้เปิดหน้านี้ในเบราว์เซอร์แล้วล็อกอินหนึ่งรอบก่อน'}
         </p>
+        <div className="mx-auto mt-6 max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-5 text-left">
+          <h2 className="text-sm font-extrabold text-white">เล่นยังไง</h2>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-zinc-300">
+            <li>รับเหรียญแสงดาวฟรีทุกวัน แล้วใช้เหรียญเปิดซองการ์ด</li>
+            <li>สะสมการ์ดให้ครบชุดเพื่อรับเหรียญโบนัส ใบที่อยากได้กดใส่รายการที่อยากได้ไว้ก่อน</li>
+            <li>เปิดครบ 30 ใบโดยไม่ได้ระดับหายากขึ้นไป ใบที่ 30 การันตีหายากขึ้นไป</li>
+          </ol>
+          <h3 className="mt-4 text-sm font-extrabold text-white">อัตราออกการ์ด</h3>
+          <ul className="mt-2 space-y-1 text-sm text-zinc-300">
+            <li>ธรรมดา 60% · ไม่ธรรมดา 25% · หายาก 10%</li>
+            <li>ตำนาน 4% · แสงชมพูเหนือเมือง 1%</li>
+          </ul>
+          <p className="mt-3 text-xs leading-5 text-zinc-500">
+            เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น แลกหรือถอนเป็นเงินจริงไม่ได้
+            การ์ดและเหรียญผูกกับบัญชี Discord เดียวกับที่เล่นผ่านคำสั่งบอท
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => openAuthModal('เข้าสู่ระบบ Discord เพื่อเล่นเกมการ์ดลูมาดริฟต์')}
@@ -280,6 +314,21 @@ export function CatActivityPage() {
         ))}
       </div>
 
+      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-3xl border border-pink-300/25 bg-pink-400/[0.07] p-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-extrabold text-white">เล่นเลย ไม่ต้องสร้างเด็คก่อน</p>
+          <p className="text-xs text-zinc-400">รับเหรียญฟรี เปิดซอง สะสมให้ครบชุด ตัวเลขสำคัญอยู่ตำแหน่งเดิมทุกใบ แตะการ์ดเพื่อขยายดู</p>
+        </div>
+        <button
+          type="button"
+          disabled={Boolean(busy) || (!player.dailyAvailable && player.coins < config.packCost)}
+          onClick={player.dailyAvailable ? claimDaily : openPack}
+          className="rounded-full bg-pink-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-pink-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-zinc-500 cursor-pointer"
+        >
+          {player.dailyAvailable ? `เล่นเลย รับเหรียญฟรี +${config.dailyCoins}` : player.coins >= config.packCost ? `เล่นเลย เปิดซอง ${config.packCost} เหรียญ` : 'เหรียญยังไม่พอ รอรับฟรีพรุ่งนี้'}
+        </button>
+      </div>
+
       <div className="mt-4 flex flex-wrap gap-3">
         <button
           type="button"
@@ -325,9 +374,15 @@ export function CatActivityPage() {
                   <p className="text-xs" style={{ color: rarity?.color }}>
                     {rarity?.emoji} {rarity?.label}{card.isNew ? ' · ใบใหม่!' : ''}{card.pityTriggered ? ' · การันตี' : ''}
                   </p>
-                  <div className="mt-3 flex h-24 items-end rounded-xl p-3" style={{ background: card.palette?.length ? `linear-gradient(145deg, ${card.palette[0]}, ${card.palette[1] || card.palette[0]})` : '#27272a' }}>
-                    <span className="rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-bold text-white">{card.character || 'ตัวละครต้นฉบับ'}{card.role ? ` · ${card.role}` : ''}</span>
+                  <div className="relative mt-3 overflow-hidden rounded-xl">
+                    <img
+                      src={i < revealed ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
+                      alt={i < revealed ? card.name : 'การ์ดกำลังเปล่งแสง'}
+                      className={`aspect-[5/7] w-full object-cover transition duration-700 ${i < revealed ? 'scale-100 blur-0' : 'scale-110 blur-md brightness-150'}`}
+                    />
+                    {i >= revealed && <span className="absolute inset-0 grid place-items-center text-sm font-extrabold text-white drop-shadow">แสงกำลังรวมตัว…</span>}
                   </div>
+                  <p className="mt-2 text-[11px] text-zinc-400">{card.artCode} · {card.typeLabel || card.role}{card.printNo ? ` · เลขพิมพ์ #${card.printNo}` : ''}{card.conditionLabel ? ` · สภาพ${card.conditionLabel}` : ''}</p>
                   <p className="mt-2 font-bold text-white">{card.name}</p>
                   <p className="mt-1 text-xs leading-5 text-zinc-300">{card.flavor}</p>
                   {(card.outfit || card.place) && <p className="mt-1 text-[11px] text-zinc-400">{[card.outfit, card.place].filter(Boolean).join(' · ')}</p>}
@@ -441,7 +496,27 @@ export function CatActivityPage() {
                       <Heart className={`h-4 w-4 ${card.wishlist ? 'fill-pink-400 text-pink-400' : ''}`} />
                     </button>
                   </div>
-                  <div className="mb-3 h-14 rounded-xl" style={{ background: owned && card.palette?.length ? `linear-gradient(145deg, ${card.palette[0]}, ${card.palette[1] || card.palette[0]})` : 'rgba(255,255,255,.06)' }} />
+                  <button
+                    type="button"
+                    onClick={() => owned && setExpandedCard(card)}
+                    aria-label={owned ? `ขยายการ์ด ${card.name}` : 'การ์ดที่ยังไม่มี'}
+                    className="img-fallback-bg relative mb-3 block w-full overflow-hidden rounded-xl cursor-pointer"
+                  >
+                    <img
+                      src={owned ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
+                      alt={owned ? card.name : 'การ์ดที่ยังไม่มี'}
+                      loading="lazy"
+                      onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }}
+                      className={`aspect-[5/7] w-full object-cover ${owned ? '' : 'opacity-45 grayscale'}`}
+                    />
+                    <span className="card-rarity-badge" style={{ background: rarity?.color || '#3f3f46' }}>
+                      {rarity?.label}
+                    </span>
+                    <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-amber-200">
+                      {rarity?.points ?? 0} แต้ม
+                    </span>
+                  </button>
+                  <p className="mb-1 text-[11px] text-zinc-500">{card.artCode} · {card.typeLabel || card.role || 'การ์ดต้นฉบับ'}</p>
                   <h3 className="mt-1 text-sm font-bold leading-5 text-white">
                     {owned ? card.name : '???'}
                   </h3>
@@ -460,6 +535,44 @@ export function CatActivityPage() {
           </div>
         )}
       </section>
+
+      {expandedCard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`การ์ด ${expandedCard.name}`}
+          onClick={() => setExpandedCard(null)}
+        >
+          <div className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
+            <div className="img-fallback-bg relative overflow-hidden rounded-3xl">
+              <img
+                src={expandedCard.image || '/cards/luma/back.svg'}
+                alt={expandedCard.name}
+                onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }}
+                className="aspect-[5/7] w-full object-cover"
+              />
+              <span className="card-rarity-badge" style={{ background: rarityById[expandedCard.rarity]?.color || '#3f3f46' }}>
+                {rarityById[expandedCard.rarity]?.label}
+              </span>
+              <span className="absolute right-3 top-3 rounded-full bg-black/70 px-2.5 py-1 text-xs font-extrabold tabular-nums text-amber-200">
+                {rarityById[expandedCard.rarity]?.points ?? 0} แต้ม
+              </span>
+            </div>
+            <p className="mt-3 text-center text-sm font-bold text-white">
+              {expandedCard.name} · {expandedCard.artCode} · มี {expandedCard.count} ใบ
+            </p>
+            <p className="mt-1 text-center text-xs leading-5 text-zinc-400">{expandedCard.flavor}</p>
+            <button
+              type="button"
+              onClick={() => setExpandedCard(null)}
+              className="mx-auto mt-4 block rounded-full bg-white px-6 py-2 text-sm font-bold text-zinc-950 cursor-pointer"
+            >
+              ปิด
+            </button>
+          </div>
+        </div>
+      )}
 
       <footer className="mt-10 border-t border-white/10 pt-4 text-xs leading-6 text-zinc-500">
         <p>

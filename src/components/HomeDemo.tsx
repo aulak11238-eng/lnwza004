@@ -1,5 +1,5 @@
 import { useState} from 'react';
-import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2} from 'lucide-react';
+import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2, X, ZoomIn} from 'lucide-react';
 
 /**
 * เดโมกดเล่นได้บนหน้าแรก — React state ล้วน ไม่เรียก API
@@ -9,7 +9,7 @@ import { ArrowRight, Hash, RotateCcw, Sparkles, Volume2} from 'lucide-react';
 
 interface CatCard {
 name: string;
-emoji: string;
+image: string;
 rarity: string;
 rarityRank: number;
 blurb: string;
@@ -17,67 +17,13 @@ cardCls: string;
 badgeCls: string;
 }
 
+// เดโมใช้การ์ดจริงจากชุดลูมาดริฟต์ อัตราตรงกับเกมจริง
 const CAT_POOL: { weight: number; card: CatCard}[] = [
-{
-weight: 46,
-card: {
-name: 'น้องโมจิ',
-emoji: '🐱',
-rarity: 'ธรรมดา',
-rarityRank: 0,
-blurb: 'แมวหน้าร้านตัวแรก ชอบนอนเฝ้าตะกร้าสินค้า',
-cardCls: 'from-zinc-500/25 via-white/[0.06] to-zinc-800/40 border-white/15',
-badgeCls: 'bg-zinc-500/25 text-zinc-100 border-white/20'
-}
-},
-{
-weight: 30,
-card: {
-name: 'น้องพุดดิ้ง',
-emoji: '😺',
-rarity: 'หายาก',
-rarityRank: 1,
-blurb: 'ยิ้มเก่ง ต้อนรับสมาชิกใหม่เข้าห้องแนะนำตัวทุกวัน',
-cardCls: 'from-sky-500/30 via-white/[0.06] to-blue-900/40 border-sky-400/35',
-badgeCls: 'bg-sky-500/25 text-sky-100 border-sky-400/40'
-}
-},
-{
-weight: 15,
-card: {
-name: 'น้องชาไทย',
-emoji: '🐈',
-rarity: 'เอพิค',
-rarityRank: 2,
-blurb: 'ผู้ดูแลห้องคาเฟ่ ชงชาเก่งและจัดโต๊ะคุยเป็นระเบียบ',
-cardCls: 'from-violet-500/30 via-white/[0.06] to-purple-900/40 border-violet-400/35',
-badgeCls: 'bg-violet-500/25 text-violet-100 border-violet-400/40'
-}
-},
-{
-weight: 7,
-card: {
-name: 'น้องนิลกาฬ',
-emoji: '🐈‍⬛',
-rarity: 'ตำนาน',
-rarityRank: 3,
-blurb: 'แมวดำผู้พิทักษ์ ตรวจตั๋วและกันสแปมตอนดึก',
-cardCls: 'from-amber-500/30 via-white/[0.06] to-yellow-900/40 border-amber-400/40',
-badgeCls: 'bg-amber-500/25 text-amber-100 border-amber-400/40'
-}
-},
-{
-weight: 2,
-card: {
-name: 'น้องเมี้ยวชมพู',
-emoji: '😻',
-rarity: 'แมวชมพูในตำนาน',
-rarityRank: 4,
-blurb: 'มาสคอตประจำ meovvverse เจอตัวยากที่สุดในซองนี้',
-cardCls: 'from-rose-500/35 via-pink-400/15 to-rose-900/40 border-rose-400/50',
-badgeCls: 'bg-rose-500/30 text-rose-50 border-rose-300/50'
-}
-}
+{ weight: 60, card: { name: 'พราว นักเก็บแสงดาว', image: '/cards/luma/luma_prao.svg', rarity: 'ธรรมดา 60%', rarityRank: 0, blurb: 'เก็บแสงที่หล่นจากหลังคาเมืองใส่ขวดแก้วทุกเช้า', cardCls: 'from-zinc-500/25 via-white/[0.06] to-zinc-800/40 border-white/15', badgeCls: 'bg-zinc-500/25 text-zinc-100 border-white/20' } },
+{ weight: 25, card: { name: 'นารา นักวาดแผนที่เมฆ', image: '/cards/luma/luma_nara.svg', rarity: 'ไม่ธรรมดา 25%', rarityRank: 1, blurb: 'แผนที่ของเธอเปลี่ยนทุกครั้งที่ลมเปลี่ยนทิศ', cardCls: 'from-emerald-500/30 via-white/[0.06] to-emerald-900/40 border-emerald-400/35', badgeCls: 'bg-emerald-500/25 text-emerald-100 border-emerald-400/40' } },
+{ weight: 10, card: { name: 'ฝ่าพายุเมฆม่วง', image: '/cards/luma/port_storm.svg', rarity: 'หายาก 10%', rarityRank: 2, blurb: 'ทั้งท่าเรือหยุดดูเรือลำเดียวฝ่าพายุ', cardCls: 'from-sky-500/30 via-white/[0.06] to-blue-900/40 border-sky-400/35', badgeCls: 'bg-sky-500/25 text-sky-100 border-sky-400/40' } },
+{ weight: 4, card: { name: 'เรือตำนานแห่งท่าเมฆ', image: '/cards/luma/port_legend.svg', rarity: 'ตำนาน 4%', rarityRank: 3, blurb: 'เรือที่ไม่มีวันจอด เพราะเมืองทั้งเมืองรอแสงจากมัน', cardCls: 'from-amber-500/30 via-white/[0.06] to-yellow-900/40 border-amber-400/40', badgeCls: 'bg-amber-500/25 text-amber-100 border-amber-400/40' } },
+{ weight: 1, card: { name: 'พราวใต้ฟ้าชมพู', image: '/cards/luma/luma_pink_sky.svg', rarity: 'แสงชมพูเหนือเมือง 1%', rarityRank: 4, blurb: 'แสงชมพูทั้งเมืองรวมกันในขวดเดียว', cardCls: 'from-rose-500/35 via-pink-400/15 to-rose-900/40 border-rose-400/50', badgeCls: 'bg-rose-500/30 text-rose-50 border-rose-300/50' } }
 ];
 
 function drawCat(): CatCard {
@@ -186,17 +132,44 @@ roles: [
 }
 ];
 
-export function HomeDemo({ onTryBuilder}: { onTryBuilder: () => void}) {
+type DemoScenario = 'structure' | 'panel' | 'shop';
+
+const SCENARIO_TABS: { id: DemoScenario; label: string}[] = [
+{ id: 'structure', label: 'โครงเซิร์ฟ'},
+{ id: 'panel', label: 'แผงปุ่มบอท'},
+{ id: 'shop', label: 'ร้านขายยศ'}
+];
+
+// ตัวอย่างจำลองแผงปุ่มที่สมาชิกเห็นจริงใน Discord กดแล้วมีผลตอบกลับทันที
+const PANEL_BUTTONS: { id: string; label: string; reply: string}[] = [
+{ id: 'ticket', label: '🎫 เปิดตั๋วสั่งซื้อ', reply: 'บอทเปิดห้องส่วนตัวให้ลูกค้าคนนั้นทันที ทีมงานเห็นเฉพาะห้องของตัวเอง'},
+{ id: 'verify', label: '✅ ยืนยันตัวตน', reply: 'สมาชิกได้ยศยืนยันตัวตนแล้ว เข้าห้องหลักของเซิร์ฟได้เลย'},
+{ id: 'role', label: '🎨 รับยศสีชมพู', reply: 'ชื่อสมาชิกเปลี่ยนเป็นสีชมพู กดซ้ำเพื่อถอดยศออกเองได้'}
+];
+
+const SHOP_ROWS: { name: string; price: string; note: string}[] = [
+{ name: 'ยศ VIP 30 วัน', price: '฿99', note: 'หมดอายุแล้วบอทถอดยศให้เอง'},
+{ name: 'ยศลูกค้าประจำ', price: '฿49', note: 'จ่ายครั้งเดียว ใช้ถาวร'},
+{ name: 'ห้องส่วนตัว 7 วัน', price: '฿29', note: 'ต่ออายุจากปุ่มเดิมได้'}
+];
+
+export function HomeDemo({ onTryBuilder, onPlayCards}: { onTryBuilder: () => void; onPlayCards?: () => void}) {
 const [card, setCard] = useState<CatCard | null>(null);
+const [revealing, setRevealing] = useState(false);
 const [opened, setOpened] = useState(0);
 const [bestRank, setBestRank] = useState(-1);
 const [templateId, setTemplateId] = useState(DEMO_TEMPLATES[0].id);
+const [scenario, setScenario] = useState<DemoScenario>('structure');
+const [panelReply, setPanelReply] = useState('');
+const [zoomCard, setZoomCard] = useState(false);
 
 const template = DEMO_TEMPLATES.find(t => t.id === templateId)?? DEMO_TEMPLATES[0];
 
 const openPack = () => {
 const next = drawCat();
+setRevealing(true);
 setCard(next);
+window.setTimeout(() => setRevealing(false), 650);
 setOpened(count => count + 1);
 setBestRank(rank => Math.max(rank, next.rarityRank));
 };
@@ -233,9 +206,11 @@ aria-live="polite"
 >
 {card? (
 <>
-<div className="text-6xl leading-none" aria-hidden="true">
-{card.emoji}
-</div>
+<button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-2xl">
+<span className="card-rarity-badge">{card.rarity}</span>
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-40 rounded-2xl shadow-2xl transition duration-700 ${revealing ? 'scale-110 blur-md brightness-150' : 'scale-100 blur-0'}`} />
+<span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 border border-white/25 px-2 py-0.5 text-[10px] font-bold text-white"><ZoomIn className="w-3 h-3" />แตะขยาย</span>
+</button>
 <div className="text-base font-extrabold text-white">{card.name}</div>
 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${card.badgeCls}`}>
 {card.rarity}
@@ -244,12 +219,10 @@ aria-live="polite"
 </>
 ): (
 <>
-<div className="text-6xl leading-none" aria-hidden="true">
-🐾
-</div>
+<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-40 rounded-2xl shadow-2xl" />
 <div className="text-base font-extrabold text-white">ซองยังไม่เปิด</div>
 <p className="text-xs text-zinc-300 leading-relaxed max-w-[280px]">
-ข้างในมีแมว 5 ระดับ ตั้งแต่ธรรมดาถึงแมวชมพูในตำนาน ลุ้นดูว่าจะได้ตัวไหน
+การ์ดต้นฉบับ 24 แบบจากเมืองลอยฟ้า ท่าเรือเมฆ หอระฆังดาว และป่าแสงเหนือ
 </p>
 </>
 )}
@@ -266,12 +239,28 @@ className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold inli
 <p className="text-[11px] text-zinc-500 leading-relaxed">
 เดโมเล่นฟรีบนหน้าแรก ไม่ผูกกับบัญชีและไม่มีรางวัลจริง — เอาไว้ลองสัมผัสบรรยากาศร้านก่อน
 </p>
+{onPlayCards && (
+<button type="button" onClick={onPlayCards} className="btn-glass w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
+<span>เล่นเกมการ์ดจริงเลย ไม่ต้องสร้างเด็คก่อน</span>
+<ArrowRight className="w-3.5 h-3.5" />
+</button>
+)}
 </div>
 
 {/* Mini server-structure preview */}
 <div className="rounded-[22px] bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col gap-4 min-w-0">
 <h3 className="text-sm font-extrabold text-white">พิมพ์บอก AI แล้วโครงเซิร์ฟหน้าตาแบบนี้</h3>
 
+<div className="tactile-group" role="tablist" aria-label="เลือกสถานการณ์ตัวอย่าง">
+{SCENARIO_TABS.map(tab => (
+<button key={tab.id} type="button" role="tab" aria-selected={scenario === tab.id} data-active={scenario === tab.id} onClick={() => setScenario(tab.id)} className="tactile-btn px-3.5 py-1.5 text-xs font-bold">
+{tab.label}
+</button>
+))}
+</div>
+
+{scenario === 'structure' && (
+<>
 <div className="tactile-group" role="tablist" aria-label="เลือกเทมเพลตตัวอย่าง">
 {DEMO_TEMPLATES.map(tpl => (
 <button
@@ -325,6 +314,44 @@ className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-
 </div>
 </div>
 
+</>
+)}
+
+{scenario === 'panel' && (
+<div key="panel" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-3 min-w-0">
+<div className="text-sm font-extrabold text-white">📌 แผงบริการของร้าน</div>
+<p className="text-xs text-zinc-300 leading-relaxed">สมาชิกกดปุ่มเองได้เลย ไม่ต้องพิมพ์คำสั่ง ลองกดดูว่าบอทตอบอะไร</p>
+<div className="flex flex-wrap gap-2">
+{PANEL_BUTTONS.map(btn => (
+<button key={btn.id} type="button" onClick={() => setPanelReply(btn.reply)} className="rounded-lg bg-[#5865F2] hover:bg-[#4752c4] px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors">
+{btn.label}
+</button>
+))}
+</div>
+{panelReply ? (
+<p role="status" className="rounded-xl bg-emerald-500/12 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-100 leading-relaxed">🤖 {panelReply}</p>
+) : (
+<p className="text-[11px] text-zinc-500">ตัวอย่างจำลอง กดปุ่มด้านบนได้เลย ของจริงตั้งค่าได้ในหน้าตั้งค่าบอท</p>
+)}
+</div>
+)}
+
+{scenario === 'shop' && (
+<div key="shop" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-2.5 min-w-0">
+<div className="text-sm font-extrabold text-white">🛒 ร้านขายยศประจำเซิร์ฟ</div>
+{SHOP_ROWS.map(row => (
+<div key={row.name} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5">
+<div className="min-w-0">
+<div className="text-xs font-bold text-white truncate">{row.name}</div>
+<div className="text-[11px] text-zinc-400 truncate">{row.note}</div>
+</div>
+<span className="font-mono tabular-nums text-sm font-extrabold text-white shrink-0">{row.price}</span>
+</div>
+))}
+<p className="text-[11px] text-zinc-500 leading-relaxed">ตัวอย่างจำลอง ราคาและระยะเวลาเจ้าของเซิร์ฟตั้งเองได้ เงินเข้ากระเป๋าของเซิร์ฟนั้น</p>
+</div>
+)}
+
 <button
 type="button"
 onClick={onTryBuilder}
@@ -335,6 +362,22 @@ className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold inli
 </button>
 </div>
 </div>
+
+{zoomCard && card && (
+<div className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85 backdrop-blur-md" role="dialog" aria-label={`การ์ด ${card.name} ขนาดใหญ่`} onClick={() => setZoomCard(false)}>
+<div className="relative w-full max-w-sm" onClick={e => e.stopPropagation()}>
+<span className="card-rarity-badge">{card.rarity}</span>
+<img src={card.image} alt={card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className="img-fallback-bg w-full rounded-[24px] shadow-2xl" />
+<div className="mt-3 text-center space-y-1">
+<div className="text-lg font-extrabold text-white">{card.name}</div>
+<p className="text-xs text-zinc-300 leading-relaxed">{card.blurb}</p>
+</div>
+<button type="button" onClick={() => setZoomCard(false)} aria-label="ปิดภาพขยาย" className="btn-glass absolute -top-3 -right-3 w-9 h-9 rounded-full flex items-center justify-center cursor-pointer">
+<X className="w-4 h-4" />
+</button>
+</div>
+</div>
+)}
 </section>
 );
 }

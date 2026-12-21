@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 export const BRAND_AVATAR_URL =
   '/brand/meovv-avatar.svg';
 export const BRAND_COVER_URL =
-  '/brand/meovv-cover.svg';
+  '/banner/home-mascot.svg';
 
 export function AuthModal() {
   const {

@@ -24,6 +24,19 @@ const loadLib = () => {
     if (!libPromise) libPromise = import('../../lib/catCards.js');
     return libPromise;
 };
+let activityPromise = null;
+const loadActivity = () => {
+    if (!activityPromise) activityPromise = import('../../lib/catActivity.js');
+    return activityPromise;
+};
+// แถวกลับคงที่ทุกแผงการ์ด: กลับแผงหลัก / เปิดซอง / ช่วยเหลือ
+// cp:home ผูกเจ้าของแผงไว้ ชั้นบอทหลักตรวจเจ้าของก่อนเปิดแผงให้
+const backRow = userId => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`cp:home:${userId}:`).setLabel('กลับแผงหลัก').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`cc_drop:${userId}`).setLabel('ดรอปหนึ่งจากสาม').setEmoji('🌠').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cc_battle:${userId}`).setLabel('ห้องต่อสู้').setEmoji('⚔️').setStyle(ButtonStyle.Secondary)
+);
 
 // ---------- ที่เก็บข้อมูล: SQLite store จาก lib/catCards.js ----------
 // ทุกเมธอดของ store เป็น synchronous และวิ่งใน BEGIN IMMEDIATE transaction
@@ -88,14 +101,24 @@ const COMMAND_NAMES = new Set(commands.map(c => c.name));
 
 // ---------- ตัวช่วยแสดงผล ----------
 const rarityOf = (lib, id) => lib.RARITY_BY_ID[id];
+// รูปการ์ดวาดต้นฉบับอยู่บนเว็บหลัก แผง Discord ชี้ไปไฟล์เดียวกันกับหน้าเกม
+const artBase = () => (process.env.WEB_URL || 'https://meovvverse.ai.studio').trim().replace(/\/+$/, '');
+const cardCode = (lib, c) => {
+    const i = lib.MAIN_CARDS.findIndex(x => x.id === c.id);
+    return i >= 0 ? `LD-${String(i + 1).padStart(3, '0')}` : '';
+};
+const cardArtUrl = (lib, c) => lib.MAIN_CARDS.some(x => x.id === c.id)
+    ? `${artBase()}/cards/luma/${c.id}.svg`
+    : `${artBase()}/cards/luma/back.svg`;
 const cardLine = (lib, c, extra = '') =>
-    `${rarityOf(lib, c.rarity).emoji} **${c.name}** · ${rarityOf(lib, c.rarity).label} · ชุด${lib.SET_BY_ID[c.set].label}${c.place ? ` · ${c.place}` : ''}${extra}`;
+    `${rarityOf(lib, c.rarity).emoji} **${c.name}** ${cardCode(lib, c)} · ${rarityOf(lib, c.rarity).label} · ชุด${lib.SET_BY_ID[c.set].label}${c.place ? ` · ${c.place}` : ''}${c.printNo ? ` · เลขพิมพ์ #${c.printNo}` : ''}${c.conditionLabel ? ` · สภาพ${c.conditionLabel}` : ''}${extra}`;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // เปิดซองแบบเห็นแสงก่อนเห็นการ์ด ใบสุดท้ายเปิดช้าสุดให้ลุ้น กดซ้ำได้ทันทีหลังจบ
 async function revealPack(interaction, lib, user, result, pullId, viaUpdate = false) {
     const sealed = new EmbedBuilder().setColor(0x8b5cf6)
         .setTitle('✨ ซองแสงดาวกำลังเปิด…')
         .setDescription('แสงจากเมืองลอยฟ้ากำลังรวมตัวกัน\n▰▰▰▱▱')
+        .setImage(`${artBase()}/cards/luma/back.svg`)
         .setFooter({ text: `อัตรา: ${lib.RARITIES.map(r => `${r.label} ${r.rate}%`).join(' · ')} · การันตีหายากขึ้นไปภายใน ${lib.CAT_CARDS_CONFIG.pityLimit} ใบ` });
     if (viaUpdate) await interaction.update({ embeds: [sealed], components: [] });
     else await interaction.reply({ embeds: [sealed], components: [], ...EPHEMERAL });
@@ -104,7 +127,8 @@ async function revealPack(interaction, lib, user, result, pullId, viaUpdate = fa
         const shown = result.cards.slice(0, i);
         const embed = new EmbedBuilder().setColor(rarityOf(lib, shown.at(-1).rarity).color)
             .setTitle(`✨ เปิดการ์ดใบที่ ${i}/${result.cards.length}`)
-            .setDescription(shown.map(c => `${cardLine(lib, c)}${c.isNew ? ' ✨ **ใบใหม่!**' : ''}\n> ${c.flavor}`).join('\n') + (i < result.cards.length ? '\n\nใบต่อไปกำลังเปล่งแสง…' : ''));
+            .setDescription(shown.map(c => `${cardLine(lib, c)}${c.isNew ? ' ✨ **ใบใหม่!**' : ''}\n> ${c.flavor}`).join('\n') + (i < result.cards.length ? '\n\nใบต่อไปกำลังเปล่งแสง…' : ''))
+            .setImage(cardArtUrl(lib, shown.at(-1)));
         await interaction.editReply({ embeds: [embed], components: [] }).catch(() => null);
     }
     await sleep(450);
@@ -132,6 +156,9 @@ function packEmbed(lib, user, result) {
             value: result.setBonuses.map(b => `ชุด${b.label} ครบแล้ว รับโบนัส **+${b.bonusCoins}** เหรียญแสงดาว`).join('\n')
         });
     }
+    const bestCard = [...result.cards].sort((a, b) =>
+        rarityOf(lib, b.rarity).points - rarityOf(lib, a.rarity).points)[0];
+    if (bestCard) embed.setImage(cardArtUrl(lib, bestCard));
     if (user?.displayAvatarURL) embed.setThumbnail(user.displayAvatarURL());
     return embed;
 }
@@ -141,7 +168,7 @@ function packButtons(userId, pullId) {
         new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดอีกซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(`cc_coins:${userId}`).setLabel('เช็คเหรียญ').setEmoji('👛').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`cc_share:${userId}:${pullId}`).setLabel('แชร์ผลลงห้อง').setEmoji('📣').setStyle(ButtonStyle.Success)
-    )];
+    ), backRow(userId)];
 }
 
 function coinsPayload(lib, userId, state, note = '') {
@@ -160,13 +187,16 @@ function coinsPayload(lib, userId, state, note = '') {
             `**อัตราออกการ์ด:** ${rates}`,
             'เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น ซื้อด้วยเงินจริงไม่ได้ แลก/ถอนเป็นเงินจริงไม่ได้ และโอนให้กันไม่ได้'
         ].filter(Boolean).join('\n'))
+        .setImage(`${artBase()}/cards/luma/share.svg`)
         .setTimestamp();
     return {
         embeds: [embed],
         components: [new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`cc_daily:${userId}`).setLabel('รับเหรียญฟรีวันนี้').setEmoji('🎁').setStyle(ButtonStyle.Success),
-            new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary)
-        )]
+            new ButtonBuilder().setCustomId(`cc_open:${userId}`).setLabel('เปิดซอง').setEmoji('✨').setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setCustomId(`cc_collection:${userId}`).setLabel('คอลเลกชัน').setEmoji('🗂️').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`cc_top:${userId}`).setLabel('อันดับ').setEmoji('🏆').setStyle(ButtonStyle.Secondary)
+        ), backRow(userId)]
     };
 }
 
@@ -194,6 +224,7 @@ const tradeButtons = offerId => [new ActionRowBuilder().addComponents(
 
 // ---------- การกระทำหลัก (ทุกตัววิ่งผ่าน store transaction เดียว) ----------
 const openCooldown = new Map();
+const sharedPulls = new Set();
 
 function doOpenPack(store, user) {
     const nowMs = Date.now();
@@ -303,17 +334,21 @@ async function handleInteraction(interaction) {
         // ปุ่มส่วนตัว: เฉพาะเจ้าของผลเท่านั้นที่กดได้
         const ownerId = parts[1] || '';
         if (ownerId && ownerId !== user.id) {
-            return interaction.reply({ content: 'ปุ่มนี้เป็นของเจ้าของซองเท่านั้น ใช้คำสั่ง `/cat_pack` เปิดของตัวเองได้เลย ✨', ...EPHEMERAL });
+            return interaction.reply({ content: 'ปุ่มนี้เป็นของเจ้าของซองเท่านั้น กดปุ่มเปิดซองในห้องการ์ดเพื่อเปิดของตัวเองได้เลย ✨', ...EPHEMERAL });
         }
+        // ปุ่มบนแผงสาธารณะของห้อง (ไม่มีเจ้าของผูกไว้) ต้องตอบเฉพาะคนกด
+        // ห้าม update ทับแผงสาธารณะ ไม่งั้นแผงห้องหายกลายเป็นผลของคนเดียว
+        const onEphemeral = Boolean(ownerId) || Boolean(interaction.message?.flags?.has(MessageFlags.Ephemeral));
         if (action === 'cc_open') {
             const outcome = doOpenPack(store, user);
             if (outcome.error) {
                 const payload = outcome.state
                     ? coinsPayload(lib, user.id, outcome.state, outcome.error)
-                    : { content: outcome.error, components: [] };
-                return interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }));
+                    : { content: outcome.error, components: [backRow(user.id)] };
+                if (onEphemeral) return interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }));
+                return interaction.reply({ ...payload, ...EPHEMERAL });
             }
-            return revealPack(interaction, lib, user, outcome.result, outcome.pullId, true);
+            return revealPack(interaction, lib, user, outcome.result, outcome.pullId, onEphemeral);
         }
         if (action === 'cc_coins') {
             const state = readPlayer(store, user.id);
@@ -324,20 +359,39 @@ async function handleInteraction(interaction) {
             const note = result.ok
                 ? `🎁 รับเหรียญฟรีวันนี้แล้ว **+${result.granted}** เหรียญแสงดาว!`
                 : `❌ ${result.reason}`;
-            return interaction.update(coinsPayload(lib, user.id, result.state, note))
-                .catch(() => interaction.reply({ ...coinsPayload(lib, user.id, result.state, note), ...EPHEMERAL }));
+            const payload = coinsPayload(lib, user.id, result.state, note);
+            if (onEphemeral) return interaction.update(payload)
+                .catch(() => interaction.reply({ ...payload, ...EPHEMERAL }));
+            return interaction.reply({ ...payload, ...EPHEMERAL });
         }
         if (action === 'cc_collection') {
             const state = readPlayer(store, user.id);
             const summary = lib.collectionSummary(state);
-            const owned = Object.entries(state.collection)
-                .filter(([id]) => lib.CARD_BY_ID[id])
+            const entries = Object.entries(state.collection)
+                .filter(([id, n]) => lib.CARD_BY_ID[id] && Number(n) > 0);
+            const unique = entries.length;
+            const total = entries.reduce((sum, [, n]) => sum + Number(n), 0);
+            const owned = entries
                 .map(([id, n]) => `${cardLine(lib, lib.CARD_BY_ID[id])}${n > 1 ? ` ×${n}` : ''}`);
+            const listText = owned.join('\n');
+            const shownText = listText.slice(0, 3200);
             const embed = new EmbedBuilder().setColor(0xec4899)
                 .setTitle(`🗂️ คอลเลกชันการ์ดลูมาดริฟต์ของ ${user.username}`)
-                .setDescription([`สะสม **${summary.unique}** แบบ · รวม **${summary.total}** ใบ · คะแนน **${summary.score}**`, '', owned.join('\n') || 'ยังไม่มีการ์ดเลย กดปุ่มเปิดซองได้เลย'].join('\n').slice(0, 4000))
+                .setDescription([
+                    `สะสม **${unique}** แบบ · รวม **${total}** ใบ · คะแนน **${summary.score}** · ครบชุด **${summary.setsComplete}** ชุด`,
+                    `ซีซัน${summary.season.label}: เก็บได้ ${summary.ownedInPool}/${summary.poolTotal} แบบในพูล`,
+                    '',
+                    shownText || 'ยังไม่มีการ์ดเลย กดปุ่มเปิดซองได้เลย',
+                    listText.length > shownText.length ? `…รายการยาว แสดงบางส่วนจากทั้งหมด ${unique} แบบ` : ''
+                ].filter(Boolean).join('\n').slice(0, 4000))
+                .setImage((() => {
+                    const bestOwned = Object.keys(state.collection)
+                        .filter(id => lib.CARD_BY_ID[id])
+                        .sort((a, b) => rarityOf(lib, lib.CARD_BY_ID[b].rarity).points - rarityOf(lib, lib.CARD_BY_ID[a].rarity).points)[0];
+                    return bestOwned ? cardArtUrl(lib, lib.CARD_BY_ID[bestOwned]) : `${artBase()}/cards/luma/share.svg`;
+                })())
                 .setTimestamp();
-            return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+            return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
         }
         if (action === 'cc_top') {
             const ranked = store.rankCollectors(10);
@@ -345,10 +399,88 @@ async function handleInteraction(interaction) {
             const lines = ranked.length
                 ? ranked.map((r, i) => `${medals[i] || `**#${i + 1}**`} <@${r.userId}> — **${r.score}** คะแนน · ${r.unique} แบบ · ${r.total} ใบ`).join('\n')
                 : 'ยังไม่มีนักสะสมเลย เปิดซองแรกแล้วขึ้นอันดับกัน';
-            return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle('🏆 อันดับนักสะสม Luma Drift Cards').setDescription(lines).setTimestamp()], ...EPHEMERAL });
+            return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xf59e0b).setTitle('🏆 อันดับนักสะสม Luma Drift Cards').setDescription(lines).setTimestamp()], components: [backRow(user.id)], ...EPHEMERAL });
+        }
+        if (action === 'cc_drop') {
+            const result = store.startDrop(user.id, { nowMs: Date.now() });
+            if (!result.ok && !(result.dropId && Array.isArray(result.choices))) {
+                const state = readPlayer(store, user.id);
+                return interaction.reply({ ...coinsPayload(lib, user.id, state, `❌ ${result.reason}`), ...EPHEMERAL });
+            }
+            const embed = new EmbedBuilder().setColor(0x8b5cf6)
+                .setTitle('🌠 ดรอปแสงดาว เลือกเก็บหนึ่งใบ')
+                .setDescription([
+                    result.choices.map((c, i) => `**ใบที่ ${i + 1}** ${cardLine(lib, c)}`).join('\n'),
+                    '',
+                    `${result.cost ? `ใช้ ${result.cost} เหรียญแสงดาวแล้ว ` : 'ดรอปเดิมยังค้างอยู่ '}เลือกภายใน 10 นาที ไม่เลือกคืนเหรียญเต็มจำนวน`
+                ].join('\n')).setImage(cardArtUrl(lib, result.choices[0])).setTimestamp();
+            const row = new ActionRowBuilder().addComponents(
+                ...result.choices.map((c, i) => new ButtonBuilder()
+                    .setCustomId(`cc_drop_claim:${user.id}:${result.dropId}:${c.id}`)
+                    .setLabel(`เก็บใบที่ ${i + 1}`).setEmoji('🌠').setStyle(ButtonStyle.Primary))
+            );
+            return interaction.reply({ embeds: [embed], components: [row, backRow(user.id)], ...EPHEMERAL });
+        }
+        if (action === 'cc_drop_claim') {
+            const dropId = parts[2] || '';
+            const cardId = parts[3] || '';
+            const result = store.claimDrop(user.id, dropId, cardId, { nowMs: Date.now() });
+            if (!result.ok) return interaction.reply({ content: `❌ ${result.reason}`, components: [backRow(user.id)], ...EPHEMERAL });
+            const embed = new EmbedBuilder().setColor(rarityOf(lib, result.card.rarity).color)
+                .setTitle('🌠 เก็บการ์ดจากดรอปแล้ว')
+                .setDescription(`${cardLine(lib, result.card)}\nเหรียญคงเหลือ **${result.balance}**`)
+                .setImage(cardArtUrl(lib, result.card))
+                .setTimestamp();
+            return interaction.update({ embeds: [embed], components: [backRow(user.id)] })
+                .catch(() => interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL }));
+        }
+        if (action === 'cc_battle') {
+            const activity = await loadActivity();
+            const state = readPlayer(store, user.id);
+            const owned = Object.keys(state.collection || {}).filter(id => lib.CARD_BY_ID[id]);
+            const deck = owned
+                .sort((a, b) => lib.RARITY_BY_ID[lib.CARD_BY_ID[b].rarity].points - lib.RARITY_BY_ID[lib.CARD_BY_ID[a].rarity].points)
+                .slice(0, 3);
+            if (deck.length < 3) {
+                return interaction.reply({
+                    content: `ห้องต่อสู้ต้องมีการ์ดอย่างน้อย 3 แบบ ตอนนี้มี ${deck.length} แบบ เปิดซองหรือดรอปก่อนนะ`,
+                    components: [backRow(user.id)], ...EPHEMERAL
+                });
+            }
+            const field = activity.BATTLE_FIELDS[Math.floor(Math.random() * activity.BATTLE_FIELDS.length)];
+            const roomId = `b${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+            const created = activity.createBattleRoom({ id: roomId, hostId: user.id, fieldId: field.id, deckCardIds: deck, collection: state.collection });
+            if (!created.ok) return interaction.reply({ content: `❌ ${created.reason}`, components: [backRow(user.id)], ...EPHEMERAL });
+            const joined = activity.joinAiOpponent(created.room, { difficulty: 'normal' });
+            if (!joined.ok) return interaction.reply({ content: `❌ ${joined.reason}`, components: [backRow(user.id)], ...EPHEMERAL });
+            const copies = typeof store.listCopies === 'function' ? store.listCopies(user.id) : [];
+            const resolved = activity.resolveBattle(joined.room, { copiesByUser: { [user.id]: copies } });
+            if (!resolved.ok) return interaction.reply({ content: `❌ ${resolved.reason}`, components: [backRow(user.id)], ...EPHEMERAL });
+            const reward = resolved.result.rewards.find(r => r.userId === user.id);
+            let granted = null;
+            if (reward && reward.coins > 0 && typeof store.grantReward === 'function') {
+                granted = store.grantReward({ id: reward.grantId, userId: user.id, kind: 'battle', coins: reward.coins });
+            }
+            const persona = activity.AI_ROOM_PERSONAS[field.id];
+            const lines = resolved.result.rounds.map(r =>
+                `รอบ ${r.round}: **${r.a.name}** พลัง ${r.a.power} ปะทะ **${r.b.name}** พลัง ${r.b.power} ${r.winnerId === user.id ? '✅ ชนะรอบนี้' : r.winnerId ? '❌ แพ้รอบนี้' : 'เสมอ'}`);
+            const embed = new EmbedBuilder().setColor(0x6366f1)
+                .setTitle(`⚔️ ห้องต่อสู้ ${field.label}`)
+                .setDescription([
+                    `${persona?.character || 'ตัวละครประจำสนาม'}: ${joined.greeting || ''}`,
+                    field.buffLabel, '', ...lines, '',
+                    resolved.result.winnerId === user.id ? '🎉 ชนะห้องนี้!' : resolved.result.winnerId ? 'แพ้ห้องนี้ ลองจัดสำรับใหม่ได้เลย' : 'เสมอทั้งห้อง',
+                    reward ? `รางวัล **+${reward.coins}** เหรียญแสงดาว${granted && granted.alreadyGranted ? ' (มอบไปแล้ว ไม่จ่ายซ้ำ)' : ''}` : '',
+                    resolved.result.aiLine || ''
+                ].filter(Boolean).join('\n')).setTimestamp();
+            return interaction.reply({ embeds: [embed], components: [backRow(user.id)], ...EPHEMERAL });
         }
         if (action === 'cc_share') {
             const pullId = parts[2] || '';
+            const shareKey = `${pullId}:${interaction.channelId || ''}`;
+            if (sharedPulls.has(shareKey)) {
+                return interaction.reply({ content: '📣 แชร์ผลซองนี้ลงห้องนี้ไปแล้ว ไม่ได้โพสต์ซ้ำ', ...EPHEMERAL });
+            }
             const pull = store.getPull(pullId);
             if (!pull || pull.userId !== user.id) {
                 return interaction.reply({ content: 'ไม่พบผลการเปิดซองนี้แล้ว (อาจเก่าเกินไป) เปิดซองใหม่แล้วแชร์อีกครั้งนะ', ...EPHEMERAL });
@@ -361,10 +493,15 @@ async function handleInteraction(interaction) {
                 .setColor(best.color)
                 .setTitle(`📣 <@${user.id}> เปิดซอง Luma Drift Cards ได้ ${best.emoji} ${best.label}!`)
                 .setDescription(pull.cardIds.filter(id => lib.CARD_BY_ID[id]).map(id => cardLine(lib, lib.CARD_BY_ID[id])).join('\n'))
-                .setFooter({ text: 'เปิดซองของคุณด้วย /cat_pack · เหรียญแสงดาวเป็นเหรียญในเกม แลกเงินจริงไม่ได้' })
+                .setFooter({ text: 'กดปุ่มเปิดซองในห้องการ์ดได้เลย · เหรียญแสงดาวเป็นเหรียญในเกม แลกเงินจริงไม่ได้' })
                 .setTimestamp();
+            const shareBest = pull.cardIds.filter(id => lib.CARD_BY_ID[id])
+                .sort((a, b) => rarityOf(lib, lib.CARD_BY_ID[b].rarity).points - rarityOf(lib, lib.CARD_BY_ID[a].rarity).points)[0];
+            if (shareBest) embed.setImage(cardArtUrl(lib, lib.CARD_BY_ID[shareBest]));
             if (user.displayAvatarURL) embed.setThumbnail(user.displayAvatarURL());
             await interaction.channel.send({ content: `<@${user.id}>`, embeds: [embed] });
+            sharedPulls.add(shareKey);
+            if (sharedPulls.size > 1000) sharedPulls.clear();
             return interaction.reply({ content: '📣 แชร์ผลลงห้องเรียบร้อยแล้ว!', ...EPHEMERAL });
         }
         return;
@@ -402,12 +539,13 @@ async function handleInteraction(interaction) {
         const state = readPlayer(store, target.id);
         const summary = lib.collectionSummary(state);
         const owned = Object.entries(state.collection)
+            .filter(([id, n]) => lib.CARD_BY_ID[id] && Number(n) > 0)
             .map(([id, n]) => ({ card: lib.CARD_BY_ID[id], n }))
             .sort((a, b) => lib.RARITIES.findIndex(r => r.id === b.card.rarity)
                 - lib.RARITIES.findIndex(r => r.id === a.card.rarity));
         const ownedLines = owned.length
             ? owned.map(({ card, n }) => `${cardLine(lib, card)} (\`${card.id}\`)${n > 1 ? ` ×${n}` : ''}`).join('\n')
-            : 'ยังไม่มีการ์ดเลย รับเหรียญฟรีด้วย `/cat_daily` แล้วเปิดซองแรกด้วย `/cat_pack` ✨';
+            : 'ยังไม่มีการ์ดเลย กดปุ่มรับเหรียญวันนี้แล้วเปิดซองแรกได้เลย ✨';
         const setLines = summary.sets.map(s =>
             `${s.complete ? '🎉' : '▫️'} ชุด${s.label} **${s.ownedCount}/${s.total}**${s.complete ? ' ครบแล้ว!' : ` (โบนัสครบชุด +${s.bonusCoins} เหรียญ)`}`).join('\n');
         const rewards = typeof store.getPlayerRewards === 'function'
@@ -420,7 +558,7 @@ async function handleInteraction(interaction) {
             .setColor(0xec4899)
             .setTitle(`🗂️ คอลเลกชันการ์ดลูมาดริฟต์ของ ${target.username}`)
             .setDescription([
-                `สะสม **${summary.unique}** แบบ · รวม **${summary.total}** ใบ · คะแนนนักสะสม **${summary.score}** · ครบชุด **${summary.setsComplete}** ชุด`,
+                `สะสม **${owned.length}** แบบ · รวม **${owned.reduce((sum, x) => sum + Number(x.n), 0)}** ใบ · คะแนนนักสะสม **${summary.score}** · ครบชุด **${summary.setsComplete}** ชุด`,
                 `ซีซัน${summary.season.label}: เก็บได้ ${summary.ownedInPool}/${summary.poolTotal} แบบในพูล`,
                 '',
                 ownedLines.slice(0, 2500),
@@ -444,7 +582,7 @@ async function handleInteraction(interaction) {
                     const c = lib.CARD_BY_ID[id];
                     return `${cardLine(lib, c)} (\`${c.id}\`)${state.collection[id] ? ' ✅ มีแล้ว' : ''}`;
                 }).join('\n')
-                : 'wishlist ว่างอยู่ เพิ่มการ์ดที่อยากได้ด้วย `/cat_wishlist add` 💖';
+                : 'wishlist ว่างอยู่ เพิ่มการ์ดที่อยากได้จากเมนู wishlist 💖';
             return interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0xec4899)
                     .setTitle('💖 Wishlist การ์ดลูมาดริฟต์ของคุณ').setDescription(lines)],
@@ -453,7 +591,7 @@ async function handleInteraction(interaction) {
         }
         const found = lib.findCard(interaction.options.getString('การ์ด', true));
         if (!found) {
-            return interaction.reply({ content: '❌ ไม่พบการ์ดนี้ ลองพิมพ์ชื่อไทยหรือรหัสการ์ดจาก `/cat_collection`', ...EPHEMERAL });
+            return interaction.reply({ content: '❌ ไม่พบการ์ดนี้ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', ...EPHEMERAL });
         }
         // เช็กก่อนสลับแบบ synchronous ติดกัน ไม่มี await คั่น จึงไม่มีคำสั่งอื่นแทรกกลาง
         // store.toggleWishlist เองก็ atomic ใน transaction เดียว
@@ -481,7 +619,7 @@ async function handleInteraction(interaction) {
             const mine = store.listTradesForUser(user.id);
             const lines = mine.length
                 ? mine.map(o => `\`${o.id}\` <@${o.fromId}> ⇄ <@${o.toId}>: **${lib.CARD_BY_ID[o.giveCardId].name}** ⇄ **${lib.CARD_BY_ID[o.wantCardId].name}** (ยืนยัน: ${o.confirmations.from ? '✅' : '⏳'}/${o.confirmations.to ? '✅' : '⏳'})`).join('\n')
-                : 'ไม่มีรายการเทรดที่รออยู่ เสนอเทรดด้วย `/cat_trade propose` 🔄';
+                : 'ไม่มีรายการเทรดที่รออยู่ เสนอเทรดกับเพื่อนได้จากเมนูเทรดการ์ด 🔄';
             return interaction.reply({
                 embeds: [new EmbedBuilder().setColor(0xf59e0b)
                     .setTitle('🔄 รายการเทรดที่รออยู่ของคุณ').setDescription(lines)],
@@ -512,7 +650,7 @@ async function handleInteraction(interaction) {
         const give = lib.findCard(interaction.options.getString('การ์ดของฉัน', true));
         const want = lib.findCard(interaction.options.getString('การ์ดที่ขอ', true));
         if (!give || !want) {
-            return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองพิมพ์ชื่อไทยหรือรหัสการ์ดจาก `/cat_collection`', ...EPHEMERAL });
+            return interaction.reply({ content: '❌ ไม่พบการ์ดที่ระบุ ลองเช็กชื่อไทยหรือรหัสการ์ดจากคอลเลกชันของคุณ', ...EPHEMERAL });
         }
         // เช็กเจ้าของการ์ดเพื่อข้อความเดิม แล้วสร้างเทรดผ่าน store แบบ synchronous ติดกัน
         // store.createTrade ตรวจซ้ำใน transaction เดียว ข้ามโปรเซสก็ปลอดภัย
@@ -540,7 +678,7 @@ async function handleInteraction(interaction) {
         return interaction.reply({
             content: posted
                 ? `🔄 เสนอเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` — ทั้งคุณและ <@${target.id}> ต้องกดปุ่มยืนยันบนข้อความในห้อง การ์ดจึงจะสลับมือ`
-                : `🔄 สร้างรายการเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` แต่โพสต์ลงห้องไม่ได้ ให้คู่เทรดยืนยันด้วย \`/cat_trade confirm\``,
+                : `🔄 สร้างรายการเทรดแล้ว รหัสเทรด \`${outcome.offer.id}\` แต่โพสต์ลงห้องไม่ได้ ให้คู่เทรดกดปุ่มยืนยันบนข้อความเทรด`,
             ...EPHEMERAL
         });
     }

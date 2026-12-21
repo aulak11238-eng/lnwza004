@@ -33,7 +33,7 @@ let libsError = null;
 function loadLibs() {
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib] = await Promise.all([
+            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib] = await Promise.all([
                 import('../../lib/discordStoreV2.js'),
                 import('../../lib/store.js'),
                 import('../../lib/payments.js'),
@@ -43,7 +43,10 @@ function loadLibs() {
                 import('../../lib/aiQuota.js'),
                 import('../../lib/orderFinalize.js'),
                 import('../../lib/slipImage.js'),
-                import('../../lib/testMode.js')
+                import('../../lib/testMode.js'),
+                import('../../lib/coupons.js'),
+                import('../../lib/reviews.js'),
+                import('../../lib/aiSupport.js')
             ]);
             const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR);
             return {
@@ -58,6 +61,11 @@ function loadLibs() {
                     aiQuota: aiQuotaLib.createAiQuotaManager(store.db)
                 }),
                 bans: adminUpgrade.createAdminUpgradeManager(store.db),
+                couponsLib,
+                aiSupportLib,
+                // รีวิวจริงจากตารางเดิม ถ้าเปิดไม่ได้แผงร้านยังต้องใช้ได้ (โชว์ว่าไม่มีรีวิว)
+                reviews: (() => { try { return reviewsLib.createReviewManager(store.db); } catch { return null; } })(),
+                reviewsLib,
                 carts: v2.createCartStore(),
                 ledger: createLedger(v2),
                 testModeLib,
@@ -113,6 +121,7 @@ const commands = [
 // ---------- ตัวช่วย ----------
 const inFlightOrders = new Set(); // กันกดจ่ายออเดอร์เดิมซ้ำพร้อมกัน
 const paymentCooldown = new Map(); // userId -> เวลาส่งสลิป/ซองครั้งล่าสุด
+const askCooldown = new Map(); // userId -> เวลาถาม AI ประจำร้านครั้งล่าสุด
 
 function accentColor() {
     const hex = /^#[0-9a-fA-F]{6}$/.test(String(config.Color || '')) ? config.Color : '#e12d84';
@@ -144,25 +153,67 @@ function guildTestModeOn(libs, guildId) {
     }
 }
 
+// คูปองที่ร้านตั้งใจโชว์สาธารณะเท่านั้น โค้ดที่ลูกค้ากรอกเองเช็กแยกในตะกร้า
+// ไม่หยิบคูปองทุกใบในระบบมาโชว์ เพราะบางใบอาจเป็นโค้ดเฉพาะคน
+function publicCouponSummaries(libs) {
+    try {
+        const shown = libs.store.listCoupons().filter(c => c.public === true || c.isPublic === true);
+        return libs.couponsLib.summarizeCouponsForShop(shown);
+    } catch {
+        return [];
+    }
+}
+
+function reviewSummaries(libs) {
+    try {
+        if (!libs.reviews) return { byProduct: [], overall: null };
+        const reviews = libs.reviews.listPublicReviews({ limit: 50 });
+        return {
+            byProduct: libs.reviewsLib.summarizeReviewsByProduct(reviews),
+            overall: libs.reviewsLib.summarizeReviewsOverall(reviews)
+        };
+    } catch {
+        return { byProduct: [], overall: null };
+    }
+}
+
 function catalogPayload(libs, interaction) {
     const session = libs.carts.get(interaction.guildId, interaction.user.id);
+    const reviews = reviewSummaries(libs);
     return libs.v2.buildCatalogPayload({
         products: catalogProducts(libs),
         page: session.page,
+        category: session.category,
         ownerId: interaction.user.id,
         cartCount: libs.carts.totalQty(session),
         bannerUrl: bannerUrl(),
         accentColor: accentColor(),
-        testMode: guildTestModeOn(libs, interaction.guildId)
+        testMode: guildTestModeOn(libs, interaction.guildId),
+        coupons: publicCouponSummaries(libs),
+        reviewSummaries: reviews.byProduct,
+        reviewsOverall: reviews.overall
     });
 }
 
 function cartPayload(libs, interaction) {
+    const session = libs.carts.get(interaction.guildId, interaction.user.id);
+    const products = catalogProducts(libs);
+    const { subtotal } = libs.v2.resolveCartLines(session, products);
+    let couponPreview = null;
+    if (session.couponCode) {
+        try {
+            couponPreview = libs.store.previewCoupon({ code: session.couponCode, price: subtotal, guildId: '' });
+        } catch {
+            couponPreview = null;
+        }
+    }
     return libs.v2.buildCartPayload({
-        session: libs.carts.get(interaction.guildId, interaction.user.id),
-        products: catalogProducts(libs),
+        session,
+        products,
         ownerId: interaction.user.id,
-        accentColor: accentColor()
+        accentColor: accentColor(),
+        couponPreview,
+        coupons: publicCouponSummaries(libs)
     });
 }
 
@@ -478,7 +529,7 @@ async function Handle(interaction) {
         const parsed = v2.parseCustomId(customId);
         if (!parsed) return;
         if (parsed.ownerId !== userId) {
-            return replyError(interaction, 'ปุ่มนี้เป็นตะกร้า/ออเดอร์ของคนอื่น กดแทนกันไม่ได้ พิมพ์ /store เพื่อเปิดร้านของคุณเอง');
+            return replyError(interaction, 'ปุ่มนี้เป็นตะกร้า/ออเดอร์ของคนอื่น กดแทนกันไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดร้านของคุณเอง');
         }
         const { action, arg } = parsed;
 
@@ -495,6 +546,43 @@ async function Handle(interaction) {
                 return interaction.reply(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
                     note: '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
+                }));
+            }
+            if (action === 'coupon_submit') {
+                const code = libs.couponsLib.normalizeCouponCode(
+                    interaction.fields.getTextInputValue('coupon_code') || ''
+                );
+                if (code.length < 3) return replyError(interaction, 'รหัสคูปองไม่ถูกต้อง ลองเช็กตัวอักษรอีกครั้ง');
+                const session = carts.get(guildId, userId);
+                const { subtotal } = v2.resolveCartLines(session, catalogProducts(libs));
+                if (subtotal > 0) {
+                    const preview = libs.store.previewCoupon({ code, price: subtotal, guildId: '' });
+                    if (!preview.valid) return replyError(interaction, `คูปองนี้ใช้ไม่ได้: ${preview.reason}`);
+                }
+                carts.setCoupon(guildId, userId, code);
+                return interaction.reply(cartPayload(libs, interaction));
+            }
+            if (action === 'ask_submit') {
+                if (Date.now() - (askCooldown.get(userId) || 0) < 3000) {
+                    return replyError(interaction, 'ถามถี่ไปนิด รอ 3 วินาทีแล้วถามใหม่ได้เลย');
+                }
+                askCooldown.set(userId, Date.now());
+                const question = String(interaction.fields.getTextInputValue('shop_question') || '').trim();
+                if (!question) return replyError(interaction, 'พิมพ์คำถามก่อนนะ เช่น ราคาเท่าไหร่ เหลือกี่ชิ้น');
+                const reviews = reviewSummaries(libs);
+                const result = libs.aiSupportLib.answerShopQuestion({
+                    question,
+                    products: catalogProducts(libs),
+                    coupons: publicCouponSummaries(libs),
+                    reviewSummaries: reviews.byProduct
+                });
+                return interaction.reply(v2.buildAiAnswerPayload({
+                    question,
+                    answer: result.answer,
+                    handoff: result.handoff,
+                    messageTh: result.messageTh,
+                    ownerId: userId,
+                    accentColor: accentColor()
                 }));
             }
             if (action === 'ref_submit') {
@@ -517,6 +605,11 @@ async function Handle(interaction) {
             if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
             carts.setGift(guildId, userId, giftCheck.giftUserId);
             return interaction.update(cartPayload(libs, interaction));
+        }
+
+        if (interaction.isStringSelectMenu() && action === 'category') {
+            carts.setCategory(guildId, userId, interaction.values?.[0] || 'all');
+            return interaction.update(catalogPayload(libs, interaction));
         }
 
         if (interaction.isStringSelectMenu() && action === 'pick') {
@@ -547,6 +640,22 @@ async function Handle(interaction) {
                 return interaction.update(cartPayload(libs, interaction));
             case 'ref':
                 return interaction.showModal(v2.buildReferralModal({ ownerId: userId }));
+            case 'coupon':
+                return interaction.showModal(v2.buildCouponModal({ ownerId: userId }));
+            case 'coupon_clear':
+                carts.setCoupon(guildId, userId, '');
+                return interaction.update(cartPayload(libs, interaction));
+            case 'reviews': {
+                const reviews = reviewSummaries(libs);
+                return interaction.update(v2.buildReviewsPayload({
+                    reviewSummaries: reviews.byProduct,
+                    reviewsOverall: reviews.overall,
+                    ownerId: userId,
+                    accentColor: accentColor()
+                }));
+            }
+            case 'ask_ai':
+                return interaction.showModal(v2.buildAskAiModal({ ownerId: userId }));
             case 'slip':
                 return interaction.showModal(v2.buildSlipModal({ ownerId: userId, ref: arg }));
             case 'voucher':
@@ -564,6 +673,9 @@ async function Handle(interaction) {
                     accentColor: accentColor()
                 })));
             case 'test_panel': {
+                if (!guildTestModeOn(libs, guildId)) {
+                    return replyError(interaction, 'โหมดทดสอบปิดอยู่ แอดมินเปิดจากแผงหลักก่อนนะ');
+                }
                 const TestMode = require('./TestMode');
                 const testLibs = await TestMode.loadLibs();
                 if (!testLibs) return replyError(interaction, 'แผงโหมดทดสอบปิดชั่วคราว');
@@ -613,7 +725,7 @@ async function Handle(interaction) {
                 const link = base ? `${base}${profile.link}` : profile.link;
                 return interaction.reply(v2.buildNoticePayload({
                     title: '🤝 รหัสแนะนำของคุณ',
-                    body: `รหัสของคุณคือ \`${profile.code}\`\nลิงก์ชวนเพื่อน: ${link}\nเพื่อนใส่รหัสนี้ตอนซื้อ (ใน /store หรือบนเว็บ) คุณได้ค่าคอมมิชชันเป็นเครดิตกระเป๋าเว็บหลังออเดอร์ชำระสำเร็จ\n-# ใช้รหัสตัวเอง/วงจรแนะนำกันเองไม่ได้ · ชวนแล้ว ${profile.totalInvites} คน · ได้สะสม ฿${profile.totalEarned}`,
+                    body: `รหัสของคุณคือ \`${profile.code}\`\nลิงก์ชวนเพื่อน: ${link}\nเพื่อนใส่รหัสนี้ตอนซื้อ (ในร้านแชทหรือบนเว็บ) คุณได้ค่าคอมมิชชันเป็นเครดิตกระเป๋าเว็บหลังออเดอร์ชำระสำเร็จ\n-# ใช้รหัสตัวเอง/วงจรแนะนำกันเองไม่ได้ · ชวนแล้ว ${profile.totalInvites} คน · ได้สะสม ฿${profile.totalEarned}`,
                     ownerId: userId,
                     accentColor: accentColor()
                 }));
@@ -622,11 +734,17 @@ async function Handle(interaction) {
                 const banned = banMessage(libs, userId);
                 if (banned) return replyError(interaction, banned);
                 const session = carts.get(guildId, userId);
-                const { lines, missing } = v2.resolveCartLines(session, catalogProducts(libs));
-                if (!lines.length) return replyError(interaction, 'ตะกร้าว่างอยู่ เลือกสินค้าก่อนสร้างออเดอร์');
-                if (missing.length) return replyError(interaction, 'มีสินค้าที่ร้านถอดออกแล้วในตะกร้า กรุณาล้างตะกร้าแล้วเลือกใหม่');
-                const outOfStock = lines.find(line => !line.product.inStock);
-                if (outOfStock) return replyError(interaction, `สินค้า “${outOfStock.product.title}” หมดสต็อกแล้ว กรุณานำออกจากตะกร้า`);
+                const stockCheck = v2.validateCartStock(session, catalogProducts(libs));
+                if (!stockCheck.ok) return replyError(interaction, stockCheck.error);
+                if (session.couponCode) {
+                    const preview = libs.store.previewCoupon({
+                        code: session.couponCode, price: stockCheck.subtotal, guildId: ''
+                    });
+                    if (!preview.valid) {
+                        carts.setCoupon(guildId, userId, '');
+                        return replyError(interaction, `คูปองใช้ไม่ได้แล้ว: ${preview.reason} (เอาคูปองออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
+                    }
+                }
                 const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: session.giftUserId });
                 if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
                 if (session.referralCode) {
@@ -677,7 +795,7 @@ async function Handle(interaction) {
         }
     } catch (err) {
         console.error(`[DiscordStoreV2] ${err.message}`);
-        return replyError(interaction, err.message || 'เกิดข้อผิดพลาด กรุณาลองใหม่');
+        return replyError(interaction, 'เกิดข้อผิดพลาดชั่วคราว ลองกดอีกครั้ง ถ้ายังไม่ได้เปิดตั๋วคุยกับทีมงานได้เลย');
     }
 }
 
@@ -685,7 +803,7 @@ async function addToCart(interaction, libs, productId) {
     const product = catalogProducts(libs).find(p => p.id === productId);
     if (!product) return replyError(interaction, 'ไม่พบสินค้านี้แล้ว (ร้านอาจถอดออก)');
     if (!product.inStock) return replyError(interaction, `สินค้า “${product.title}” หมดสต็อกชั่วคราว`);
-    const added = libs.carts.add(interaction.guildId || '', interaction.user.id, product.id);
+    const added = libs.carts.add(interaction.guildId || '', interaction.user.id, product.id, product);
     if (!added.ok) return replyError(interaction, added.error);
     return interaction.update(catalogPayload(libs, interaction));
 }

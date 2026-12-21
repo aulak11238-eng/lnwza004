@@ -1,14 +1,39 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ShieldCheck, Copy, Sparkles, LogIn, ShoppingBag, Search, Clock, CheckCircle2 } from 'lucide-react';
-import { formatPhoneDisplay, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL } from '../components/AuthModal';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
 import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
 
+// หน้าร้านสาธารณะต้องไม่โชว์เบอร์รับเงินเต็มเลย ปิดบางส่วนเสมอ
+// แม้ API จะส่งเบอร์เต็มมา (เช่นตอนเจ้าของร้านล็อกอินอยู่) หน้านี้ก็ปิดให้เองอีกชั้น
+function maskWalletPhone(raw: unknown): string {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length <= 7) return `${digits.slice(0, 2)}${'•'.repeat(Math.max(2, digits.length - 4))}${digits.slice(-2)}`;
+  return `${digits.slice(0, 3)}${'•'.repeat(digits.length - 7)}${digits.slice(-4)}`;
+}
+
+type GuildShopView = GuildShopInfo & {
+  walletPhoneMasked?: string;
+  walletPhoneConfigured?: boolean;
+  payoutConfigured?: boolean;
+};
+
+type LookedOrderView = WebOrder & {
+  isTest?: boolean;
+  planInfo?: {
+    memberLabelTh?: string;
+    stateLabelTh?: string;
+    expiresAt?: string | null;
+    daysLeft?: number;
+  } | null;
+};
+
 export function GuildShopPage() {
   const { guildShopId, navigate, auth, openAuthModal, showToast } = useApp();
-  const [shop, setShop] = useState<GuildShopInfo | null>(null);
+  const [shop, setShop] = useState<GuildShopView | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -19,7 +44,7 @@ export function GuildShopPage() {
   const [lookupRef, setLookupRef] = useState('');
   const [lookupSecret, setLookupSecret] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookedOrder, setLookedOrder] = useState<WebOrder | null>(null);
+  const [lookedOrder, setLookedOrder] = useState<LookedOrderView | null>(null);
 
   useEffect(() => {
     setRecentRefs(loadRecentOrderRefs());
@@ -87,7 +112,7 @@ export function GuildShopPage() {
     });
     const onUpdate = (ev: MessageEvent) => {
       try {
-        const nextOrder = JSON.parse(ev.data) as WebOrder;
+        const nextOrder = JSON.parse(ev.data) as LookedOrderView;
         setLookedOrder(prev => {
           if (prev && prev.status !== nextOrder.status && nextOrder.status === 'delivered') {
             showToast(`ออเดอร์ ${nextOrder.ref} อนุมัติและมอบยศแล้ว!`, 'success');
@@ -127,6 +152,13 @@ export function GuildShopPage() {
       setLookupLoading(false);
     }
   };
+
+  // เบอร์ที่โชว์/ส่งต่อหน้าชำระเงินเป็นแบบปิดบางส่วนเสมอ ไม่ส่งเบอร์เต็มออกจากหน้านี้
+  // ถ้า API บอกว่าเซิร์ฟเวอร์ยังไม่ได้ตั้งเบอร์เฉพาะของตัวเอง ห้ามหยิบเบอร์อื่นมาโชว์แทน
+  const maskedWalletPhone =
+    shop?.walletPhoneConfigured === false || shop?.payoutConfigured === false
+      ? ''
+      : maskWalletPhone(shop?.walletPhoneMasked || shop?.walletPhone || '');
 
   return (
     <div className="max-w-5xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
@@ -183,8 +215,10 @@ export function GuildShopPage() {
               <div className="min-w-0 space-y-1">
                 <h1 className="text-xl sm:text-3xl font-extrabold text-white truncate">{shop.guildName}</h1>
                 <p className="text-xs text-zinc-300">
-                  ร้านขายยศประจำเซิร์ฟเวอร์ · รับชำระเข้าเบอร์{' '}
-                  <span className="font-mono text-white">{formatPhoneDisplay(shop.walletPhone)}</span>
+                  ร้านขายยศประจำเซิร์ฟเวอร์ ·{' '}
+                  {maskedWalletPhone
+                    ? `เบอร์รับเงินของเซิร์ฟเวอร์นี้ ${maskedWalletPhone} (ปิดบางส่วนไว้) เบอร์เต็มจะแสดงในหน้าชำระเงินหลังสร้างออเดอร์`
+                    : 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินเฉพาะเซิร์ฟเวอร์'}
                 </p>
               </div>
             </div>
@@ -321,6 +355,20 @@ export function GuildShopPage() {
                     </span>
                   </span>
                 </div>
+                {lookedOrder.isTest && (
+                  <p className="text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2">
+                    ออเดอร์ทดสอบ ไม่นับเป็นยอดขายจริง
+                  </p>
+                )}
+                {lookedOrder.planInfo && (
+                  <p className="text-sky-200 bg-sky-500/10 border border-sky-400/25 rounded-xl px-3 py-2">
+                    {lookedOrder.planInfo.memberLabelTh}
+                    {lookedOrder.planInfo.stateLabelTh ? ` · ${lookedOrder.planInfo.stateLabelTh}` : ''}
+                    {lookedOrder.planInfo.expiresAt
+                      ? ` · หมดอายุ ${new Date(lookedOrder.planInfo.expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' })}${lookedOrder.planInfo.daysLeft ? ` (เหลือ ${lookedOrder.planInfo.daysLeft} วัน)` : ''}`
+                      : ''}
+                  </p>
+                )}
                 {lookedOrder.deliveredItem && (
                   <p className="text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 rounded-xl px-3 py-2">
                     {lookedOrder.deliveredItem}
@@ -335,7 +383,7 @@ export function GuildShopPage() {
             items={checkoutItems}
             couponCode=""
             guildShopId={shop.guildId}
-            guildWalletPhone={shop.walletPhone}
+            guildWalletPhone={maskedWalletPhone}
             onClose={() => setCheckoutOpen(false)}
           />
         </>

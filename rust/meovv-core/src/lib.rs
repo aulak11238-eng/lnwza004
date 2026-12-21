@@ -8,6 +8,8 @@
 //! - [`shadow`]: โหมดเงาเทียบยอดกับระบบเดิม รายงานส่วนต่างโดยไม่แตะเงินจริง
 //! - [`ai_router`]: policy การเรียงเจ้า AI + circuit breaker + งบโทเคน
 //!   (ตัวเรียก HTTP จริงยังอยู่ฝั่ง Node `lib/aiRouter.js` ในเฟสนี้)
+//! - [`plan_window`]: ช่วงเวลาแพ็กสมาชิก ต่ออายุ/อัปเกรด/เข้าคิว/วันเหลือ
+//!   คิดเวลาเท่านั้น ไม่เปิดสิทธิ์และไม่ตัดสินเงินแทน `lib/plans.js`
 //!
 //! เวลาทุกจุดรับเป็น `now_ms` จากผู้เรียก เพื่อให้เทสต์ deterministic
 //! ดูแผนทั้งหมดที่ `docs/RUST-MIGRATION.md`
@@ -15,7 +17,9 @@
 pub mod ai_quota;
 pub mod ai_router;
 pub mod auth;
+pub mod commerce_guard;
 pub mod ledger;
+pub mod plan_window;
 pub mod queue;
 pub mod raid_guard;
 pub mod role_guard;

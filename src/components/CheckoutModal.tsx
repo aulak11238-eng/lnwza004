@@ -19,6 +19,7 @@ import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { saveRecentOrderRef } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
 import { computeBundleSummary } from '../utils/bundleRules';
+import { formatBaht } from '../utils/money';
 import { auth as firebaseAuth, isCloudSessionMatchingDiscord, syncSavedOrderToCloud } from '../lib/firebase';
 
 interface CheckoutModalProps {
@@ -32,6 +33,29 @@ interface CheckoutModalProps {
 }
 
 type PayTab = 'voucher' | 'promptpay' | 'wallet';
+
+const CHECKOUT_DRAFT_KEY = 'meovv_checkout_draft_v1';
+
+interface CheckoutDraft {
+  contact?: string;
+  note?: string;
+  manualDiscordId?: string;
+  decosRecipientId?: string;
+  giftDiscordId?: string;
+  giftMessage?: string;
+  serviceInviteUrl?: string;
+  serviceThemeColor?: string;
+}
+
+function loadCheckoutDraft(): CheckoutDraft {
+  try {
+    const raw = localStorage.getItem(CHECKOUT_DRAFT_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as CheckoutDraft) : {};
+  } catch {
+    return {};
+  }
+}
 
 export function CheckoutModal({
   open,
@@ -107,6 +131,33 @@ export function CheckoutModal({
     : autoDiscountPreview;
   const netPreview = Math.max(0, Math.round((subtotalPreview - discountPreview) * 100) / 100);
 
+  // ยอดตะกร้าเปลี่ยน ส่วนลดคูปองต้องคำนวณใหม่ตามยอดจริง ไม่ค้างยอดลดเก่า
+  const appliedCouponCode = appliedCoupon?.code || '';
+  useEffect(() => {
+    if (!open || !appliedCouponCode || subtotalPreview <= 0) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch('/api/store/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: appliedCouponCode, price: subtotalPreview, guildId: guildShopId || '' })
+      })
+        .then(r => r.json())
+        .then(d => {
+          if (cancelled) return;
+          if (d?.ok) {
+            setAppliedCoupon(prev => (prev?.code === appliedCouponCode
+              ? { code: appliedCouponCode, discountAmount: Number(d.discountAmount || 0) }
+              : prev));
+          } else {
+            setAppliedCoupon(prev => (prev?.code === appliedCouponCode ? null : prev));
+          }
+        })
+        .catch(() => {});
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [open, appliedCouponCode, subtotalPreview, guildShopId]);
+
   useEffect(() => {
     if (open) {
       setOrder(null);
@@ -118,21 +169,22 @@ export function CheckoutModal({
       setSlipNoQrFallback(false);
       setPromptPayQr('');
       setDeliveredMsg('');
-      setNote('');
-      setManualDiscordId('');
-      setDecosRecipientId(auth?.user?.id || '');
+      const draft = loadCheckoutDraft();
+      setNote(draft.note || '');
+      setManualDiscordId(draft.manualDiscordId || '');
+      setDecosRecipientId(draft.decosRecipientId || auth?.user?.id || '');
       setIsGift(false);
-      setGiftDiscordId('');
-      setGiftMessage('');
+      setGiftDiscordId(draft.giftDiscordId || '');
+      setGiftMessage(draft.giftMessage || '');
       setPaymentPlan('full');
       try {
         setReferralInput(localStorage.getItem('meovv_ref_code') || '');
       } catch {
         setReferralInput('');
       }
-      setServiceInviteUrl('');
-      setServiceThemeColor('');
-      setContact(auth?.user?.username ? `@${auth.user.username}` : '');
+      setServiceInviteUrl(draft.serviceInviteUrl || '');
+      setServiceThemeColor(draft.serviceThemeColor || '');
+      setContact(draft.contact || (auth?.user?.username ? `@${auth.user.username}` : ''));
       const cleanCoupon = String(couponCode || '').trim().toUpperCase();
       setCouponInput(cleanCoupon);
       setAppliedCoupon(null);
@@ -163,6 +215,25 @@ export function CheckoutModal({
       }
     }
   }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId, refreshWallet]);
+
+  useEffect(() => {
+    if (!open || order) return;
+    try {
+      localStorage.setItem(
+        CHECKOUT_DRAFT_KEY,
+        JSON.stringify({
+          contact,
+          note,
+          manualDiscordId,
+          decosRecipientId,
+          giftDiscordId,
+          giftMessage,
+          serviceInviteUrl,
+          serviceThemeColor
+        } satisfies CheckoutDraft)
+      );
+    } catch {}
+  }, [open, order, contact, note, manualDiscordId, decosRecipientId, giftDiscordId, giftMessage, serviceInviteUrl, serviceThemeColor]);
 
   useEffect(() => {
     if (!open || !order?.ref) return;
@@ -315,6 +386,9 @@ export function CheckoutModal({
         return;
       }
       setOrder(data.order);
+      try {
+        localStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {}
       saveRecentOrderRef({
         ref: data.order.ref,
         receiptSecret: data.order.receiptSecret || '',
@@ -366,7 +440,7 @@ export function CheckoutModal({
     try {
       const res = await fetch(`/api/store/orders/${encodeURIComponent(order.ref)}/pay-voucher`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(order.receiptSecret ? { 'x-order-secret': order.receiptSecret } : {}) },
         body: JSON.stringify({ voucherUrl: voucherUrl.trim() })
       });
       const data = await res.json();
@@ -392,7 +466,7 @@ export function CheckoutModal({
     try {
       const res = await fetch(`/api/store/orders/${encodeURIComponent(order.ref)}/pay-slip`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(order.receiptSecret ? { 'x-order-secret': order.receiptSecret } : {}) },
         body: JSON.stringify({ rawQr: raw, slipImageUrl: slipUrl, manualFallback })
       });
       const data = await res.json();
@@ -513,6 +587,13 @@ export function CheckoutModal({
   };
 
   const depositInitialPreview = Math.max(1, Math.round((netPreview * 0.5) * 100) / 100);
+  const dueAmount = order ? Math.max(0, Number(order.price - (order.paidAmount || 0))) : netPreview;
+  const orderExpiresAt = order
+    ? (order as unknown as { expiresAt?: string }).expiresAt || ''
+    : '';
+  const orderDurations = (order?.items || [])
+    .map(item => item.durationDays)
+    .filter((d): d is number => Boolean(d && d > 0));
   const isPartialDeposit = Boolean(
     order &&
     order.paymentPlan === 'deposit_50' &&
@@ -529,13 +610,16 @@ export function CheckoutModal({
       }}
     >
       <div className="glass-panel-elevated w-full max-w-lg rounded-3xl p-6 space-y-5 my-auto">
+        <div className="checkout-sticky-head">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-extrabold text-white">
               {order ? `ออเดอร์ ${order.ref}` : 'สรุปรายการสั่งซื้อ'}
             </h2>
             <p className="text-xs text-zinc-400">
-              บัญชีรับชำระ {formatPhoneDisplay(activePhone)}
+              {order
+                ? `บัญชีรับชำระ ${formatPhoneDisplay(activePhone)}`
+                : 'ตรวจรายการก่อน แล้วค่อยเลือกวิธีจ่ายในขั้นถัดไป'}
             </p>
           </div>
           <button
@@ -547,6 +631,31 @@ export function CheckoutModal({
             <X className="w-4 h-4" />
           </button>
         </div>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+          <span className="min-w-0 truncate text-zinc-300">
+            {order
+              ? order.title
+              : items.map(i => `${i.title} × ${i.qty}`).join(' · ') || 'ไม่มีสินค้า'}
+          </span>
+          <span className="shrink-0 font-mono tabular-nums font-extrabold text-white">
+            {order && dueAmount <= 0 ? 'จ่ายครบแล้ว' : `ยอดที่ต้องจ่าย ฿${formatBaht(dueAmount)}`}
+          </span>
+        </div>
+        {(orderDurations.length > 0 || orderExpiresAt) && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {orderDurations.map((d, i) => (
+              <span key={i} className="rounded-full bg-white/[0.06] border border-white/12 px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
+                แพ็กใช้งาน {d} วัน
+              </span>
+            ))}
+            {orderExpiresAt && (
+              <span className="rounded-full bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                หมดอายุ {new Date(orderExpiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })}
+              </span>
+            )}
+          </div>
+        )}
+        </div>
 
         {!order ? (
           <div className="space-y-4">
@@ -557,7 +666,7 @@ export function CheckoutModal({
                     {i.title} × {i.qty}
                   </span>
                   <span className="font-mono tabular-nums text-white font-bold">
-                    ฿{(i.price * i.qty).toLocaleString('th-TH')}
+                    ฿{formatBaht(i.price * i.qty)}
                   </span>
                 </div>
               ))}
@@ -571,13 +680,13 @@ export function CheckoutModal({
                         : `ส่วนลดอัตโนมัติระดับ ${loyalty?.label} (-${loyalty?.discountPercent}%)`}
                   </span>
                   <span className="font-mono tabular-nums font-bold">
-                    -฿{discountPreview.toLocaleString('th-TH')}
+                    -฿{formatBaht(discountPreview)}
                   </span>
                 </div>
               )}
               <div className="flex justify-between items-center px-4 py-3 text-sm font-extrabold text-white">
                 <span>ยอดสุทธิ</span>
-                <span className="font-mono tabular-nums">฿{netPreview.toLocaleString('th-TH')}</span>
+                <span className="font-mono tabular-nums">฿{formatBaht(netPreview)}</span>
               </div>
             </div>
 
@@ -603,6 +712,15 @@ export function CheckoutModal({
                 >
                   {checkingCoupon ? 'กำลังตรวจ...' : 'ใช้โค้ด'}
                 </button>
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); }}
+                    className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap text-rose-200"
+                  >
+                    ถอดคูปอง
+                  </button>
+                )}
               </div>
               {!guildShopId && savedCoupons.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -649,7 +767,7 @@ export function CheckoutModal({
                     onClick={() => setPaymentPlan('full')}
                     className="tactile-btn py-2 px-3 text-xs font-bold"
                   >
-                    จ่ายเต็ม 100% (฿{netPreview.toLocaleString('th-TH')})
+                    จ่ายเต็ม 100% (฿{formatBaht(netPreview)})
                   </button>
                   <button
                     type="button"
@@ -657,7 +775,7 @@ export function CheckoutModal({
                     onClick={() => setPaymentPlan('deposit_50')}
                     className="tactile-btn py-2 px-3 text-xs font-bold"
                   >
-                    มัดจำ 50% (฿{depositInitialPreview.toLocaleString('th-TH')})
+                    มัดจำ 50% (฿{formatBaht(depositInitialPreview)})
                   </button>
                 </div>
                 <p className="text-[11px] text-zinc-400">
@@ -793,6 +911,21 @@ export function CheckoutModal({
               </div>
             </div>
 
+            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-1.5 text-xs text-zinc-300">
+              <div className="font-bold text-white">ขั้นต่อไปจ่ายได้ {guildShopId ? 2 : 3} วิธี</div>
+              <p>1. ซองอั่งเปา TrueMoney — วางลิงก์ซอง ระบบตรวจยอดให้ทันที</p>
+              <p>2. PromptPay — สแกน QR แล้วอัปโหลดสลิป รอร้านตรวจยอด</p>
+              {!guildShopId && (
+                <p>
+                  3. กระเป๋าเงินในเว็บ
+                  {auth?.authenticated
+                    ? ` — ยอดคงเหลือตอนนี้ ฿${formatBaht(walletBalance)} หักได้ทันทีถ้ายอดพอ`
+                    : ' — ต้องเข้าสู่ระบบ Discord ก่อนถึงจะใช้ได้'}
+                </p>
+              )}
+              <p className="text-zinc-500">กดปุ่มด้านล่างคือสร้างออเดอร์ก่อน ยังไม่ถูกหักเงินจนกว่าจะจ่ายจริงในขั้นถัดไป · ข้อมูลที่กรอกบันทึกในเครื่องนี้อัตโนมัติ ปิดแล้วกลับมากรอกต่อได้</p>
+            </div>
+
             <button
               type="button"
               disabled={creating}
@@ -802,8 +935,8 @@ export function CheckoutModal({
               {creating && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
                 {hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
-                  ? `ยืนยันมัดจำ ฿${depositInitialPreview.toLocaleString('th-TH')}`
-                  : 'ดำเนินการชำระเงิน'}
+                  ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
+                  : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
               </span>
             </button>
           </div>
@@ -901,9 +1034,9 @@ export function CheckoutModal({
             {isPartialDeposit && (
               <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-amber-200 font-bold text-xs">
-                  <span>ชำระมัดจำ 50% เรียบร้อย (฿{Number(order.paidAmount || 0).toLocaleString('th-TH')})</span>
+                  <span>ชำระมัดจำ 50% เรียบร้อย (฿{formatBaht(Number(order.paidAmount || 0))})</span>
                   <span className="font-mono">
-                    ค้างชำระ ฿{Number(order.price - (order.paidAmount || 0)).toLocaleString('th-TH')}
+                    ค้างชำระ ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-100/85">
@@ -914,9 +1047,9 @@ export function CheckoutModal({
                     type="button"
                     disabled={paying}
                     onClick={submitWalletBalancePay}
-                    className="btn-glow-white px-4 py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                    className="btn-glass px-4 py-1.5 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-50"
                   >
-                    ชำระงวดสุดท้ายด้วยกระเป๋าเลย
+                    ชำระงวดสุดท้าย ฿{formatBaht(dueAmount)} ด้วยกระเป๋า
                   </button>
                 )}
               </div>
@@ -926,7 +1059,7 @@ export function CheckoutModal({
                 รหัสใบเสร็จ: <strong className="font-mono text-white">{order.receiptSecret || '-'}</strong>
               </span>
               <span className="font-mono tabular-nums font-extrabold text-sm text-white">
-                ยอดชำระ ฿{Number(order.price - (order.paidAmount || 0)).toLocaleString('th-TH')}
+                ยอดชำระ ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
               </span>
             </div>
 
@@ -964,7 +1097,7 @@ export function CheckoutModal({
                   className="tactile-btn w-full py-2 px-2 text-xs font-bold"
                 >
                   <Wallet className="w-3.5 h-3.5" />
-                  <span>กระเป๋า (฿{walletBalance})</span>
+                  <span>{auth?.authenticated ? `กระเป๋า (฿${formatBaht(walletBalance)})` : 'กระเป๋าเงิน'}</span>
                 </button>
               )}
             </div>
@@ -987,7 +1120,7 @@ export function CheckoutModal({
                   onClick={submitVoucher}
                   className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
-                  {paying ? 'กำลังตรวจสอบซอง...' : 'ยืนยันซองอั่งเปา'}
+                  {paying ? 'กำลังตรวจสอบซอง...' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
                 </button>
               </div>
             )}
@@ -1034,7 +1167,7 @@ export function CheckoutModal({
                       onClick={() => submitSlipQr('', slipProofUrl, true)}
                       className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังส่งรูปสลิป...' : 'ส่งรูปสลิปนี้ให้แอดมินตรวจสอบเลย'}
+                      {paying ? 'กำลังส่งรูปสลิป...' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินตรวจสอบ`}
                     </button>
                   </div>
                 )}
@@ -1055,9 +1188,9 @@ export function CheckoutModal({
                       type="button"
                       disabled={paying || !slipRawQr.trim()}
                       onClick={() => submitSlipQr()}
-                      className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                      className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังตรวจสลิป...' : 'ส่งตรวจสอบสลิป'}
+                      {paying ? 'กำลังตรวจสลิป...' : `ส่งตรวจสอบสลิป ฿${formatBaht(dueAmount)}`}
                     </button>
                   </div>
                 </details>
@@ -1066,20 +1199,40 @@ export function CheckoutModal({
 
             {payTab === 'wallet' && (
               <div className="space-y-3">
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-300 flex justify-between items-center">
-                  <span>ยอดเงินในกระเป๋า Discord ของคุณ</span>
-                  <strong className="font-mono text-sm text-emerald-300 tabular-nums">
-                    ฿{walletBalance.toLocaleString('th-TH')}
-                  </strong>
-                </div>
-                <button
-                  type="button"
-                  disabled={paying}
-                  onClick={submitWalletPay}
-                  className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                >
-                  {paying ? 'กำลังดำเนินการ...' : 'หักยอดกระเป๋าเพื่อชำระ'}
-                </button>
+                {auth?.authenticated ? (
+                  <>
+                    <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-300 flex justify-between items-center">
+                      <span>ยอดเงินในกระเป๋า Discord ของคุณ</span>
+                      <strong className="font-mono text-sm text-emerald-300 tabular-nums">
+                        ฿{formatBaht(walletBalance)}
+                      </strong>
+                    </div>
+                    {walletBalance < Number(order.price - (order.paidAmount || 0)) && (
+                      <p className="text-[11px] text-amber-200">
+                        ยอดในกระเป๋ายังไม่พอกับยอดที่ต้องจ่าย เติมเงินก่อน หรือจ่ายด้วยซองอั่งเปา/PromptPay แทนได้เลย
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      disabled={paying || walletBalance < Number(order.price - (order.paidAmount || 0))}
+                      onClick={submitWalletPay}
+                      className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                    >
+                      {paying ? 'กำลังดำเนินการ...' : `หักกระเป๋า ฿${formatBaht(dueAmount)} เพื่อชำระ`}
+                    </button>
+                  </>
+                ) : (
+                  <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2.5 text-xs text-zinc-300">
+                    <p>กระเป๋าเงินผูกกับบัญชี Discord เข้าสู่ระบบก่อนถึงจะเห็นยอดและหักจ่ายได้</p>
+                    <button
+                      type="button"
+                      onClick={() => openAuthModal('เข้าสู่ระบบด้วย Discord เพื่อหักยอดกระเป๋า')}
+                      className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+                    >
+                      เข้าสู่ระบบด้วย Discord
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

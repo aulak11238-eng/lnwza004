@@ -3,6 +3,7 @@ import {
   Bot,
   Brain,
   Check,
+  ArrowDown,
   ChevronDown,
   Code2,
   Columns2,
@@ -515,6 +516,7 @@ function errorMessage(json: unknown, status: number): string {
 const SETTINGS_KEY = 'meovv_ai_settings_v1';
 const LOCAL_CONV_KEY = 'meovv_ai_local_conversations_v1';
 const LOCAL_MEMORY_KEY = 'meovv_ai_memory_notes_v1';
+const DRAFTS_KEY = 'meovv_ai_drafts_v1';
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
@@ -1170,7 +1172,9 @@ export function AiPage() {
   const [activeConvId, setActiveConvId] = useState<string>('');
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [convNotice, setConvNotice] = useState('');
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => loadJson<Record<string, string>>(DRAFTS_KEY, {})['new'] || '');
+  const [nearBottom, setNearBottom] = useState(true);
+  const [unseenCount, setUnseenCount] = useState(0);
   const [attachments, setAttachments] = useState<AiAttachment[]>([]);
   const [failedFiles, setFailedFiles] = useState<FailedFile[]>([]);
   const [readingFiles, setReadingFiles] = useState(false);
@@ -1208,6 +1212,10 @@ export function AiPage() {
   activeConvRef.current = activeConvId;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  const nearBottomRef = useRef(true);
+  const lastCountedMsgRef = useRef('');
+  const draftsRef = useRef<Record<string, string>>(loadJson<Record<string, string>>(DRAFTS_KEY, {}));
+  const draftKeyOf = (convId: string) => convId || 'new';
 
   const { modelId, personaId, compareOn, compareModelId, mode, autoRead } = settings;
   const patchSettings = useCallback((patch: Partial<Settings>) => {
@@ -1220,6 +1228,11 @@ export function AiPage() {
 
   const activeModel = models.find(m => m.id === modelId) || models[0];
   const compareModel = models.find(m => m.id === compareModelId) || models[1] || models[0];
+  // เทียบได้เฉพาะเมื่อมีโมเดลพร้อมใช้อย่างน้อย 2 ตัวและตัวเทียบต่างจากตัวหลัก
+  // มีโมเดลเดียวโหมดเทียบต้องปิดเอง ไม่ค้างเปิดแล้วส่งข้อความไม่ได้
+  const availableModels = models.filter(m => m.available);
+  const canCompare = availableModels.length >= 2;
+  const compareEffective = compareOn && canCompare && compareModelId !== modelId;
   const activePersona = personas.find(p => p.id === personaId) || personas[0];
   const modelGroups = useMemo(() => {
     const q = modelSearch.trim().toLowerCase();
@@ -1302,8 +1315,13 @@ export function AiPage() {
               parsed.models.find(m => m.available)?.id ||
               parsed.models[0].id;
           }
-          if (!parsed.models.some(m => m.id === next.compareModelId)) {
-            next.compareModelId = (parsed.models[1] || parsed.models[0]).id;
+          const available = parsed.models.filter(m => m.available);
+          if (!parsed.models.some(m => m.id === next.compareModelId) || next.compareModelId === next.modelId) {
+            next.compareModelId =
+              available.find(m => m.id !== next.modelId)?.id || parsed.models[0].id;
+          }
+          if (available.length < 2 || next.compareModelId === next.modelId) {
+            next.compareOn = false;
           }
           saveJson(SETTINGS_KEY, next);
           return next;
@@ -1333,10 +1351,53 @@ export function AiPage() {
     void refreshMe();
   }, [loadCatalog, refreshMe]);
 
+  // บันทึกร่างของห้องปัจจุบันทุกครั้งที่พิมพ์ สลับห้องหรือรีเฟรชแล้วกลับมาเจอเดิม
+  useEffect(() => {
+    const key = draftKeyOf(activeConvRef.current);
+    if (input) draftsRef.current[key] = input;
+    else delete draftsRef.current[key];
+    saveJson(DRAFTS_KEY, draftsRef.current);
+  }, [input]);
+
+  // สลับห้อง: ดึงร่างของห้องนั้นกลับมา และเริ่มที่ข้อความล่าสุด
+  useEffect(() => {
+    setInput(draftsRef.current[draftKeyOf(activeConvId)] || '');
+    nearBottomRef.current = true;
+    setNearBottom(true);
+    setUnseenCount(0);
+    const el = scrollRef.current;
+    if (el) requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight }));
+  }, [activeConvId]);
+
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    if (!el) return;
+    const last = messages[messages.length - 1];
+    if (nearBottomRef.current || last?.role === 'user') {
+      el.scrollTo({ top: el.scrollHeight, behavior: last?.role === 'user' ? 'smooth' : 'auto' });
+      setUnseenCount(0);
+    } else if (last?.role === 'assistant' && last.content && lastCountedMsgRef.current !== last.id) {
+      lastCountedMsgRef.current = last.id;
+      setUnseenCount(count => count + 1);
+    }
   }, [messages, sending]);
+
+  const handleChatScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    nearBottomRef.current = near;
+    setNearBottom(near);
+    if (near) setUnseenCount(0);
+  };
+
+  const scrollToLatest = () => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    nearBottomRef.current = true;
+    setNearBottom(true);
+    setUnseenCount(0);
+  };
 
   useEffect(() => {
     return () => {
@@ -1444,6 +1505,8 @@ export function AiPage() {
         saveJson(LOCAL_CONV_KEY, next);
         return next;
       });
+      delete draftsRef.current[conv.id];
+      saveJson(DRAFTS_KEY, draftsRef.current);
       if (activeConvRef.current === conv.id) {
         setActiveConvId('');
         setMessages([]);
@@ -1577,9 +1640,10 @@ export function AiPage() {
   const sendChat = useCallback(
     async (text: string, atts: AiAttachment[], sendMode: ChatMode) => {
       const s = settingsRef.current;
-      if (s.compareOn && s.compareModelId === s.modelId) {
-        showToast('โมเดลเทียบต้องต่างจากโมเดลหลัก เลือกตัวอื่นก่อน', 'warn');
-        return;
+      const useCompare = s.compareOn && s.compareModelId !== s.modelId;
+      if (s.compareOn && !useCompare) {
+        patchSettings({ compareOn: false });
+        showToast('ตอนนี้มีโมเดลพร้อมใช้ตัวเดียว ปิดโหมดเทียบให้แล้ว ส่งแบบโมเดลเดียวต่อเลย', 'info');
       }
       if (text.length > 3900) {
         showToast(`ข้อความยาว ${text.length.toLocaleString('th-TH')} ตัวอักษร เกินเพดานเซิร์ฟเวอร์ 4,000 ตัวอักษร ตัดให้สั้นลงหรือแนบเป็นไฟล์แทน`, 'warn');
@@ -1636,7 +1700,7 @@ export function AiPage() {
             personaId: s.personaId,
             modelId: s.modelId,
             conversationId: activeConvRef.current || undefined,
-            compareModelId: s.compareOn ? s.compareModelId : undefined,
+            compareModelId: useCompare ? s.compareModelId : undefined,
             webSearch: sendMode === 'web' || sendMode === 'deep',
             deepResearch: sendMode === 'deep',
             mode: sendMode,
@@ -1749,7 +1813,7 @@ export function AiPage() {
           content: primaryText,
           modelName: usedModelName,
           compare,
-          compareMissing: s.compareOn && !compare,
+          compareMissing: useCompare && !compare,
           imageUrl: imageFromResponse(root) || undefined,
           sources: parseSources(root),
           meta: `${usedModelName}${actualModel && actualModel !== usedModelName ? ` (${actualModel})` : ''} · ${seconds} วิ${totalTokens ? ` · ${totalTokens.toLocaleString('th-TH')} โทเคน` : ''}${sendMode === 'deep' ? ' · ค้นคว้าเชิงลึก' : sendMode === 'web' ? ' · ค้นเว็บ' : ''}${root.memorySaved ? ' · บันทึกความจำแล้ว' : ''}`
@@ -1787,7 +1851,7 @@ export function AiPage() {
         abortRef.current = null;
       }
     },
-    [models, localMemories, conversations, persistConversation, settleQuota, refreshMe, speak, updateMessage, showToast]
+    [models, localMemories, conversations, persistConversation, settleQuota, refreshMe, speak, updateMessage, showToast, patchSettings]
   );
 
   const sendImage = useCallback(
@@ -2339,18 +2403,25 @@ export function AiPage() {
 
               <button
                 type="button"
-                aria-pressed={compareOn}
-                onClick={() => patchSettings({ compareOn: !compareOn })}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold cursor-pointer ${
-                  compareOn
-                    ? 'bg-violet-500 text-white'
-                    : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
+                aria-pressed={compareEffective}
+                disabled={!canCompare}
+                title={canCompare ? undefined : 'ตอนนี้มีโมเดลพร้อมใช้ตัวเดียว เทียบไม่ได้'}
+                onClick={() => patchSettings({ compareOn: !compareEffective })}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold ${
+                  !canCompare
+                    ? 'bg-white/[0.03] border border-white/[0.07] text-zinc-500 cursor-not-allowed'
+                    : compareEffective
+                      ? 'bg-violet-500 text-white cursor-pointer'
+                      : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12] cursor-pointer'
                 }`}
               >
                 <Columns2 className="h-3.5 w-3.5" /> เทียบโมเดล
               </button>
+              {!canCompare && (
+                <span className="text-[11px] text-zinc-500">มีโมเดลพร้อมใช้ตัวเดียว เทียบไม่ได้ตอนนี้</span>
+              )}
 
-              {compareOn && (
+              {compareEffective && (
                 <label className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-zinc-300">
                   <span className="shrink-0">เทียบกับ</span>
                   <select
@@ -2494,7 +2565,8 @@ export function AiPage() {
           </header>
 
           {/* Messages */}
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={scrollRef} onScroll={handleChatScroll} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
             {messages.length === 0 ? (
               <div className="mx-auto max-w-2xl py-4 text-center sm:py-10">
                 <img
@@ -2578,8 +2650,12 @@ export function AiPage() {
                         </div>
 
                         {msg.content === '' && sending ? (
-                          <div className="mt-1.5 inline-flex items-center gap-2 rounded-[22px] rounded-tl-md bg-white/[0.06] border border-white/10 px-4 py-3 text-sm text-zinc-300">
-                            <Loader2 className="h-4 w-4 animate-spin text-pink-300" />
+                          <div role="status" aria-live="polite" className="mt-1.5 inline-flex items-center gap-2 rounded-[22px] rounded-tl-md bg-white/[0.06] border border-white/10 px-4 py-3 text-sm text-zinc-300">
+                            <span aria-hidden="true" className="inline-flex items-end gap-1 text-pink-300">
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                              <span className="typing-dot" />
+                            </span>
                             {mode === 'image'
                               ? 'กำลังสร้างรูป…'
                               : mode === 'deep'
@@ -2732,6 +2808,18 @@ export function AiPage() {
             )}
           </div>
 
+          {!nearBottom && messages.length > 0 && (
+            <button
+              type="button"
+              onClick={scrollToLatest}
+              className="btn-glass absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold shadow-lg cursor-pointer"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+              {unseenCount > 0 ? `ข้อความใหม่ ${unseenCount} · ลงล่างสุด` : 'ลงล่างสุด'}
+            </button>
+          )}
+          </div>
+
           {/* Composer */}
           <div className="border-t border-white/10 bg-white/[0.03] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 lg:pb-3">
             <div className="mx-auto max-w-3xl">
@@ -2876,7 +2964,7 @@ export function AiPage() {
                 )}
               </div>
               <p className="pt-1.5 text-center text-[11px] leading-relaxed text-zinc-500">
-                Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่ · ไฟล์แนบอ่านในเครื่องของคุณ ส่งเฉพาะข้อความที่ดึงได้ ·
+                Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่ · ร่างที่พิมพ์ค้างไว้เก็บในเครื่อง สลับห้องแล้วไม่หาย · ไฟล์แนบอ่านในเครื่องของคุณ ส่งเฉพาะข้อความที่ดึงได้ ·
                 AI อาจตอบผิดได้ เรื่องสำคัญโปรดตรวจสอบอีกครั้ง
               </p>
             </div>

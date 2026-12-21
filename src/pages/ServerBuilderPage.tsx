@@ -29,6 +29,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { computeBlueprintDiff, type ExistingGuildSnapshot } from '../utils/blueprintDiff';
 import { BuilderUndoCleanupPanel } from '../components/BuilderUndoCleanupPanel';
+import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import {
   CURATED_SERVER_BLUEPRINTS,
   DECOR_STYLES,
@@ -79,7 +80,7 @@ interface DeployJobState {
 }
 
 const PRESET_CATEGORIES: { id: 'all' | 'shop' | 'community' | 'gaming' | 'work'; label: string }[] = [
-  { id: 'all', label: 'ทั้งหมด (10)' },
+  { id: 'all', label: 'ทั้งหมด' },
   { id: 'shop', label: 'ร้านค้า & ตลาด' },
   { id: 'community', label: 'คอมมูนิตี้ & คาเฟ่' },
   { id: 'gaming', label: 'เกม & RP' },
@@ -150,6 +151,7 @@ export function ServerBuilderPage() {
   const [cloudSyncing, setCloudSyncing] = useState(false);
 
   const [communityModalOpen, setCommunityModalOpen] = useState(false);
+  const [confirmRequest, setConfirmRequest] = useState<AdminConfirmRequest | null>(null);
   const [communityTemplates, setCommunityTemplates] = useState<CommunityTemplate[]>([]);
   const [loadingCommunity, setLoadingCommunity] = useState(false);
   const [publishTitle, setPublishTitle] = useState('');
@@ -736,7 +738,7 @@ export function ServerBuilderPage() {
           </div>
 
           <div className="tactile-group self-start lg:self-auto">
-            <button type="button" data-active={true} className="tactile-btn px-4 py-2 text-xs font-bold">
+            <button type="button" data-active={true} aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="tactile-btn px-4 py-2 text-xs font-bold">
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>จัดเซิร์ฟ</span>
             </button>
@@ -752,11 +754,11 @@ export function ServerBuilderPage() {
           </div>
         </div>
 
-        {/* Presets Library (10 Rich Templates) + Theme Decorator Studio */}
+        {/* คลังเทมเพลตจัดเซิร์ฟ + ตัวตกแต่งธีม */}
         <div className="space-y-4 pt-3 border-t border-white/[0.08]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-bold text-white">คลังเทมเพลตจัดเซิร์ฟ (10 แนวทางพร้อมตกแต่ง)</span>
+              <span className="text-xs font-bold text-white">คลังเทมเพลตจัดเซิร์ฟ ({CURATED_SERVER_BLUEPRINTS.length} แนวทางพร้อมตกแต่ง)</span>
               <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
                 <span>สีธีม</span>
                 <input
@@ -1850,7 +1852,7 @@ export function ServerBuilderPage() {
                         {tpl.canDelete && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteBlueprintTemplate(tpl)}
+                            onClick={() => setConfirmRequest({ title: `ลบเทมเพลต "${tpl.title}"?`, description: 'เทมเพลตนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบเทมเพลต', tone: 'danger', onConfirm: () => handleDeleteBlueprintTemplate(tpl) })}
                             aria-label={`ลบเทมเพลต ${tpl.title}`}
                             title="ลบเทมเพลตนี้"
                             className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
@@ -1867,6 +1869,7 @@ export function ServerBuilderPage() {
           </div>
         </div>
       )}
+      <AdminConfirmModal request={confirmRequest} onClose={() => setConfirmRequest(null)} />
     </div>
   );
 }

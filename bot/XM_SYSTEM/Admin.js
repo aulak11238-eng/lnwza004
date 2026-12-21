@@ -26,14 +26,29 @@ async function Handle(interaction) {
         });
     }
     const [kind, mode, target] = id.split(':');
-    if (kind === 'adm_mode') return interaction.reply({ components: [picker(mode)], flags: ephemeral });
+    if (!LABEL[mode]) return interaction.reply({ content: 'เมนูนี้ใช้ไม่ได้แล้ว เปิดแผงจัดการเงินใหม่นะ', flags: ephemeral });
+    if (kind === 'adm_mode') {
+        const payload = { content: `เลือกสมาชิกเพื่อ${LABEL[mode]}`, components: [picker(mode)] };
+        return interaction.message
+            ? interaction.update(payload).catch(() => interaction.reply({ ...payload, flags: ephemeral }))
+            : interaction.reply({ ...payload, flags: ephemeral });
+    }
     if (kind === 'adm_user') {
         const userId = interaction.values[0];
+        const member = await interaction.guild?.members.fetch(userId).catch(() => null);
+        if (!member || member.user?.bot) {
+            return interaction.reply({ content: 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท ทำรายการให้ไม่ได้', flags: ephemeral });
+        }
         if (mode === 'check') return interaction.reply({ content: `\`👛\` <@${userId}> คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท`, flags: ephemeral });
         return interaction.showModal(new ModalBuilder().setCustomId(`adm_submit:${mode}:${userId}`).setTitle(`${LABEL[mode]}ลูกค้า`).addComponents(
             new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('amount').setLabel('จำนวนเงิน (เช่น 10.00)').setStyle(TextInputStyle.Short).setRequired(true))));
     }
     if (kind === 'adm_submit') {
+        const member = /^\d{15,22}$/.test(String(target || ''))
+            ? await interaction.guild?.members.fetch(target).catch(() => null) : null;
+        if (!member || member.user?.bot) {
+            return interaction.reply({ content: 'ไม่พบสมาชิกคนนี้ในเซิร์ฟเวอร์ ทำรายการให้ไม่ได้', flags: ephemeral });
+        }
         await interaction.deferReply({ flags: ephemeral });
         const text = interaction.fields.getTextInputValue('amount').trim();
         const amount = Number(text);

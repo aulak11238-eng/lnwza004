@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
 import { uploadImageFile } from '../utils/imageUpload';
+import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import { exportDiscordEmbedJson, parseDiscordEmbedJson } from '../utils/embedJson';
 import {
   fetchCloudEmbedDrafts,
@@ -115,6 +116,80 @@ function createDefaultDraft(): CardDraft {
   };
 }
 
+// แบบสำเร็จรูปสามแบบ กดใช้ได้ทันทีแล้วแก้ต่อได้ทุกจุด
+const STARTER_DRAFTS: { id: string; label: string; draft: CardDraft }[] = [
+  {
+    id: 'shop-open',
+    label: 'ประกาศเปิดร้าน',
+    draft: {
+      botName: 'ทีมงานร้าน',
+      channelName: 'ประกาศร้านค้า',
+      title: 'ร้านเปิดแล้ว สั่งซื้อได้เลย',
+      description: 'เลือกสินค้าในห้องสินค้า กดปุ่มเปิดตั๋ว แล้วทีมงานจะดูแลจนส่งมอบเรียบร้อย',
+      color: '#e12d84',
+      footer: 'ขอบคุณที่อุดหนุนร้านของเรา',
+      imageUrl: '/banner/cosmos.svg',
+      fields: [
+        { name: 'เวลาทำการ', value: 'ทุกวัน 09.00–23.00 น.', inline: true },
+        { name: 'ช่องทางชำระ', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
+      ],
+      buttons: [{ label: 'เปิดตั๋วสั่งซื้อ', action: 'ticket', url: '', topic: 'สั่งซื้อสินค้า' }]
+    }
+  },
+  {
+    id: 'welcome',
+    label: 'ต้อนรับสมาชิกใหม่',
+    draft: {
+      botName: 'ทีมงานเซิร์ฟ',
+      channelName: 'ต้อนรับสมาชิกใหม่',
+      title: 'ยินดีต้อนรับสู่เซิร์ฟของเรา',
+      description: 'อ่านกฎสั้น ๆ แล้วกดยืนยันตัวตนเพื่อเข้าห้องหลัก แนะนำตัวได้ที่ห้องแนะนำตัวเลย',
+      color: '#5865f2',
+      footer: 'ขอให้สนุกกับการอยู่ที่นี่',
+      imageUrl: '/banner/aurora.svg',
+      fields: [
+        { name: 'เริ่มตรงไหนดี', value: 'กดปุ่มยืนยันตัวตนด้านล่าง', inline: true },
+        { name: 'มีคำถาม', value: 'เปิดตั๋วถามทีมงานได้ตลอด', inline: true }
+      ],
+      buttons: [{ label: 'ยืนยันตัวตน', action: 'verify', url: '' }]
+    }
+  },
+  {
+    id: 'promo',
+    label: 'โปรโมชันประจำสัปดาห์',
+    draft: {
+      botName: 'ทีมงานร้าน',
+      channelName: 'โปรโมชัน',
+      title: 'โปรโมชันสัปดาห์นี้',
+      description: 'ใส่รายละเอียดส่วนลดและเงื่อนไขตรงนี้ หมดเขตเมื่อไรเขียนให้ชัด ลูกค้าจะได้ตัดสินใจง่าย',
+      color: '#f59e0b',
+      footer: 'เงื่อนไขเป็นไปตามที่ร้านกำหนด',
+      imageUrl: '/banner/glow.svg',
+      fields: [
+        { name: 'ส่วนลด', value: 'แก้ตัวเลขตรงนี้', inline: true },
+        { name: 'หมดเขต', value: 'แก้วันหมดเขตตรงนี้', inline: true }
+      ],
+      buttons: [{ label: 'เปิดตั๋วสั่งซื้อ', action: 'ticket', url: '', topic: 'ใช้โปรโมชัน' }]
+    }
+  }
+];
+
+const BUTTON_ACTION_OPTIONS: { id: ButtonActionType; label: string }[] = [
+  { id: 'link', label: 'ลิงก์ URL' },
+  { id: 'ticket', label: 'เปิด Ticket ห้องส่วนตัว' },
+  { id: 'selfrole', label: 'รับ/ถอดยศตัวเอง' },
+  { id: 'verify', label: 'ยืนยันตัวตนสมาชิก' }
+];
+
+const SCHEDULE_OPTIONS: { value: string; label: string }[] = [
+  { value: '6', label: 'ทุก 6 ชม.' },
+  { value: '12', label: 'ทุก 12 ชม.' },
+  { value: '24', label: 'ทุกวัน' },
+  { value: '48', label: 'ทุก 2 วัน' },
+  { value: '72', label: 'ทุก 3 วัน' },
+  { value: '168', label: 'ทุกสัปดาห์' }
+];
+
 function loadInitialDraft(): CardDraft {
   const fallback = createDefaultDraft();
   try {
@@ -140,6 +215,7 @@ function loadInitialDraft(): CardDraft {
 
 export function CardStudioPage() {
   const { auth, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
+  const [confirmRequest, setConfirmRequest] = useState<AdminConfirmRequest | null>(null);
 
   const initial = loadInitialDraft();
   const [botName, setBotName] = useState(initial.botName);
@@ -738,6 +814,27 @@ export function CardStudioPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Embed Controls */}
         <div className="lg:col-span-6 glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
+          {/* แบบสำเร็จรูป กดใช้เลย ไม่บังคับสร้างเองก่อน */}
+          <div className="space-y-2 pb-3 border-b border-white/[0.08]">
+            <div className="text-xs font-bold text-white">เริ่มจากแบบสำเร็จรูป</div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="เลือกแบบการ์ดสำเร็จรูป">
+              {STARTER_DRAFTS.map(starter => (
+                <button
+                  key={starter.id}
+                  type="button"
+                  onClick={() => {
+                    applyDraft(starter.draft);
+                    showToast(`ใช้แบบ "${starter.label}" แล้ว แก้ข้อความต่อได้เลย`, 'success');
+                  }}
+                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                >
+                  {starter.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-zinc-500">กดแล้วตัวอย่างด้านข้างเปลี่ยนทันที แก้ชื่อห้อง ข้อความ สี และปุ่มต่อได้ทุกจุด</p>
+          </div>
+
           {/* Save / Reset Template Strip */}
           <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-white/[0.08]">
             <input
@@ -947,7 +1044,7 @@ export function CardStudioPage() {
                 key={idx}
                 className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2"
               >
-                <div className="grid grid-cols-12 gap-2 items-center">
+                <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={b.label}
@@ -955,33 +1052,40 @@ export function CardStudioPage() {
                       setButtons(prev => prev.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))
                     }
                     placeholder="ข้อความบนปุ่ม"
-                    className="col-span-5 glass-input rounded-full px-3.5 py-1.5 text-xs"
+                    className="flex-1 min-w-0 glass-input rounded-full px-3.5 py-1.5 text-xs"
                   />
-                  <select
-                    value={b.action || 'link'}
-                    onChange={e =>
-                      setButtons(prev =>
-                        prev.map((x, i) =>
-                          i === idx ? { ...x, action: e.target.value as ButtonActionType } : x
-                        )
-                      )
-                    }
-                    aria-label="ประเภทการทำงานของปุ่ม"
-                    className="col-span-6 glass-input rounded-full px-3 py-1.5 text-[11px]"
-                  >
-                    <option value="link">ลิงก์ URL</option>
-                    <option value="ticket">เปิด Ticket ห้องส่วนตัว</option>
-                    <option value="selfrole">รับ/ถอดยศตัวเอง (Self-Role)</option>
-                    <option value="verify">ยืนยันตัวตนสมาชิก (Verify)</option>
-                  </select>
                   <button
                     type="button"
                     onClick={() => setButtons(prev => prev.filter((_, i) => i !== idx))}
                     aria-label="ลบปุ่ม"
-                    className="col-span-1 text-rose-400 flex justify-center cursor-pointer"
+                    className="text-rose-400 flex justify-center cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="ประเภทการทำงานของปุ่ม">
+                  {BUTTON_ACTION_OPTIONS.map(opt => {
+                    const active = (b.action || 'link') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          setButtons(prev =>
+                            prev.map((x, i) => (i === idx ? { ...x, action: opt.id } : x))
+                          )
+                        }
+                        className={`rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-white text-zinc-950 border border-white'
+                            : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {(b.action || 'link') === 'link' && (
@@ -1099,7 +1203,7 @@ export function CardStudioPage() {
                   className="tactile-btn px-3 py-1 text-[11px] font-bold"
                 >
                   <Webhook className="w-3 h-3" />
-                  <span>ผ่าน Webhook URL</span>
+                  <span>ผ่านลิงก์ Webhook</span>
                 </button>
               </div>
             </div>
@@ -1222,19 +1326,26 @@ export function CardStudioPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={scheduleHours}
-                    onChange={e => setScheduleHours(e.target.value)}
-                    aria-label="ความถี่ในการส่งซ้ำ"
-                    className="glass-input rounded-full px-3.5 py-2 text-xs"
-                  >
-                    <option value="6">ส่งซ้ำทุก 6 ชม.</option>
-                    <option value="12">ส่งซ้ำทุก 12 ชม.</option>
-                    <option value="24">ส่งซ้ำทุก 24 ชม. (วันละครั้ง)</option>
-                    <option value="48">ส่งซ้ำทุก 48 ชม.</option>
-                    <option value="72">ส่งซ้ำทุก 72 ชม.</option>
-                    <option value="168">ส่งซ้ำทุก 7 วัน</option>
-                  </select>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="ความถี่ในการส่งซ้ำ">
+                    {SCHEDULE_OPTIONS.map(opt => {
+                      const active = scheduleHours === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setScheduleHours(opt.value)}
+                          className={`rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-white text-zinc-950 border border-white'
+                              : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     type="button"
                     disabled={creatingSchedule || !targetChannelId}
@@ -1264,7 +1375,7 @@ export function CardStudioPage() {
                           <button
                             type="button"
                             aria-label={`ยกเลิกตั้งเวลา ${sc.title}`}
-                            onClick={() => handleDeleteSchedule(sc.id)}
+                            onClick={() => setConfirmRequest({ title: 'ยกเลิกการส่งการ์ดตั้งเวลา?', description: 'การ์ดใบนี้จะไม่ถูกส่งซ้ำตามเวลาที่ตั้งไว้อีก', confirmLabel: 'ยืนยันยกเลิกตั้งเวลา', tone: 'danger', onConfirm: () => handleDeleteSchedule(sc.id) })}
                             className="text-rose-300 hover:text-rose-200 p-1 cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1280,7 +1391,7 @@ export function CardStudioPage() {
         </div>
 
         {/* Right: Live Discord Preview + Banner & GIF Gallery */}
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 space-y-5 lg:sticky lg:top-24">
           {/* Discord Embed Preview */}
           <div className="glass-panel rounded-[26px] overflow-hidden">
             <div className="px-5 py-3 border-b border-white/[0.08] flex items-center justify-between text-xs text-zinc-400">
@@ -1330,7 +1441,7 @@ export function CardStudioPage() {
                           alt="Embed Banner"
                           referrerPolicy="no-referrer"
                           onError={e => { e.currentTarget.style.display = 'none'; }}
-                          className="w-full max-h-44 object-cover rounded-lg mt-2 bg-white/[0.04]"
+                          className="img-fallback-bg w-full h-44 object-cover rounded-lg mt-2"
                         />
                       ) : (
                         <div aria-hidden="true" className="hero-cover-placeholder w-full h-24 rounded-lg mt-2 flex items-center justify-center text-3xl">
@@ -1395,7 +1506,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={b.url} alt={b.label} referrerPolicy="no-referrer" className="w-full h-14 object-cover" />
+                  <img src={b.url} alt={b.label} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {b.label}
                   </div>
@@ -1412,7 +1523,7 @@ export function CardStudioPage() {
                       : 'border-white/12 opacity-80 hover:opacity-100'
                   }`}
                 >
-                  <img src={g.url} alt={g.label} referrerPolicy="no-referrer" className="w-full h-14 object-cover" />
+                  <img src={g.url} alt={g.label} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.visibility = 'hidden'; }} className="img-fallback-bg w-full h-14 object-cover" />
                   <div className="px-2.5 py-1 text-[10px] font-semibold text-white bg-black/55 truncate">
                     {g.label}
                   </div>
@@ -1596,7 +1707,7 @@ export function CardStudioPage() {
                         {tpl.canDelete && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteCardTemplate(tpl)}
+                            onClick={() => setConfirmRequest({ title: `ลบแบบการ์ด "${tpl.title}"?`, description: 'แบบการ์ดนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบแบบการ์ด', tone: 'danger', onConfirm: () => handleDeleteCardTemplate(tpl) })}
                             aria-label={`ลบแบบการ์ด ${tpl.title}`}
                             title="ลบแบบการ์ดนี้"
                             className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
@@ -1613,6 +1724,7 @@ export function CardStudioPage() {
           </div>
         </div>
       )}
+      <AdminConfirmModal request={confirmRequest} onClose={() => setConfirmRequest(null)} />
     </div>
   );
 }

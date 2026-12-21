@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840" viewBox="0 0 600 840" role="img" aria-label="ผาไพร ผู้เฝ้าป่าแสงเหนือ">
+  <title>ผาไพร ผู้เฝ้าป่าแสงเหนือ · LD-015</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17142e"/><stop offset=".52" stop-color="#67e8f9"/><stop offset="1" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#cbd5e1"/><stop offset=".45" stop-color="#94a3b8"/><stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <clipPath id="art"><rect x="34" y="34" width="532" height="578" rx="34"/></clipPath>
+  </defs>
+  <rect width="600" height="840" rx="46" fill="url(#frame)"/>
+  <rect x="14" y="14" width="572" height="812" rx="38" fill="#120e24"/>
+  <g clip-path="url(#art)">
+    <rect x="34" y="34" width="532" height="578" fill="url(#sky)"/>
+    <rect x="34" y="34" width="532" height="578" fill="#17142e" opacity=".38"/>
+    <circle cx="273" cy="403" r="2.5" fill="#fff" opacity="0.82"/><circle cx="30" cy="149" r="2.0" fill="#fff" opacity="0.52"/><circle cx="70" cy="434" r="3.1" fill="#fff" opacity="0.92"/><circle cx="319" cy="109" r="1.0" fill="#fff" opacity="0.96"/><circle cx="383" cy="254" r="1.4" fill="#fff" opacity="0.97"/><circle cx="477" cy="220" r="2.6" fill="#fff" opacity="0.83"/><circle cx="393" cy="471" r="1.3" fill="#fff" opacity="0.58"/><circle cx="212" cy="403" r="1.2" fill="#fff" opacity="0.72"/><circle cx="534" cy="122" r="2.3" fill="#fff" opacity="0.90"/><circle cx="117" cy="294" r="2.7" fill="#fff" opacity="0.39"/><circle cx="566" cy="466" r="2.0" fill="#fff" opacity="0.73"/><circle cx="246" cy="309" r="3.3" fill="#fff" opacity="0.66"/><circle cx="575" cy="450" r="3.3" fill="#fff" opacity="0.74"/><circle cx="516" cy="84" r="2.2" fill="#fff" opacity="0.56"/><circle cx="503" cy="118" r="2.2" fill="#fff" opacity="0.92"/><circle cx="177" cy="476" r="3.3" fill="#fff" opacity="0.65"/><circle cx="390" cy="90" r="3.2" fill="#fff" opacity="1.00"/><circle cx="214" cy="301" r="3.2" fill="#fff" opacity="0.83"/><circle cx="241" cy="186" r="1.3" fill="#fff" opacity="0.58"/><circle cx="408" cy="144" r="1.6" fill="#fff" opacity="0.49"/><circle cx="70" cy="283" r="1.4" fill="#fff" opacity="0.93"/><circle cx="419" cy="479" r="2.5" fill="#fff" opacity="0.38"/><circle cx="111" cy="312" r="2.1" fill="#fff" opacity="0.67"/><circle cx="510" cy="250" r="2.6" fill="#fff" opacity="0.86"/><circle cx="94" cy="292" r="2.1" fill="#fff" opacity="0.87"/><circle cx="212" cy="325" r="3.1" fill="#fff" opacity="0.52"/><circle cx="362" cy="377" r="1.7" fill="#fff" opacity="0.84"/><circle cx="496" cy="377" r="2.3" fill="#fff" opacity="0.47"/><circle cx="387" cy="508" r="1.8" fill="#fff" opacity="0.68"/><circle cx="29" cy="188" r="1.8" fill="#fff" opacity="0.40"/><circle cx="228" cy="79" r="2.1" fill="#fff" opacity="0.41"/><circle cx="443" cy="104" r="2.4" fill="#fff" opacity="0.98"/><circle cx="499" cy="277" r="1.1" fill="#fff" opacity="0.70"/><circle cx="182" cy="201" r="3.0" fill="#fff" opacity="0.68"/><circle cx="307" cy="288" r="3.3" fill="#fff" opacity="0.70"/><circle cx="111" cy="349" r="2.4" fill="#fff" opacity="0.84"/><circle cx="327" cy="130" r="1.6" fill="#fff" opacity="0.86"/><circle cx="474" cy="314" r="1.8" fill="#fff" opacity="0.64"/><circle cx="530" cy="431" r="2.4" fill="#fff" opacity="0.84"/><circle cx="219" cy="319" r="1.5" fill="#fff" opacity="0.91"/><circle cx="290" cy="484" r="3.0" fill="#fff" opacity="0.41"/><circle cx="376" cy="318" r="2.3" fill="#fff" opacity="0.49"/><circle cx="326" cy="278" r="3.1" fill="#fff" opacity="0.73"/><circle cx="413" cy="177" r="3.4" fill="#fff" opacity="0.83"/><circle cx="393" cy="359" r="2.9" fill="#fff" opacity="0.81"/><circle cx="302" cy="315" r="3.0" fill="#fff" opacity="0.43"/><circle cx="460" cy="410" r="2.7" fill="#fff" opacity="0.78"/><circle cx="537" cy="189" r="3.1" fill="#fff" opacity="0.80"/><circle cx="405" cy="478" r="1.2" fill="#fff" opacity="0.35"/><circle cx="125" cy="304" r="1.3" fill="#fff" opacity="0.37"/><circle cx="436" cy="488" r="2.0" fill="#fff" opacity="0.94"/><circle cx="260" cy="313" r="1.8" fill="#fff" opacity="0.54"/><circle cx="26" cy="215" r="1.6" fill="#fff" opacity="0.93"/><circle cx="453" cy="208" r="2.2" fill="#fff" opacity="0.96"/><circle cx="333" cy="161" r="1.8" fill="#fff" opacity="0.45"/><circle cx="345" cy="226" r="3.3" fill="#fff" opacity="0.40"/><circle cx="168" cy="268" r="1.9" fill="#fff" opacity="0.66"/><circle cx="43" cy="342" r="1.6" fill="#fff" opacity="0.67"/><circle cx="420" cy="410" r="2.8" fill="#fff" opacity="0.79"/><circle cx="69" cy="229" r="1.6" fill="#fff" opacity="0.35"/><circle cx="365" cy="481" r="3.2" fill="#fff" opacity="0.74"/><circle cx="389" cy="123" r="2.1" fill="#fff" opacity="0.75"/>
+    <circle cx="108" cy="132" r="34" fill="#fef9c3" opacity=".92"/>
+    <circle cx="126" cy="120" r="30" fill="#67e8f9" opacity=".55"/>
+    
+    
+  <g>
+    <path d="M-20 150 Q150 70 300 138 T620 108 L620 190 Q430 250 280 188 T-20 226 Z" fill="#4ade80" opacity=".34"/>
+    <path d="M-20 206 Q170 128 330 196 T620 168 L620 224 Q420 286 270 230 T-20 272 Z" fill="#67e8f9" opacity=".28"/>
+    <path d="M-20 258 Q190 196 360 252 T620 232 L620 272 Q400 322 250 282 T-20 306 Z" fill="#c084fc" opacity=".22"/>
+    <g transform="translate(86 430) scale(1.15)">
+    <rect x="-7" y="62" width="14" height="44" fill="#3f2d20"/>
+    <path d="M0 -96 L48 8 L18 8 L58 72 L-58 72 L-18 8 L-48 8 Z" fill="#14532d"/></g><g transform="translate(168 462) scale(0.9)">
+    <rect x="-7" y="62" width="14" height="44" fill="#3f2d20"/>
+    <path d="M0 -96 L48 8 L18 8 L58 72 L-58 72 L-18 8 L-48 8 Z" fill="#166534"/></g><g transform="translate(452 448) scale(1.05)">
+    <rect x="-7" y="62" width="14" height="44" fill="#3f2d20"/>
+    <path d="M0 -96 L48 8 L18 8 L58 72 L-58 72 L-18 8 L-48 8 Z" fill="#14532d"/></g><g transform="translate(532 474) scale(0.82)">
+    <rect x="-7" y="62" width="14" height="44" fill="#3f2d20"/>
+    <path d="M0 -96 L48 8 L18 8 L58 72 L-58 72 L-18 8 L-48 8 Z" fill="#166534"/></g>
+    <path d="M40 560 Q190 512 300 548 T560 540 L560 600 L40 600 Z" fill="#0f2e2a"/>
+    <path d="M226 600 Q286 536 344 600" fill="none" stroke="#67e8f9" stroke-width="17" stroke-linecap="round" opacity=".8"/>
+    <path d="M120 489 L123.08 496.92 L131 500 L123.08 503.08 L120 511 L116.92 503.08 L109 500 L116.92 496.92 Z" fill="#a7f3d0" opacity="0.85"/><path d="M210 515 L213.08 522.92 L221 526 L213.08 529.08 L210 537 L206.92 529.08 L199 526 L206.92 522.92 Z" fill="#a7f3d0" opacity="0.85"/><path d="M410 489 L413.08 496.92 L421 500 L413.08 503.08 L410 511 L406.92 503.08 L399 500 L406.92 496.92 Z" fill="#a7f3d0" opacity="0.85"/><path d="M492 515 L495.08 522.92 L503 526 L495.08 529.08 L492 537 L488.92 529.08 L481 526 L488.92 522.92 Z" fill="#a7f3d0" opacity="0.85"/>
+  </g>
+    
+    <g fill="#e0e7ff" opacity="0.5">
+    <ellipse cx="92" cy="586" rx="118" ry="34"/><ellipse cx="210" cy="568" rx="96" ry="38"/>
+    <ellipse cx="410" cy="578" rx="128" ry="40"/><ellipse cx="540" cy="594" rx="104" ry="32"/>
+  </g>
+    <g>
+    <ellipse cx="300" cy="590" rx="118" ry="22" fill="#000" opacity=".3"/>
+    <path d="M266 520 L258 584 h34 l10-48 l10 48 h34 L334 520 Z" fill="#2f2a44"/>
+    <path d="M252 584 h42 v14 h-52 Z M308 584 h42 l10 14 h-52 Z" fill="#3f2d20"/>
+    <path d="M234 548 C242 440 256 398 300 392 C344 398 358 440 366 548 L334 560 L300 532 L266 560 Z" fill="#365314"/>
+    <path d="M270 398 L300 452 L330 398 L316 390 L300 420 L284 390 Z" fill="#67e8f9"/>
+    <rect x="252" y="486" width="96" height="17" rx="8" fill="#3f2d20"/>
+    <rect x="287" y="483" width="26" height="23" rx="5" fill="#fde68a"/>
+    <path d="M248 420 Q196 462 208 516" fill="none" stroke="#365314" stroke-width="30" stroke-linecap="round"/>
+    <path d="M352 420 Q404 452 404 486" fill="none" stroke="#365314" stroke-width="30" stroke-linecap="round"/>
+    <circle cx="208" cy="522" r="16" fill="#d99e6a"/>
+    <circle cx="404" cy="490" r="16" fill="#d99e6a"/>
+    <path d="M238 396 C230 296 262 258 300 256 C342 258 370 300 360 396 L338 382 C348 310 330 282 300 280 C270 282 252 312 262 382 Z" fill="#365314"/>
+    <circle cx="300" cy="330" r="48" fill="#d99e6a"/>
+    
+    <circle cx="283" cy="334" r="5" fill="#241f2e"/>
+    <circle cx="317" cy="334" r="5" fill="#241f2e"/>
+    <path d="M289 352 Q300 361 311 352" fill="none" stroke="#9a4a3a" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="269" cy="348" rx="10" ry="6" fill="#f9a8d4" opacity=".65"/>
+    <ellipse cx="331" cy="348" rx="10" ry="6" fill="#f9a8d4" opacity=".65"/>
+    
+    <g><path d="M422 544 L430 434" stroke="#5b3a24" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="432" cy="424" r="19" fill="#a7f3d0"/><circle cx="432" cy="424" r="34" fill="#4ade80" opacity=".25"/>
+      <path d="M432 411 L435.64 420.36 L445 424 L435.64 427.64 L432 437 L428.36 427.64 L419 424 L428.36 420.36 Z" fill="#ecfdf5" opacity="0.9"/></g>
+  </g>
+    
+    <rect x="34" y="34" width="532" height="578" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3"/>
+  </g>
+  <g font-family="'Noto Sans Thai',sans-serif">
+    <rect x="48" y="52" width="118" height="38" rx="19" fill="#120e24" opacity=".78"/>
+    <text x="107" y="78" text-anchor="middle" font-size="21" font-weight="800" fill="#fff">LD-015</text>
+    <circle cx="512" cy="78" r="34" fill="#120e24" opacity=".82" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M512 59 l13 17 h-7 l11 15 h-34 l11-15 h-7 Z M512 91 v8" fill="none" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="34" y="612" width="532" height="194" rx="30" fill="#1e293b"/>
+    <rect x="34" y="612" width="532" height="194" rx="30" fill="none" stroke="#94a3b8" stroke-width="3"/>
+    <path d="M252 634 l10 13 l-10 13 l-10-13 Z" fill="#94a3b8" stroke="#fff" stroke-width="2"/>
+    <text x="300" y="704" text-anchor="middle" font-size="35" font-weight="800" fill="#fff">ผาไพร ผู้เฝ้าป่าแสงเหนือ</text>
+    <text x="300" y="736" text-anchor="middle" font-size="20" font-weight="700" fill="#cbd5e1">ผาไพร · ผู้เฝ้าป่า · เฝ้าป่า</text>
+    <text x="300" y="764" text-anchor="middle" font-size="17" fill="#e7e5f4">เดินป่าด้วยแสงเหนือเป็นตะเกียง</text>
+    <text x="56" y="800" font-size="16" font-weight="700" fill="#cbd5e1">ป่าแสงเหนือ</text>
+    <text x="544" y="800" text-anchor="end" font-size="16" font-weight="800" fill="#cbd5e1">ธรรมดา</text>
+    <g transform="translate(512 560)">
+      <path d="M0 -42 L42 0 L0 42 L-42 0 Z" fill="#120e24" opacity=".88" stroke="#94a3b8" stroke-width="4"/>
+      <text y="-2" text-anchor="middle" font-size="15" font-weight="800" fill="#fff">LD-015</text>
+      <text y="19" text-anchor="middle" font-size="12" fill="#cbd5e1">ต้นฉบับ</text>
+    </g>
+  </g>
+</svg>

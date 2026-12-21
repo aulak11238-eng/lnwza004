@@ -161,6 +161,18 @@ export interface WebOrder {
   discordUserId?: string;
   note?: string;
   createdAt: string;
+  isTest?: boolean;
+  testReason?: string;
+  planInfo?: {
+    planId: string;
+    planName: string;
+    memberLabelTh: string;
+    state: string;
+    stateLabelTh: string;
+    startsAt: string | null;
+    expiresAt: string | null;
+    daysLeft: number;
+  } | null;
 }
 
 export interface GifAsset {

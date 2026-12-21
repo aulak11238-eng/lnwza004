@@ -95,7 +95,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             const desc = it.description ? `\n　↳ ${it.description}` : '';
             return `**${idx + 1}. ${it.title}** — <@&${it.roleId}>\n　\`฿${Number(it.price || 0).toLocaleString('th-TH')}\`${dur}${desc}`;
         })
-        : ['เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย (ตั้งค่าได้ที่หน้า Studio หรือใช้คำสั่ง `/setup_shop`)'];
+        : ['เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย'];
 
     const embed = new EmbedBuilder()
         .setColor(embedColor)
@@ -107,7 +107,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                 name: 'ช่องทางชำระเงิน',
                 value: hasPhone
                     ? `🟢 ซองอั่งเปา TrueMoney (\`${maskPhone(settings.walletPhone)}\`)`
-                    : '⚠️ ยังไม่ได้ตั้งเบอร์รับเงิน (`/setup_shop`)',
+                    : '⚠️ ร้านยังไม่เปิดขาย',
                 inline: true
             },
             {
@@ -116,18 +116,12 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                 inline: true
             }
         );
-    // ยังไม่ตั้งเบอร์: บอกขั้นตั้งค่าให้ชัดบนแผงเลย ไม่ปล่อยให้ปุ่มซื้อหายเงียบ ๆ
     if (!hasPhone) {
         embed.addFields({
-            name: '⚙️ แอดมินตั้งค่าเบอร์รับเงินก่อนเปิดขาย',
-            value: [
-                '1. แอดมินเซิร์ฟเวอร์พิมพ์ `/setup_shop เบอร์รับเงิน:09xxxxxxxx` (เบอร์ TrueMoney Wallet 10 หลักของเซิร์ฟนี้)',
-                '2. เพิ่มรายการยศและราคาที่หน้าเว็บ Studio หัวข้อร้านขายยศ',
-                '3. พิมพ์ `/role_shop` ส่งแผงใหม่ ปุ่มเลือกยศและเติมซองจะเปิดใช้ทันที',
-                testMode
-                    ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **สร้างออเดอร์ทดสอบ** ด้านล่างเดินวงสลิปจำลองได้เลย ไม่ต้องรอตั้งเบอร์และไม่โอนเงินจริง'
-                    : 'ระหว่างนี้ยังซื้อ/ส่งสลิปไม่ได้ เพราะไม่มีเบอร์ให้เงินเข้า'
-            ].join('\n')
+            name: '⚙️ ร้านยังไม่เปิดขาย',
+            value: testMode
+                ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **สร้างออเดอร์ทดสอบ** ด้านล่างเดินวงสลิปจำลองได้เลย ไม่โอนเงินจริง'
+                : 'แอดมินกำลังตั้งค่าร้านอยู่ เปิดขายเมื่อไรปุ่มเลือกยศและเติมซองจะใช้ได้ทันที'
         });
     }
     if (testMode) {
@@ -166,22 +160,12 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                 .setCustomId('meovv_guild_bal')
                 .setLabel('👛 เช็กยอดเงินในเซิร์ฟ')
                 .setStyle(ButtonStyle.Secondary),
-            ...(!hasPhone ? [
-                new ButtonBuilder()
-                    .setCustomId('meovv_setup_phone')
-                    .setLabel('⚙️ ตั้งเบอร์รับเงิน')
-                    .setStyle(ButtonStyle.Primary)
-            ] : []),
             ...(testMode ? [
                 new ButtonBuilder()
                     .setCustomId('meovv_test_order')
                     .setLabel('🧪 สร้างออเดอร์ทดสอบ')
                     .setStyle(ButtonStyle.Primary)
-            ] : []),
-            new ButtonBuilder()
-                .setCustomId('meovv_test_panel')
-                .setLabel('🧪 แผงโหมดทดสอบ')
-                .setStyle(ButtonStyle.Secondary)
+            ] : [])
         )
     );
 
@@ -192,7 +176,7 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
     const settings = loadGuildSettings(guildId);
     const cleanPhone = String(settings.walletPhone || '').replace(/\D/g, '');
     if (!/^0[689]\d{8}$/.test(cleanPhone) || cleanPhone === '0800000000') {
-        return { ok: false, error: '⚠️ เจ้าของเซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงิน TrueMoney (ให้แอดมินใช้ `/setup_shop` หรือตั้งในหน้าเว็บ Studio)' };
+        return { ok: false, error: '⚠️ ร้านยังไม่เปิดขาย เจ้าของเซิร์ฟเวอร์ยังไม่ได้ตั้งเบอร์รับเงิน' };
     }
     const code = extractVoucherCode(voucherInput);
     if (!code) {
@@ -357,10 +341,11 @@ async function Handle(interaction) {
             return interaction.reply({ content: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น', flags: MessageFlags.Ephemeral });
         }
         const settings = loadGuildSettings(guildId);
-        if (interaction.channel?.send) {
-            await interaction.channel.send(RoleShopPanel(guildId, settings));
-        }
-        return interaction.reply({ content: '✅ ส่งแผงร้านยศใหม่เข้าห้องนี้แล้ว', flags: MessageFlags.Ephemeral });
+        const posted = await postOrUpdatePanel(interaction.channel, guildId, settings);
+        return interaction.reply({
+            content: posted ? '✅ วางแผงร้านยศเข้าห้องนี้แล้ว' : '✅ อัปเดตแผงร้านยศเดิมในห้องนี้แล้ว ไม่ได้โพสต์ซ้อน',
+            flags: MessageFlags.Ephemeral
+        });
     }
 
     if (interaction.isStringSelectMenu() && id === 'meovv_roleshop_pick') {
@@ -490,8 +475,25 @@ async function Handle(interaction) {
     }
 }
 
+// วางแผงร้านยศแบบไม่ซ้อน: เจอแผงเดิมของบอทในห้องแล้วแก้ข้อความเดิม
+// คืน true เมื่อโพสต์ใหม่จริง
+async function postOrUpdatePanel(channel, guildId, settings = null) {
+    if (!channel?.isTextBased?.()) return false;
+    const payload = RoleShopPanel(guildId, settings);
+    const recent = await channel.messages.fetch({ limit: 100 }).catch(() => null);
+    const found = recent && [...recent.values()].find(m => m.author?.bot
+        && JSON.stringify(m.components || []).includes('meovv_guild_bal'));
+    if (found) {
+        await found.edit(payload).catch(() => null);
+        return false;
+    }
+    await channel.send(payload);
+    return true;
+}
+
 module.exports = {
     RoleShopPanel,
+    postOrUpdatePanel,
     Handle,
     getGuildBalance,
     maskPhone

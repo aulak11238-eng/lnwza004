@@ -52,7 +52,8 @@ function ProductView(p) {
 function StatusEmbed(o) {
     const [title, head, state] = {
         success: ['UPDATE SUCCESS', 'สำเร็จ 1 รายการ', o.dmFailed ? 'ส่ง DM ไม่ได้ ติดต่อแอดมิน' : 'จัดส่งให้ทางแชทแล้ว'],
-        failed: ['ORDER FAILED', 'ไม่สำเร็จ 1 รายการ', 'คืนเงินแล้ว']
+        failed: ['ORDER FAILED', 'ไม่สำเร็จ 1 รายการ', 'คืนเงินแล้ว'],
+        stale: ['ORDER CHECKING', 'รอผู้ให้บริการนานผิดปกติ', 'ทีมงานกำลังตรวจให้ ไม่ต้องสั่งซ้ำ']
     }[o.status] || ['Status Working...', 'กำลังส่ง 1 รายการ', 'กำลังดำเนินการ'];
     const embed = base().setDescription([
         `### \`\`${title}\`\``,

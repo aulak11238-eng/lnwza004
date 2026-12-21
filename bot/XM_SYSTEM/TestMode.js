@@ -8,7 +8,7 @@ const path = require('path');
 const {
     SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder,
     ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle,
-    MessageFlags, PermissionFlagsBits
+    MessageFlags, PermissionFlagsBits, UserSelectMenuBuilder
 } = require('discord.js');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
@@ -133,6 +133,9 @@ function panelPayload(libs, interaction, note = '') {
             btn('meovv_setup_phone', '⚙️ ตั้งเบอร์รับเงินร้านยศ', ButtonStyle.Primary, !manager)
         ));
     }
+    rows.push(new ActionRowBuilder().addComponents(
+        btn(`cp:home:${interaction.user.id}:`, '⬅️ กลับแผงหลัก')
+    ));
     return { embeds: [embed], components: rows };
 }
 
@@ -253,12 +256,16 @@ async function handleAction(interaction, libs, action, arg = '') {
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
             return reply(orderPayload(out.order, 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'));
         }
-        case 'grant_modal':
+        case 'grant_modal': {
             if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
-            return interaction.showModal(modal('meovv_test_grant_modal', '🪙 เติมเหรียญทดสอบให้สมาชิก', [
-                { id: 'user_id', label: 'ไอดี Discord ของสมาชิก', placeholder: 'เช่น 123456789012345678', maxLength: 22 },
-                { id: 'amount', label: 'จำนวนเหรียญทดสอบ', placeholder: 'เช่น 600', maxLength: 6 }
-            ]));
+            if (!on) return reply(notePayload('🧪 เติมเหรียญทดสอบ', 'โหมดทดสอบยังปิดอยู่ เปิดโหมดก่อนนะ'));
+            const payload = notePayload('🧪 เติมเหรียญทดสอบ', 'เลือกสมาชิกที่จะเติมเหรียญทดสอบให้จากเมนูด้านล่าง',
+                [new ActionRowBuilder().addComponents(
+                    new UserSelectMenuBuilder().setCustomId('meovv_test_grant_user')
+                        .setPlaceholder('เลือกสมาชิกในเซิร์ฟเวอร์นี้').setMinValues(1).setMaxValues(1)
+                )]);
+            return interaction.reply({ ...payload, ...EPHEMERAL });
+        }
         case 'approve_modal':
         case 'reject_modal':
             if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
@@ -293,7 +300,8 @@ async function Handle(interaction) {
     const customId = String(interaction.customId || '');
     const isButton = interaction.isButton?.() && customId.startsWith('meovv_test_');
     const isModal = interaction.isModalSubmit?.() && customId.startsWith('meovv_test_');
-    if (!isCommand && !isButton && !isModal) return;
+    const isUserSelect = interaction.isUserSelectMenu?.() && customId === 'meovv_test_grant_user';
+    if (!isCommand && !isButton && !isModal && !isUserSelect) return;
     if (!interaction.guildId) {
         return interaction.reply({ content: '🧪 โหมดทดสอบใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
     }
@@ -301,6 +309,19 @@ async function Handle(interaction) {
     if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
 
     try {
+        if (isUserSelect) {
+            if (!isGuildManager(interaction)) {
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
+            }
+            const targetId = String(interaction.values?.[0] || '');
+            const member = await interaction.guild?.members.fetch(targetId).catch(() => null);
+            if (!member || member.user?.bot) {
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
+            }
+            return interaction.showModal(modal(`meovv_test_grant_modal:${targetId}`, '🪙 เติมเหรียญทดสอบให้สมาชิก', [
+                { id: 'amount', label: `จำนวนเหรียญทดสอบให้ ${member.user.username}`.slice(0, 45), placeholder: 'เช่น 600', maxLength: 6 }
+            ]));
+        }
         if (isButton) {
             const map = {
                 meovv_test_panel: 'panel', meovv_test_on: 'on', meovv_test_off: 'off',
@@ -322,9 +343,14 @@ async function Handle(interaction) {
             const settings = libs.store.getGuildSettings(interaction.guildId);
             const on = libs.testMode.isTestModeOn(settings);
             const reply = payload => interaction.reply({ ...payload, ...EPHEMERAL });
-            if (customId === 'meovv_test_grant_modal') {
+            if (customId.startsWith('meovv_test_grant_modal')) {
                 if (!isGuildManager(interaction)) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
-                const targetId = String(interaction.fields.getTextInputValue('user_id') || '').replace(/\D/g, '');
+                const targetId = String(customId.split(':')[1] || '');
+                const member = /^\d{15,22}$/.test(targetId)
+                    ? await interaction.guild?.members.fetch(targetId).catch(() => null) : null;
+                if (!member || member.user?.bot) {
+                    return reply(notePayload('🧪 เติมเหรียญทดสอบ', 'ไม่พบสมาชิกคนนี้ในเซิร์ฟเวอร์ เติมให้ไม่ได้ เลือกสมาชิกจากเมนูอีกครั้งนะ'));
+                }
                 const amount = Number(String(interaction.fields.getTextInputValue('amount') || '').replace(/\D/g, ''));
                 const out = libs.testStore.grantTestCoins({
                     guildId: interaction.guildId, userId: targetId, amount,
@@ -370,6 +396,10 @@ async function Handle(interaction) {
                 return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'), ...EPHEMERAL });
             }
             const target = interaction.options.getUser('สมาชิก', true);
+            const targetMember = await interaction.guild?.members.fetch(target.id).catch(() => null);
+            if (!targetMember || target.bot) {
+                return interaction.reply({ ...notePayload('🧪 เติมเหรียญทดสอบ', 'สมาชิกที่เลือกไม่ได้อยู่ในเซิร์ฟเวอร์นี้ หรือเป็นบอท เติมให้ไม่ได้'), ...EPHEMERAL });
+            }
             const out = libs.testStore.grantTestCoins({
                 guildId: interaction.guildId, userId: target.id,
                 amount: interaction.options.getInteger('จำนวน', true),

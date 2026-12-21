@@ -67,6 +67,8 @@ const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m 
 import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
 import { resolveProductImage } from '../utils/productMedia';
+import { formatBaht } from '../utils/money';
+import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
@@ -198,6 +200,7 @@ export function StorePage() {
     walletTransactions,
     refreshWallet,
     openAuthModal,
+    setCartDrawerOpen,
     pendingCartCheckout,
     clearPendingCartCheckout,
     pendingSearchFocus,
@@ -220,7 +223,7 @@ export function StorePage() {
     totalProducts: 0,
     guildsConfigured: 0
   });
-  const [storePhone, setStorePhone] = useState(ctxWalletPhone || '0969732390');
+  const [storePhone, setStorePhone] = useState(ctxWalletPhone || '');
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<StoreTab>('catalog');
   const [category, setCategory] = useState<CategoryFilter>('all');
@@ -237,6 +240,7 @@ export function StorePage() {
   const [checkoutFromCart, setCheckoutFromCart] = useState(false);
 
   const [guideOpen, setGuideOpen] = useState(false);
+  const [showHomeExtras, setShowHomeExtras] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [myOrders, setMyOrders] = useState<WebOrder[]>([]);
   const [recentOrders, setRecentOrders] = useState<SavedRecentOrder[]>(() => loadRecentOrderRefs());
@@ -741,6 +745,7 @@ export function StorePage() {
   };
 
   const handleAddDecosToCart = (item: XmDecosProduct) => {
+    setCartDrawerOpen(true);
     addCustomToCart({
       productId: item.id,
       source: 'decos',
@@ -942,6 +947,12 @@ export function StorePage() {
     }
   };
 
+  // หยิบลงตะกร้าแล้วเปิดลิ้นชักตะกร้าให้เห็นยอดทันที อยู่หน้าเดิมต่อได้
+  const addAndOpenCart = (product: StockProduct) => {
+    addToCart(product);
+    setCartDrawerOpen(true);
+  };
+
   const scrollToCatalog = () => {
     const el = document.getElementById('store-catalog-section');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -958,8 +969,15 @@ export function StorePage() {
     ...(stats.guildsConfigured > 0
       ? [{ value: String(stats.guildsConfigured), label: 'เซิร์ฟเวอร์ที่ใช้บอท' }]
       : []),
-    { value: String(SHOWCASE_TEMPLATES.length), label: 'เทมเพลตเซิร์ฟให้ลองจัด' },
-    { value: '4', label: 'ชั้นป้องกันก่อนแก้เซิร์ฟ' }
+    { value: String(SERVER_TEMPLATE_COUNT), label: 'เทมเพลตเซิร์ฟให้ลองจัด' },
+    ...(reviewStats.totalReviews > 0
+      ? [
+          {
+            value: `${reviewStats.averageRating.toFixed(1)}/5`,
+            label: `จากรีวิวผู้ซื้อจริง ${reviewStats.totalReviews.toLocaleString('th-TH')} รายการ`
+          }
+        ]
+      : [])
   ];
 
   return (
@@ -1017,7 +1035,7 @@ export function StorePage() {
             <div className="space-y-2.5">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 bg-white/[0.06] border border-white/12 rounded-full px-3 py-1.5">
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                meovvverse · เปิดให้ทดลองช่วง Beta
+                meovvverse · ร้านและสตูดิโอ Discord
               </span>
               <h1 className="text-[32px] sm:text-5xl font-extrabold leading-[1.22] text-white [text-wrap:balance]">
                 พิมพ์บอก AI
@@ -1054,11 +1072,21 @@ export function StorePage() {
                     scrollToCatalog();
                   }
                 }}
-                className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold shrink-0 cursor-pointer whitespace-nowrap"
+                className="btn-glass px-4 py-2 rounded-full text-xs font-bold shrink-0 cursor-pointer whitespace-nowrap"
               >
                 {query ? 'ล้าง' : 'ค้นหา'}
               </button>
             </div>
+
+            {query.trim() && (
+              <p className="text-xs text-zinc-300" role="status">
+                {loading
+                  ? 'กำลังค้นหา...'
+                  : filteredProducts.length > 0
+                    ? `พบ ${filteredProducts.length} รายการที่ตรงกับ "${query.trim()}" อยู่ด้านล่างในหมวดสินค้า`
+                    : `ไม่พบสินค้าที่ตรงกับ "${query.trim()}" ลองคำอื่น เช่น คีย์ แพ็ก AI จัดเซิร์ฟ หรือกดล้างเพื่อดูทั้งหมด`}
+              </p>
+            )}
 
             <div className="flex flex-wrap items-center gap-2.5">
               <button
@@ -1087,11 +1115,14 @@ export function StorePage() {
                 <span>วิธีใช้งานและตั้งค่า</span>
               </button>
             </div>
+            <p className="text-[11px] text-zinc-400">
+              ลองจัดฟรีก่อน ไม่ต้องสมัคร · เห็นรายการที่จะสร้างก่อนกดยืนยัน · ย้อนกลับได้
+            </p>
           </div>
 
           {/* ภาพปกฝั่งขวา */}
           <div className="lg:col-span-5">
-            <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/[0.12] aspect-[4/3] lg:aspect-[5/4] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+            <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/[0.12] aspect-[1200/630] flex items-center justify-center shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
               {!coverLoaded && (
                 <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-2">
                   <span className="text-5xl">🐱</span>
@@ -1103,7 +1134,7 @@ export function StorePage() {
                 alt="ปกเว็บไซต์ meovv"
                 onLoad={() => setCoverLoaded(true)}
                 onError={() => setCoverLoaded(false)}
-                className={`relative w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
+                className={`relative w-full h-full object-contain transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
               <div
                 aria-hidden="true"
@@ -1160,39 +1191,65 @@ export function StorePage() {
           )}
 
           <div className="flex flex-wrap sm:flex-col sm:items-end gap-2 sm:ml-auto">
-            <button
-              type="button"
-              onClick={handleCopyPhone}
-              className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2 cursor-pointer"
-            >
-              <span className="font-mono tabular-nums font-bold text-white">{formatPhoneDisplay(storePhone)}</span>
-              <Copy className="w-3.5 h-3.5 text-zinc-400" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('orders')}
-              className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 text-emerald-200 border-emerald-400/25 cursor-pointer"
-            >
-              <Wallet className="w-3.5 h-3.5 text-emerald-300" />
-              <span className="font-mono tabular-nums font-semibold">
-                {authChecked ? `กระเป๋า ฿${walletBalance.toLocaleString('th-TH')}` : 'กระเป๋า …'}
-              </span>
-            </button>
+            {auth?.authenticated ? (
+              <>
+                {storePhone && (
+                  <button
+                    type="button"
+                    onClick={handleCopyPhone}
+                    className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span className="font-mono tabular-nums font-bold text-white">{formatPhoneDisplay(storePhone)}</span>
+                    <Copy className="w-3.5 h-3.5 text-zinc-400" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTab('orders')}
+                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 text-emerald-200 border-emerald-400/25 cursor-pointer"
+                >
+                  <Wallet className="w-3.5 h-3.5 text-emerald-300" />
+                  <span className="font-mono tabular-nums font-semibold">
+                    {authChecked ? `กระเป๋า ฿${formatBaht(walletBalance)}` : 'กระเป๋า …'}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setTab('orders')}
+                className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                เช็กออเดอร์ด้วยรหัสใบเสร็จ
+              </button>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Round 6: onboarding 3 นาที ตัวเลขพิสูจน์จริง AI support ความมั่นใจ */}
+      {/* ตัวอย่างระบบจริงกดเล่นได้ โชว์เลยตั้งแต่หน้าแรก */}
+      <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
+
+      {/* ส่วนเสริมอื่นพับไว้ก่อน สินค้าอยู่ใกล้มือกว่า */}
+      <button
+        type="button"
+        aria-expanded={showHomeExtras}
+        onClick={() => setShowHomeExtras(v => !v)}
+        className="btn-glass w-full py-3 rounded-full text-xs font-bold cursor-pointer"
+      >
+        {showHomeExtras
+          ? 'พับส่วนของฟรีและเครื่องมือครีเอเตอร์'
+          : 'ดูของฟรีและเครื่องมือครีเอเตอร์'}
+      </button>
+      {showHomeExtras && (
+        <>
       <GrowthHub
         onTryBuilder={() => navigate('builder')}
         onInviteBot={() => navigate('invite')}
         showToast={(msg, tone) => showToast(msg, tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info')}
       />
 
-      {/* Playable homepage demo: cat card pack + mini server-structure preview */}
-      <HomeDemo onTryBuilder={() => navigate('builder')} />
-
-      {/* Free library: original templates/samples/emoji/AI trial, unlock by login or bot install only */}
+      {/* คลังของฟรี */}
       <FreeLibrary
         loggedIn={Boolean(auth?.authenticated)}
         botInstalled={Boolean(
@@ -1205,7 +1262,7 @@ export function StorePage() {
         showToast={showToast}
       />
 
-      {/* Creator OS: เทมเพลตแฟนด้อมไทยต้นฉบับ ห้องฝากผลงาน ตรวจเงื่อนไขแจกรางวัล ยอดค้างจ่าย */}
+      {/* เครื่องมือครีเอเตอร์ */}
       <Suspense fallback={<div className="h-40 rounded-3xl bg-white/[0.06] animate-pulse" aria-label="กำลังโหลด Creator OS" />}>
         <CreatorOsPanel
         loggedIn={Boolean(auth?.authenticated)}
@@ -1213,8 +1270,10 @@ export function StorePage() {
           showToast={showToast}
         />
       </Suspense>
+        </>
+      )}
 
-      {/* Official Store Quick-Tools Glass Strip */}
+      {/* แถบเครื่องมือด่วนของร้าน */}
       <section className="glass-panel rounded-[24px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <img
@@ -1371,19 +1430,39 @@ export function StorePage() {
                 ))}
               </div>
               {decosCollections.length > 0 && (
-                <select
-                  value={decosCollectionFilter}
-                  onChange={e => setDecosCollectionFilter(e.target.value)}
-                  aria-label="กรองคอลเลกชันกรอบโปรไฟล์"
-                  className="glass-input rounded-full px-4 py-1.5 text-xs"
-                >
-                  <option value="all">ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length})`}</option>
-                  {decosCollections.map(col => (
-                    <option key={col} value={col}>
-                      {col}
-                    </option>
-                  ))}
-                </select>
+                <div className="chip-row flex gap-1.5 overflow-x-auto pb-0.5 pr-7" role="group" aria-label="กรองคอลเลกชันกรอบโปรไฟล์">
+                  <button
+                    type="button"
+                    aria-pressed={decosCollectionFilter === 'all'}
+                    onClick={() => setDecosCollectionFilter('all')}
+                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                      decosCollectionFilter === 'all'
+                        ? 'bg-white text-zinc-950 border border-white'
+                        : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length})`}
+                  </button>
+                  {decosCollections.map(col => {
+                    const count = decosProducts.filter(item => item.collection === col).length;
+                    const active = decosCollectionFilter === col;
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setDecosCollectionFilter(col)}
+                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-white text-zinc-950 border border-white'
+                            : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
+                        }`}
+                      >
+                        {col} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
 
@@ -1647,16 +1726,41 @@ export function StorePage() {
                       <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed line-clamp-2">
                         {product.description}
                       </p>
+                      {(() => {
+                        const daysMatch = product.id.match(/_(\d+)d$/);
+                        const terms = [
+                          daysMatch ? `ใช้งาน ${daysMatch[1]} วัน` : '',
+                          (product.warrantyDays ?? 0) > 0 ? `ประกัน ${product.warrantyDays} วัน` : '',
+                          product.category === 'service'
+                            ? 'แบ่งจ่ายมัดจำ 50% ได้'
+                            : 'รับของทันทีเมื่อยอดชำระเข้า',
+                          product.badge || ''
+                        ].filter(Boolean);
+                        return terms.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {terms.map(term => (
+                              <span
+                                key={term}
+                                className="rounded-full bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300"
+                              >
+                                {term}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null;
+                      })()}
+                      <p className="hidden">
+                      </p>
                     </div>
 
                     <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
                       <div className="flex items-baseline gap-2">
                         <div className="text-xl font-extrabold font-mono tabular-nums text-white">
-                          ฿{Number(product.price).toLocaleString('th-TH')}
+                          ฿{formatBaht(Number(product.price))}
                         </div>
                         {hasFlash && (
                           <span className="text-xs font-mono tabular-nums text-zinc-500 line-through">
-                            ฿{Number(product.originalPrice).toLocaleString('th-TH')}
+                            ฿{formatBaht(Number(product.originalPrice))}
                           </span>
                         )}
                       </div>
@@ -1679,7 +1783,7 @@ export function StorePage() {
                           <>
                             <button
                               type="button"
-                              onClick={() => addToCart(product)}
+                              onClick={() => addAndOpenCart(product)}
                               aria-label={`เพิ่ม ${product.title} ลงตะกร้า`}
                               className="btn-glass w-9 h-9 rounded-full flex items-center justify-center cursor-pointer"
                             >
@@ -1893,10 +1997,17 @@ export function StorePage() {
                   <Gift className="w-4 h-4 text-rose-400" />
                   <span>เติมเงินเข้ากระเป๋าด้วยซองอั่งเปา</span>
                 </h2>
-                <span className="font-mono tabular-nums text-sm font-extrabold text-emerald-300">
-                  ฿{walletBalance.toLocaleString('th-TH')}
-                </span>
+                {auth?.authenticated && (
+                  <span className="font-mono tabular-nums text-sm font-extrabold text-emerald-300">
+                    ฿{formatBaht(walletBalance)}
+                  </span>
+                )}
               </div>
+              {!auth?.authenticated && (
+                <p className="text-xs text-zinc-400">
+                  กระเป๋าเงินผูกกับบัญชี Discord เข้าสู่ระบบก่อนถึงจะเติมเงินและเห็นยอดคงเหลือได้
+                </p>
+              )}
               <div className="flex gap-2">
                 <input
                   type="url"
@@ -1960,6 +2071,27 @@ export function StorePage() {
                     </div>
                   </div>
                   <div className="text-zinc-300">{lookupResult.title}</div>
+                  {(() => {
+                    const expiresAt = (lookupResult as unknown as { expiresAt?: string }).expiresAt;
+                    const durations = (lookupResult.items || [])
+                      .map(item => item.durationDays)
+                      .filter((d): d is number => Boolean(d && d > 0));
+                    if (!expiresAt && durations.length === 0) return null;
+                    return (
+                      <div className="flex flex-wrap gap-1.5">
+                        {durations.map((d, i) => (
+                          <span key={i} className="rounded-full bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
+                            แพ็กใช้งาน {d} วัน
+                          </span>
+                        ))}
+                        {expiresAt && (
+                          <span className="rounded-full bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                            หมดอายุ {new Date(expiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {lookupResult.deliveredItem && (
                     <pre className="mt-2 p-3 rounded-xl bg-black/50 font-mono text-emerald-200 whitespace-pre-wrap break-all">
                       {lookupResult.deliveredItem}
@@ -2139,6 +2271,23 @@ export function StorePage() {
                           </div>
                         </div>
                         <div className="text-zinc-300">{o.title}</div>
+                        {(o.isTest || o.planInfo) && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {o.isTest && (
+                              <span className="px-2 py-0.5 rounded-full border border-amber-300/30 bg-amber-300/10 text-[10px] font-semibold text-amber-200">
+                                ออเดอร์ทดสอบ ไม่นับยอดขายจริง
+                              </span>
+                            )}
+                            {o.planInfo && (
+                              <span className="px-2 py-0.5 rounded-full border border-pink-300/30 bg-pink-300/10 text-[10px] font-semibold text-pink-200">
+                                {o.planInfo.memberLabelTh}
+                                {o.planInfo.expiresAt
+                                  ? ` · หมดอายุ ${new Date(o.planInfo.expiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })} เหลือ ${o.planInfo.daysLeft} วัน`
+                                  : ` · ${o.planInfo.stateLabelTh}`}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         {o.deliveredItem && (
                           <pre className="mt-1.5 p-2.5 rounded-xl bg-black/45 font-mono text-emerald-200 whitespace-pre-wrap break-all">
                             {o.deliveredItem}
@@ -2225,7 +2374,9 @@ export function StorePage() {
                             {r.roleTitle || 'VIP Role'} · <span className="text-zinc-400">{r.guildName}</span>
                           </div>
                           <div className="text-[11px] font-mono tabular-nums text-zinc-400">
-                            {r.daysLeft != null ? `เหลือเวลา ${r.daysLeft} วัน` : 'อายุการใช้งานถาวร'}
+                            {r.daysLeft != null
+                              ? `เหลือเวลา ${r.daysLeft} วัน${r.expiresAt ? ` · หมดอายุ ${new Date(r.expiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })}` : ''}`
+                              : 'อายุการใช้งานถาวร'}
                           </div>
                         </div>
                         <button
@@ -2373,7 +2524,7 @@ export function StorePage() {
         onChoosePaid={tier => {
           const product = products.find(item => item.id === `plan_${tier}_30d`);
           if (product) {
-            addToCart(product);
+            addAndOpenCart(product);
             showToast(`เพิ่มแพ็ก ${tier === 'pro' ? 'Pro 149 บาท' : 'Studio 399 บาท'} ลงตะกร้าแล้ว ระบุ Guild ID ในหมายเหตุตอนสั่งซื้อ`, 'success');
           } else {
             setTab('catalog');
@@ -2596,7 +2747,7 @@ export function StorePage() {
                 <button
                   type="button"
                   onClick={() => {
-                    addToCart(detailProduct);
+                    addAndOpenCart(detailProduct);
                     setDetailProduct(null);
                   }}
                   className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
@@ -2908,16 +3059,20 @@ export function StorePage() {
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
                 <div className="font-bold text-white">2. เช็กเบอร์รับชำระทางการ</div>
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyPhone}
-                    className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
-                  >
-                    คัดลอกเบอร์
-                  </button>
-                </div>
+                {auth?.authenticated && storePhone ? (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyPhone}
+                      className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                    >
+                      คัดลอกเบอร์
+                    </button>
+                  </div>
+                ) : (
+                  <p>เบอร์รับชำระทางการจะแสดงในหน้าชำระเงินหลังสร้างออเดอร์เท่านั้น โอนเข้าบัญชีอื่นนอกเหนือจากที่แสดงในหน้านั้นไม่ได้</p>
+                )}
               </div>
             </div>
             <button

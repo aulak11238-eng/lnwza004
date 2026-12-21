@@ -1,13 +1,29 @@
 // ภาพสินค้าใช้ SVG ใน public/banner ไฟล์ภาพไบนารีส่งขึ้น GitHub ไม่ได้ เคยหายบนเว็บจริงมาแล้ว
-const packDigitalImg = '/banner/cosmos.svg';
-const packCardsImg = '/banner/aurora.svg';
-const packServerImg = '/banner/grid.svg';
+// สินค้าที่ไม่มีรูปของตัวเองต้องไม่ใช้ภาพเดียวกันหมด เลือกจากคลังภาพตามรหัสสินค้า
+// แบบคงที่ สินค้าตัวเดิมได้ภาพเดิมทุกครั้ง แต่สินค้าคนละตัวภาพต่างกัน
+const BANNER_POOL = [
+  '/banner/cosmos.svg',
+  '/banner/aurora.svg',
+  '/banner/grid.svg',
+  '/banner/nebula.svg',
+  '/banner/glow.svg',
+  '/banner/paw.svg'
+];
 
 const STUDIO_BY_ID: Record<string, string> = {
-  nitro_promo_pack: packDigitalImg,
-  studio_card_set: packCardsImg,
-  server_pro_bundle: packServerImg
+  nitro_promo_pack: '/banner/cosmos.svg',
+  studio_card_set: '/banner/aurora.svg',
+  server_pro_bundle: '/banner/grid.svg'
 };
+
+function bannerForProduct(productId: string, category?: string): string {
+  let hash = 0;
+  const key = `${category || ''}:${productId}`;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return BANNER_POOL[hash % BANNER_POOL.length];
+}
 
 export function resolveProductImage(
   productId?: string,
@@ -20,8 +36,8 @@ export function resolveProductImage(
   if (productId && STUDIO_BY_ID[productId]) {
     return STUDIO_BY_ID[productId];
   }
-  if (category === 'service') {
-    return packServerImg;
+  if (productId) {
+    return bannerForProduct(productId, category);
   }
-  return packDigitalImg;
+  return category === 'service' ? '/banner/grid.svg' : '/banner/cosmos.svg';
 }

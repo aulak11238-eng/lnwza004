@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   AlertTriangle,
@@ -15,9 +15,16 @@ import {
   Loader2,
   CheckCircle2,
   User,
-  Sparkles
+  Search,
+  X
 } from 'lucide-react';
-import { DiscordUserPicker } from './DiscordUserPicker';
+import {
+  customerMatchesQuery,
+  dedupeById,
+  shortIdLabel,
+  thaiInternalText,
+  thaiStaffRole
+} from '../utils/adminAccess';
 import { AdminConfirmModal, type AdminConfirmRequest } from './AdminConfirm';
 
 interface ActionQueue {
@@ -56,6 +63,26 @@ interface CustomerProfile {
   tickets: any[];
 }
 
+interface CustomerSearchResult {
+  id: string;
+  username?: string;
+  displayName?: string;
+  avatarUrl?: string;
+  contact?: string;
+  balance?: number;
+  ordersCount?: number;
+  lastOrderRef?: string;
+  storeBanned?: boolean;
+}
+
+const ORDER_STATUS_THAI: Record<string, string> = {
+  pending_payment: 'รอชำระเงิน',
+  pending_review: 'สลิปรอตรวจสอบ',
+  paid: 'ชำระแล้ว',
+  delivered: 'ส่งมอบแล้ว',
+  cancelled: 'ยกเลิกแล้ว'
+};
+
 interface AdminUpgradeHubProps {
   isOwner: boolean;
   canOrders: boolean;
@@ -84,11 +111,14 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
   const [banReason, setBanReason] = useState('');
   const [confirmBan, setConfirmBan] = useState(false);
   const [storeBans, setStoreBans] = useState<{ discordUserId: string; reason: string; bannedBy: string; createdAt: string }[]>([]);
-  const [aiQuotas, setAiQuotas] = useState<{ guildId: string; guildName?: string; planCode: string; planName: string; monthlyTokenLimit: number; usedTokens: number; remainingTokens: number; resetAt: string }[]>([]);
-  const [connectedGuilds, setConnectedGuilds] = useState<{ id: string; name: string; iconUrl?: string; memberCount?: number }[]>([]);
-  const [quotaGuildId, setQuotaGuildId] = useState('');
-  const [quotaCustomMode, setQuotaCustomMode] = useState(false);
-  const [quotaPlanCode, setQuotaPlanCode] = useState('ai_starter_50k');
+  // ค้นลูกค้า: ผลต้องตรงคำค้นเสมอ ผลรอบเก่าห้ามทับผลรอบใหม่
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [customerResults, setCustomerResults] = useState<CustomerSearchResult[]>([]);
+  const [customerSearching, setCustomerSearching] = useState(false);
+  const [customerSearched, setCustomerSearched] = useState(false);
+  const [selectedCustomerLabel, setSelectedCustomerLabel] = useState('');
+  const customerSearchSeqRef = useRef(0);
+  const customerSearchTimerRef = useRef<number | null>(null);
 
   const loadQueue = useCallback(async () => {
     if (!canOrders && !isOwner) return;
@@ -116,66 +146,17 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok && Array.isArray(data.bans)) {
-        setStoreBans(data.bans);
+        setStoreBans([...new Map<string, { discordUserId: string; reason: string; bannedBy: string; createdAt: string }>(data.bans.map((b: any) => [String(b.discordUserId), b])).values()]);
       }
     } catch {
       // ignore
     }
   }, [adminHeaders, isOwner]);
-
-  const loadAiQuotas = useCallback(async () => {
-    if (!isOwner) return;
-    try {
-      const res = await fetch('/api/admin/ai-quotas', {
-        credentials: 'include',
-        headers: adminHeaders()
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        if (Array.isArray(data.quotas)) setAiQuotas(data.quotas);
-        if (Array.isArray(data.guilds)) {
-          setConnectedGuilds(data.guilds);
-          if (!quotaGuildId && data.guilds.length > 0 && !quotaCustomMode) {
-            setQuotaGuildId(data.guilds[0].id);
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }, [adminHeaders, isOwner]);
-
-  const handleSetAiQuota = async () => {
-    const clean = quotaGuildId.trim();
-    if (!/^\d{15,22}$/.test(clean)) {
-      onNotify('กรุณากรอก Guild ID ตัวเลข 15–22 หลัก', 'warn');
-      return;
-    }
-    setBusyAction('ai_quota');
-    try {
-      const res = await fetch('/api/admin/ai-quota/upgrade', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
-        body: JSON.stringify({ guildId: clean, planCode: quotaPlanCode })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || 'ตั้งค่าแพ็ก AI ไม่สำเร็จ');
-      onNotify(`ตั้งแพ็ก ${data.quota?.planName || quotaPlanCode} ให้เซิร์ฟ ${clean} แล้ว`, 'success');
-      setQuotaGuildId('');
-      await loadAiQuotas();
-    } catch (err: any) {
-      onNotify(err?.message || 'ตั้งค่าแพ็ก AI ไม่สำเร็จ', 'error');
-    } finally {
-      setBusyAction('');
-    }
-  };
 
   useEffect(() => {
     void loadQueue();
     void loadStoreBans();
-    void loadAiQuotas();
-  }, [loadQueue, loadStoreBans, loadAiQuotas]);
+  }, [loadQueue, loadStoreBans]);
 
   const loadCustomer = useCallback(async (uid: string) => {
     const clean = uid.trim();
@@ -203,6 +184,77 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
     }
   }, [adminHeaders, onNotify]);
 
+  const runCustomerSearch = useCallback(
+    async (query: string, seq: number) => {
+      try {
+        const params = new URLSearchParams({ q: query });
+        const res = await fetch(`/api/admin/users/search?${params.toString()}`, {
+          credentials: 'include',
+          headers: adminHeaders()
+        });
+        const data = await res.json().catch(() => ({}));
+        if (seq !== customerSearchSeqRef.current) return;
+        const users: CustomerSearchResult[] =
+          res.ok && data.ok && Array.isArray(data.users) ? data.users : [];
+        // โชว์เฉพาะคนที่ตรงคำค้นจริง รายชื่อไม่เกี่ยวต้องไม่โผล่มาแล้วหาย
+        setCustomerResults(dedupeById(users.filter(u => customerMatchesQuery(u, query))));
+      } catch {
+        if (seq === customerSearchSeqRef.current) setCustomerResults([]);
+      } finally {
+        if (seq === customerSearchSeqRef.current) {
+          setCustomerSearching(false);
+          setCustomerSearched(true);
+        }
+      }
+    },
+    [adminHeaders]
+  );
+
+  const handleCustomerQueryChange = (next: string) => {
+    setCustomerQuery(next);
+    setSelectedCustomerLabel('');
+    const query = next.trim();
+    const seq = ++customerSearchSeqRef.current;
+    if (customerSearchTimerRef.current) window.clearTimeout(customerSearchTimerRef.current);
+    if (query.length < 2) {
+      setCustomerResults([]);
+      setCustomerSearching(false);
+      setCustomerSearched(false);
+      if (!query) {
+        setLookupId('');
+        setProfile(null);
+      }
+      return;
+    }
+    setCustomerSearching(true);
+    setCustomerSearched(false);
+    customerSearchTimerRef.current = window.setTimeout(() => {
+      void runCustomerSearch(query, seq);
+    }, 220);
+  };
+
+  const pickCustomer = (user: CustomerSearchResult) => {
+    customerSearchSeqRef.current += 1;
+    setLookupId(user.id);
+    setSelectedCustomerLabel(
+      `${user.displayName || user.username || 'ลูกค้า'}${user.username ? ` (@${user.username})` : ''}`
+    );
+    setCustomerQuery('');
+    setCustomerResults([]);
+    setCustomerSearched(false);
+    void loadCustomer(user.id);
+  };
+
+  const clearCustomer = () => {
+    customerSearchSeqRef.current += 1;
+    setLookupId('');
+    setProfile(null);
+    setCustomerQuery('');
+    setCustomerResults([]);
+    setSelectedCustomerLabel('');
+    setCustomerSearched(false);
+  };
+
   useEffect(() => {
     if (!refreshTrigger) return;
     void loadQueue();
@@ -221,10 +273,10 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        onNotify(`Retry DeCoS ${data.total} รายการ: สำเร็จ ${data.succeeded?.length || 0}`, 'success');
+        onNotify(`ลองส่งมอบกรอบโปรไฟล์ที่ค้าง ${data.total} รายการ สำเร็จ ${data.succeeded?.length || 0} รายการ`, 'success');
         void loadQueue();
       } else {
-        onNotify(data.error || 'Retry ไม่สำเร็จ', 'error');
+        onNotify(data.error || 'ลองส่งมอบซ้ำไม่สำเร็จ', 'error');
       }
     } catch {
       onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
@@ -289,7 +341,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        onNotify(`ลบไฟล์อัปโหลดเก่ากว่า 30 วันแล้ว ${data.removed || 0} ไฟล์`, 'success');
+        onNotify(`ย้ายไฟล์อัปโหลดเก่ากว่า 30 วันไปถังพักแล้ว ${data.removed || 0} ไฟล์`, 'success');
       } else {
         onNotify(data.error || 'เคลียร์ไฟล์ไม่สำเร็จ', 'error');
       }
@@ -308,7 +360,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
         headers: adminHeaders()
       });
       if (!res.ok) {
-        onNotify('ส่งออก CSV ไม่สำเร็จ', 'error');
+        onNotify('ส่งออกไฟล์ตารางไม่สำเร็จ', 'error');
         return;
       }
       const blob = await res.blob();
@@ -320,9 +372,9 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      onNotify(`ดาวน์โหลด CSV (${type === 'wallet' ? 'สมุดบัญชี Wallet' : 'ออเดอร์'}) แล้ว`, 'success');
+      onNotify(`ดาวน์โหลดไฟล์ตาราง (${type === 'wallet' ? 'สมุดบัญชีกระเป๋าเงิน' : 'ออเดอร์'}) แล้ว`, 'success');
     } catch {
-      onNotify('ส่งออก CSV ไม่สำเร็จ', 'error');
+      onNotify('ส่งออกไฟล์ตารางไม่สำเร็จ', 'error');
     } finally {
       setBusyAction('');
     }
@@ -382,14 +434,14 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Action Queue Summary */}
+      {/* สรุปคิวงานเร่งด่วน */}
       {(canOrders || isOwner) && (
         <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <Bell className="w-4 h-4 text-pink-400" />
-                <span>คิวงานเร่งด่วน (Action Queue)</span>
+                <span>คิวงานเร่งด่วน</span>
                 {queue && queue.totalUrgent > 0 && (
                   <span className="rounded-full bg-rose-500/25 border border-rose-400/40 px-2 py-0.5 text-[11px] font-bold text-rose-200">
                     {queue.totalUrgent} รายการ
@@ -397,7 +449,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 )}
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                รวมงานที่ต้องจัดการ + เครื่องมือแอดมินด่วน (ส่งออก CSV, Retry DeCoS, เช็กสต็อกใกล้หมด)
+                รวมงานที่ต้องจัดการและเครื่องมือด่วน เช่น ส่งออกตาราง ลองส่งมอบกรอบโปรไฟล์ซ้ำ และเช็กสต็อกใกล้หมด
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -413,7 +465,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 <button
                   type="button"
                   disabled={busyAction === 'lowstock'}
-                  onClick={() => void handleCheckLowStock()}
+                  onClick={() => setConfirmReq({ title: 'เช็กสต็อกใกล้หมดและแจ้งเข้า Discord?', description: 'ถ้ามีสินค้าใกล้หมด ระบบจะส่งแจ้งเตือนเข้าห้องแอดมินใน Discord', confirmLabel: 'ยืนยันเช็กสต็อก', tone: 'warning', onConfirm: handleCheckLowStock })}
                   className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />
@@ -425,11 +477,11 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'retry'}
-                    onClick={() => void handleBulkRetryDecos()}
+                    onClick={() => setConfirmReq({ title: 'ลองส่งมอบกรอบโปรไฟล์ที่ค้างทั้งหมดซ้ำ?', description: 'ระบบจะลองส่งมอบออเดอร์กรอบโปรไฟล์ที่ค้างอยู่ทุกใบอีกครั้ง ลูกค้าที่ได้รับไปแล้วจะไม่ถูกส่งซ้ำ', confirmLabel: 'ยืนยันลองส่งมอบซ้ำ', tone: 'warning', onConfirm: handleBulkRetryDecos })}
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-sky-300" />
-                    Retry DeCoS ทั้งหมด
+                    ลองส่งมอบกรอบที่ค้างซ้ำ
                   </button>
                   <button
                     type="button"
@@ -438,7 +490,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-300" />
-                    CSV ออเดอร์
+                    ตารางออเดอร์
                   </button>
                   <button
                     type="button"
@@ -447,12 +499,12 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-300" />
-                    CSV Wallet
+                    ตารางกระเป๋าเงิน
                   </button>
                   <button
                     type="button"
                     disabled={busyAction === 'dailyreport'}
-                    onClick={() => void handleSendDailyReport()}
+                    onClick={() => setConfirmReq({ title: 'ส่งยอดขายวันนี้เข้า Discord?', description: 'สรุปยอดขายวันนี้จะถูกส่งเข้าห้องแอดมินใน Discord ทันที', confirmLabel: 'ยืนยันส่งรายงาน', tone: 'warning', onConfirm: handleSendDailyReport })}
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5 text-pink-300" />
@@ -461,7 +513,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <button
                     type="button"
                     disabled={busyAction === 'uploads'}
-                    onClick={() => setConfirmReq({ title: 'ล้างรูปเก่า 30 วัน?', description: 'ไฟล์อัปโหลดเก่ากว่า 30 วันจะถูกลบถาวร เลิกทำไม่ได้', confirmLabel: 'ล้างรูปเก่า', tone: 'danger', requireText: 'ล้างรูปเก่า', onConfirm: handleCleanupUploads })}
+                    onClick={() => setConfirmReq({ title: 'ล้างรูปเก่า 30 วัน?', description: 'ไฟล์อัปโหลดเก่ากว่า 30 วันจะถูกย้ายไปถังพักและเปิดจากเว็บไม่ได้ ถ้ารูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด', confirmLabel: 'ล้างรูปเก่า', tone: 'danger', requireText: 'ล้างรูปเก่า', onConfirm: handleCleanupUploads })}
                     className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5 text-zinc-300" />
@@ -472,6 +524,12 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
             </div>
           </div>
 
+          {!queue && queueLoading && (
+            <div className="flex items-center gap-2 text-xs text-zinc-400 py-2" role="status">
+              <Loader2 className="w-4 h-4 animate-spin text-pink-400" />
+              <span>กำลังโหลดคิวงานเร่งด่วน…</span>
+            </div>
+          )}
           {queue && (
             <>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
@@ -479,7 +537,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   { label: 'สลิปรอตรวจ', val: queue.pendingSlips, tone: queue.pendingSlips ? 'text-amber-300 border-amber-500/30 bg-amber-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
                   { label: 'ส่งออโต้พลาด', val: queue.failedAutoDeliver, tone: queue.failedAutoDeliver ? 'text-rose-300 border-rose-500/30 bg-rose-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
                   { label: 'เคลมรอตอบ', val: queue.openClaims, tone: queue.openClaims ? 'text-amber-300 border-amber-500/30 bg-amber-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
-                  { label: 'Ticket เปิด', val: queue.openTickets, tone: queue.openTickets ? 'text-sky-300 border-sky-500/30 bg-sky-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
+                  { label: 'ตั๋วช่วยเหลือเปิดอยู่', val: queue.openTickets, tone: queue.openTickets ? 'text-sky-300 border-sky-500/30 bg-sky-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
                   { label: 'หมดสต็อก', val: queue.outOfStock, tone: queue.outOfStock ? 'text-rose-300 border-rose-500/30 bg-rose-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' },
                   { label: 'ใกล้หมด (≤2)', val: queue.lowStock, tone: queue.lowStock ? 'text-amber-300 border-amber-500/30 bg-amber-500/10' : 'text-zinc-300 border-white/10 bg-white/[0.03]' }
                 ].map((c) => (
@@ -494,8 +552,8 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>
                     {queue.lastBackupAt
-                      ? `สำรองฐานข้อมูลล่าสุดเมื่อ ${new Date(queue.lastBackupAt).toLocaleDateString('th-TH')} (เกิน 7 วันแล้ว แนะนำดาวน์โหลด Backup เก็บไว้)`
-                      : 'ยังไม่เคยดาวน์โหลด Backup ฐานข้อมูลผ่านระบบนี้ แนะนำกดสำรองข้อมูลเก็บไว้'}
+                      ? `สำรองฐานข้อมูลล่าสุดเมื่อ ${new Date(queue.lastBackupAt).toLocaleDateString('th-TH')} (เกิน 7 วันแล้ว แนะนำดาวน์โหลดไฟล์สำรองเก็บไว้)`
+                      : 'ยังไม่เคยดาวน์โหลดไฟล์สำรองฐานข้อมูลผ่านระบบนี้ แนะนำกดสำรองข้อมูลเก็บไว้'}
                   </span>
                 </div>
               )}
@@ -504,17 +562,17 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
         </div>
       )}
 
-      {/* Customer 360 & Store Ban (Owner only) */}
+      {/* ข้อมูลลูกค้าและแบนร้านค้า (เฉพาะเจ้าของร้าน) */}
       {isOwner && (
         <div className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <UserCheck className="w-4 h-4 text-sky-300" />
-                <span>Customer 360 &amp; แบนร้านค้า (ค้นหาแทนการพิมพ์ Discord ID)</span>
+                <span>ข้อมูลลูกค้าและแบนร้านค้า (ค้นหาด้วยชื่อแทนการพิมพ์รหัสบัญชี)</span>
               </h2>
               <p className="text-xs text-zinc-400">
-                พิมพ์ชื่อ @username, ชื่อแสดง, เลขออเดอร์ MV-... หรือวาง Discord ID เพื่อดูประวัติทั้งหมดและจัดการแบนร้านค้า
+                พิมพ์ชื่อผู้ใช้ ชื่อแสดง หรือเลขออเดอร์ เพื่อดูประวัติทั้งหมดและจัดการแบนร้านค้า
               </p>
             </div>
             {storeBans.length > 0 && (
@@ -524,18 +582,74 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
             )}
           </div>
 
-          <DiscordUserPicker
-            value={lookupId}
-            authHeaders={adminHeaders}
-            onChange={(uid) => {
-              setLookupId(uid);
-              if (/^\d{15,22}$/.test(uid)) {
-                void loadCustomer(uid);
-              } else {
-                setProfile(null);
-              }
-            }}
-          />
+          {selectedCustomerLabel ? (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-zinc-100">
+              <span className="min-w-0 truncate">
+                ลูกค้าที่เลือก: <strong className="text-white">{selectedCustomerLabel}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={clearCustomer}
+                className="shrink-0 inline-flex items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-3 h-3" /> ล้างการเลือก
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={customerQuery}
+                  onChange={e => handleCustomerQueryChange(e.target.value)}
+                  placeholder="ค้นหาชื่อลูกค้า ชื่อผู้ใช้ หรือเลขออเดอร์"
+                  aria-label="ค้นหาลูกค้า"
+                  className="w-full rounded-full border border-white/15 bg-black/40 pl-9 pr-4 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/50"
+                />
+                {customerSearching && (
+                  <Loader2 className="w-4 h-4 animate-spin text-sky-300 absolute right-3.5 top-1/2 -translate-y-1/2" />
+                )}
+              </div>
+              {customerQuery.trim().length >= 2 && !customerSearching && customerSearched && customerResults.length === 0 && (
+                <p className="text-[11px] text-zinc-400 px-1">
+                  ไม่พบลูกค้าที่ตรงกับ “{customerQuery.trim()}” ลองพิมพ์ชื่อผู้ใช้ให้ครบหรือใช้เลขออเดอร์
+                </p>
+              )}
+              {customerResults.length > 0 && (
+                <div className="rounded-2xl border border-white/10 bg-black/40 divide-y divide-white/[0.06] overflow-hidden">
+                  {customerResults.map(u => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => pickCustomer(u)}
+                      className="w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-xs hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      {u.avatarUrl ? (
+                        <img src={u.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover shrink-0" />
+                      ) : (
+                        <span className="h-8 w-8 rounded-full bg-pink-500/20 text-pink-300 flex items-center justify-center shrink-0">
+                          <User className="h-4 w-4" />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-bold text-white truncate">
+                          {u.displayName || u.username || 'ลูกค้า'}
+                          {u.username ? <span className="ml-1.5 font-normal text-zinc-400">@{u.username}</span> : null}
+                        </span>
+                        <span className="block text-[11px] text-zinc-400 truncate">
+                          รหัสบัญชี {shortIdLabel(u.id)}
+                          {typeof u.ordersCount === 'number' ? ` · ${u.ordersCount} ออเดอร์` : ''}
+                          {u.lastOrderRef ? ` · ออเดอร์ล่าสุด ${u.lastOrderRef}` : ''}
+                          {u.storeBanned ? ' · แบนร้านค้าอยู่' : ''}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {profileLoading && (
             <div className="flex items-center gap-2 text-xs text-zinc-400 py-2">
@@ -566,16 +680,16 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                       )}
                       {profile.staff && (
                         <span className="inline-flex items-center gap-1 rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
-                          <ShieldCheck className="w-3 h-3" /> Staff ({profile.staff.role})
+                          <ShieldCheck className="w-3 h-3" /> ทีมงาน ({thaiStaffRole(profile.staff.role)})
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] font-mono text-zinc-500">{profile.user.id}</div>
+                    <div className="text-[11px] text-zinc-500">รหัสบัญชี {shortIdLabel(profile.user.id)}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-4 text-xs">
                   <div>
-                    <div className="text-zinc-400 text-[10px]">Wallet</div>
+                    <div className="text-zinc-400 text-[10px]">กระเป๋าเงิน</div>
                     <div className="font-bold text-emerald-300 font-mono">฿{Number(profile.balance || 0).toFixed(2)}</div>
                   </div>
                   <div>
@@ -603,7 +717,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 <div className="rounded-xl bg-white/[0.03] border border-white/5 p-2.5 flex items-center gap-2">
                   <Ticket className="w-4 h-4 text-sky-300 shrink-0" />
                   <div>
-                    <div className="text-[10px] text-zinc-400">Ticket</div>
+                    <div className="text-[10px] text-zinc-400">ตั๋วช่วยเหลือ</div>
                     <div className="font-bold text-white">{profile.tickets.length}</div>
                   </div>
                 </div>
@@ -623,9 +737,9 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                     {profile.orders.slice(0, 6).map((o: any) => (
                       <div key={o.ref} className="flex items-center justify-between gap-2 rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-[11px]">
                         <span className="font-mono text-pink-300">{o.ref}</span>
-                        <span className="truncate flex-1 text-zinc-200">{o.title}</span>
+                        <span className="truncate flex-1 text-zinc-200">{thaiInternalText(o.title)}</span>
                         <span className="font-mono text-emerald-300">฿{o.paidAmount || o.price}</span>
-                        <span className="text-zinc-400">{o.status}</span>
+                        <span className="text-zinc-400">{ORDER_STATUS_THAI[o.status] || thaiInternalText(o.status)}</span>
                       </div>
                     ))}
                   </div>
@@ -641,7 +755,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                     <button
                       type="button"
                       disabled={busyAction === `unban-${profile.user.id}`}
-                      onClick={() => void handleStoreUnban(profile.user.id)}
+                      onClick={() => setConfirmReq({ title: `ปลดแบน ${profile.user.displayName}?`, description: 'ลูกค้าจะกลับมาซื้อสินค้าและใช้กระเป๋าเงินในร้านได้อีกครั้ง', confirmLabel: 'ยืนยันปลดแบน', tone: 'warning', onConfirm: () => handleStoreUnban(profile.user.id) })}
                       className="rounded-full bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
                     >
                       ปลดแบนร้านค้า
@@ -696,12 +810,12 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                 {storeBans.map((b) => (
                   <div key={b.discordUserId} className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/5 px-3 py-1.5 text-[11px]">
                     <div className="min-w-0">
-                      <div className="font-mono text-rose-200 truncate">{b.discordUserId}</div>
+                      <div className="text-rose-200 truncate">รหัสบัญชี {shortIdLabel(b.discordUserId)}</div>
                       <div className="text-zinc-400 truncate">{b.reason}</div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => void handleStoreUnban(b.discordUserId)}
+                      onClick={() => setConfirmReq({ title: 'ปลดแบนบัญชีนี้?', description: `เหตุผลเดิม: ${b.reason || 'ไม่ได้ระบุ'} ปลดแล้วลูกค้าจะกลับมาซื้อสินค้าและใช้กระเป๋าเงินในร้านได้อีกครั้ง`, confirmLabel: 'ยืนยันปลดแบน', tone: 'warning', onConfirm: () => handleStoreUnban(b.discordUserId) })}
                       className="shrink-0 rounded-lg border border-white/15 px-2 py-1 text-[10px] text-zinc-200 hover:bg-white/10 cursor-pointer"
                     >
                       ปลดแบน
@@ -712,81 +826,6 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
             </div>
           )}
 
-          <div className="space-y-2.5 pt-3 border-t border-white/10">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-                โควตา AI ประจำเซิร์ฟเวอร์
-              </div>
-              {connectedGuilds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setQuotaCustomMode(v => !v)}
-                  className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  {quotaCustomMode ? 'เลือกจากเซิร์ฟที่เชื่อมต่อ' : 'ระบุเซิร์ฟอื่น'}
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {connectedGuilds.length > 0 && !quotaCustomMode ? (
-                <select
-                  value={quotaGuildId}
-                  onChange={(e) => setQuotaGuildId(e.target.value)}
-                  className="flex-1 min-w-[200px] rounded-full border border-white/15 bg-black/60 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/50"
-                >
-                  {connectedGuilds.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}{g.memberCount ? ` (${g.memberCount} คน)` : ''}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={quotaGuildId}
-                  onChange={(e) => setQuotaGuildId(e.target.value)}
-                  placeholder="วางรหัสเซิร์ฟเวอร์ (เฉพาะเซิร์ฟที่ยังไม่ได้เชิญบอท)"
-                  className="flex-1 min-w-[200px] rounded-full border border-white/15 bg-black/40 px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-400/50"
-                />
-              )}
-              <select
-                value={quotaPlanCode}
-                onChange={(e) => setQuotaPlanCode(e.target.value)}
-                className="rounded-full border border-white/15 bg-black/60 px-3 py-2 text-xs text-white focus:outline-none"
-              >
-                <option value="free">Free (5K/เดือน)</option>
-                <option value="ai_starter_50k">Starter (50K/เดือน)</option>
-                <option value="ai_pro_250k">Pro (250K/เดือน)</option>
-                <option value="ai_ultra_1m">Ultra Flagship (1M/เดือน)</option>
-              </select>
-              <button
-                type="button"
-                disabled={busyAction === 'ai_quota'}
-                onClick={() => setConfirmReq({ title: 'อัปเกรดแพ็ก AI?', description: 'เปลี่ยนแพ็กโควตาโดยไม่ล้างยอดใช้ไปเดิมและไม่เลื่อนวันรีเซ็ต', confirmLabel: 'อัปเกรดแพ็ก', tone: 'warning', onConfirm: handleSetAiQuota })}
-                className="rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 px-4 py-2 text-xs font-semibold text-cyan-100 cursor-pointer disabled:opacity-50"
-              >
-                {busyAction === 'ai_quota' ? 'กำลังบันทึก...' : 'อัปเกรดแพ็ก'}
-              </button>
-            </div>
-            {aiQuotas.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {aiQuotas.slice(0, 8).map((q) => (
-                  <div key={q.guildId} className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-[11px] space-y-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-zinc-100 truncate">
-                        {q.guildName || `เซิร์ฟเวอร์ #${q.guildId.slice(-4)}`}
-                      </span>
-                      <span className="text-cyan-200 font-semibold shrink-0">{q.planCode.toUpperCase()}</span>
-                    </div>
-                    <div className="text-zinc-400 tabular-nums">
-                      ใช้แล้ว {q.usedTokens.toLocaleString()} / {q.monthlyTokenLimit.toLocaleString()} (เหลือ {q.remainingTokens.toLocaleString()})
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       )}
       <AdminConfirmModal request={confirmReq} onClose={() => setConfirmReq(null)} />

@@ -17,6 +17,8 @@ import {
 import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL } from './AuthModal';
 import type { AppRoute } from '../types';
+import { formatBaht } from '../utils/money';
+import { canSeeOwnerArea } from '../utils/adminAccess';
 
 const DESKTOP_NAV: { id: AppRoute; label: string; icon: typeof Store; match?: AppRoute[] }[] = [
   { id: 'store', label: 'ร้านค้า', icon: Store },
@@ -98,7 +100,7 @@ export function TopBar() {
                   </button>
                 );
               })}
-              {auth?.isAdmin && (
+              {canSeeOwnerArea(auth, false) && (
                 <button
                   type="button"
                   data-active={route === 'admin'}
@@ -150,7 +152,7 @@ export function TopBar() {
                     {auth.user.globalName || auth.user.username}
                   </div>
                   <div className="text-[10px] font-mono tabular-nums text-emerald-300 font-semibold">
-                    ฿{walletBalance.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    ฿{formatBaht(walletBalance)}
                   </div>
                 </div>
                 <button
@@ -233,7 +235,7 @@ export function TopBar() {
                   className="w-6 h-6 rounded-full object-cover shrink-0"
                 />
                 <span className="text-[10px] font-mono tabular-nums font-bold text-emerald-300">
-                  ฿{walletBalance.toLocaleString('th-TH')}
+                  ฿{formatBaht(walletBalance)}
                 </span>
               </button>
             ) : !authChecked ? (
@@ -333,7 +335,7 @@ export function TopBar() {
                 <span className="text-xs font-mono font-bold text-zinc-400">{cartCount} รายการ</span>
               </button>
 
-              {auth?.isAdmin && (
+              {canSeeOwnerArea(auth, false) && (
                 <button
                   type="button"
                   onClick={() => goRoute('admin')}
@@ -353,7 +355,18 @@ export function TopBar() {
 
           {/* Bottom Frosted Account Card */}
           <div className="glass-panel-elevated rounded-[26px] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/[0.05] border border-white/10">
+            <button
+              type="button"
+              onClick={() => {
+                if (auth?.authenticated) {
+                  goRoute('store');
+                } else {
+                  setMobileMenuOpen(false);
+                  openAuthModal();
+                }
+              }}
+              className="w-full flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/[0.05] border border-white/10 text-left cursor-pointer"
+            >
               <div className="flex items-center gap-3 min-w-0">
                 <img
                   src={auth?.user?.avatarUrl || BRAND_AVATAR_URL}
@@ -363,15 +376,17 @@ export function TopBar() {
                 />
                 <div className="min-w-0">
                   <div className="text-sm font-bold text-white truncate">
-                    {auth?.authenticated && auth.user ? auth.user.globalName || auth.user.username : 'ผู้เยี่ยมชม meovv'}
+                    {auth?.authenticated && auth.user ? auth.user.globalName || auth.user.username : 'ยังไม่ได้เข้าสู่ระบบ'}
                   </div>
                   <div className="text-xs font-mono tabular-nums text-zinc-400">
-                    กระเป๋าเงิน · ฿{walletBalance.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {auth?.authenticated
+                      ? `กระเป๋าเงิน · ฿${formatBaht(walletBalance)}`
+                      : 'เข้าสู่ระบบเพื่อดูออเดอร์และกระเป๋าเงินของคุณ'}
                   </div>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
-            </div>
+            </button>
 
             {auth?.authenticated ? (
               <>
