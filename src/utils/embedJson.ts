@@ -36,7 +36,7 @@ export function parseDiscordEmbedJson(rawInput: string): { ok: true; data: Studi
   try {
     parsed = JSON.parse(rawInput);
   } catch {
-    return { ok: false, error: 'รูปแบบ JSON ไม่ถูกต้อง กรุณาตรวจสอบเครื่องหมายปีกกาและเครื่องหมายคำพูด' };
+    return { ok: false, error: 'รูปแบบ JSON ไม่ถูก เช็กเครื่องหมายปีกกากับเครื่องหมายคำพูดหน่อย' };
   }
   if (!parsed || typeof parsed !== 'object') {
     return { ok: false, error: 'ไม่พบข้อมูลออบเจกต์ JSON' };

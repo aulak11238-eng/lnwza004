@@ -194,7 +194,7 @@ export function TopBar() {
                 </button>
               </div>
             ) : !authChecked ? (
-              <span className="skeleton-block inline-block w-24 h-9 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
+              <span className="skeleton-block inline-block w-24 h-9 !rounded-full" aria-label="กำลังเช็กการล็อกอิน" />
             ) : (
               <button
                 type="button"
@@ -272,7 +272,7 @@ export function TopBar() {
                 </span>
               </button>
             ) : !authChecked ? (
-              <span className="skeleton-block inline-block w-[76px] h-9 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
+              <span className="skeleton-block inline-block w-[76px] h-9 !rounded-full" aria-label="กำลังเช็กการล็อกอิน" />
             ) : (
               <button
                 type="button"

@@ -96,7 +96,7 @@ export function BundleBuilderModal({ open, onClose, products }: BundleBuilderMod
         {/* Product Picker Grid */}
         {products.length === 0 ? (
           <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-8 text-center text-xs text-zinc-400">
-            ยังไม่มีสินค้าพร้อมจัดเซ็ตในขณะนี้
+            ตอนนี้ยังไม่มีสินค้าพร้อมจัดเซ็ต
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[340px] overflow-y-auto pr-1">

@@ -37,7 +37,7 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ open, initialTab = 'te
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-          <h2 className="text-base font-semibold text-white">ข้อตกลงและนโยบายการใช้บริการ</h2>
+          <h2 className="text-base font-semibold text-white">ข้อตกลงและนโยบายการใช้ร้าน</h2>
           <button
             type="button"
             onClick={onClose}
@@ -74,7 +74,7 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ open, initialTab = 'te
             <>
               <p className="text-zinc-200 font-medium">1. ขอบเขตการใช้งาน</p>
               <p>
-                meovv Studio ให้บริการออกแบบเซิร์ฟเวอร์ Discord, บอทดูแลเซิร์ฟเวอร์, ระบบร้านค้าอัตโนมัติ และสินค้าดิจิทัลสำหรับบัญชี Discord ที่คุณเป็นเจ้าของหรือได้รับสิทธิ์ดูแลเท่านั้น
+                meovv Studio รับออกแบบเซิร์ฟ Discord บอทดูแลเซิร์ฟ ระบบร้านอัตโนมัติ และสินค้าดิจิทัล ใช้กับบัญชี Discord ที่คุณเป็นเจ้าของหรือมีสิทธิ์ดูแลเท่านั้น
               </p>
               <p className="text-zinc-200 font-medium">2. การใช้งานอย่างเหมาะสม</p>
               <p>
@@ -99,7 +99,7 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ open, initialTab = 'te
               </p>
               <p className="text-zinc-200 font-medium">3. กรณีไม่อยู่ในเงื่อนไข</p>
               <p>
-                ไม่รองรับการคืนเงินหรือเปลี่ยนสินค้ากรณีเปลี่ยนใจหลังส่งมอบรหัสแล้ว, ป้อน Discord ID ผู้รับผิดพลาด, หรือเปลี่ยนรหัสผ่าน/ละเมิดกฎการใช้งานของผู้ให้บริการปลายทาง
+                คืนเงินหรือเปลี่ยนสินค้าไม่ได้ ถ้าเปลี่ยนใจหลังส่งรหัสแล้ว ใส่ Discord ID ผู้รับผิด หรือเปลี่ยนรหัสผ่าน/ผิดกฎของผู้ให้บริการปลายทาง
               </p>
             </>
           )}
@@ -108,11 +108,11 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ open, initialTab = 'te
             <>
               <p className="text-zinc-200 font-medium">1. ข้อมูลที่เราจัดเก็บ</p>
               <p>
-                เมื่อเข้าสู่ระบบด้วย Discord ระบบจะเก็บเฉพาะข้อมูลจำเป็น ได้แก่ Discord User ID, ชื่อผู้ใช้, รูปโปรไฟล์, รายชื่อเซิร์ฟเวอร์ที่คุณมีสิทธิ์จัดการ รวมถึงประวัติคำสั่งซื้อ ยอดกระเป๋า และคูปองของคุณ
+                ล็อกอินด้วย Discord แล้ว จะเก็บเฉพาะข้อมูลที่จำเป็น คือ Discord User ID ชื่อผู้ใช้ รูปโปรไฟล์ รายชื่อเซิร์ฟที่คุณจัดการได้ รวมถึงประวัติออเดอร์ ยอดกระเป๋า และคูปองของคุณ
               </p>
               <p className="text-zinc-200 font-medium">2. คุกกี้และความปลอดภัย</p>
               <p>
-                คุกกี้ล็อกอินตั้งแบบที่สคริปต์หน้าเว็บอ่านไม่ได้และส่งผ่านช่องทางปลอดภัยเท่านั้น เราไม่ขายหรือเปิดข้อมูลส่วนตัวให้คนนอก
+                คุกกี้ล็อกอินตั้งแบบที่สคริปต์หน้าเว็บอ่านไม่ได้ ส่งผ่านช่องทางปลอดภัยอย่างเดียว เราไม่ขายหรือเปิดข้อมูลส่วนตัวให้คนนอก
               </p>
               <p className="text-zinc-200 font-medium">3. การออกจากระบบและการลบข้อมูล</p>
               <p>

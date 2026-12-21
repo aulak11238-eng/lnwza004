@@ -596,12 +596,12 @@ export function ServerBuilderPage() {
       if (data?.ok && data.blueprint) {
         setBlueprint(data.blueprint);
         setActivePreset('');
-        showToast('สร้างโครงสร้างเซิร์ฟเรียบร้อยแล้ว', 'success');
+        showToast('สร้างโครงเซิร์ฟแล้ว', 'success');
       } else {
         showToast(data?.error || 'สร้างโครงสร้างไม่สำเร็จ', 'error');
       }
     } catch {
-      showToast('สร้างโครงสร้างอัตโนมัติไม่สำเร็จ ลองใหม่อีกครั้ง', 'error');
+      showToast('สร้างโครงสร้างอัตโนมัติไม่สำเร็จ ลองใหม่', 'error');
     } finally {
       setGeneratingBlueprint(false);
     }
@@ -639,7 +639,7 @@ export function ServerBuilderPage() {
         roles: Array.isArray(parsed.roles) ? parsed.roles : []
       });
       setActivePreset('');
-      showToast('นำเข้าแบบร่างเซิร์ฟเวอร์เรียบร้อย', 'success');
+      showToast('นำเข้าแบบร่างเซิร์ฟเวอร์แล้ว', 'success');
     } catch {
       showToast('อ่านไฟล์ .json ไม่สำเร็จ', 'error');
     }
@@ -657,7 +657,7 @@ export function ServerBuilderPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'ตรวจสุขภาพเซิร์ฟไม่สำเร็จ (ตรวจสอบว่าบอทอยู่ในเซิร์ฟแล้ว)', 'warn');
+        showToast(data?.error || 'ตรวจสุขภาพเซิร์ฟไม่สำเร็จ (เช็กว่าบอทอยู่ในเซิร์ฟแล้ว)', 'warn');
         return;
       }
       // ผลตรวจมาเป็นก้อนข้อมูล ต้องแปลงเป็นการ์ดข้อความก่อนเสมอ
@@ -668,7 +668,7 @@ export function ServerBuilderPage() {
         grade: String(data.health?.grade || ''),
         issues: normalizeHealthIssues(data.health?.issues, data.security?.risks, data.security?.items)
       });
-      showToast('ตรวจสุขภาพเซิร์ฟเวอร์เรียบร้อย', 'success');
+      showToast('ตรวจสุขภาพเซิร์ฟเวอร์แล้ว', 'success');
     } catch {
       showToast('ตรวจสุขภาพเซิร์ฟไม่สำเร็จ', 'error');
     } finally {
@@ -819,7 +819,7 @@ export function ServerBuilderPage() {
               logs,
               error: job.error || ''
             });
-            setDeployStatus(logs[logs.length - 1] || `ดำเนินการ ${step}/${total} ขั้นตอน`);
+            setDeployStatus(logs[logs.length - 1] || `ทำขั้น ${step}/${total}`);
             if (job.status === 'completed' || job.status === 'done') {
               setDeploying(false);
               setTemplateSnapshot(null);
@@ -1912,7 +1912,7 @@ export function ServerBuilderPage() {
                 {guildAudit.issues.length === 0 ? (
                   <div className="flex items-center gap-1.5 text-xs text-emerald-300">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>ตั้งค่าความปลอดภัยและโครงสร้างเรียบร้อย</span>
+                    <span>ตั้งค่าความปลอดภัยและโครงสร้างแล้ว</span>
                   </div>
                 ) : (
                   <HealthIssueCards issues={guildAudit.issues} onAction={handleHealthAction} />
@@ -1936,7 +1936,7 @@ export function ServerBuilderPage() {
               <div>
                 <h2 className="text-base font-extrabold text-white">ยืนยันก่อนสร้างโครงสร้างเข้า Discord</h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  ตรวจสอบปลายทางและสรุปหมวดหมู่ก่อนส่งคำสั่งจริง
+                  เช็กปลายทางกับสรุปหมวดหมู่ก่อนส่งคำสั่งจริง
                 </p>
               </div>
               <button
@@ -1973,7 +1973,7 @@ export function ServerBuilderPage() {
             </div>
 
             <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 text-[11px] text-emerald-100/90 leading-relaxed">
-              ปลอดภัย: ระบบจะสร้างเฉพาะหมวดหมู่ ห้อง และยศที่ยังไม่มีในเซิร์ฟเวอร์ โดยไม่ลบห้องหรือข้อความเดิมของคุณ
+              ปลอดภัย จะสร้างเฉพาะหมวดหมู่ ห้อง และยศที่ยังไม่มีในเซิร์ฟ ไม่ลบห้องหรือข้อความเดิมของคุณ
             </div>
 
             {selectedGuild?.botPresent && (
@@ -1995,7 +1995,7 @@ export function ServerBuilderPage() {
                 onChange={e => setDeployConfirmed(e.target.checked)}
                 className="mt-0.5 rounded accent-white cursor-pointer"
               />
-              <span>ฉันตรวจสอบชื่อเซิร์ฟเวอร์และโครงสร้างหมวดหมู่ถูกต้องแล้ว</span>
+              <span>ฉันเช็กชื่อเซิร์ฟกับโครงสร้างหมวดหมู่แล้ว ถูกแล้ว</span>
             </label>
 
             <div className="flex items-center gap-2 pt-1">

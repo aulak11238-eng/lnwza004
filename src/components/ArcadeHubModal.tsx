@@ -348,7 +348,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
               minSpend: data.reward.minSpend,
               maxDiscount: data.reward.maxDiscount
             });
-            showToast(`ได้รับโค้ดส่วนลด ${data.reward.rewardCode}`, 'success');
+            showToast(`ได้โค้ดส่วนลด ${data.reward.rewardCode}`, 'success');
           } else if (!data.reward?.practiceOnly) {
             showToast(data.reward?.label || 'รับรางวัลสำเร็จ!', 'success');
           }
@@ -357,7 +357,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
         }
         return data.reward as MinigameReward;
       } catch {
-        setRewardError('ไม่สามารถเชื่อมต่อเพื่อรับรางวัลได้ในขณะนี้');
+        setRewardError('ต่อเพื่อรับรางวัลไม่ได้ตอนนี้ ลองอีกที');
         return null;
       } finally {
         setSubmitting(false);
@@ -458,7 +458,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
           minSpend: result.minSpend,
           maxDiscount: result.maxDiscount
         });
-        showToast(`ได้รับโค้ดส่วนลด ${result.rewardCode}`, 'success');
+        showToast(`ได้โค้ดส่วนลด ${result.rewardCode}`, 'success');
       } else if (!result.practiceOnly) {
         showToast(result.label || 'รับรางวัลสำเร็จ!', 'success');
       }
@@ -826,12 +826,12 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
         {/* Upfront Login / Maintenance / Ban / Live Quota Banner */}
         {!arcadeConfig.enabled ? (
           <div className="rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs text-rose-200 flex items-center justify-between gap-3">
-            <span>ระบบมินิเกมปิดปรับปรุงชั่วคราวโดยแอดมิน กรุณากลับมาเล่นใหม่ภายหลังนะครับ</span>
+            <span>มินิเกมปิดปรับปรุงอยู่ แวะมาเล่นใหม่ทีหลังนะ</span>
           </div>
         ) : playerProfile?.banned ? (
           <div className="rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-2.5 text-xs text-rose-200 flex items-center gap-2">
             <Ban className="w-4 h-4 shrink-0" />
-            <span>บัญชีนี้ถูกระงับสิทธิ์รับรางวัลชั่วคราว ({playerProfile.banReason || 'ติดต่อแอดมิน'}) — ยังเล่นเก็บอันดับได้ปกติ</span>
+            <span>บัญชีนี้โดนระงับสิทธิ์รับรางวัลอยู่ ({playerProfile.banReason || 'ติดต่อแอดมิน'}) — ยังเล่นเก็บอันดับได้ปกติ</span>
           </div>
         ) : !auth?.authenticated && arcadeConfig.requireLoginForRewards ? (
           <div className="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-4 py-2.5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-2">

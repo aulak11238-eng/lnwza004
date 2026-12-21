@@ -34,7 +34,7 @@ function loadStore() {
 function stockStatusBadge(p) {
     if (p.unlimited) return '🟢 พร้อมบริการ';
     const count = Math.max(0, Number(p.availableCount) || 0);
-    if (count <= 0) return '🔴 หมดชั่วคราว';
+    if (count <= 0) return '🔴 ของหมดอยู่';
     if (count <= 3) return `🟡 ใกล้หมด (${count})`;
     return `🟢 พร้อมส่ง (${count})`;
 }
@@ -54,7 +54,7 @@ async function StockPanel(customColor) {
                 return `**${idx + 1}. ${p.title}**\n　\`฿${Number(p.price || 0).toLocaleString('th-TH')}\` · ${badge}${warranty}`;
             }).join('\n')
             : 'ยังไม่มีสินค้าในสต็อก เพิ่มสินค้าที่หน้าเว็บร้านก่อน')
-        .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งมอบอัตโนมัติ 24 ชม.` });
+        .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งของอัตโนมัติ 24 ชม.` });
 
     const row = items.length ? new ActionRowBuilder().addComponents(
         new StringSelectMenuBuilder()
@@ -88,12 +88,12 @@ async function Handle(interaction) {
         const embed = new EmbedBuilder()
             .setColor(outOfStock ? '#ef4444' : (config.Color || '#e12d84'))
             .setTitle(prod.title)
-            .setDescription(prod.description || 'ส่งมอบอัตโนมัติทันทีหลังยืนยันยอด')
+            .setDescription(prod.description || 'ส่งของอัตโนมัติทันทีหลังยืนยันยอด')
             .addFields(fields);
         const btn = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`xm_stock_buy:${prod.id}`)
-                .setLabel(outOfStock ? 'สินค้าหมดชั่วคราว' : `ซื้อทันที (฿${Number(prod.price || 0).toLocaleString('th-TH')})`)
+                .setLabel(outOfStock ? 'ของหมดอยู่' : `ซื้อทันที (฿${Number(prod.price || 0).toLocaleString('th-TH')})`)
                 .setStyle(outOfStock ? ButtonStyle.Secondary : ButtonStyle.Success)
                 .setDisabled(outOfStock)
         );
@@ -104,14 +104,14 @@ async function Handle(interaction) {
         const prodId = id.slice('xm_stock_buy:'.length);
         const userId = interaction.user.id;
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        if (buying.has(userId)) return interaction.editReply('⏳ กำลังทำรายการอยู่ กรุณารอสักครู่');
+        if (buying.has(userId)) return interaction.editReply('⏳ กำลังทำรายการอยู่ รอสักครู่');
         buying.add(userId);
         try {
             const store = await loadStore();
             const prod = store.listPublicStock().find(x => x.id === prodId);
             if (!prod) return await interaction.editReply('❌ ไม่พบสินค้านี้แล้ว');
             if (!prod.unlimited && Number(prod.availableCount) <= 0) {
-                return await interaction.editReply('❌ สินค้านี้หมดสต็อกชั่วคราว');
+                return await interaction.editReply('❌ สินค้านี้ของหมดอยู่');
             }
 
             // ออเดอร์จริงแหล่งเดียวกับเว็บ: สร้างแล้วจองสต็อกทันที
@@ -147,7 +147,7 @@ async function Handle(interaction) {
             if (paidOrder.roleId && interaction.member?.roles) {
                 await interaction.member.roles.add(paidOrder.roleId).catch(() => null);
             }
-            const delivered = paidOrder.deliveredItem || 'เปิดสิทธิ์ / รับบริการเรียบร้อย (ติดต่อทีมงานหากต้องการเพิ่มเติม)';
+            const delivered = paidOrder.deliveredItem || 'เปิดสิทธิ์ / รับบริการแล้ว (ติดต่อทีมงานหากต้องการเพิ่มเติม)';
             const remaining = store.listPublicStock().find(x => x.id === prod.id);
             const balance = store.getUserBalance(userId);
 

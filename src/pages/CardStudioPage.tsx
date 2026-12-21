@@ -213,14 +213,14 @@ function createDefaultDraft(): CardDraft {
   return {
     botName: 'ทีมงาน meovv',
     channelName: 'ประกาศร้านค้า',
-    title: 'เปิดให้บริการร้านค้าและจัดเซิร์ฟเวอร์ Discord',
+    title: 'เปิดร้านค้าและจัดเซิร์ฟ Discord',
     description: 'สั่งซื้อสินค้าในร้าน เช็กคีย์ย้อนหลัง หรือตั้งค่าระบบขายยศประจำเซิร์ฟได้ตลอด 24 ชม.',
     color: '#e12d84',
     footer: 'meovv Discord Studio',
     imageUrl: BRAND_COVER_URL,
     fields: [
       { name: 'สินค้าในร้าน', value: 'คีย์ดิจิทัลพร้อมใช้และจัดเซิร์ฟเวอร์', inline: true },
-      { name: 'ช่องทางชำระ', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
+      { name: 'ช่องทางจ่าย', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
     ],
     buttons: [{ label: 'เปิดหน้าร้านค้า', action: 'link', url: `${origin}/store` }]
   };
@@ -235,13 +235,13 @@ const STARTER_DRAFTS: { id: string; label: string; draft: CardDraft }[] = [
       botName: 'ทีมงานร้าน',
       channelName: 'ประกาศร้านค้า',
       title: 'ร้านเปิดแล้ว สั่งซื้อได้เลย',
-      description: 'เลือกสินค้าในห้องสินค้า กดปุ่มเปิดตั๋ว แล้วทีมงานจะดูแลจนส่งมอบเรียบร้อย',
+      description: 'เลือกสินค้าในห้องสินค้า กดปุ่มเปิดตั๋ว แล้วทีมงานจะดูแลจนส่งแล้ว',
       color: '#e12d84',
       footer: 'ขอบคุณที่อุดหนุนร้านของเรา',
       imageUrl: freeImageUrl(BANNER_IMAGE_KEYS.cosmos, 1200, 400),
       fields: [
         { name: 'เวลาทำการ', value: 'ทุกวัน 09.00–23.00 น.', inline: true },
-        { name: 'ช่องทางชำระ', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
+        { name: 'ช่องทางจ่าย', value: 'TrueMoney อั่งเปา · สลิปโอนเงิน', inline: true }
       ],
       buttons: [{ label: 'เปิดตั๋วสั่งซื้อ', action: 'ticket', url: '', topic: 'สั่งซื้อสินค้า' }]
     }
@@ -559,7 +559,7 @@ export function CardStudioPage() {
   const handlePublishCardTemplate = async () => {
     const cleanTitle = publishTitle.trim() || title.trim();
     if (cleanTitle.length < 2) {
-      showToast('ระบุชื่อเทมเพลตอย่างน้อย 2 ตัวอักษร', 'warn');
+      showToast('ตั้งชื่อเทมเพลตอย่างน้อย 2 ตัวอักษร', 'warn');
       return;
     }
     setPublishingTemplate(true);
@@ -648,7 +648,7 @@ export function CardStudioPage() {
       return;
     }
     if (findDangerousButtonRole()) {
-      showToast('ปุ่มแจกยศชี้ไปยศสิทธิ์ผู้ดูแล ห้ามใช้เด็ดขาด กรุณาเปลี่ยนเป็นยศสมาชิกธรรมดา', 'error');
+      showToast('ปุ่มแจกยศชี้ไปยศแอดมิน ใช้ไม่ได้เลย เปลี่ยนเป็นยศสมาชิกธรรมดาแทน', 'error');
       return;
     }
     setCreatingSchedule(true);
@@ -672,7 +672,7 @@ export function CardStudioPage() {
         return;
       }
       if (Array.isArray(data.schedules)) setSchedules(data.schedules);
-      showToast(`ตั้งเวลาส่งซ้ำทุก ${Number(scheduleHours) || 24} ชม. เรียบร้อย!`, 'success');
+      showToast(`ตั้งเวลาส่งซ้ำทุก ${Number(scheduleHours) || 24} ชม. แล้ว!`, 'success');
     } catch {
       showToast('ตั้งเวลาส่งไม่สำเร็จ', 'error');
     } finally {
@@ -812,7 +812,7 @@ export function CardStudioPage() {
       return;
     }
     setImageUrl(out.url);
-    showToast('อัปโหลดรูปแบนเนอร์เรียบร้อย', 'success');
+    showToast('อัปโหลดรูปแบนเนอร์แล้ว', 'success');
   };
 
   const openJsonModal = () => {
@@ -883,12 +883,12 @@ export function CardStudioPage() {
         if (!res.ok || !data.ok) {
           showToast(data?.error || 'ส่งผ่าน Webhook ไม่สำเร็จ', 'error');
         } else {
-          showToast('ส่งการ์ดผ่าน Webhook เข้าห้อง Discord เรียบร้อย!', 'success');
+          showToast('ส่งการ์ดผ่าน Webhook เข้าห้อง Discord แล้ว!', 'success');
         }
       } catch (err) {
         showToast(
           err instanceof Error && err.name === 'TimeoutError'
-            ? 'การส่ง Webhook หมดเวลา กรุณาลองใหม่'
+            ? 'ส่ง Webhook หมดเวลา ลองใหม่หน่อย'
             : 'ส่งผ่าน Webhook ไม่สำเร็จ',
           'error'
         );
@@ -907,7 +907,7 @@ export function CardStudioPage() {
       return;
     }
     if (findDangerousButtonRole()) {
-      showToast('ปุ่มแจกยศชี้ไปยศสิทธิ์ผู้ดูแล ห้ามใช้เด็ดขาด กรุณาเปลี่ยนเป็นยศสมาชิกธรรมดา', 'error');
+      showToast('ปุ่มแจกยศชี้ไปยศแอดมิน ใช้ไม่ได้เลย เปลี่ยนเป็นยศสมาชิกธรรมดาแทน', 'error');
       return;
     }
     setSending(true);
@@ -933,8 +933,8 @@ export function CardStudioPage() {
         const note = [data.droppedButtonsTh, data.imageFallbackTh].filter(Boolean).join(' ');
         showToast(
           `${data.edited
-            ? `แก้ไขข้อความเดิมใน #${data.channelName || 'ห้องแชท'} เรียบร้อย!`
-            : `ส่งการ์ดไปที่ #${data.channelName || 'ห้องแชท'} เรียบร้อย!`}${note ? ` ${note}` : ''}`,
+            ? `แก้ไขข้อความเดิมใน #${data.channelName || 'ห้องแชท'} แล้ว!`
+            : `ส่งการ์ดไปที่ #${data.channelName || 'ห้องแชท'} แล้ว!`}${note ? ` ${note}` : ''}`,
           note ? 'info' : 'success'
         );
       }
@@ -1495,7 +1495,7 @@ export function CardStudioPage() {
               <Send className="w-3.5 h-3.5" />
               <span>
                 {sending
-                  ? 'กำลังดำเนินการ…'
+                  ? 'กำลังทำ…'
                   : editMessageId.trim() && sendMode === 'bot'
                     ? 'อัปเดตข้อความการ์ดเดิมใน Discord'
                     : 'ส่งการ์ดเข้า Discord'}

@@ -105,7 +105,7 @@ async function postJson(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body)
   });
   const json = await res.json().catch(() => null);
-  if (!res.ok || !json?.ok) throw new Error(json?.error || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
+  if (!res.ok || !json?.ok) throw new Error(json?.error || 'ทำรายการไม่สำเร็จ ลองใหม่');
   return json;
 }
 
@@ -282,7 +282,7 @@ export function CatActivityPage() {
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-zinc-300">
             <li>รับเหรียญแสงดาวฟรีทุกวัน แล้วใช้เหรียญเปิดซองการ์ด</li>
             <li>สะสมการ์ดให้ครบชุดเพื่อรับเหรียญโบนัส ใบที่อยากได้กดใส่รายการที่อยากได้ไว้ก่อน</li>
-            <li>ตัวนับการันตีนับเฉพาะใบที่ได้รับเข้าคลัง เปิดซองนับครบทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ ไม่ได้ระดับหายากขึ้นไปติดกัน 29 ใบ ใบถัดไปการันตีหายากขึ้นไป ได้หายากขึ้นไปเมื่อไรตัวนับเริ่มใหม่</li>
+            <li>ตัวนับการันตี: เปิดซองนับทุกใบ ดรอปนับเฉพาะใบที่เลือกเก็บ ไม่ได้หายากขึ้นไปติดกัน 29 ใบ ใบต่อไปการันตีหายากขึ้นไป ได้เมื่อไรตัวนับเริ่มใหม่</li>
           </ol>
           <h3 className="mt-4 text-base font-extrabold text-white">อัตราออกการ์ด</h3>
           <ul className="mt-2 space-y-1 text-sm text-zinc-300">

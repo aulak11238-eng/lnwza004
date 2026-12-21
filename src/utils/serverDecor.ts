@@ -296,16 +296,16 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
         {
           name: '✦ ━━ 『 sʜᴏᴘ & sᴛᴏᴄᴋ 』 ━━ ✦',
           chs: [
-            { name: '◈・รายการสินค้าทั้งหมด', type: 'text', access: 'member', tag: '', topic: 'ตรวจสอบราคาและรายละเอียดแพ็กเกจทั้งหมดของทางร้าน' },
+            { name: '◈・รายการสินค้าทั้งหมด', type: 'text', access: 'member', tag: '', topic: 'เช็กราคากับรายละเอียดแพ็กทั้งหมดของร้าน' },
             { name: '◈・โปรโมชั่น-ғʟᴀsʜ-sᴀʟᴇ', type: 'text', access: 'member', tag: '', topic: 'รวมดีลพิเศษและโค้ดส่วนลดประจำสัปดาห์' },
-            { name: '◈・วิธีชำระเงิน-เติมเครดิต', type: 'text', access: 'member', tag: '', topic: 'PromptPay QR · ซองอั่งเปา TrueMoney · ระบบ Wallet อัตโนมัติ' }
+            { name: '◈・วิธีจ่ายเงิน-เติมเครดิต', type: 'text', access: 'member', tag: '', topic: 'PromptPay QR · ซองอั่งเปา TrueMoney · ระบบ Wallet อัตโนมัติ' }
           ]
         },
         {
           name: '✦ ━━ 『 ᴛɪᴄᴋᴇᴛ & ᴠᴏᴜᴄʜ 』 ━━ ✦',
           chs: [
             { name: '◈・เปิดตั๋วสั่งซื้อ-ᴛɪᴄᴋᴇᴛ', type: 'text', access: 'member', tag: 'ticket', topic: 'กดเปิด Ticket เพื่อติดต่อแอดมิน แจ้งโอนเงิน หรือเคลมสินค้าประกัน' },
-            { name: '◈・รีวิวเครดิตร้าน-ᴠᴏᴜᴄʜ', type: 'text', access: 'member', tag: '', topic: 'รวมรีวิวจากผู้ซื้อจริงที่รับสินค้าเรียบร้อยแล้ว' }
+            { name: '◈・รีวิวเครดิตร้าน-ᴠᴏᴜᴄʜ', type: 'text', access: 'member', tag: '', topic: 'รวมรีวิวจากคนซื้อจริงที่รับของแล้ว' }
           ]
         },
         {
@@ -318,7 +318,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
         {
           name: '✦ ━━ 『 sᴛᴀғғ ʜǫ 』 ━━ ✦',
           chs: [
-            { name: '◈・แจ้งเตือนออเดอร์-ᴏʀᴅᴇʀs', type: 'text', access: 'staff', tag: '', topic: 'ล็อกรายการคำสั่งซื้อและการตรวจสอบสลิปอัตโนมัติ' },
+            { name: '◈・แจ้งเตือนออเดอร์-ᴏʀᴅᴇʀs', type: 'text', access: 'staff', tag: '', topic: 'ล็อกออเดอร์กับเช็กสลิปอัตโนมัติ' },
             { name: '◈・บันทึกแชท-ᴛɪᴄᴋᴇᴛ-ʟᴏɢs', type: 'text', access: 'staff', tag: '', topic: 'เก็บไฟล์ประวัติแชทเมื่อปิดห้อง Ticket' }
           ]
         }
@@ -562,7 +562,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
           name: '【 ᴍɪᴅᴅʟᴇᴍᴀɴ ᴛɪᴄᴋᴇᴛ 】',
           chs: [
             { name: '▸・เรียกตัวกลาง-ᴛɪᴄᴋᴇᴛ', type: 'text', access: 'member', tag: 'ticket', topic: 'กดเปิดห้องแชท 3 ฝ่ายระหว่างผู้ซื้อ ผู้ขาย และตัวกลาง' },
-            { name: '▸・เครดิตการส่งมอบสำเร็จ', type: 'text', access: 'member', tag: '' }
+            { name: '▸・เครดิตการส่งของสำเร็จ', type: 'text', access: 'member', tag: '' }
           ]
         },
         {

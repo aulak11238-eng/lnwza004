@@ -48,10 +48,10 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
 
     // Status pill text
     const statusMap: Record<string, { label: string; color: string }> = {
-      delivered: { label: 'ส่งมอบเรียบร้อย', color: '#34d399' },
-      paid: { label: 'ชำระแล้ว', color: '#34d399' },
-      pending_review: { label: 'รับสลิปแล้ว · รอตรวจสอบ', color: '#fbbf24' },
-      pending_payment: { label: 'รอชำระเงิน', color: '#f4f4f5' }
+      delivered: { label: 'ส่งแล้ว', color: '#34d399' },
+      paid: { label: 'จ่ายแล้ว', color: '#34d399' },
+      pending_review: { label: 'รับสลิปแล้ว · รอตรวจ', color: '#fbbf24' },
+      pending_payment: { label: 'รอจ่ายเงิน', color: '#f4f4f5' }
     };
     const st = statusMap[order.status] || { label: order.status, color: '#e4e4e7' };
     ctx.fillStyle = st.color;
@@ -72,7 +72,7 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '13px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
     ctx.fillText('เลขออเดอร์', 56, 170);
-    ctx.fillText('รหัสใบเสร็จ (ใช้ค้นหาภายหลัง)', 360, 170);
+    ctx.fillText('รหัสใบเสร็จ (ใช้ค้นหาทีหลัง)', 360, 170);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 20px "JetBrains Mono", monospace';
@@ -119,7 +119,7 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
 
     ctx.fillStyle = '#71717a';
     ctx.font = '12px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
-    ctx.fillText('เก็บภาพนี้ไว้เป็นหลักฐาน · สามารถใช้เลขออเดอร์และรหัสใบเสร็จตรวจสอบสถานะได้ที่หน้าเว็บไซต์', 56, 434);
+    ctx.fillText('เก็บภาพนี้ไว้เป็นหลักฐาน · ใช้เลขออเดอร์กับรหัสใบเสร็จเช็กสถานะที่เว็บได้', 56, 434);
 
     const dataUrl = canvas.toDataURL('image/png');
     const a = document.createElement('a');

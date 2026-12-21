@@ -500,7 +500,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (status?.authenticated && status.user) {
             showToast(`เข้าสู่ระบบเป็น ${status.user.globalName || status.user.username} สำเร็จ`, 'success');
           } else {
-            setAuthDiagError('ยืนยันตัวตนสำเร็จแล้วแต่เบราว์เซอร์ไม่ได้ส่งคุกกี้กลับมา กรุณาอนุญาตคุกกี้แล้วลองเปิดหน้าเว็บหลักโดยตรง');
+            setAuthDiagError('ยืนยันตัวตนแล้วแต่เบราว์เซอร์ไม่ได้ส่งคุกกี้กลับมา อนุญาตคุกกี้แล้วลองเปิดเว็บหลักตรง ๆ ดู');
             setAuthModalOpen(true);
           }
         });
@@ -570,7 +570,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         const data = await res.json();
         if (!res.ok || !data?.url) {
-          const errMsg = data?.error || 'ไม่สามารถเริ่มล็อกอิน Discord ได้';
+          const errMsg = data?.error || 'เริ่มล็อกอิน Discord ไม่ได้';
           setAuthConnecting(false);
           setAuthDiagError(errMsg);
           setAuthModalOpen(true);
@@ -588,7 +588,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (targetOrigin !== window.location.origin && !isLocalDev) {
           setAuthConnecting(false);
           setAuthDiagError(
-            `หน้านี้ (${window.location.origin}) ไม่ตรงกับโดเมนรับรองตัวตน (${targetOrigin}) กรุณาเปิดเข้าสู่ระบบจากหน้าเว็บหลักเพื่อไม่ให้คุกกี้ State หาย`
+            `หน้านี้ (${window.location.origin}) ไม่ตรงกับโดเมนรับรองตัวตน (${targetOrigin}) เปิดล็อกอินจากเว็บหลักนะ คุกกี้ State จะได้ไม่หาย`
           );
           setAuthModalOpen(true);
           return;
@@ -654,7 +654,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? Math.max(0, Math.floor(item.maxQty))
         : undefined;
       if (maxQty === 0) {
-        showToast(`"${item.title}" สินค้าหมดสต็อกชั่วคราว`, 'warn');
+        showToast(`"${item.title}" ของหมดอยู่`, 'warn');
         return;
       }
       const existing = cart.find(i => i.productId === item.productId);

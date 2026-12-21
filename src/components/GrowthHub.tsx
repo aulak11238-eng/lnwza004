@@ -28,7 +28,7 @@ interface ProofData {
 }
 
 const FALLBACK_TEMPLATES: TemplateItem[] = [
-  { id: 'shop', label: 'ร้านค้าพร้อมขาย', description: 'ห้องสินค้า เปิดตั๋วซื้อของ รีวิว และแจ้งชำระเงิน', setupMinutes: 3 },
+  { id: 'shop', label: 'ร้านค้าพร้อมขาย', description: 'ห้องสินค้า เปิดตั๋วซื้อของ รีวิว และแจ้งจ่ายเงิน', setupMinutes: 3 },
   { id: 'community', label: 'คอมมูนิตี้คาเฟ่', description: 'แนะนำตัว กฎ กิจกรรม และโต๊ะเสียงนั่งชิล', setupMinutes: 3 },
   { id: 'clan', label: 'แคลนเกม', description: 'หาตี้ ตารางซ้อม ผลแข่ง และห้องเสียงทีม', setupMinutes: 3 },
   { id: 'fandom', label: 'แฟนด้อมไทยต้นฉบับ', description: 'ห้องผลงานต้นฉบับ กิจกรรม และพื้นที่พูดคุยปลอดภัย', setupMinutes: 3 },

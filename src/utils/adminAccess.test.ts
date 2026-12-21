@@ -88,7 +88,7 @@ test('suspiciously empty first owner load triggers one retry', () => {
 test('internal codes become natural Thai for display only', () => {
   assert.equal(thaiInternalText('Owner Full Access'), 'เจ้าของร้าน (สิทธิ์เต็ม)');
   assert.equal(thaiInternalText('RBAC / Audit Logs / Action Queue / Customer 360 / Retry DeCoS'),
-    'สิทธิ์ตามบทบาท / บันทึกการทำงาน / คิวงานเร่งด่วน / ข้อมูลลูกค้า / ลองส่งมอบกรอบโปรไฟล์ซ้ำ');
+    'สิทธิ์ตามบทบาท / บันทึกการทำงาน / คิวงานเร่งด่วน / ข้อมูลลูกค้า / ลองส่งกรอบโปรไฟล์ซ้ำ');
   assert.equal(thaiInternalText('admin_unlock'), 'ปลดล็อกหลังบ้าน');
   assert.equal(thaiInternalText('user_login'), 'ลูกค้าเข้าสู่ระบบ');
   assert.equal(thaiInternalText('admin_login_failed'), 'เข้าสู่ระบบหลังบ้านไม่สำเร็จ');

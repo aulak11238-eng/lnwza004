@@ -27,7 +27,7 @@ const BOT_DIR = path.join(__dirname, '..');
 const BOT_DATA_DIR = require('../dataDir.js').resolveDataDir();
 const LEDGER_DB_PATH = path.join(BOT_DATA_DIR, 'discord_store_v2.db');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
+const DISABLED_MESSAGE = '🛍️ ร้านในแชทปิดอยู่แป๊บหนึ่ง (โหลดร้านไม่สำเร็จ) อย่างอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกที จะลองโหลดใหม่ให้เอง';
 
 // โหลด lib (ESM) แบบเดียวกับ CatCards / bot/index.js
 let libsPromise = null;
@@ -133,7 +133,7 @@ const commands = [
         .addUserOption(o => o.setName('ของขวัญให้').setDescription('ซื้อเป็นของขวัญให้เพื่อน (ของ/ยศเข้าบัญชีเพื่อน)').setRequired(false))
         .addStringOption(o => o.setName('รหัสแนะนำ').setDescription('รหัสแนะนำของเพื่อน (ใช้รหัสตัวเองไม่ได้)').setRequired(false)),
     new SlashCommandBuilder().setName('pay-slip')
-        .setDescription('🧾 แนบรูปสลิป PromptPay เพื่อชำระออเดอร์ร้านในแชท')
+        .setDescription('🧾 แนบรูปสลิป PromptPay เพื่อจ่ายออเดอร์ร้านในแชท')
         .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จากหน้าเช็กเอาต์ เช่น MV-XXXXXX').setRequired(true))
         .addAttachmentOption(o => o.setName('รูปสลิป').setDescription('รูปสลิปจากแอปธนาคาร (.png .jpg .webp ไม่เกิน 5 MB)').setRequired(true))
 ];
@@ -313,7 +313,7 @@ function cartPayload(libs, interaction) {
 function banMessage(libs, userId) {
     try {
         const ban = libs.bans.getStoreBan(userId);
-        return ban ? `บัญชีนี้ถูกระงับการใช้งานร้านค้าชั่วคราว${ban.reason ? `: ${ban.reason}` : ''}` : '';
+        return ban ? `บัญชีนี้ถูกระงับการใช้ร้านชั่วคราว${ban.reason ? `: ${ban.reason}` : ''}` : '';
     } catch {
         return '';
     }
@@ -495,7 +495,7 @@ async function onOrderPaid(libs, interaction, order) {
         grantRole: async (role, recipientId) => {
             const member = guild.members.cache.get(recipientId)
                 || await guild.members.fetch(recipientId).catch(() => null);
-            if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟเวอร์นี้ จึงให้ยศไม่ได้');
+            if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟเวอร์นี้ เลยให้ยศไม่ได้');
             if (!member.roles.cache.has(role.id)) {
                 await member.roles.add(role, `meovv Discord Store ${order.ref}`);
             }
@@ -503,9 +503,9 @@ async function onOrderPaid(libs, interaction, order) {
         deliver: async ({ recipientId, deliveredItem, isGift }) => {
             const user = await interaction.client.users.fetch(recipientId);
             const giftLine = isGift
-                ? `\n🎁 คุณได้รับของขวัญจากร้าน meovv${order.giftMessage ? `: “${order.giftMessage}”` : ''}`
+                ? `\n🎁 คุณได้ของขวัญจากร้าน meovv${order.giftMessage ? `: “${order.giftMessage}”` : ''}`
                 : '';
-            await user.send(`🎉 **ส่งมอบออเดอร์ \`${order.ref}\` เรียบร้อย**${giftLine}\n**${order.title}**\n\`\`\`\n${String(deliveredItem).slice(0, 1500)}\n\`\`\`\nขอบคุณที่อุดหนุนร้าน meovv ครับ`);
+            await user.send(`🎉 **ส่งออเดอร์ \`${order.ref}\` แล้ว**${giftLine}\n**${order.title}**\n\`\`\`\n${String(deliveredItem).slice(0, 1500)}\n\`\`\`\nขอบคุณที่อุดหนุนร้าน meovv ครับ`);
         }
     });
     if (result.blockedRoles.length) {
@@ -522,7 +522,7 @@ function fulfillmentNote(result) {
         if (grant.kind === 'ai_pack') notes.push('🤖 เปิดโควตา AI ประจำเซิร์ฟเวอร์แล้ว');
     }
     for (const err of result?.entitlement?.errors || []) notes.push(`⏳ ${err}`);
-    if (result?.grantedRoles?.length) notes.push('👑 ให้ยศผู้รับเรียบร้อยแล้ว');
+    if (result?.grantedRoles?.length) notes.push('👑 ให้ยศผู้รับแล้ว');
     for (const blocked of result?.blockedRoles || []) notes.push(`⛔ ไม่ได้ให้ยศ: ${blocked.reason}`);
     for (const pending of result?.pendingRoles || []) notes.push(`⏳ ยศยังให้ไม่ได้: ${pending.reason} (กดเช็กสถานะเพื่อลองใหม่)`);
     if (result?.deliveryError) notes.push('📩 ส่ง DM ของให้ผู้รับไม่ได้ (อาจปิด DM) ผู้รับกดเช็กสถานะออเดอร์เพื่อดูของได้');
@@ -570,7 +570,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
         return replyError(interaction, 'ส่งถี่เกินไป รอ 5 วินาทีแล้วลองใหม่');
     }
     paymentCooldown.set(userId, now);
-    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการชำระอยู่ รอสักครู่');
+    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการจ่ายอยู่ รอสักครู่');
     inFlightOrders.add(ref);
     try {
         await ackInteraction(interaction, 'reply');
@@ -588,7 +588,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
         let pendingReview = false;
         if (kind === 'slip') {
             const rawQr = String(interaction.fields.getTextInputValue('slip_qr') || '').trim();
-            if (!rawQr) return interaction.editReply('❌ กรุณาวางข้อความ QR บนสลิป หรือแนบรูปสลิปบนเว็บร้านแทน');
+            if (!rawQr) return interaction.editReply('❌ วางข้อความ QR บนสลิป หรือแนบรูปสลิปบนเว็บร้านแทน');
             const apiCheck = await libs.payments.verifySlipViaApi(rawQr, remaining);
             const result = libs.store.payOrderWithSlip(ref, rawQr, apiCheck, '', false);
             paidOrder = result.order;
@@ -605,9 +605,9 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 
         return finishPayment(interaction, libs, paidOrder, pendingReview, userId);
     } catch (err) {
-        const message = `❌ ${err.message || 'ชำระเงินไม่สำเร็จ กรุณาลองใหม่'}`;
+        const message = `❌ ${err.message || 'จ่ายเงินไม่สำเร็จ ลองใหม่หน่อย'}`;
         if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => interaction.followUp({ content: message, ...EPHEMERAL }).catch(() => null));
-        return replyError(interaction, err.message || 'ชำระเงินไม่สำเร็จ');
+        return replyError(interaction, err.message || 'จ่ายเงินไม่สำเร็จ');
     } finally {
         inFlightOrders.delete(ref);
     }
@@ -620,12 +620,12 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
         await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
         return interaction.reply(libs.v2.buildOrderStatusPayload({
             order: paidOrder, viewerId: userId, accentColor: accentColor(),
-            deliveryNote: '🧾 รับสลิปแล้ว ระบบยังยืนยันยอดกับธนาคารอัตโนมัติไม่ได้ จึงรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
+            deliveryNote: '🧾 รับสลิปแล้ว ยังยืนยันยอดกับธนาคารเองไม่ได้ เลยรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
         }));
     }
     const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
     if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
-        await notifyAdmin(interaction, paidOrder, 'รับชำระบางส่วนจากร้านในแชท');
+        await notifyAdmin(interaction, paidOrder, 'รับจ่ายบางส่วนจากร้านในแชท');
         await interaction.reply(libs.v2.buildOrderStatusPayload({
             order: paidOrder, viewerId: userId, accentColor: accentColor(),
             deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
@@ -633,7 +633,7 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
         return sendCheckout(interaction, libs, paidOrder);
     }
     const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
-    await notifyAdmin(interaction, paidOrder, 'ชำระสำเร็จจากร้านในแชท');
+    await notifyAdmin(interaction, paidOrder, 'จ่ายสำเร็จจากร้านในแชท');
     return interaction.reply(libs.v2.buildOrderStatusPayload({
         order: paidOrder, viewerId: userId, accentColor: accentColor(),
         deliveryNote: fulfillmentNote(fulfillment)
@@ -652,8 +652,8 @@ async function handleSlipImageSubmit(interaction, libs) {
         return replyError(interaction, 'ส่งถี่เกินไป รอ 5 วินาทีแล้วลองใหม่');
     }
     paymentCooldown.set(userId, now);
-    if (!ref || !attachment) return replyError(interaction, 'กรุณาระบุเลขออเดอร์และแนบรูปสลิป');
-    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการชำระอยู่ รอสักครู่');
+    if (!ref || !attachment) return replyError(interaction, 'ใส่เลขออเดอร์แล้วแนบรูปสลิปหน่อย');
+    if (inFlightOrders.has(ref)) return replyError(interaction, 'ออเดอร์นี้กำลังตรวจการจ่ายอยู่ รอสักครู่');
     inFlightOrders.add(ref);
     let savedPath = '';
     try {
@@ -700,7 +700,7 @@ async function handleSlipImageSubmit(interaction, libs) {
         return finishPayment(interaction, libs, result.order, Boolean(result.pendingReview), userId);
     } catch (err) {
         if (savedPath) { try { fs.unlinkSync(savedPath); } catch {} }
-        const message = `❌ ${err.message || 'ตรวจรูปสลิปไม่สำเร็จ กรุณาลองใหม่'}`;
+        const message = `❌ ${err.message || 'ตรวจรูปสลิปไม่สำเร็จ ลองใหม่หน่อย'}`;
         if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => interaction.followUp({ content: message, ...EPHEMERAL }).catch(() => null));
         return replyError(interaction, err.message || 'ตรวจรูปสลิปไม่สำเร็จ');
     } finally {
@@ -963,7 +963,7 @@ async function Handle(interaction) {
                 }
                 const TestMode = require('./TestMode');
                 const testLibs = await TestMode.loadLibs();
-                if (!testLibs) return replyError(interaction, 'แผงโหมดจำลองปิดชั่วคราว');
+                if (!testLibs) return replyError(interaction, 'แผงโหมดจำลองปิดอยู่แป๊บหนึ่ง');
                 return interaction.reply({ ...TestMode.panelPayload(testLibs, interaction), ...EPHEMERAL });
             }
             case 'test_order': {
@@ -1058,7 +1058,7 @@ async function Handle(interaction) {
                 const link = base ? `${base}${profile.link}` : profile.link;
                 return interaction.reply(v2.buildNoticePayload({
                     title: '🤝 รหัสแนะนำของคุณ',
-                    body: `รหัสของคุณคือ \`${profile.code}\`\nลิงก์ชวนเพื่อน: ${link}\nเพื่อนใส่รหัสนี้ตอนซื้อ (ในร้านแชทหรือบนเว็บ) คุณได้ค่าคอมมิชชันเป็นเครดิตกระเป๋าเว็บหลังออเดอร์ชำระสำเร็จ\n-# ใช้รหัสตัวเอง/วงจรแนะนำกันเองไม่ได้ · ชวนแล้ว ${profile.totalInvites} คน · ได้สะสม ฿${profile.totalEarned}`,
+                    body: `รหัสของคุณคือ \`${profile.code}\`\nลิงก์ชวนเพื่อน: ${link}\nเพื่อนใส่รหัสนี้ตอนซื้อ (ในร้านแชทหรือบนเว็บ) คุณได้ค่าคอมมิชชันเป็นเครดิตกระเป๋าเว็บหลังออเดอร์จ่ายสำเร็จ\n-# ใช้รหัสตัวเอง/วงจรแนะนำกันเองไม่ได้ · ชวนแล้ว ${profile.totalInvites} คน · ได้สะสม ฿${profile.totalEarned}`,
                     ownerId: userId,
                     accentColor: accentColor()
                 }));
@@ -1097,7 +1097,7 @@ async function Handle(interaction) {
                     guildId
                 }));
                 carts.clear(guildId, userId);
-                void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอชำระ)');
+                void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอจ่าย)');
                 return sendCheckout(interaction, libs, order, { replacePanel: true });
             }
             case 'status': {
@@ -1128,14 +1128,14 @@ async function Handle(interaction) {
         }
     } catch (err) {
         console.error(`[DiscordStoreV2] ${err.message}`);
-        return replyError(interaction, 'เกิดข้อผิดพลาดชั่วคราว ลองกดอีกครั้ง ถ้ายังไม่ได้เปิดตั๋วคุยกับทีมงานได้เลย');
+        return replyError(interaction, 'สะดุดนิดหน่อย กดอีกที ถ้ายังไม่ได้เปิดตั๋วคุยกับทีมงานได้เลย');
     }
 }
 
 async function addToCart(interaction, libs, productId) {
     const product = catalogProducts(libs).find(p => p.id === productId);
     if (!product) return replyError(interaction, 'ไม่พบสินค้านี้แล้ว (ร้านอาจถอดออก)');
-    if (!product.inStock) return replyError(interaction, `สินค้า “${product.title}” หมดสต็อกชั่วคราว`);
+    if (!product.inStock) return replyError(interaction, `สินค้า “${product.title}” ของหมดอยู่`);
     const added = libs.carts.add(interaction.guildId || '', interaction.user.id, product.id, product);
     if (!added.ok) return replyError(interaction, added.error);
     return interaction.update(catalogPayload(libs, interaction));

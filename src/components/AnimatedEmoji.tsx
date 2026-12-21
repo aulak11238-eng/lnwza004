@@ -7,13 +7,31 @@ import * as animatedEmojiJs from '../../lib/animatedEmoji.js';
 import { useState } from 'react';
 
 const animatedEmoji = animatedEmojiJs as unknown as {
-  ANIMATED_EMOJI: { id: string; label: string; use: string }[];
+  ANIMATED_EMOJI: {
+    id: string;
+    label: string;
+    use: string;
+    guildUpload: boolean;
+    uploadFormat?: string;
+    uploadBytes?: number;
+  }[];
+  SHOP_ANIMATED_EMOJI: {
+    id: string;
+    guildName: string;
+    uploadUrl: string;
+    uploadFormat: string;
+    uploadBytes: number;
+    label: string;
+    use: string;
+  }[];
   ANIMATED_EMOJI_CREDIT: string;
   ANIMATED_EMOJI_CREDIT_URL: string;
   animatedEmojiUrl: (id: string, format?: string) => string;
 };
 
 export const ANIMATED_EMOJI_LIST = animatedEmoji.ANIMATED_EMOJI;
+// ชุดร้านค้าที่อัปโหลดเข้า Discord ได้ ไฟล์ไม่เกินเพดานทุกตัว
+export const SHOP_ANIMATED_EMOJI_LIST = animatedEmoji.SHOP_ANIMATED_EMOJI;
 export const ANIMATED_EMOJI_CREDIT = animatedEmoji.ANIMATED_EMOJI_CREDIT;
 export const ANIMATED_EMOJI_CREDIT_URL = animatedEmoji.ANIMATED_EMOJI_CREDIT_URL;
 
@@ -27,7 +45,8 @@ export function AnimatedEmoji({
   className?: string;
 }) {
   const item = ANIMATED_EMOJI_LIST.find((entry) => entry.id === id);
-  const src = animatedEmoji.animatedEmojiUrl(id);
+  // ใช้ไฟล์รูปแบบที่เล็กกว่าเมื่อทะเบียนบันทึกไว้ เว็บจะได้โหลดเบาลง
+  const src = animatedEmoji.animatedEmojiUrl(id, item?.uploadFormat);
   const [failedSrc, setFailedSrc] = useState('');
   if (!item || !src || failedSrc === src) return null;
   return (

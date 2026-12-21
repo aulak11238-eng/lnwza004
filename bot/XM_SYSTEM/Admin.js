@@ -5,7 +5,7 @@ const { send } = require('./Shop');
 
 const ephemeral = MessageFlags.Ephemeral;
 const isAdmin = id => [].concat(config.AdminID).map(String).includes(id);
-const LABEL = { add: 'เติมเงิน', del: 'ลดเงิน', check: 'เช็คเงิน' };
+const LABEL = { add: 'เติมเงิน', del: 'ลดเงิน', check: 'เช็กเงิน' };
 
 const picker = mode => new ActionRowBuilder().addComponents(
     new UserSelectMenuBuilder().setCustomId(`adm_user:${mode}`).setPlaceholder(`︲เลือกลูกค้าเพื่อ${LABEL[mode]}︲`));
@@ -20,7 +20,7 @@ async function Handle(interaction) {
         return interaction.reply({
             content: '``🍀`` ตั้งค่าการเงินลูกค้า',
             components: [picker('add'), new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setCustomId('adm_mode:check').setLabel('เช็คยอดเงินลูกค้า').setStyle(ButtonStyle.Success),
+                new ButtonBuilder().setCustomId('adm_mode:check').setLabel('เช็กยอดเงินลูกค้า').setStyle(ButtonStyle.Success),
                 new ButtonBuilder().setCustomId('adm_mode:del').setLabel('ลดยอดเงินลูกค้า').setStyle(ButtonStyle.Danger))],
             flags: ephemeral
         });
@@ -52,7 +52,7 @@ async function Handle(interaction) {
         await interaction.deferReply({ flags: ephemeral });
         const text = interaction.fields.getTextInputValue('amount').trim();
         const amount = Number(text);
-        if (!/^\d+(\.\d{1,2})?$/.test(text) || !(amount > 0)) return interaction.editReply('```❌ กรุณาระบุตัวเลขที่มากกว่า 0```');
+        if (!/^\d+(\.\d{1,2})?$/.test(text) || !(amount > 0)) return interaction.editReply('```❌ ใส่ตัวเลขที่มากกว่า 0 หน่อย```');
         // เลขรายการของ Discord เป็นเลขอ้างอิงประจำการกดยืนยันครั้งนี้
         // ส่งซ้ำ/กดซ้ำรายการเดิม ยอดไม่ขยับอีกและโชว์ผลเดิม
         const requestRef = `BOT-${interaction.id}`;
@@ -98,7 +98,7 @@ async function Handle(interaction) {
             }
         } catch (error) {
             if (error.code === 'WALLET_IDEMPOTENCY_CONFLICT') {
-                return interaction.editReply('❌ เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว กรุณาเปิดแผงจัดการเงินใหม่');
+                return interaction.editReply('❌ เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว เปิดแผงจัดการเงินใหม่หน่อย');
             }
             throw error;
         }

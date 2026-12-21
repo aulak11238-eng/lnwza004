@@ -83,7 +83,7 @@ export function suggestRoleShopItemsWithWarnings(
     const key = normalizeRoleName(role.name);
     if (takenNames.has(key)) {
       warnings.push(
-        `ยศ ${describe(role)} ชื่อซ้ำกับรายการที่ขายอยู่แล้ว จึงไม่ร่างซ้ำอีกใบ ถ้าจะขายใบนี้แทน ให้ลบรายการเดิมก่อนหรือเปลี่ยนชื่อที่โชว์ให้ต่างกันชัด`
+        `ยศ ${describe(role)} ชื่อซ้ำกับรายการที่ขายอยู่แล้ว เลยไม่ร่างซ้ำอีกใบ ถ้าจะขายใบนี้แทน ให้ลบรายการเดิมก่อนหรือเปลี่ยนชื่อที่โชว์ให้ต่างกันชัด`
       );
       continue;
     }

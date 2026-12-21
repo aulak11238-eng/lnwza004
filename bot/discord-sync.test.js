@@ -263,7 +263,11 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     assert.ok(src.includes('recentWelcomeTests.get(testKey)'));
     // แผงร้านหลักกับแผงห้องต้อนรับปักหมุด ปักไม่ได้ไม่ทำให้วางแผงพัง
     assert.ok(src.includes('{ ...opts, pin: true }'));
-    assert.ok(src.includes('pinPanelMessage(keeper)'));
+    // แผงเก่าแบบ embed ถูกแทนด้วยใบ V2 ใหม่ ต้องปักหมุดใบปัจจุบัน
+    // หรือใบที่เพิ่งส่ง ไม่ใช่ใบเก่าที่กำลังจะถูกลบ
+    assert.ok(src.includes('pinPanelMessage(current)'));
+    assert.ok(src.includes('pinPanelMessage(sent)'));
+    assert.ok(src.includes('pinPanelMessage(message)'));
     assert.ok((src.match(/\{ pin: true \}/g) || []).length >= 2);
     // ห้องระบบอยู่ใต้หมวดหมู่ประจำ ห้องเดิมที่มีหมวดแล้วไม่ถูกย้าย
     assert.ok(src.includes('categoryForRoomKey'));

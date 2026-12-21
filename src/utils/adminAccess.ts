@@ -149,7 +149,7 @@ export function isSuspiciouslyEmptyOwnerLoad(snapshot: {
 
 const INTERNAL_TEXT_THAI: [RegExp, string][] = [
   [/Owner Full Access/gi, 'เจ้าของร้าน (สิทธิ์เต็ม)'],
-  [/Retry DeCoS/gi, 'ลองส่งมอบกรอบโปรไฟล์ซ้ำ'],
+  [/Retry DeCoS/gi, 'ลองส่งกรอบโปรไฟล์ซ้ำ'],
   [/Customer 360/gi, 'ข้อมูลลูกค้า'],
   [/Action Queue/gi, 'คิวงานเร่งด่วน'],
   [/Audit Logs?/gi, 'บันทึกการทำงาน'],

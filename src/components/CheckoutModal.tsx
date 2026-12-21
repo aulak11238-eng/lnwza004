@@ -281,7 +281,7 @@ export function CheckoutModal({
           const prevStatus = prev?.status;
           if (nextOrder.deliveredItem) setDeliveredMsg(nextOrder.deliveredItem);
           if (prevStatus && prevStatus !== nextOrder.status && (nextOrder.status === 'delivered' || nextOrder.status === 'paid')) {
-            showToast(`ออเดอร์ ${nextOrder.ref} อัปเดตสถานะเป็นสำเร็จแล้ว!`, 'success');
+            showToast(`ออเดอร์ ${nextOrder.ref} เสร็จแล้ว!`, 'success');
             syncOrderToCloudIfBound(nextOrder, nextOrder.discordUserId || auth?.user?.id || '');
           }
           return prev ? { ...prev, ...nextOrder } : nextOrder;
@@ -300,11 +300,11 @@ export function CheckoutModal({
   const createOrder = async () => {
     if (!items.length) return;
     if (guildPayoutMissing) {
-      showToast('เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังสร้างออเดอร์ร้านยศไม่ได้ แอดมินเซิร์ฟตั้งเบอร์ก่อนแล้วค่อยเปิดขาย', 'warn');
+      showToast('เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยยังสร้างออเดอร์ร้านยศไม่ได้ แอดมินเซิร์ฟตั้งเบอร์ก่อนแล้วค่อยเปิดขาย', 'warn');
       return;
     }
     if (!contact.trim()) {
-      showToast('กรุณาระบุชื่อ Discord หรือช่องทางติดต่อก่อนสร้างออเดอร์', 'warn');
+      showToast('ใส่ชื่อ Discord หรือช่องทางติดต่อก่อนสร้างออเดอร์', 'warn');
       return;
     }
     const cleanExtraId = manualDiscordId.replace(/\s+/g, '').trim();
@@ -403,7 +403,7 @@ export function CheckoutModal({
       });
       syncOrderToCloudIfBound(data.order, effectiveDiscordId);
       onSuccessClearCart?.(effectiveCoupon);
-      showToast(`สร้างออเดอร์ ${data.order.ref} เรียบร้อย`, 'success');
+      showToast(`สร้างออเดอร์ ${data.order.ref} แล้ว`, 'success');
     } catch {
       showToast('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'error');
     } finally {
@@ -427,10 +427,10 @@ export function CheckoutModal({
         // เซิร์ฟเวอร์ตอบทันทีว่ายังไม่ตั้งเบอร์ หยุดตัวหมุนแล้วบอกทางเลือกแทน
         setPromptPayQr('');
         setPromptPayState('unconfigured');
-        setPromptPayMessage(data?.error || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้');
+        setPromptPayMessage(data?.error || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน เลยยังจ่ายผ่านพร้อมเพย์ไม่ได้');
       } else {
         setPromptPayState('error');
-        setPromptPayMessage(data?.error || 'สร้างคิวอาร์ไม่สำเร็จ ลองกดโหลดใหม่อีกครั้ง');
+        setPromptPayMessage(data?.error || 'สร้างคิวอาร์ไม่สำเร็จ ลองกดโหลดใหม่');
       }
     } catch {
       setPromptPayState('error');
@@ -449,15 +449,15 @@ export function CheckoutModal({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'ตรวจสอบซองไม่ผ่าน', 'error');
+        showToast(data?.error || 'เช็กซองไม่ผ่าน', 'error');
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast(`รับยอดเรียบร้อย (฿${data.amountReceived})`, 'success');
+      showToast(`รับยอดแล้ว (฿${data.amountReceived})`, 'success');
     } catch {
-      showToast('ตรวจสอบซองไม่สำเร็จ', 'error');
+      showToast('เช็กซองไม่สำเร็จ', 'error');
     } finally {
       setPaying(false);
     }
@@ -476,14 +476,14 @@ export function CheckoutModal({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'ตรวจสอบสลิปไม่สำเร็จ', 'error');
+        showToast(data?.error || 'เช็กสลิปไม่สำเร็จ', 'error');
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
       if (data.pendingReview) {
-        showToast('รับสลิปเรียบร้อย รอแอดมินตรวจสอบยอดก่อนส่งมอบ', 'info');
+        showToast('รับสลิปแล้ว รอแอดมินตรวจยอดก่อนส่งของ', 'info');
       } else {
         showToast(`ยืนยันสลิป ${data.bankName || ''} สำเร็จ`, 'success');
       }
@@ -520,7 +520,7 @@ export function CheckoutModal({
         return;
       }
       setSlipRawQr(qrPayload);
-      showToast('อ่าน QR จากสลิปแล้ว กำลังส่งตรวจสอบ...', 'success');
+      showToast('อ่าน QR จากสลิปแล้ว กำลังส่งไปเช็ก...', 'success');
       await submitSlipQr(qrPayload, uploadedUrl, false);
     } catch {
       showToast('อ่านรูปสลิปไม่สำเร็จ', 'error');
@@ -549,9 +549,9 @@ export function CheckoutModal({
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast('ชำระด้วยยอดกระเป๋าสำเร็จ', 'success');
+      showToast('จ่ายด้วยยอดกระเป๋าสำเร็จ', 'success');
     } catch {
-      showToast('ชำระด้วยยอดกระเป๋าไม่สำเร็จ', 'error');
+      showToast('จ่ายด้วยยอดกระเป๋าไม่สำเร็จ', 'error');
     } finally {
       setPaying(false);
     }
@@ -560,7 +560,7 @@ export function CheckoutModal({
   const submitWalletBalancePay = async () => {
     if (!order) return;
     if (!auth?.authenticated) {
-      openAuthModal('เข้าสู่ระบบด้วย Discord เพื่อชำระงวดสุดท้าย');
+      openAuthModal('เข้าสู่ระบบด้วย Discord เพื่อจ่ายงวดสุดท้าย');
       return;
     }
     setPaying(true);
@@ -571,15 +571,15 @@ export function CheckoutModal({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+        showToast(data?.error || 'จ่ายงวดสุดท้ายไม่สำเร็จ', 'error');
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast('ชำระงวดสุดท้ายครบถ้วนแล้ว!', 'success');
+      showToast('จ่ายงวดสุดท้ายครบแล้ว!', 'success');
     } catch {
-      showToast('ชำระงวดสุดท้ายไม่สำเร็จ', 'error');
+      showToast('จ่ายงวดสุดท้ายไม่สำเร็จ', 'error');
     } finally {
       setPaying(false);
     }
@@ -625,7 +625,7 @@ export function CheckoutModal({
             <p className="text-xs text-zinc-400">
               {order
                 ? (activePhone
-                  ? `บัญชีรับชำระ ${formatPhoneDisplay(activePhone)} (ปิดบางส่วนไว้)`
+                  ? `บัญชีรับจ่าย ${formatPhoneDisplay(activePhone)} (ปิดบางส่วนไว้)`
                   : 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน')
                 : 'ตรวจรายการก่อน แล้วค่อยเลือกวิธีจ่ายในขั้นถัดไป'}
             </p>
@@ -633,7 +633,7 @@ export function CheckoutModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="ปิดหน้าต่างชำระเงิน"
+            aria-label="ปิดหน้าต่างจ่ายเงิน"
             className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -706,7 +706,7 @@ export function CheckoutModal({
                     : appliedCoupon
                       ? couponDiscountPreview > 0
                         ? `คูปอง ${appliedCoupon.code} ลด ฿${formatBaht(couponDiscountPreview)}`
-                        : `คูปอง ${appliedCoupon.code} ยอดยังไม่ถึงขั้นต่ำ ฿${formatBaht(appliedCoupon.minSpend)} ส่วนลดจึงเป็น ฿0`
+                        : `คูปอง ${appliedCoupon.code} ยอดยังไม่ถึงขั้นต่ำ ฿${formatBaht(appliedCoupon.minSpend)} ส่วนลดเลยเป็น ฿0`
                       : 'ยังไม่ได้ใช้คูปอง'}
                 </span>
                 <span className="inline-flex items-center gap-2">
@@ -737,7 +737,7 @@ export function CheckoutModal({
 
             {!guildShopId && hasServiceItem && netPreview >= 20 && (
               <div className="space-y-2 rounded-2xl bg-white/[0.03] border border-white/10 p-3.5">
-                <div className="text-xs font-bold text-white">รูปแบบการชำระเงินค่าบริการ</div>
+                <div className="text-xs font-bold text-white">รูปแบบการจ่ายเงินค่าบริการ</div>
                 <div className="tactile-group w-full grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -758,8 +758,8 @@ export function CheckoutModal({
                 </div>
                 <p className="text-[11px] text-zinc-400">
                   {paymentPlan === 'deposit_50'
-                    ? `ชำระมัดจำวันนี้ ฿${depositInitialPreview.toLocaleString('th-TH')} แล้วจ่ายอีก ฿${Math.max(0, Math.round((netPreview - depositInitialPreview) * 100) / 100).toLocaleString('th-TH')} เมื่อทีมงานส่งมอบงาน`
-                    : 'ชำระเต็มจำนวนครั้งเดียว เริ่มดำเนินงานและส่งมอบได้ทันที'}
+                    ? `จ่ายมัดจำวันนี้ ฿${depositInitialPreview.toLocaleString('th-TH')} แล้วจ่ายอีก ฿${Math.max(0, Math.round((netPreview - depositInitialPreview) * 100) / 100).toLocaleString('th-TH')} เมื่อทีมงานส่งของงาน`
+                    : 'จ่ายเต็มจำนวนครั้งเดียว เริ่มดำเนินงานและส่งของได้ทันที'}
                 </p>
               </div>
             )}
@@ -832,7 +832,7 @@ export function CheckoutModal({
                     type="text"
                     value={decosRecipientId}
                     onChange={e => setDecosRecipientId(e.target.value)}
-                    placeholder="ระบุ ID ผู้รับกรอบ (เว้นว่างได้หากรับในบัญชีที่ล็อกอินอยู่)"
+                    placeholder="ใส่ ID ผู้รับกรอบ (เว้นว่างได้ ถ้ารับในบัญชีที่ล็อกอินอยู่)"
                     className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono"
                   />
                 </div>
@@ -891,7 +891,7 @@ export function CheckoutModal({
 
             <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-1.5 text-xs text-zinc-300">
               <div className="font-bold text-white">ขั้นต่อไปจ่ายได้ {guildShopId ? 2 : 3} วิธี</div>
-              <p>1. ซองอั่งเปา TrueMoney — วางลิงก์ซอง ระบบตรวจยอดให้ทันที</p>
+              <p>1. ซองอั่งเปา TrueMoney — วางลิงก์ซอง ตรวจยอดให้ทันที</p>
               <p>2. PromptPay — สแกน QR แล้วอัปโหลดสลิป รอร้านตรวจยอด</p>
               {!guildShopId && (
                 <p>
@@ -907,7 +907,7 @@ export function CheckoutModal({
             {guildPayoutMissing && (
               <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-3 text-xs text-amber-100 leading-relaxed">
                 <p className="font-bold text-amber-50">ร้านยศนี้ยังไม่เปิดขาย</p>
-                <p>เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้เท่านั้น ระบบจะไม่ส่งไปบัญชีร้านหลักแทน</p>
+                <p>เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้อย่างเดียว จะไม่ส่งไปบัญชีร้านหลักแทน</p>
                 <a href="/admin" className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer inline-flex items-center">
                   แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน
                 </a>
@@ -936,7 +936,7 @@ export function CheckoutModal({
             <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/12 p-4 space-y-2">
               <div className="flex items-center gap-2 text-emerald-200 font-bold text-sm">
                 <CheckCircle2 className="w-5 h-5" />
-                <span>{order.status === 'delivered' ? 'ชำระเงินและส่งมอบเรียบร้อย!' : 'ชำระเงินเรียบร้อย!'}</span>
+                <span>{order.status === 'delivered' ? 'จ่ายเงินและส่งแล้ว!' : 'จ่ายเงินแล้ว!'}</span>
               </div>
               <p className="text-xs text-emerald-100/85">
                 เลขออเดอร์ <span className="font-mono font-bold">{order.ref}</span>
@@ -980,7 +980,7 @@ export function CheckoutModal({
                 onClick={onClose}
                 className="btn-glow-white flex-1 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
               >
-                เสร็จสิ้น
+                เสร็จ
               </button>
             </div>
           </div>
@@ -989,13 +989,13 @@ export function CheckoutModal({
             <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-2">
               <div className="flex items-center gap-2 text-amber-200 font-bold text-sm">
                 <Clock className="w-5 h-5" />
-                <span>รับสลิปเรียบร้อย · รอแอดมินตรวจสอบยอด</span>
+                <span>รับสลิปแล้ว · รอแอดมินตรวจยอด</span>
               </div>
               <p className="text-xs text-amber-100/85 leading-relaxed">
                 เปิดหน้านี้ค้างไว้เพื่อรับคีย์ทันทีที่แอดมินอนุมัติ หรือนำเลขออเดอร์{' '}
                 <strong className="font-mono text-white">{order.ref}</strong> และรหัสใบเสร็จ{' '}
                 <strong className="font-mono text-white">{order.receiptSecret || '-'}</strong>{' '}
-                มาเช็กภายหลังได้เลย
+                มาเช็กทีหลังได้เลย
               </p>
             </div>
 
@@ -1025,13 +1025,13 @@ export function CheckoutModal({
             {isPartialDeposit && (
               <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2 text-amber-200 font-bold text-xs">
-                  <span>ชำระมัดจำ 50% เรียบร้อย (฿{formatBaht(Number(order.paidAmount || 0))})</span>
+                  <span>จ่ายมัดจำ 50% แล้ว (฿{formatBaht(Number(order.paidAmount || 0))})</span>
                   <span className="font-mono">
-                    ค้างชำระ ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
+                    ค้างจ่าย ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-100/85">
-                  ทีมงานรับคิวงานแล้ว คุณสามารถชำระงวดสุดท้ายได้ด้านล่างหรือกลับมาจ่ายภายหลังจากแท็บออเดอร์
+                  ทีมงานรับคิวแล้ว จ่ายงวดสุดท้ายด้านล่างได้เลย หรือกลับมาจ่ายทีหลังที่แท็บออเดอร์
                 </p>
                 {auth?.authenticated && (
                   <button
@@ -1040,7 +1040,7 @@ export function CheckoutModal({
                     onClick={submitWalletBalancePay}
                     className="btn-glass px-4 py-1.5 rounded-full text-[11px] font-bold cursor-pointer disabled:opacity-50"
                   >
-                    ชำระงวดสุดท้าย ฿{formatBaht(dueAmount)} ด้วยกระเป๋า
+                    จ่ายงวดสุดท้าย ฿{formatBaht(dueAmount)} ด้วยกระเป๋า
                   </button>
                 )}
               </div>
@@ -1050,7 +1050,7 @@ export function CheckoutModal({
                 รหัสใบเสร็จ: <strong className="font-mono text-white">{order.receiptSecret || '-'}</strong>
               </span>
               <span className="font-mono tabular-nums font-extrabold text-sm text-white">
-                ยอดชำระ ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
+                ยอดจ่าย ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
               </span>
             </div>
 
@@ -1100,8 +1100,8 @@ export function CheckoutModal({
                 {!activePhone && (
                   <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 text-xs text-amber-100 leading-relaxed">
                     {guildShopId
-                      ? 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังรับซองอั่งเปาไม่ได้ อย่าส่งซองไปบัญชีอื่น แจ้งแอดมินเซิร์ฟให้ตั้งเบอร์ก่อน'
-                      : 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน จึงยังรับซองอั่งเปาไม่ได้ตอนนี้ จ่ายด้วยยอดกระเป๋าในเว็บแทนได้เลย'}
+                      ? 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยยังรับซองอั่งเปาไม่ได้ อย่าส่งซองไปบัญชีอื่น แจ้งแอดมินเซิร์ฟให้ตั้งเบอร์ก่อน'
+                      : 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน เลยยังรับซองอั่งเปาไม่ได้ตอนนี้ จ่ายด้วยยอดกระเป๋าในเว็บแทนได้เลย'}
                   </div>
                 )}
                 <label className="block text-xs text-zinc-300">
@@ -1120,7 +1120,7 @@ export function CheckoutModal({
                   onClick={submitVoucher}
                   className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
-                  {paying ? 'กำลังตรวจสอบซอง...' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
+                  {paying ? 'กำลังเช็กซอง...' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
                 </button>
               </div>
             )}
@@ -1137,7 +1137,7 @@ export function CheckoutModal({
                 ) : promptPayState === 'unconfigured' ? (
                   <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-3 text-xs text-amber-100 leading-relaxed">
                     <p className="font-bold text-amber-50">ยังจ่ายผ่านพร้อมเพย์ไม่ได้</p>
-                    <p>{promptPayMessage || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้'}</p>
+                    <p>{promptPayMessage || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน เลยยังจ่ายผ่านพร้อมเพย์ไม่ได้'}</p>
                     <p>อย่าโอนไปบัญชีอื่นแทน เงินจะเข้าผิดบัญชีและระบบยืนยันให้ไม่ได้</p>
                     <div className="flex flex-wrap gap-2">
                       {!guildShopId && (
@@ -1205,7 +1205,7 @@ export function CheckoutModal({
                 {slipNoQrFallback && slipProofUrl && (
                   <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 space-y-2.5">
                     <p className="text-[11px] text-amber-100/90 leading-relaxed">
-                      ตรวจไม่พบคิวอาร์บนรูปนี้ (รูปอาจถูกครอปหรือไม่ชัด) แต่ระบบอัปโหลดรูปสลิปเรียบร้อยแล้ว คุณสามารถส่งให้แอดมินตรวจยอดได้เลย
+                      หารหัส QR บนรูปนี้ไม่เจอ (รูปอาจโดนครอปหรือไม่ชัด) แต่อัปโหลดรูปสลิปแล้ว ส่งให้แอดมินตรวจยอดได้เลย
                     </p>
                     <button
                       type="button"
@@ -1213,7 +1213,7 @@ export function CheckoutModal({
                       onClick={() => submitSlipQr('', slipProofUrl, true)}
                       className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังส่งรูปสลิป...' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินตรวจสอบ`}
+                      {paying ? 'กำลังส่งรูปสลิป...' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินเช็ก`}
                     </button>
                   </div>
                 )}
@@ -1236,7 +1236,7 @@ export function CheckoutModal({
                       onClick={() => submitSlipQr()}
                       className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังตรวจสลิป...' : `ส่งตรวจสอบสลิป ฿${formatBaht(dueAmount)}`}
+                      {paying ? 'กำลังตรวจสลิป...' : `ส่งเช็กสลิป ฿${formatBaht(dueAmount)}`}
                     </button>
                   </div>
                 </details>
@@ -1266,7 +1266,7 @@ export function CheckoutModal({
                       onClick={submitWalletPay}
                       className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังดำเนินการ...' : `หักกระเป๋า ฿${formatBaht(dueAmount)} เพื่อชำระ`}
+                      {paying ? 'กำลังทำ...' : `หักกระเป๋า ฿${formatBaht(dueAmount)} จ่ายเลย`}
                     </button>
                   </>
                 ) : (

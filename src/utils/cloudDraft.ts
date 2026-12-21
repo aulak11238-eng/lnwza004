@@ -65,7 +65,7 @@ export function cloudErrorTh(err: unknown, actionTh: string): string {
     return `${actionTh}ไม่สำเร็จ เน็ตหรือคลาวด์ติดต่อไม่ได้ตอนนี้ แบบร่างในเครื่องยังอยู่ เช็กเน็ตแล้วกดลองใหม่ได้เลย`;
   }
   if (code.includes('resource-exhausted') || code.includes('quota')) {
-    return `${actionTh}ไม่สำเร็จ คลาวด์ชนเพดานการใช้งานชั่วคราว รอสักครู่แล้วกดลองใหม่ แบบร่างในเครื่องยังอยู่`;
+    return `${actionTh}ไม่สำเร็จ คลาวด์ชนเพดานใช้อยู่ รอสักครู่แล้วกดลองใหม่ แบบร่างในเครื่องยังอยู่`;
   }
   if (code.includes('invalid-argument') || code.includes('data-loss')) {
     return `${actionTh}ไม่สำเร็จ ข้อมูลแบบร่างมีบางส่วนที่คลาวด์รับไม่ได้ ลองลดจำนวนห้อง/ยศแล้วบันทึกอีกครั้ง`;

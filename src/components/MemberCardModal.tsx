@@ -302,7 +302,7 @@ export function MemberCardModal({
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      showToast('ดาวน์โหลดการ์ดสมาชิก PNG เรียบร้อยแล้ว!', 'success');
+      showToast('ดาวน์โหลดการ์ดสมาชิก PNG แล้ว!', 'success');
     } catch {
       showToast('สร้างไฟล์รูปภาพการ์ดไม่สำเร็จ', 'error');
     } finally {
@@ -423,8 +423,8 @@ export function MemberCardModal({
                 <div className="rounded-2xl bg-black/40 border border-white/10 px-2 py-2.5 flex flex-col items-center justify-between">
                   <div className="text-[10px] text-zinc-400 inline-flex items-center gap-1 whitespace-nowrap">
                     <Flame className="w-3 h-3 text-amber-300 shrink-0" />
-                    <span className="sm:hidden">เช็คอิน</span>
-                    <span className="hidden sm:inline">เช็คอินติดกัน</span>
+                    <span className="sm:hidden">เช็กอิน</span>
+                    <span className="hidden sm:inline">เช็กอินติดกัน</span>
                   </div>
                   <div className="text-sm sm:text-base font-mono font-extrabold text-white tabular-nums mt-1 whitespace-nowrap">
                     {streakDays} วัน
