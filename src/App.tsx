@@ -2,13 +2,15 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { LangProvider, useLang } from './context/LangContext';
 import { TopBar } from './components/TopBar';
-import { AuthModal } from './components/AuthModal';
-import { CartDrawer } from './components/CartDrawer';
 import { ToastViewport } from './components/ToastViewport';
-import { PolicyModal, type PolicyTab } from './components/PolicyModal';
-import { CommandPalette } from './components/CommandPalette';
-import { StorePage } from './pages/StorePage';
-// หน้าใหญ่โหลดแยก chunk ตอนเปิดใช้จริง หน้าแรกไม่ต้องแบกโค้ดแอดมิน/สตูดิโอทั้งหมด
+import type { PolicyTab } from './components/PolicyModal';
+// ทุกหน้าและโมดัลโหลดแยก chunk ตอนเปิดใช้จริง
+// เข้าลิงก์ AI/แอดมินตรง ๆ จะไม่ต้องโหลดโค้ดหน้าร้าน และกลับกัน
+const StorePage = lazy(() => import('./pages/StorePage').then(m => ({ default: m.StorePage })));
+const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
+const CartDrawer = lazy(() => import('./components/CartDrawer').then(m => ({ default: m.CartDrawer })));
+const PolicyModal = lazy(() => import('./components/PolicyModal').then(m => ({ default: m.PolicyModal })));
+const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
 const ServerBuilderPage = lazy(() => import('./pages/ServerBuilderPage').then(m => ({ default: m.ServerBuilderPage })));
 const CardStudioPage = lazy(() => import('./pages/CardStudioPage').then(m => ({ default: m.CardStudioPage })));
 const BotAdminPage = lazy(() => import('./pages/BotAdminPage').then(m => ({ default: m.BotAdminPage })));
@@ -49,12 +51,28 @@ const PAGE_TITLES: Record<string, [string, string]> = {
 };
 
 function Shell() {
-  const { route, publicShopSlug, navigate } = useApp();
+  const { route, publicShopSlug, navigate, authModalOpen, cartDrawerOpen } = useApp();
   const { lang, toggleLang, t } = useLang();
   const [policyOpen, setPolicyOpen] = useState(false);
   const [policyTab, setPolicyTab] = useState<PolicyTab>('terms');
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMode, setPaletteMode] = useState<'nav' | 'timeline' | 'xp'>('nav');
+  // โมดัลโหลดครั้งแรกตอนกดเปิด หลังจากนั้นคงไว้ในหน้า
+  // ปิดแล้วเปิดใหม่คูปองในตะกร้าและฟอร์มเดิมจึงไม่หาย
+  const [everOpened, setEverOpened] = useState({ auth: false, cart: false, policy: false, palette: false });
+  useEffect(() => {
+    setEverOpened(prev => {
+      const next = {
+        auth: prev.auth || authModalOpen,
+        cart: prev.cart || cartDrawerOpen,
+        policy: prev.policy || policyOpen,
+        palette: prev.palette || paletteOpen
+      };
+      return next.auth === prev.auth && next.cart === prev.cart && next.policy === prev.policy && next.palette === prev.palette
+        ? prev
+        : next;
+    });
+  }, [authModalOpen, cartDrawerOpen, policyOpen, paletteOpen]);
 
   const openPolicy = (tab: PolicyTab) => {
     setPolicyTab(tab);
@@ -94,9 +112,9 @@ function Shell() {
       </a>
       <TopBar />
 
-      <main id="main" className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-0">
-        {route === 'store' && <StorePage />}
+      <main id="main" className="flex-1 pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-0">
         <Suspense fallback={<PageLoading />}>
+          {route === 'store' && <StorePage />}
           {route === 'builder' && <ServerBuilderPage />}
           {route === 'studio' && <CardStudioPage />}
           {route === 'bot' && <BotAdminPage initialTab="guild" />}
@@ -110,7 +128,7 @@ function Shell() {
         </Suspense>
       </main>
 
-      <footer className="max-w-6xl w-full mx-auto px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 pt-6">
+      <footer className="max-w-6xl w-full mx-auto px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-8 pt-6">
         <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
           <span className="text-zinc-500">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
           <div className="flex items-center justify-center gap-x-5 gap-y-2 flex-wrap">
@@ -149,10 +167,16 @@ function Shell() {
         </div>
       </footer>
 
-      <CartDrawer />
-      <AuthModal />
-      <PolicyModal open={policyOpen} initialTab={policyTab} onClose={() => setPolicyOpen(false)} />
-      <CommandPalette open={paletteOpen} initialMode={paletteMode} onClose={() => setPaletteOpen(false)} onOpenPolicy={openPolicy} />
+      <Suspense fallback={null}>
+        {everOpened.cart && <CartDrawer />}
+        {everOpened.auth && <AuthModal />}
+        {everOpened.policy && (
+          <PolicyModal open={policyOpen} initialTab={policyTab} onClose={() => setPolicyOpen(false)} />
+        )}
+        {everOpened.palette && (
+          <CommandPalette open={paletteOpen} initialMode={paletteMode} onClose={() => setPaletteOpen(false)} onOpenPolicy={openPolicy} />
+        )}
+      </Suspense>
       <ToastViewport />
     </div>
   );

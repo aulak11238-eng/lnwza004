@@ -10,6 +10,8 @@
 //!   (ตัวเรียก HTTP จริงยังอยู่ฝั่ง Node `lib/aiRouter.js` ในเฟสนี้)
 //! - [`plan_window`]: ช่วงเวลาแพ็กสมาชิก ต่ออายุ/อัปเกรด/เข้าคิว/วันเหลือ
 //!   คิดเวลาเท่านั้น ไม่เปิดสิทธิ์และไม่ตัดสินเงินแทน `lib/plans.js`
+//! - [`commerce_shadow`]: เทียบพฤติกรรมกระเป๋า/ออเดอร์/คูปอง/สต็อก/แพ็ก
+//!   กับผลตัดสินฝั่ง Node อ่านอย่างเดียว ไม่ตัดเงิน ไม่เปิดสิทธิ์แทนระบบหลัก
 //!
 //! เวลาทุกจุดรับเป็น `now_ms` จากผู้เรียก เพื่อให้เทสต์ deterministic
 //! ดูแผนทั้งหมดที่ `docs/RUST-MIGRATION.md`
@@ -18,6 +20,7 @@ pub mod ai_quota;
 pub mod ai_router;
 pub mod auth;
 pub mod commerce_guard;
+pub mod commerce_shadow;
 pub mod ledger;
 pub mod plan_window;
 pub mod queue;

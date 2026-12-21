@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SavedCouponItem } from '../types';
 import {
+  computeAppliedCouponDiscount,
   countDeadCoupons,
+  createCouponRequestGuard,
   evaluateCouponForSubtotal,
   isCouponDead,
+  normalizeCouponCode,
   pickBestCouponForSubtotal
 } from './couponSmart';
 
@@ -53,4 +56,31 @@ test('pickBestCouponForSubtotal chooses highest usable discount and ignores dead
   const bestAt60 = pickBestCouponForSubtotal(coupons, 60);
   assert.equal(bestAt60?.coupon.code, 'SMALL10');
   assert.equal(bestAt60?.evaluation.savings, 6);
+});
+
+test('ส่วนลดตรงสูตรเซิร์ฟเวอร์ เหลือจ่ายอย่างน้อย 1 บาท', () => {
+  // คูปองลด 50 บาทกับยอด 40 บาท ลดได้จริง 39 บาท ไม่ใช่ 40
+  assert.equal(
+    computeAppliedCouponDiscount({ discountType: 'fixed', discountValue: 50, maxDiscount: 0, minSpend: 0 }, 40),
+    39
+  );
+  assert.equal(evaluateCouponForSubtotal(baseCoupon({ discountType: 'fixed', discountValue: 50, minSpend: 0 }), 40).savings, 39);
+  // ยอดยังไม่ถึงขั้นต่ำ ส่วนลดเป็นศูนย์ทันที
+  assert.equal(
+    computeAppliedCouponDiscount({ discountType: 'percent', discountValue: 10, maxDiscount: 0, minSpend: 100 }, 60),
+    0
+  );
+  assert.equal(normalizeCouponCode('  meovv10 '), 'MEOVV10');
+});
+
+test('ถอดคูปองแล้วคำตอบตรวจที่มาช้าต้องไม่ทำให้คูปองกลับมา', () => {
+  const guard = createCouponRequestGuard();
+  const slowToken = guard.begin();
+  guard.invalidate(); // ผู้ใช้กดถอดคูปองระหว่างรอคำตอบ
+  assert.equal(guard.isCurrent(slowToken), false);
+  // สลับไปโค้ดใหม่ คำตอบโค้ดเก่าต้องถูกทิ้ง โค้ดใหม่เท่านั้นที่ใช้ได้
+  const oldToken = guard.begin();
+  const newToken = guard.begin();
+  assert.equal(guard.isCurrent(oldToken), false);
+  assert.equal(guard.isCurrent(newToken), true);
 });

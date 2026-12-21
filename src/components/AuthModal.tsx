@@ -1,10 +1,9 @@
 import { X, AlertTriangle, ExternalLink, LogIn, Bot, Loader2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-export const BRAND_AVATAR_URL =
-  '/brand/meovv-avatar.svg';
-export const BRAND_COVER_URL =
-  '/banner/home-mascot.svg';
+import { BRAND_AVATAR_URL } from '../utils/brand';
+
+export { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 
 export function AuthModal() {
   const {

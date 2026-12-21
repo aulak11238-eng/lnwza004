@@ -2002,7 +2002,7 @@ function buildClient(withMembersIntent = true) {
 
         if (interaction.commandName === 'stock') {
             await storeV2Ready;
-            let payload = Stock.StockPanel(getGuildEmbedColor(interaction.guildId));
+            let payload = await Stock.StockPanel(getGuildEmbedColor(interaction.guildId));
             if (storeV2Api?.fixStockPanelPayload) {
                 payload = storeV2Api.fixStockPanelPayload(payload, { guildName: interaction.guild?.name || '' });
             }

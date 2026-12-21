@@ -1,5 +1,6 @@
 export async function uploadImageFile(
-  file: File
+  file: File,
+  purpose?: 'slip'
 ): Promise<{ ok: boolean; url?: string; error?: string }> {
   if (!file) return { ok: false, error: 'ไม่ได้เลือกไฟล์รูป' };
   if (file.size > 3 * 1024 * 1024) {
@@ -20,7 +21,7 @@ export async function uploadImageFile(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ dataUrl })
+      body: JSON.stringify(purpose ? { dataUrl, purpose } : { dataUrl })
     });
     const json = await res.json().catch(() => null);
     if (!res.ok || !json?.ok || !json?.url) {

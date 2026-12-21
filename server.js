@@ -54,6 +54,19 @@ import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
 import { SEO_SLUGS, renderSeoHtml, appendSeoEntriesToSitemapXml } from './lib/seoPages.js';
 import { cleanupOldUploads, restoreUploadCleanup } from './lib/uploadTrash.js';
+import {
+  canViewSlip,
+  migrateLegacySlips,
+  moveLegacySlipToPrivate,
+  parseSlipImageUrl,
+  privateSlipUrl,
+  resolvePrivateSlipPath,
+  savePrivateSlip,
+  signedPrivateSlipUrl,
+  slipMimeForFilename,
+  sniffStoredImageType,
+  verifySlipViewToken
+} from './lib/slipStorage.js';
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
 import { createCatCardStore } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
@@ -762,8 +775,69 @@ app.get('/api/health', (_req, res) => {
 const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
 // ถังพักรูปที่ล้างแล้ว อยู่นอก public จึงไม่ถูกเสิร์ฟ เลิกทำย้ายกลับได้จริง
 const UPLOADS_TRASH_DIR = path.join(BOT_DATA_DIR, 'upload-trash');
+// รูปสลิปอยู่นอก public เสมอ เสิร์ฟผ่าน /api/private/slips ที่ตรวจสิทธิ์ทุกครั้ง
+// (บอท Discord เขียนลงโฟลเดอร์เดียวกันนี้ ดู bot/XM_SYSTEM/DiscordStoreV2.js)
+const PRIVATE_SLIPS_DIR = process.env.MEOVV_PRIVATE_SLIPS_DIR
+  || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-slips');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(PRIVATE_SLIPS_DIR, { recursive: true });
+// กุญแจเซ็นลิงก์ดูสลิปอายุสั้นให้หน้าแอดมิน (<img> ส่ง Bearer ไม่ได้)
+// ไม่มี SESSION_SECRET ก็สุ่มใหม่ทุกครั้งที่บูต ลิงก์เก่าหมดอายุไปเอง
+const SLIP_VIEW_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
+
+// ย้ายสลิปเดิมที่เคยอยู่โฟลเดอร์สาธารณะเข้า private ตอนบูต ทำซ้ำได้ปลอดภัย
+// คัดลอก+ตรวจ hash ก่อนลบตัวสาธารณะ ไฟล์หาย/ย้ายไม่ได้ไม่แตะแถวออเดอร์
+try {
+  const slipRows = store.db.prepare(
+    "SELECT DISTINCT slip_image_url AS url FROM web_orders WHERE slip_image_url LIKE '/uploads/%'"
+  ).all();
+  const migrated = migrateLegacySlips({
+    publicDir: UPLOADS_DIR,
+    privateDir: PRIVATE_SLIPS_DIR,
+    referencedUrls: slipRows.map(r => r.url),
+    updateReference: (oldUrl, newUrl) => {
+      store.db.prepare('UPDATE web_orders SET slip_image_url = ? WHERE slip_image_url = ?').run(newUrl, oldUrl);
+    }
+  });
+  if (migrated.moved || migrated.orphansMoved || migrated.missing.length || migrated.failed.length) {
+    console.log(`[SlipStorage] ย้ายสลิปเดิมเข้า private ${migrated.moved} ไฟล์ (ไม่มีออเดอร์อ้าง ${migrated.orphansMoved}) หาย ${migrated.missing.length} ย้ายไม่ได้ ${migrated.failed.length}`);
+  }
+} catch (err) {
+  console.error(`[SlipStorage] ย้ายสลิปเดิมไม่สำเร็จ: ${err.message}`);
+}
+
+// เสิร์ฟรูปสลิปเฉพาะแอดมินสิทธิ์ orders / เจ้าของออเดอร์ / ผู้รับของขวัญ /
+// คนมีรหัสลับใบเสร็จ ตรวจสิทธิ์ทุกครั้ง แขกและคนอื่นเปิดไม่ได้แม้รู้ชื่อไฟล์
+app.get('/api/private/slips/:filename', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const filename = String(req.params.filename || '');
+  const actor = auth.getActorInfo(req);
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  let order = null;
+  try {
+    const row = store.db.prepare(
+      'SELECT ref FROM web_orders WHERE slip_image_url IN (?, ?) LIMIT 1'
+    ).get(privateSlipUrl(filename), `/uploads/${filename}`);
+    if (row?.ref) order = store.getOrderRaw(row.ref);
+  } catch { order = null; }
+  const gate = canViewSlip({
+    actor,
+    sessionUserId: session?.user?.id || '',
+    order,
+    receiptSecret: req.get('x-order-secret') || '',
+    signedLinkValid: verifySlipViewToken(filename, req.query?.t, SLIP_VIEW_SECRET)
+  });
+  if (!gate.ok) {
+    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'กรุณาเข้าสู่ระบบก่อนดูรูปสลิป' : 'ไม่มีสิทธิ์ดูรูปสลิปนี้' });
+  }
+  const fp = resolvePrivateSlipPath(PRIVATE_SLIPS_DIR, filename);
+  if (!fp) return res.status(404).json({ ok: false, error: 'ไม่พบรูปสลิปนี้' });
+  res.setHeader('Content-Type', slipMimeForFilename(filename));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  return res.sendFile(fp);
+});
 
 const BASE_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -1207,9 +1281,24 @@ app.post('/api/upload-image', aiLimiter, express.json({ limit: '5mb' }), (req, r
   if (!buf.length || buf.length > 3 * 1024 * 1024) {
     return res.status(400).json({ ok: false, error: 'ไฟล์รูปต้องมีขนาดไม่เกิน 3 MB' });
   }
-  const filename = `meovv_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  // ชนิดไฟล์จริงต้องตรงกับที่อ้างใน dataUrl กันไฟล์ปลอมนามสกุล
+  const sniffed = sniffStoredImageType(buf);
+  const claimedType = ext === 'jpg' ? 'jpeg' : ext;
+  if (!sniffed || sniffed !== claimedType) {
+    return res.status(400).json({ ok: false, error: 'ไฟล์ที่อัปโหลดไม่ใช่รูปภาพตามชนิดที่ระบุ' });
+  }
+  // รูปสลิปเก็บ private ทันที ไม่ผ่านโฟลเดอร์สาธารณะ
+  if (String(req.body?.purpose || '') === 'slip') {
+    try {
+      const saved = savePrivateSlip({ privateDir: PRIVATE_SLIPS_DIR, buffer: buf, declaredExt: ext });
+      return res.json({ ok: true, url: saved.url, sizeBytes: saved.sizeBytes });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: err.message });
+    }
+  }
+  const filename = `meovv_${Date.now()}_${crypto.randomBytes(16).toString('hex')}.${ext}`;
   const outPath = path.join(UPLOADS_DIR, filename);
-  fs.writeFileSync(outPath, buf);
+  fs.writeFileSync(outPath, buf, { flag: 'wx' });
   res.json({ ok: true, url: `/uploads/${filename}`, sizeBytes: buf.length });
 });
 
@@ -1266,13 +1355,15 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
       contact: body.contact,
       discordUserId: targetUserId,
       note: body.note,
-      couponCode: body.couponCode
+      couponCode: body.couponCode,
+      idempotencyKey: req.get('Idempotency-Key') || body.idempotencyKey || ''
     });
     const gs = store.getGuildSettings(guildId);
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
-    bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
-    res.status(201).json({
+    if (!order.duplicate) bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
+    res.status(order.duplicate ? 200 : 201).json({
       ok: true,
+      duplicate: Boolean(order.duplicate),
       order: {
         ref: order.ref,
         receiptSecret: order.receiptSecret,
@@ -1291,7 +1382,7 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
       payoutConfigured: Boolean(gs.walletPhone)
     });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400).json({ ok: false, error: err.message });
   }
 });
 
@@ -1893,10 +1984,14 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       body.serverVerifiedPrice = true;
     }
 
+    body.idempotencyKey = req.get('Idempotency-Key') || body.idempotencyKey || '';
     const order = store.createWebOrder(body);
-    bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
-    res.status(201).json({
+    if (!order.duplicate) {
+      bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
+    }
+    res.status(order.duplicate ? 200 : 201).json({
       ok: true,
+      duplicate: Boolean(order.duplicate),
       order: {
         ref: order.ref,
         receiptSecret: order.receiptSecret,
@@ -1920,7 +2015,7 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       walletPhone: walletPhoneForViewer(req, cfg.WalletPhone)
     });
   } catch (err) {
-    res.status(400).json({ ok: false, error: err.message });
+    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400).json({ ok: false, error: err.message });
   }
 });
 
@@ -2250,7 +2345,18 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
     if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
     const rawQr = String(req.body?.rawQr || '').trim();
-    const slipImageUrl = String(req.body?.slipImageUrl || '').trim();
+    // ผูกสลิปกับออเดอร์เมื่อไหร่ ไฟล์ต้องอยู่ private เสมอ: อัปโหลดแบบเดิมที่
+    // ค้างในโฟลเดอร์สาธารณะย้ายเข้าตอนนี้เลย ชื่อไฟล์ที่ไม่มีอยู่จริงไม่เก็บ
+    let slipImageUrl = '';
+    const parsedSlip = parseSlipImageUrl(req.body?.slipImageUrl);
+    if (parsedSlip?.kind === 'private' && resolvePrivateSlipPath(PRIVATE_SLIPS_DIR, parsedSlip.filename)) {
+      slipImageUrl = privateSlipUrl(parsedSlip.filename);
+    } else if (parsedSlip?.kind === 'legacy') {
+      const moved = moveLegacySlipToPrivate({
+        publicDir: UPLOADS_DIR, privateDir: PRIVATE_SLIPS_DIR, filename: parsedSlip.filename
+      });
+      if (moved.ok) slipImageUrl = moved.url;
+    }
     const manualFallback = Boolean(req.body?.manualFallback);
 
     const remaining = Math.max(0, Math.round((Number(check.order.price) - Number(check.order.paidAmount || 0)) * 100) / 100);
@@ -4382,6 +4488,8 @@ app.get('/api/admin/orders', auth.requirePermission('orders'), (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const orders = store.readWebOrders().map(o => ({
     ...o,
+    // ลิงก์รูปสลิปอายุสั้นเฉพาะแอดมินสิทธิ์ orders ที่เรียก endpoint นี้
+    slipImageUrl: signedPrivateSlipUrl(o.slipImageUrl, SLIP_VIEW_SECRET),
     receiptSecret: o.receiptSecret ? maskStockKey(o.receiptSecret) : '',
     receiptSecretMasked: true,
     deliveredItem: o.deliveredItem && !String(o.deliveredItem).includes(' ')

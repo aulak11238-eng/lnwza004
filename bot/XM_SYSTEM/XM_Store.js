@@ -16,6 +16,23 @@ const read = name => {
     }
 };
 function set(name, key, value) {
+    // ตั้งยอดกระเป๋าร้านหลักตรง ๆ ต้องเข้า SQLite พร้อมประวัติ ไม่เขียนไฟล์ทับยอดจริง
+    if (name === 'balance' && /^\d{15,22}$/.test(String(key || '').trim())) {
+        const target = value === undefined ? 0 : money(value);
+        if (target >= 0) {
+            const current = GetBalance(key);
+            const delta = Math.round((target - current) * 100);
+            if (delta !== 0) {
+                getWallet().applyDelta({
+                    userId: String(key).trim(),
+                    deltaSatang: delta,
+                    kind: 'bot_set_balance',
+                    note: 'ตั้งยอดกระเป๋าโดยตรงผ่าน XM_Store'
+                });
+            }
+            return;
+        }
+    }
     const data = read(name);
     if (value === undefined) delete data[key];
     else data[key] = value;
@@ -27,48 +44,69 @@ const money = n => {
     const v = Math.round(Number(n) * 100) / 100;
     return Number.isFinite(v) ? v : 0;
 };
-const GetBalance = id => money(read('balance')[String(id || '').trim()] || 0);
-function AddBalance(id, amount) {
+
+// กระเป๋าร้านหลักใช้แกนเดียวกับเว็บ (lib/walletLedger.cjs): ยอดอยู่ใน SQLite
+// ปรับยอดพร้อมประวัติในธุรกรรมเดียว balance.json เป็นแค่สำเนาอ่านอย่างเดียว
+// เดิมบอทแก้ balance.json ตรง ๆ ยอดจึงหลุดจากประวัติและชนกับฝั่งเว็บได้
+let walletLedger = null;
+function getWallet() {
+    if (walletLedger) return walletLedger;
+    const { DatabaseSync } = require('node:sqlite');
+    const { createWalletLedger } = require('../../lib/walletLedger.cjs');
+    const db = new DatabaseSync(path.join(DIR, 'meovv.db'));
+    walletLedger = createWalletLedger({ db, dataDir: DIR });
+    return walletLedger;
+}
+
+const GetBalance = id => money(getWallet().getBalance(String(id || '').trim()));
+function AddBalance(id, amount, meta = {}) {
     const cleanId = String(id || '').trim();
     const value = money(amount);
     if (!(value > 0)) throw new Error('จำนวนเงินไม่ถูกต้อง');
-    const next = money(GetBalance(cleanId) + value);
-    set('balance', cleanId, next);
-    return next;
+    const out = getWallet().applyDelta({
+        userId: cleanId,
+        deltaSatang: Math.round(value * 100),
+        kind: meta.kind || 'bot_credit',
+        ref: meta.ref || '',
+        note: meta.note || '',
+        idempotencyKey: meta.idempotencyKey || ''
+    });
+    return out.balance;
 }
-function DeductBalance(id, amount) {
+function DeductBalance(id, amount, meta = {}) {
     const cleanId = String(id || '').trim();
     const value = money(amount);
-    const current = GetBalance(cleanId);
-    if (!(value > 0) || current < value) return false;
-    set('balance', cleanId, money(current - value));
-    return true;
+    if (!(value > 0)) return false;
+    try {
+        getWallet().applyDelta({
+            userId: cleanId,
+            deltaSatang: -Math.round(value * 100),
+            kind: meta.kind || 'bot_debit',
+            ref: meta.ref || '',
+            note: meta.note || '',
+            idempotencyKey: meta.idempotencyKey || ''
+        });
+        return true;
+    } catch (err) {
+        if (err.code === 'INSUFFICIENT_BALANCE') return false;
+        throw err;
+    }
 }
 
+// ประวัติตามหลัง Add/Deduct: แถวประวัติเขียนพร้อมยอดไปแล้ว ฟังก์ชันนี้เติม
+// kind/ref/note ลงแถวเดิมเมื่อยอดตรงกัน ไม่เขียนซ้ำสองแถว
 function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, ref = '', note = '' }) {
     const cleanId = String(userId || '').trim();
     if (!/^\d{15,22}$/.test(cleanId)) return false;
-    const dbPath = path.join(DIR, 'meovv.db');
-    if (!fs.existsSync(dbPath)) return false;
     try {
-        const { DatabaseSync } = require('node:sqlite');
-        const db = new DatabaseSync(dbPath);
-        try {
-            db.prepare(`
-                INSERT INTO wallet_transactions (discord_user_id, kind, amount, balance_after, ref, note, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            `).run(
-                cleanId,
-                String(kind || 'topup').slice(0, 24),
-                money(amount),
-                money(balanceAfter),
-                String(ref || '').slice(0, 80),
-                String(note || '').slice(0, 200),
-                new Date().toISOString()
-            );
-        } finally {
-            db.close();
-        }
+        getWallet().recordTransaction({
+            userId: cleanId,
+            kind,
+            amountSatang: Math.round(money(amount) * 100),
+            balanceAfterSatang: Math.round(money(balanceAfter) * 100),
+            ref,
+            note
+        });
         return true;
     } catch {
         return false;

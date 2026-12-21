@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, ExternalLink, Terminal, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 
 type CmdKey = '/meovv' | '/stock' | '/role_shop' | '/setup_shop' | '/ticket';
 

@@ -33,7 +33,7 @@ import {
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL } from '../utils/brand';
 
 /* ------------------------------------------------------------------ types */
 

@@ -112,30 +112,12 @@ function safeOrderRef(raw: string): string {
     .slice(0, 32);
 }
 
-const CLOUD_BINDING_KEY = 'meovv_cloud_bound_discord_id';
-
-export function getCloudBoundDiscordId(): string {
-  try {
-    return localStorage.getItem(CLOUD_BINDING_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
-export function bindCloudSessionToDiscord(discordId: string): void {
-  const clean = String(discordId || '').replace(/[^0-9]/g, '');
-  try {
-    if (clean) localStorage.setItem(CLOUD_BINDING_KEY, clean);
-    else localStorage.removeItem(CLOUD_BINDING_KEY);
-  } catch {}
-}
-
-export function isCloudSessionMatchingDiscord(discordId?: string | null): boolean {
-  const bound = getCloudBoundDiscordId();
-  const active = String(discordId || '').replace(/[^0-9]/g, '');
-  if (!bound || !active) return false;
-  return bound === active;
-}
+export {
+  bindCloudSessionToDiscord,
+  getCloudBoundDiscordId,
+  isCloudSessionMatchingDiscord
+} from '../utils/cloudBinding';
+import { bindCloudSessionToDiscord } from '../utils/cloudBinding';
 
 export function subscribeCloudAuth(
   cb: (state: { ready: boolean; user: User | null }) => void

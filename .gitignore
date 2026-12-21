@@ -23,6 +23,7 @@ id_ed25519*
 *.sqlite3
 *.sqlite-wal
 *.sqlite-shm
+bot/XM_DATA/private-slips/
 bot/XM_DATA/meovv.db*
 bot/XM_DATA/stock.json
 bot/XM_DATA/web_orders.json

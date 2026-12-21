@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AppRoute, AuthStatus, CartItem, SavedCouponItem, StockProduct, ToastItem, WalletTransaction } from '../types';
-import { getCloudBoundDiscordId, signOutGoogleCloud } from '../lib/firebase';
+import { getCloudBoundDiscordId } from '../utils/cloudBinding';
 import { clearRecentOrderRefs } from '../utils/recentOrders';
 import { isSingleUnitProduct, maxQtyForProduct } from '../utils/cartRules';
 
@@ -299,6 +299,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       localStorage.removeItem(LAST_DISCORD_UID_KEY);
     } catch {}
     try {
+      // โหลด Firebase เฉพาะตอนออกจากระบบ/สลับบัญชี ไม่แบกไว้ตั้งแต่เปิดเว็บ
+      const { signOutGoogleCloud } = await import('../lib/firebase');
       await signOutGoogleCloud();
     } catch {}
   }, []);

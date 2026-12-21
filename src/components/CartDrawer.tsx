@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Plus, Minus, Trash2, Tag, ArrowRight, Store, TicketPercent, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { resolveProductImage } from '../utils/productMedia';
-import { evaluateCouponForSubtotal, pickBestCouponForSubtotal } from '../utils/couponSmart';
+import {
+  computeAppliedCouponDiscount,
+  createCouponRequestGuard,
+  evaluateCouponForSubtotal,
+  normalizeCouponCode,
+  pickBestCouponForSubtotal
+} from '../utils/couponSmart';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
 import { isSingleUnitProduct } from '../utils/cartRules';
@@ -36,8 +42,12 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
     minSpend: number;
   } | null>(null);
   const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const couponGuardRef = useRef(createCouponRequestGuard());
 
   const removeCoupon = () => {
+    // คำตอบตรวจคูปองที่ยังค้างอยู่ต้องไม่ทำให้คูปองที่ถอดแล้วกลับมา
+    couponGuardRef.current.invalidate();
+    setValidatingCoupon(false);
     setAppliedCoupon(null);
     setCouponInput('');
   };
@@ -45,6 +55,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
   // ล้างตะกร้า/ลบของจนหมด คูปองต้องหายไปด้วย เพิ่มสินค้าใหม่คูปองเก่าต้องไม่กลับมาเอง
   useEffect(() => {
     if (cart.length === 0 && (appliedCoupon || couponInput)) {
+      couponGuardRef.current.invalidate();
       setAppliedCoupon(null);
       setCouponInput('');
     }
@@ -57,24 +68,15 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const bundleSummary = computeBundleSummary(expandedPrices);
   // คำนวณส่วนลดจากยอดปัจจุบันเสมอ สูตรเดียวกับเซิร์ฟเวอร์ (เพดานลด + เหลือจ่ายอย่างน้อย ฿1)
   const couponUsable = Boolean(appliedCoupon && subtotal >= appliedCoupon.minSpend && subtotal > 0);
-  const couponDiscount = (() => {
-    if (!appliedCoupon || !couponUsable) return 0;
-    let raw = appliedCoupon.discountType === 'fixed'
-      ? appliedCoupon.discountValue
-      : (subtotal * appliedCoupon.discountValue) / 100;
-    if (appliedCoupon.discountType === 'percent' && appliedCoupon.maxDiscount > 0) {
-      raw = Math.min(raw, appliedCoupon.maxDiscount);
-    }
-    const maxAllowed = subtotal > 1 ? Math.round((subtotal - 1) * 100) / 100 : subtotal;
-    return Math.max(0, Math.min(maxAllowed, Math.round(raw * 100) / 100));
-  })();
+  const couponDiscount = computeAppliedCouponDiscount(appliedCoupon, subtotal);
   const autoBundleDiscount = !appliedCoupon && bundleSummary.discountAmount > 0 ? bundleSummary.discountAmount : 0;
   const discount = appliedCoupon ? couponDiscount : autoBundleDiscount;
   const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
   const applyCoupon = async (overrideCode?: string) => {
-    const code = (overrideCode ?? couponInput).trim().toUpperCase();
+    const code = normalizeCouponCode(overrideCode ?? couponInput);
     if (!code) return;
+    const token = couponGuardRef.current.begin();
     setCouponInput(code);
     setValidatingCoupon(true);
     try {
@@ -84,6 +86,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
         body: JSON.stringify({ code, price: subtotal })
       });
       const data = await res.json();
+      if (!couponGuardRef.current.isCurrent(token)) return;
       if (!res.ok || !data.ok) {
         setAppliedCoupon(null);
         showToast(data?.error || 'คูปองไม่ถูกต้องหรือใช้ไม่ได้', 'warn');
@@ -98,9 +101,9 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
         showToast(`ใช้คูปอง ${data.code || code} ลด ฿${data.discountAmount}`, 'success');
       }
     } catch {
-      showToast('ตรวจคูปองไม่สำเร็จ', 'error');
+      if (couponGuardRef.current.isCurrent(token)) showToast('ตรวจคูปองไม่สำเร็จ', 'error');
     } finally {
-      setValidatingCoupon(false);
+      if (couponGuardRef.current.isCurrent(token)) setValidatingCoupon(false);
     }
   };
 

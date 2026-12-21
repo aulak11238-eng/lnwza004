@@ -59,6 +59,11 @@ import {
   type RoleShopItemLike
 } from '../utils/adminAccess';
 import { mergeBulkStockText } from '../utils/bulkStock';
+import {
+  pickRoleShopPanelChannel,
+  suggestRoleShopItems,
+  validateRoleShopDraft
+} from '../utils/roleShopSetup';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
@@ -710,16 +715,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       showToast('ยศแจกสมาชิกใหม่มีสิทธิ์ระดับผู้ดูแล ห้ามแจกอัตโนมัติ กรุณาเลือกยศสมาชิกธรรมดา', 'error');
       return;
     }
-    const badShopItem = settings.roleShopItems.find(
-      item => !item.roleId || isDangerousGuildRole(resources.roles, item.roleId)
-    );
-    if (badShopItem) {
-      showToast(
-        !badShopItem.roleId
-          ? 'รายการยศที่ขายยังไม่ได้เลือกยศ กรุณาเลือกยศก่อนบันทึก'
-          : 'ห้ามขายยศที่มีสิทธิ์ระดับผู้ดูแล กรุณาเปลี่ยนเป็นยศ VIP/สมาชิกธรรมดา',
-        'error'
-      );
+    const roleShopIssues = validateRoleShopDraft(settings.roleShopItems, resources.roles);
+    if (roleShopIssues.length > 0) {
+      showToast(roleShopIssues[0], 'error');
       return;
     }
     const badReward = (settings.leveling?.roleRewards || []).find(rw =>
@@ -946,6 +944,36 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       description: 'รับยศประจำเซิร์ฟเวอร์ทันทีหลังยืนยันยอด'
     };
     setSettings(prev => ({ ...prev, roleShopItems: [...prev.roleShopItems, item] }));
+  };
+
+  // ปุ่มเดียวร่างยศที่ขายจากยศปลอดภัยในเซิร์ฟ + เลือกห้องร้านให้ถ้าชื่อห้องชัด
+  // เป็นแค่ร่าง เจ้าของตรวจราคาแล้วกดบันทึกเอง ไม่ขายแทนโดยไม่เห็นราคา
+  const handleAutoRoleShopSetup = () => {
+    if (!selectedGuildId) {
+      showToast('เลือกเซิร์ฟเวอร์ก่อนตั้งยศขาย', 'warn');
+      return;
+    }
+    if (resources.roles.length === 0) {
+      showToast('ยังอ่านรายชื่อยศของเซิร์ฟนี้ไม่ได้ เช็กว่าบอทอยู่ในเซิร์ฟแล้วลองใหม่', 'warn');
+      return;
+    }
+    const suggested = suggestRoleShopItems(resources.roles, settings.roleShopItems);
+    if (suggested.length === 0) {
+      showToast(
+        settings.roleShopItems.length > 0
+          ? 'ยศปลอดภัยที่ขายได้อยู่ในรายการครบแล้ว ปรับราคาแล้วกดบันทึกได้เลย'
+          : 'ไม่พบยศสมาชิกธรรมดาที่ขายได้ สร้างยศ VIP ใน Discord ก่อน หรือกดเพิ่มยศที่ขายเอง',
+        'warn'
+      );
+      return;
+    }
+    setSettings(prev => ({ ...prev, roleShopItems: [...prev.roleShopItems, ...suggested] }));
+    const panelChannel = rolePanelChannelId || pickRoleShopPanelChannel(resources.textChannels);
+    if (panelChannel && panelChannel !== rolePanelChannelId) setRolePanelChannelId(panelChannel);
+    showToast(
+      `ร่างยศที่ขายให้ ${suggested.length} รายการแล้ว ตรวจราคาแล้วกดบันทึกการตั้งค่าเซิร์ฟนี้${panelChannel ? ' จากนั้นส่งแผงขายยศได้เลย' : ' ส่วนห้องส่งแผงเลือกเองด้านล่าง'}`,
+      'success'
+    );
   };
 
   const handleCreateGuildCoupon = async () => {
@@ -2986,22 +3014,44 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
 
                 <div className="pt-4 border-t border-white/[0.08] space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-bold text-white">รายการยศที่เปิดขาย</h3>
-                    <button
-                      type="button"
-                      onClick={addRoleShopItem}
-                      className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>เพิ่มยศที่ขาย</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAutoRoleShopSetup}
+                        className="btn-glow-white px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Zap className="w-3 h-3" />
+                        <span>ตั้งยศขายให้เลย</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={addRoleShopItem}
+                        className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>เพิ่มยศที่ขาย</span>
+                      </button>
+                    </div>
                   </div>
+                  <p className="text-[11px] leading-5 text-zinc-400">
+                    กดตั้งยศขายให้เลย ระบบร่างรายการจากยศสมาชิกธรรมดาในเซิร์ฟนี้ให้เอง
+                    ไม่แตะยศทีมงานหรือยศสิทธิ์ผู้ดูแล ตรวจราคาแล้วกดบันทึกการตั้งค่าเซิร์ฟนี้
+                    จากนั้นส่งแผงขายยศเข้าห้องได้เลย
+                  </p>
+                  {validateRoleShopDraft(settings.roleShopItems, resources.roles).length > 0 && (
+                    <div className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-3 py-2 text-[11px] leading-5 text-amber-200">
+                      {validateRoleShopDraft(settings.roleShopItems, resources.roles).map(issue => (
+                        <p key={issue}>{issue}</p>
+                      ))}
+                    </div>
+                  )}
 
                   {settings.roleShopItems.length === 0 && (
                     <AdminEmptyState
                       title="ยังไม่มียศที่เปิดขาย"
-                      description="กดปุ่มเพิ่มยศที่ขาย แล้วเลือกยศสมาชิกธรรมดา ตั้งราคา และกดบันทึกการตั้งค่าเซิร์ฟนี้"
+                      description="กดตั้งยศขายให้เลยเพื่อร่างรายการจากยศในเซิร์ฟนี้ หรือกดเพิ่มยศที่ขายแล้วเลือกเอง จากนั้นตรวจราคาและกดบันทึกการตั้งค่าเซิร์ฟนี้"
                     />
                   )}
                   {settings.roleShopItems.map((item, idx) => (

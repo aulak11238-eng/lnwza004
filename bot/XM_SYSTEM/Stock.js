@@ -1,39 +1,44 @@
-const fs = require('fs');
+// /stock ร้านหลัก — ใช้สต็อก/ออเดอร์แหล่งเดียวกับเว็บ (lib/store.js, SQLite เดียวกัน)
+// เดิมไฟล์นี้อ่าน-ตัดคีย์จาก stock.json เอง คนละแหล่งกับเว็บ ขายแล้วเว็บไม่รู้
+// รอบซิงก์ถัดไปคีย์ที่ขายไปแล้วกลับมาโผล่ ขายซ้ำได้ ตอนนี้ซื้อผ่านออเดอร์จริง:
+// สร้างออเดอร์ (จองสต็อก) -> หักกระเป๋า -> ส่งของ เงินไม่พอ = ยกเลิกคืนการจอง
 const path = require('path');
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } = require('discord.js');
 const config = require('../config.json');
-const store = require('./XM_Store');
 const { send } = require('./Shop');
 
-const STOCK_FILE = path.join(__dirname, '../XM_DATA/stock.json');
+const ROOT_DIR = path.join(__dirname, '..', '..');
+const BOT_DIR = path.join(__dirname, '..');
 const buying = new Set();
 
-function readStock() {
-    try {
-        if (fs.existsSync(STOCK_FILE)) {
-            const parsed = JSON.parse(fs.readFileSync(STOCK_FILE, 'utf8'));
-            if (Array.isArray(parsed)) return parsed;
-        }
-    } catch {}
-    return [];
-}
+let storePromise = null;
+let storeOverride = null;
 
-function writeStock(list) {
-    fs.writeFileSync(STOCK_FILE + '.tmp', JSON.stringify(list, null, 2));
-    fs.renameSync(STOCK_FILE + '.tmp', STOCK_FILE);
+function loadStore() {
+    if (storeOverride) return Promise.resolve(storeOverride);
+    if (!storePromise) {
+        storePromise = import('../../lib/store.js')
+            .then(lib => lib.createStoreManager(ROOT_DIR, BOT_DIR))
+            .catch(err => {
+                storePromise = null;
+                throw err;
+            });
+    }
+    return storePromise;
 }
 
 function stockStatusBadge(p) {
     if (p.unlimited) return '🟢 พร้อมบริการ';
-    const count = Array.isArray(p.items) ? p.items.length : 0;
+    const count = Math.max(0, Number(p.availableCount) || 0);
     if (count <= 0) return '🔴 หมดชั่วคราว';
     if (count <= 3) return `🟡 ใกล้หมด (${count})`;
     return `🟢 พร้อมส่ง (${count})`;
 }
 
-function StockPanel(customColor) {
-    const items = readStock();
-    const available = items.filter(p => p.unlimited || (Array.isArray(p.items) && p.items.length > 0)).length;
+async function StockPanel(customColor) {
+    const store = await loadStore();
+    const items = store.listPublicStock();
+    const available = items.filter(p => p.unlimited || Number(p.availableCount) > 0).length;
     const embed = new EmbedBuilder()
         .setColor(/^#[0-9a-fA-F]{6}$/.test(String(customColor || '')) ? customColor : (config.Color || '#e12d84'))
         .setAuthor({ name: 'meovv STORE · AUTOMATIC DELIVERY' })
@@ -64,10 +69,11 @@ function StockPanel(customColor) {
 async function Handle(interaction) {
     const id = interaction.customId || '';
     if (interaction.isStringSelectMenu() && id === 'xm_stock_pick') {
-        const prod = readStock().find(x => x.id === interaction.values[0]);
+        const store = await loadStore();
+        const prod = store.listPublicStock().find(x => x.id === interaction.values[0]);
         if (!prod) return interaction.reply({ content: '❌ ไม่พบสินค้านี้แล้ว', flags: MessageFlags.Ephemeral });
         const badge = stockStatusBadge(prod);
-        const outOfStock = !prod.unlimited && (!Array.isArray(prod.items) || prod.items.length === 0);
+        const outOfStock = !prod.unlimited && Number(prod.availableCount) <= 0;
         const fields = [
             { name: 'ราคา', value: `\`฿${Number(prod.price || 0).toLocaleString('th-TH')}\``, inline: true },
             { name: 'สถานะสต็อก', value: badge, inline: true }
@@ -97,39 +103,52 @@ async function Handle(interaction) {
         if (buying.has(userId)) return interaction.editReply('⏳ กำลังทำรายการอยู่ กรุณารอสักครู่');
         buying.add(userId);
         try {
-            const list = readStock();
-            const prod = list.find(x => x.id === prodId);
+            const store = await loadStore();
+            const prod = store.listPublicStock().find(x => x.id === prodId);
             if (!prod) return await interaction.editReply('❌ ไม่พบสินค้านี้แล้ว');
-            if (!prod.unlimited && (!Array.isArray(prod.items) || prod.items.length === 0)) {
+            if (!prod.unlimited && Number(prod.availableCount) <= 0) {
                 return await interaction.editReply('❌ สินค้านี้หมดสต็อกชั่วคราว');
             }
-            const bal = store.GetBalance(userId);
-            if (!store.DeductBalance(userId, prod.price)) {
-                return await interaction.editReply(`❌ ยอดเงินไม่พอ (ราคา ${prod.price} บาท / คงเหลือ ${bal.toFixed(2)} บาท)`);
+
+            // ออเดอร์จริงแหล่งเดียวกับเว็บ: สร้างแล้วจองสต็อกทันที
+            // ราคาตัดสินฝั่งร้าน (รวม flash sale) ไม่ใช้ราคาจากปุ่ม/ไฟล์เก่า
+            let order;
+            try {
+                order = store.createWebOrder({
+                    source: 'stock',
+                    productId: prod.id,
+                    contact: interaction.user.username || userId,
+                    discordUserId: userId,
+                    verifiedDiscord: true,
+                    note: 'ซื้อผ่านปุ่ม /stock ใน Discord'
+                });
+            } catch (err) {
+                return await interaction.editReply(`❌ ${err.message}`);
             }
 
-            let delivered = 'เปิดสิทธิ์ / รับบริการเรียบร้อย (ติดต่อทีมงานหากต้องการเพิ่มเติม)';
-            if (!prod.unlimited) {
-                delivered = prod.items.shift();
-                writeStock(list);
-            } else if (prod.roleId && interaction.member?.roles) {
-                await interaction.member.roles.add(prod.roleId).catch(() => null);
-                delivered = `มอบยศ <@&${prod.roleId}> ให้บัญชีของคุณเรียบร้อย`;
+            let paidOrder;
+            try {
+                paidOrder = Number(order.price) > 0
+                    ? store.payOrderWithWallet(order.ref, userId).order
+                    : store.fulfillWebOrder(order.ref, 'delivered');
+            } catch (err) {
+                // จ่ายไม่สำเร็จ (ยอดไม่พอ ฯลฯ) ยกเลิกออเดอร์ คืนสต็อกที่จองไว้ทันที
+                try { store.fulfillWebOrder(order.ref, 'cancelled'); } catch {}
+                const bal = store.getUserBalance(userId);
+                return await interaction.editReply(
+                    `❌ ${err.message} (ราคา ${Number(order.price).toLocaleString('th-TH')} บาท / คงเหลือ ${bal.toFixed(2)} บาท)`
+                );
             }
 
-            const ref = 'STK-' + Date.now().toString(36).toUpperCase();
-            store.set('orders_success', ref, {
-                ref,
-                userId,
-                username: interaction.user.username,
-                name: prod.title,
-                price: prod.price,
-                status: 'success',
-                createdAt: Date.now()
-            });
+            if (paidOrder.roleId && interaction.member?.roles) {
+                await interaction.member.roles.add(paidOrder.roleId).catch(() => null);
+            }
+            const delivered = paidOrder.deliveredItem || 'เปิดสิทธิ์ / รับบริการเรียบร้อย (ติดต่อทีมงานหากต้องการเพิ่มเติม)';
+            const remaining = store.listPublicStock().find(x => x.id === prod.id);
+            const balance = store.getUserBalance(userId);
 
-            await interaction.editReply(`✅ สั่งซื้อ **${prod.title}** สำเร็จ!\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${store.GetBalance(userId).toFixed(2)} บาท)`);
-            await interaction.user.send(`🎁 **${prod.title}** (Ref: ${ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
+            await interaction.editReply(`✅ สั่งซื้อ **${prod.title}** สำเร็จ! (ออเดอร์ ${paidOrder.ref})\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${balance.toFixed(2)} บาท)`);
+            await interaction.user.send(`🎁 **${prod.title}** (Ref: ${paidOrder.ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
             await send(interaction.client, config.Channel_Order_Admin, {
                 embeds: [new EmbedBuilder()
                     .setColor(0x22c55e)
@@ -137,11 +156,11 @@ async function Handle(interaction) {
                     .setTitle('🛒 ขายสินค้าสต็อกสำเร็จ')
                     .addFields(
                         { name: 'ลูกค้า', value: `<@${userId}>`, inline: true },
-                        { name: 'ราคา', value: `\`฿${Number(prod.price || 0).toLocaleString('th-TH')}\``, inline: true },
-                        { name: 'อ้างอิง', value: `\`${ref}\``, inline: true },
+                        { name: 'ราคา', value: `\`฿${Number(paidOrder.price || 0).toLocaleString('th-TH')}\``, inline: true },
+                        { name: 'อ้างอิง', value: `\`${paidOrder.ref}\``, inline: true },
                         { name: 'สินค้า', value: `**${prod.title}**`, inline: false }
                     )
-                    .setFooter({ text: `คงเหลือในสต็อก: ${prod.unlimited ? 'ไม่จำกัด' : `${Array.isArray(prod.items) ? prod.items.length : 0} ชิ้น`}` })
+                    .setFooter({ text: `คงเหลือในสต็อก: ${prod.unlimited ? 'ไม่จำกัด' : `${Math.max(0, Number(remaining?.availableCount) || 0)} ชิ้น`}` })
                     .setTimestamp()]
             });
         } finally {
@@ -150,4 +169,9 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { StockPanel, Handle };
+module.exports = {
+    StockPanel,
+    Handle,
+    // เทสต์จำลองในเครื่องฉีด store ชั่วคราวเข้ามาแทน ไม่แตะข้อมูลจริง
+    __setStoreForTest(store) { storeOverride = store || null; }
+};

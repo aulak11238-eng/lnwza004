@@ -96,6 +96,7 @@ env ทั้งหมด:
 | GET | `/v1/accounts/{id}/balance` | ยอดคงเหลือหน่วยสตางค์ |
 | POST | `/v1/ledger/transactions` | ลงธุรกรรม double-entry ต้องมี `idempotency_key` และ `postings[]` (`account_id`, `side` debit/credit, `amount_satang`) |
 | POST | `/v1/shadow/compare` | **เฉพาะผู้มี auth** เทียบยอดระบบเดิมกับ ledger รายงานส่วนต่าง ไม่แตะเงินจริง |
+| POST | `/v1/shadow/commerce` | **เฉพาะผู้มี auth** เทียบพฤติกรรมกระเป๋า/ออเดอร์/คูปอง/สต็อก/แพ็กกับผลตัดสินฝั่ง Node สูงสุด 200 เคส ไม่เขียนสถานะ ผลมี `decidesMoney: false` เสมอ ตัวเชื่อมฝั่ง Node คือ `lib/rustShadow.js` ปิดเป็นค่าเริ่มต้น |
 | GET | `/v1/shadow/runs/{run_id}` | **เฉพาะผู้มี auth** อ่านรายงานเทียบยอดรอบที่บันทึกไว้ |
 | POST | `/v1/ai/route` `{now_ms, purpose}` | รายชื่อเจ้า AI ที่ลองได้ตอนนี้ (purpose เรื่องเงิน/สลิปโดน 403) |
 | POST | `/v1/ai/providers/{name}/success` | ปิดวงจรเจ้าที่กลับมาใช้ได้ |

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   X,
   QrCode,
@@ -20,7 +20,31 @@ import { saveRecentOrderRef } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
-import { auth as firebaseAuth, isCloudSessionMatchingDiscord, syncSavedOrderToCloud } from '../lib/firebase';
+import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
+import { createCouponRequestGuard, normalizeCouponCode } from '../utils/couponSmart';
+
+// ซิงก์ใบเสร็จขึ้นคลาวด์เฉพาะคนที่เชื่อมคลาวด์ไว้ โหลด Firebase ตอนนั้นเท่านั้น
+function syncOrderToCloudIfBound(
+  order: { ref: string; title?: string; category?: string; price?: number; status?: string; receiptSecret?: string },
+  discordId: string
+) {
+  if (!order.receiptSecret || !isCloudSessionMatchingDiscord(discordId)) return;
+  void import('../lib/firebase')
+    .then(async cloud => {
+      const fbUser = cloud.auth.currentUser;
+      if (!fbUser?.uid || !fbUser.emailVerified) return;
+      await cloud.syncSavedOrderToCloud(fbUser.uid, {
+        orderRef: order.ref,
+        title: order.title || 'คำสั่งซื้อ',
+        category: (order.category || 'stock') as 'vip' | 'digital' | 'service' | 'decos' | 'stock',
+        price: Number(order.price || 0),
+        status: (order.status || 'pending_payment') as 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled',
+        receiptSecret: order.receiptSecret || '',
+        discordUserId: discordId
+      });
+    })
+    .catch(() => {});
+}
 
 interface CheckoutModalProps {
   open: boolean;
@@ -92,6 +116,9 @@ export function CheckoutModal({
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
   const [checkingCoupon, setCheckingCoupon] = useState(false);
+  const couponGuardRef = useRef(createCouponRequestGuard());
+  // คีย์กันสร้างออเดอร์ซ้ำต่อการกดสั่งซื้อหนึ่งครั้ง เน็ตหลุดกดใหม่ใช้คีย์เดิม เซิร์ฟเวอร์คืนใบเดิมแทนสร้างซ้ำ
+  const orderKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [loyalty, setLoyalty] = useState<LoyaltyProfile | null>(null);
 
   const [order, setOrder] = useState<WebOrder | null>(null);
@@ -127,7 +154,10 @@ export function CheckoutModal({
   const usingBundlePreview = !appliedCoupon && bundleDiscountPreview > 0 && bundleDiscountPreview >= loyaltyDiscountPreview;
   const autoDiscountPreview = usingBundlePreview ? bundleDiscountPreview : loyaltyDiscountPreview;
   const discountPreview = appliedCoupon
-    ? Math.min(subtotalPreview, appliedCoupon.discountAmount)
+    ? Math.min(
+        subtotalPreview > 1 ? Math.round((subtotalPreview - 1) * 100) / 100 : subtotalPreview,
+        Math.max(0, appliedCoupon.discountAmount)
+      )
     : autoDiscountPreview;
   const netPreview = Math.max(0, Math.round((subtotalPreview - discountPreview) * 100) / 100);
 
@@ -185,9 +215,10 @@ export function CheckoutModal({
       setServiceInviteUrl(draft.serviceInviteUrl || '');
       setServiceThemeColor(draft.serviceThemeColor || '');
       setContact(draft.contact || (auth?.user?.username ? `@${auth.user.username}` : ''));
-      const cleanCoupon = String(couponCode || '').trim().toUpperCase();
+      const cleanCoupon = normalizeCouponCode(couponCode || '');
       setCouponInput(cleanCoupon);
       setAppliedCoupon(null);
+      const initialCouponToken = couponGuardRef.current.begin();
       if (cleanCoupon && subtotalPreview > 0) {
         fetch('/api/store/coupons/validate', {
           method: 'POST',
@@ -196,6 +227,7 @@ export function CheckoutModal({
         })
           .then(r => r.json())
           .then(d => {
+            if (!couponGuardRef.current.isCurrent(initialCouponToken)) return;
             if (d?.ok) {
               setAppliedCoupon({ code: d.code || cleanCoupon, discountAmount: Number(d.discountAmount || 0) });
             }
@@ -250,18 +282,7 @@ export function CheckoutModal({
           if (nextOrder.deliveredItem) setDeliveredMsg(nextOrder.deliveredItem);
           if (prevStatus && prevStatus !== nextOrder.status && (nextOrder.status === 'delivered' || nextOrder.status === 'paid')) {
             showToast(`ออเดอร์ ${nextOrder.ref} อัปเดตสถานะเป็นสำเร็จแล้ว!`, 'success');
-            const fbUser = firebaseAuth.currentUser;
-            if (fbUser?.uid && fbUser.emailVerified && isCloudSessionMatchingDiscord(auth?.user?.id) && nextOrder.receiptSecret) {
-              void syncSavedOrderToCloud(fbUser.uid, {
-                orderRef: nextOrder.ref,
-                title: nextOrder.title || 'คำสั่งซื้อ',
-                category: (nextOrder.category || 'stock') as 'vip' | 'digital' | 'service' | 'decos' | 'stock',
-                price: Number(nextOrder.price || 0),
-                status: nextOrder.status as 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled',
-                receiptSecret: nextOrder.receiptSecret,
-                discordUserId: nextOrder.discordUserId || auth?.user?.id || ''
-              }).catch(() => {});
-            }
+            syncOrderToCloudIfBound(nextOrder, nextOrder.discordUserId || auth?.user?.id || '');
           }
           return prev ? { ...prev, ...nextOrder } : nextOrder;
         });
@@ -277,7 +298,8 @@ export function CheckoutModal({
   if (!open) return null;
 
   const applyCouponCode = async (overrideCode?: string) => {
-    const code = (overrideCode ?? couponInput).trim().toUpperCase();
+    const code = normalizeCouponCode(overrideCode ?? couponInput);
+    const token = couponGuardRef.current.begin();
     if (!code) {
       setAppliedCoupon(null);
       return;
@@ -291,6 +313,7 @@ export function CheckoutModal({
         body: JSON.stringify({ code, price: subtotalPreview, guildId: guildShopId || '' })
       });
       const data = await res.json();
+      if (!couponGuardRef.current.isCurrent(token)) return;
       if (!res.ok || !data.ok) {
         setAppliedCoupon(null);
         showToast(data?.error || 'โค้ดส่วนลดไม่ถูกต้องหรือหมดอายุ', 'warn');
@@ -299,9 +322,11 @@ export function CheckoutModal({
         showToast(`ใช้โค้ด ${data.code || code} ลด ฿${data.discountAmount}`, 'success');
       }
     } catch {
-      showToast('ตรวจสอบโค้ดส่วนลดไม่สำเร็จ', 'error');
+      if (couponGuardRef.current.isCurrent(token)) {
+        showToast('ตรวจสอบโค้ดส่วนลดไม่สำเร็จ', 'error');
+      }
     } finally {
-      setCheckingCoupon(false);
+      if (couponGuardRef.current.isCurrent(token)) setCheckingCoupon(false);
     }
   };
 
@@ -333,6 +358,12 @@ export function CheckoutModal({
       .join(' | ');
 
     setCreating(true);
+    const orderFingerprint = JSON.stringify([guildShopId || '', items.map(i => [i.productId, i.qty]), appliedCoupon?.code || '', contact.trim()]);
+    if (!orderKeyRef.current || orderKeyRef.current.fingerprint !== orderFingerprint) {
+      const rand = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+      orderKeyRef.current = { fingerprint: orderFingerprint, key: `web-${rand}` };
+    }
+    const idempotencyKey = orderKeyRef.current.key;
     try {
       const effectiveCoupon = appliedCoupon?.code || '';
       const effectiveDiscordId = auth?.user?.id || cleanExtraId || '';
@@ -341,7 +372,7 @@ export function CheckoutModal({
         const first = items[0];
         res = await fetch(`/api/public/guild-shop/${encodeURIComponent(guildShopId)}/orders`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
           credentials: 'include',
           body: JSON.stringify({
             roleId: first.productId,
@@ -365,7 +396,7 @@ export function CheckoutModal({
         );
         res = await fetch('/api/store/orders', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
           credentials: 'include',
           body: JSON.stringify({
             items: flatItems,
@@ -385,6 +416,7 @@ export function CheckoutModal({
         showToast(data?.error || 'สร้างคำสั่งซื้อไม่สำเร็จ', 'error');
         return;
       }
+      orderKeyRef.current = null;
       setOrder(data.order);
       try {
         localStorage.removeItem(CHECKOUT_DRAFT_KEY);
@@ -396,18 +428,7 @@ export function CheckoutModal({
         price: Number(data.order.price || 0),
         createdAt: data.order.createdAt || new Date().toISOString()
       });
-      const fbUser = firebaseAuth.currentUser;
-      if (fbUser?.uid && fbUser.emailVerified && isCloudSessionMatchingDiscord(auth?.user?.id) && data.order.receiptSecret) {
-        void syncSavedOrderToCloud(fbUser.uid, {
-          orderRef: data.order.ref,
-          title: data.order.title || 'คำสั่งซื้อ',
-          category: (data.order.category || 'stock') as 'vip' | 'digital' | 'service' | 'decos' | 'stock',
-          price: Number(data.order.price || 0),
-          status: (data.order.status || 'pending_payment') as 'pending_payment' | 'pending_review' | 'paid' | 'delivered' | 'cancelled',
-          receiptSecret: data.order.receiptSecret,
-          discordUserId: effectiveDiscordId
-        }).catch(() => {});
-      }
+      syncOrderToCloudIfBound(data.order, effectiveDiscordId);
       onSuccessClearCart?.();
       showToast(`สร้างออเดอร์ ${data.order.ref} เรียบร้อย`, 'success');
     } catch {
@@ -499,7 +520,7 @@ export function CheckoutModal({
 
       const [qrPayload, uploaded] = await Promise.all([
         scanSlipQrFile(file),
-        uploadImageFile(file).catch(() => ({ ok: false, url: '' }))
+        uploadImageFile(file, 'slip').catch(() => ({ ok: false, url: '' }))
       ]);
       const uploadedUrl = uploaded?.ok && uploaded.url ? uploaded.url : '';
       if (uploadedUrl) setSlipProofUrl(uploadedUrl);
@@ -715,7 +736,7 @@ export function CheckoutModal({
                 {appliedCoupon && (
                   <button
                     type="button"
-                    onClick={() => { setAppliedCoupon(null); setCouponInput(''); }}
+                    onClick={() => { couponGuardRef.current.invalidate(); setCheckingCoupon(false); setAppliedCoupon(null); setCouponInput(''); }}
                     className="btn-glass px-4 py-2 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap text-rose-200"
                   >
                     ถอดคูปอง

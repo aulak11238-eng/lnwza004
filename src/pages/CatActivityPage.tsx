@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import {
+  clearPendingPullId,
+  getOrCreatePendingPullId,
+  isAlreadyRecordedPull,
+  revealDelayMs
+} from '../utils/packOpen';
 
 // หน้าเกมการ์ดลูมาดริฟต์ Luma Drift Cards (/activity)
 // ตัวเลขทุกตัวมาจาก /api/activity/state ซึ่งอ่าน store เดียวกับคำสั่งบอท
@@ -132,7 +138,11 @@ export function CatActivityPage() {
       setNeedLogin(false);
       setState(json as GameState);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+      // โหลดซ้ำหลังเปิดซองแล้วพัง ต้องไม่ล้างผลซองที่เพิ่งเปิดทิ้ง
+      setState(prev => {
+        if (!prev) setError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้');
+        return prev;
+      });
     } finally {
       setLoading(false);
     }
@@ -158,14 +168,22 @@ export function CatActivityPage() {
     return cards;
   }, [state, filter]);
 
+  const busyRef = useRef('');
+  const revealTimersRef = useRef<number[]>([]);
+  useEffect(() => () => {
+    revealTimersRef.current.forEach(timer => window.clearTimeout(timer));
+  }, []);
+
   const run = async (key: string, fn: () => Promise<void>) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = key;
     setBusy(key);
     try {
       await fn();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'ทำรายการไม่สำเร็จ', 'error');
     } finally {
+      busyRef.current = '';
       setBusy('');
     }
   };
@@ -177,15 +195,37 @@ export function CatActivityPage() {
   });
 
   const openPack = () => run('pack', async () => {
-    const pullId = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `pull-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
-    const out = await postJson('/api/activity/pack', { pullId });
+    const userId = state?.user.id || '';
+    // รหัสซองเดิมจนกว่าเซิร์ฟเวอร์จะตอบ เน็ตหลุดแล้วกดใหม่จึงไม่หักเหรียญซ้ำ
+    const pullId = getOrCreatePendingPullId(localStorage, userId, () =>
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `pull-${Date.now()}-${Math.floor(Math.random() * 1e9)}`
+    );
+    let out;
+    try {
+      out = await postJson('/api/activity/pack', { pullId });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (isAlreadyRecordedPull(message)) {
+        // ซองรอบก่อนบันทึกไปแล้วแต่คำตอบหายกลางทาง โชว์ยอดล่าสุดแทนการเปิดซ้ำ
+        clearPendingPullId(localStorage, userId);
+        showToast('ซองก่อนหน้านี้บันทึกไปแล้ว อัปเดตการ์ดและเหรียญล่าสุดให้แล้ว', 'info');
+        await load();
+        return;
+      }
+      throw err;
+    }
+    clearPendingPullId(localStorage, userId);
     const cards = out.cards as DrawnCard[];
+    revealTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    revealTimersRef.current = [];
     setDrawn(cards);
     setRevealed(0);
     cards.forEach((_, i) => {
-      window.setTimeout(() => setRevealed(i + 1), 650 + i * 620);
+      revealTimersRef.current.push(
+        window.setTimeout(() => setRevealed(i + 1), revealDelayMs(i, cards.length))
+      );
     });
     const bonus = (out.setBonuses || [])
       .map((b: { label: string; bonusCoins: number }) => `เก็บครบชุด${b.label} +${b.bonusCoins} เหรียญ`)
@@ -369,10 +409,12 @@ export function CatActivityPage() {
                 <div
                   key={`${card.id}-${i}`}
                   className="animate-[lumaReveal_.7s_ease_both] rounded-2xl border bg-black/30 p-4 shadow-[0_0_32px_rgba(236,72,153,.25)]"
-                  style={{ borderColor: rarity?.color || 'rgba(255,255,255,0.15)', animationDelay: `${i * 280}ms`, background: card.palette?.length ? `linear-gradient(160deg, ${card.palette[0]}33, ${card.palette[1] || card.palette[0]}22 55%, rgba(0,0,0,.35))` : undefined }}
+                  style={{ borderColor: i < revealed ? (rarity?.color || 'rgba(255,255,255,0.15)') : 'rgba(255,255,255,0.15)', animationDelay: `${i * 280}ms`, background: card.palette?.length ? `linear-gradient(160deg, ${card.palette[0]}33, ${card.palette[1] || card.palette[0]}22 55%, rgba(0,0,0,.35))` : undefined }}
                 >
-                  <p className="text-xs" style={{ color: rarity?.color }}>
-                    {rarity?.emoji} {rarity?.label}{card.isNew ? ' · ใบใหม่!' : ''}{card.pityTriggered ? ' · การันตี' : ''}
+                  <p className="text-xs" style={{ color: i < revealed ? rarity?.color : undefined }}>
+                    {i < revealed
+                      ? `${rarity?.emoji || ''} ${rarity?.label || ''}${card.isNew ? ' · ใบใหม่!' : ''}${card.pityTriggered ? ' · การันตี' : ''}`
+                      : 'กำลังเฉลย…'}
                   </p>
                   <div className="relative mt-3 overflow-hidden rounded-xl">
                     <img
@@ -382,10 +424,16 @@ export function CatActivityPage() {
                     />
                     {i >= revealed && <span className="absolute inset-0 grid place-items-center text-sm font-extrabold text-white drop-shadow">แสงกำลังรวมตัว…</span>}
                   </div>
-                  <p className="mt-2 text-[11px] text-zinc-400">{card.artCode} · {card.typeLabel || card.role}{card.printNo ? ` · เลขพิมพ์ #${card.printNo}` : ''}{card.conditionLabel ? ` · สภาพ${card.conditionLabel}` : ''}</p>
-                  <p className="mt-2 font-bold text-white">{card.name}</p>
-                  <p className="mt-1 text-xs leading-5 text-zinc-300">{card.flavor}</p>
-                  {(card.outfit || card.place) && <p className="mt-1 text-[11px] text-zinc-400">{[card.outfit, card.place].filter(Boolean).join(' · ')}</p>}
+                  {i < revealed ? (
+                    <>
+                      <p className="mt-2 text-[11px] text-zinc-400">{card.artCode} · {card.typeLabel || card.role}{card.printNo ? ` · เลขพิมพ์ #${card.printNo}` : ''}{card.conditionLabel ? ` · สภาพ${card.conditionLabel}` : ''}</p>
+                      <p className="mt-2 font-bold text-white">{card.name}</p>
+                      <p className="mt-1 text-xs leading-5 text-zinc-300">{card.flavor}</p>
+                      {(card.outfit || card.place) && <p className="mt-1 text-[11px] text-zinc-400">{[card.outfit, card.place].filter(Boolean).join(' · ')}</p>}
+                    </>
+                  ) : (
+                    <p className="mt-2 text-sm font-bold text-zinc-400">ใบที่ {i + 1} ยังไม่เฉลย</p>
+                  )}
                 </div>
               );
             })}

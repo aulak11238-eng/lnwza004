@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { ArrowLeft, ShieldCheck, Copy, Sparkles, LogIn, ShoppingBag, Search, Clock, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL } from '../components/AuthModal';
-import { CheckoutModal } from '../components/CheckoutModal';
+import { BRAND_AVATAR_URL } from '../utils/brand';
+const CheckoutModal = lazy(() => import('../components/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
 import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
 import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
 
@@ -378,6 +378,8 @@ export function GuildShopPage() {
             )}
           </section>
 
+          {checkoutOpen && (
+            <Suspense fallback={null}>
           <CheckoutModal
             open={checkoutOpen}
             items={checkoutItems}
@@ -386,6 +388,8 @@ export function GuildShopPage() {
             guildWalletPhone={maskedWalletPhone}
             onClose={() => setCheckoutOpen(false)}
           />
+            </Suspense>
+          )}
         </>
       )}
     </div>

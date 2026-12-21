@@ -25,6 +25,16 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    emptyOutDir: true
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // React แยกก้อนคงที่ เบราว์เซอร์แคชไว้ข้ามรุ่นได้
+        // โค้ดหน้าเว็บที่แก้บ่อยจึงโหลดใหม่เฉพาะก้อนเล็กของตัวเอง
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+          return undefined;
+        }
+      }
+    }
   }
 });

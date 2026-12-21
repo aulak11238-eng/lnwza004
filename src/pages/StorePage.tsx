@@ -53,19 +53,19 @@ import type {
   WebOrder,
   XmDecosProduct
 } from '../types';
-import { CheckoutModal } from '../components/CheckoutModal';
+const CheckoutModal = lazy(() => import('../components/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
 const ArcadeHubModal = lazy(() => import('../components/ArcadeHubModal').then(m => ({ default: m.ArcadeHubModal })));
-import { MemberCardModal } from '../components/MemberCardModal';
+const MemberCardModal = lazy(() => import('../components/MemberCardModal').then(m => ({ default: m.MemberCardModal })));
 const BundleBuilderModal = lazy(() => import('../components/BundleBuilderModal').then(m => ({ default: m.BundleBuilderModal })));
-import { DiscordPreviewModal } from '../components/DiscordPreviewModal';
+const DiscordPreviewModal = lazy(() => import('../components/DiscordPreviewModal').then(m => ({ default: m.DiscordPreviewModal })));
 import { LiveEventBanner } from '../components/LiveEventBanner';
-import { HomeDemo } from '../components/HomeDemo';
-import { GrowthHub } from '../components/GrowthHub';
-import { FreeLibrary } from '../components/FreeLibrary';
+const HomeDemo = lazy(() => import('../components/HomeDemo').then(m => ({ default: m.HomeDemo })));
+const GrowthHub = lazy(() => import('../components/GrowthHub').then(m => ({ default: m.GrowthHub })));
+const FreeLibrary = lazy(() => import('../components/FreeLibrary').then(m => ({ default: m.FreeLibrary })));
 import { PricingCompare } from '../components/PricingCompare';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
-import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import { resolveProductImage } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
@@ -74,16 +74,23 @@ import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type Sav
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
-  fetchCloudSavedOrders,
   getCloudBoundDiscordId,
-  isCloudSessionMatchingDiscord,
-  signInWithGoogleCloud,
-  signOutGoogleCloud,
-  subscribeCloudAuth,
-  syncSavedOrderToCloud,
-  syncStoreReviewToCloud
-} from '../lib/firebase';
-import type { User } from 'firebase/auth';
+  isCloudSessionMatchingDiscord
+} from '../utils/cloudBinding';
+
+// Firebase โหลดเฉพาะเมื่อผูกคลาวด์ไว้แล้วหรือผู้ใช้กดเชื่อม/สำรอง/ดึงข้อมูล
+// เปิดหน้าร้านเฉย ๆ ไม่ต้องแบกโค้ดคลาวด์ไปด้วย
+type CloudModule = typeof import('../lib/firebase');
+let cloudModulePromise: Promise<CloudModule> | null = null;
+function loadCloud(): Promise<CloudModule> {
+  cloudModulePromise ??= import('../lib/firebase');
+  return cloudModulePromise;
+}
+interface CloudUserLike {
+  uid: string;
+  email: string | null;
+  emailVerified: boolean;
+}
 // @ts-expect-error -- lib/storeView.js เป็น pure JS ยังไม่มี type declarations
 import { parseReviewStats, productFromStorePath } from '../../lib/storeView.js';
 
@@ -266,7 +273,7 @@ export function StorePage() {
   const [revComment, setRevComment] = useState('');
   const [revSubmitting, setRevSubmitting] = useState(false);
 
-  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudUser, setCloudUser] = useState<CloudUserLike | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
 
   const [savedGameCoupon, setSavedGameCoupon] = useState('');
@@ -438,31 +445,34 @@ export function StorePage() {
 
   useEffect(() => {
     const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
-    const unsub = subscribeCloudAuth(st => {
-      if (!st.user) {
-        setCloudUser(null);
-        return;
-      }
-      const boundId = getCloudBoundDiscordId();
-      if (boundId && boundId !== activeDiscordId) {
-        setCloudUser(null);
-        void signOutGoogleCloud().catch(() => {});
-        return;
-      }
-      if (!activeDiscordId && boundId) {
-        setCloudUser(null);
-        void signOutGoogleCloud().catch(() => {});
-        return;
-      }
-      if (activeDiscordId && !boundId) {
-        // Legacy pre-existing Google Cloud session not bound to this Discord account — sign out to prevent cross-account bleed
-        setCloudUser(null);
-        void signOutGoogleCloud().catch(() => {});
-        return;
-      }
-      setCloudUser(st.user);
-    });
-    return unsub;
+    // ไม่เคยเชื่อมคลาวด์ในเครื่องนี้ ไม่ต้องโหลด Firebase เลย
+    if (!getCloudBoundDiscordId()) {
+      setCloudUser(null);
+      return;
+    }
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void loadCloud().then(cloud => {
+      if (cancelled) return;
+      unsub = cloud.subscribeCloudAuth(st => {
+        if (!st.user) {
+          setCloudUser(null);
+          return;
+        }
+        const boundId = getCloudBoundDiscordId();
+        if (!boundId || boundId !== activeDiscordId) {
+          // บัญชีคลาวด์ไม่ตรงกับ Discord ปัจจุบัน ตัดออกกันข้อมูลข้ามบัญชี
+          setCloudUser(null);
+          void cloud.signOutGoogleCloud().catch(() => {});
+          return;
+        }
+        setCloudUser(st.user);
+      });
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
   }, [auth?.authenticated, auth?.user?.id]);
 
   useEffect(() => {
@@ -598,13 +608,13 @@ export function StorePage() {
         return;
       }
       if (cloudUser?.uid && cloudUser.emailVerified && data.review) {
-        void syncStoreReviewToCloud(cloudUser.uid, {
+        void loadCloud().then(cloud => cloud.syncStoreReviewToCloud(cloudUser.uid, {
           orderRef: data.review.orderRef,
           authorName: data.review.authorName,
           productTitle: data.review.productTitle,
           rating: data.review.rating,
           comment: data.review.comment
-        }).catch(() => {});
+        })).catch(() => {});
       }
       showToast('ขอบคุณสำหรับรีวิวของคุณ!', 'success');
       setReviewModalOpen(false);
@@ -622,7 +632,7 @@ export function StorePage() {
   const handleCloudConnect = async () => {
     setCloudSyncing(true);
     try {
-      const user = await signInWithGoogleCloud(auth?.user?.id || '');
+      const user = await (await loadCloud()).signInWithGoogleCloud(auth?.user?.id || '');
       showToast(`เชื่อมต่อ Cloud Sync (${user.email}) แล้ว`, 'success');
     } catch {
       showToast('เข้าสู่ระบบ Cloud Sync ไม่สำเร็จ', 'error');
@@ -635,7 +645,7 @@ export function StorePage() {
     if (!cloudUser?.uid) return;
     if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
       showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
-      await signOutGoogleCloud().catch(() => {});
+      await loadCloud().then(cloud => cloud.signOutGoogleCloud()).catch(() => {});
       return;
     }
     setCloudSyncing(true);
@@ -665,7 +675,7 @@ export function StorePage() {
 
       const unique = new Map(merged.map(m => [m.orderRef, m]));
       for (const item of unique.values()) {
-        await syncSavedOrderToCloud(cloudUser.uid, item);
+        await (await loadCloud()).syncSavedOrderToCloud(cloudUser.uid, item);
       }
       showToast(`สำรองใบเสร็จ ${unique.size} รายการขึ้นคลาวด์แล้ว`, 'success');
     } catch {
@@ -679,12 +689,12 @@ export function StorePage() {
     if (!cloudUser?.uid) return;
     if (auth?.authenticated && !isCloudSessionMatchingDiscord(auth?.user?.id)) {
       showToast('บัญชีคลาวด์ไม่ตรงกับบัญชี Discord ปัจจุบัน กรุณาเชื่อมต่อใหม่', 'warn');
-      await signOutGoogleCloud().catch(() => {});
+      await loadCloud().then(cloud => cloud.signOutGoogleCloud()).catch(() => {});
       return;
     }
     setCloudSyncing(true);
     try {
-      const cloudList = await fetchCloudSavedOrders(cloudUser.uid);
+      const cloudList = await (await loadCloud()).fetchCloudSavedOrders(cloudUser.uid);
       for (const item of cloudList) {
         saveRecentOrderRef({
           ref: item.orderRef,
@@ -1228,7 +1238,9 @@ export function StorePage() {
       </section>
 
       {/* ตัวอย่างระบบจริงกดเล่นได้ โชว์เลยตั้งแต่หน้าแรก */}
-      <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
+      <Suspense fallback={<div className="h-64 rounded-3xl bg-white/[0.06] animate-pulse" aria-label="กำลังโหลดตัวอย่างระบบ" />}>
+        <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
+      </Suspense>
 
       {/* ส่วนเสริมอื่นพับไว้ก่อน สินค้าอยู่ใกล้มือกว่า */}
       <button
@@ -1242,7 +1254,7 @@ export function StorePage() {
           : 'ดูของฟรีและเครื่องมือครีเอเตอร์'}
       </button>
       {showHomeExtras && (
-        <>
+        <Suspense fallback={<div className="h-40 rounded-3xl bg-white/[0.06] animate-pulse" aria-label="กำลังโหลดส่วนเสริม" />}>
       <GrowthHub
         onTryBuilder={() => navigate('builder')}
         onInviteBot={() => navigate('invite')}
@@ -1270,7 +1282,7 @@ export function StorePage() {
           showToast={showToast}
         />
       </Suspense>
-        </>
+        </Suspense>
       )}
 
       {/* แถบเครื่องมือด่วนของร้าน */}
@@ -2467,7 +2479,7 @@ export function StorePage() {
                 {cloudUser && (
                   <button
                     type="button"
-                    onClick={() => signOutGoogleCloud()}
+                    onClick={() => void loadCloud().then(cloud => cloud.signOutGoogleCloud()).catch(() => {})}
                     className="text-[11px] text-zinc-400 hover:text-white cursor-pointer"
                   >
                     ออกจากคลาวด์
@@ -3157,6 +3169,8 @@ export function StorePage() {
         </Suspense>
       )}
 
+      {memberCardOpen && (
+        <Suspense fallback={null}>
       <MemberCardModal
         open={memberCardOpen}
         onClose={() => setMemberCardOpen(false)}
@@ -3164,6 +3178,8 @@ export function StorePage() {
         checkinStatus={checkinStatus}
         referralProfile={referralProfile}
       />
+        </Suspense>
+      )}
 
       {bundleOpen && (
         <Suspense fallback={null}>
@@ -3171,12 +3187,18 @@ export function StorePage() {
         </Suspense>
       )}
 
+      {discordPreviewId && (
+        <Suspense fallback={null}>
       <DiscordPreviewModal
         open={Boolean(discordPreviewId)}
         onClose={() => setDiscordPreviewId(null)}
         initialPresetId={discordPreviewId || undefined}
       />
+        </Suspense>
+      )}
 
+      {checkoutOpen && (
+        <Suspense fallback={null}>
       <CheckoutModal
         open={checkoutOpen}
         items={checkoutItems}
@@ -3193,6 +3215,8 @@ export function StorePage() {
           setSavedGameCoupon('');
         }}
       />
+        </Suspense>
+      )}
     </div>
   );
 }

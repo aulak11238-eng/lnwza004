@@ -417,7 +417,8 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
 }
 
 // /pay-slip: รับรูปสลิปจากไฟล์แนบ Discord ถอด QR บนสลิปแล้วให้ระบบเดิมตัดสิน
-// ถอด QR ไม่ได้ไม่ตัดสินเงินเอง: เก็บรูปลง uploads เดียวกับเว็บแล้วรอแอดมินตรวจมือ
+// ถอด QR ไม่ได้ไม่ตัดสินเงินเอง: เก็บรูปลงโฟลเดอร์ private เดียวกับเว็บ
+// (นอก public เสิร์ฟเฉพาะแอดมิน/เจ้าของออเดอร์) แล้วรอแอดมินตรวจมือ
 async function handleSlipImageSubmit(interaction, libs) {
     const userId = interaction.user.id;
     const ref = String(interaction.options.getString('เลขออเดอร์') || '').trim();
@@ -451,12 +452,13 @@ async function handleSlipImageSubmit(interaction, libs) {
             url: attachment.url,
             proxyURL: attachment.proxyURL
         });
-        const uploadsDir = path.join(ROOT_DIR, 'public', 'uploads');
-        fs.mkdirSync(uploadsDir, { recursive: true });
-        const filename = `slip_${Date.now()}_${require('crypto').randomBytes(8).toString('hex')}.${downloaded.ext}`;
-        savedPath = path.join(uploadsDir, filename);
-        fs.writeFileSync(savedPath, downloaded.buffer);
-        const slipImageUrl = `/uploads/${filename}`;
+        const privateSlipsDir = process.env.MEOVV_PRIVATE_SLIPS_DIR
+            || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-slips');
+        fs.mkdirSync(privateSlipsDir, { recursive: true });
+        const filename = `slip_${Date.now()}_${require('crypto').randomBytes(16).toString('hex')}.${downloaded.ext}`;
+        savedPath = path.join(privateSlipsDir, filename);
+        fs.writeFileSync(savedPath, downloaded.buffer, { flag: 'wx', mode: 0o600 });
+        const slipImageUrl = `/api/private/slips/${filename}`;
 
         const { rawQr } = await libs.slipImage.extractSlipQr({
             buffer: downloaded.buffer,

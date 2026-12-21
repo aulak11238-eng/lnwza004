@@ -303,6 +303,182 @@ mod http {
         }
     }
 
+    // ---- เทียบพฤติกรรมร้านในโหมดเงา (กระเป๋า/ออเดอร์/คูปอง/สต็อก/แพ็ก) ----
+    // คำนวณซ้ำจากอินพุตแล้วเทียบผลที่ Node ตัดสินจริง ไม่แตะเงิน/สิทธิ์/สต็อก
+    // อยู่ใต้ /v1/shadow จึงเปิดเฉพาะผู้มี auth เหมือน shadow compare
+
+    fn v_str(v: &Value, key: &str) -> String {
+        v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+    }
+    fn v_i64(v: &Value, key: &str) -> i64 {
+        v.get(key).and_then(Value::as_i64).unwrap_or(0)
+    }
+    fn v_bool(v: &Value, key: &str) -> bool {
+        v.get(key).and_then(Value::as_bool).unwrap_or(false)
+    }
+    fn v_opt_i64(v: &Value, key: &str) -> Option<i64> {
+        v.get(key).and_then(Value::as_i64)
+    }
+
+    fn commerce_verdict(domain: &str, input: &Value) -> Option<meovv_core::commerce_shadow::Verdict> {
+        use meovv_core::commerce_shadow as cs;
+        let verdict = match domain {
+            "wallet_adjust" => cs::wallet_adjust(
+                &v_str(input, "user_id"),
+                v_i64(input, "balance_satang"),
+                v_i64(input, "delta_satang"),
+            ),
+            "wallet_pay_order" => cs::wallet_pay_order(
+                &v_str(input, "user_id"),
+                &v_str(input, "order_status"),
+                &v_str(input, "order_source"),
+                v_bool(input, "stock_ok"),
+                v_i64(input, "price_satang"),
+                v_i64(input, "paid_satang"),
+                v_i64(input, "balance_satang"),
+                v_i64(input, "test_credit_satang"),
+            ),
+            "order_payment" => cs::order_payment(
+                &v_str(input, "order_status"),
+                v_i64(input, "price_satang"),
+                v_i64(input, "paid_satang"),
+                v_i64(input, "amount_satang"),
+                v_bool(input, "deposit_50"),
+                v_bool(input, "deposit_paid"),
+                v_i64(input, "full_price_satang"),
+                &v_str(input, "deliver_status"),
+            ),
+            "refund_order" => cs::refund_order(
+                &v_str(input, "order_status"),
+                v_bool(input, "already_refunded"),
+                &v_str(input, "user_id"),
+                v_i64(input, "paid_satang"),
+                v_i64(input, "price_satang"),
+            ),
+            "coupon_claim" => {
+                let coupon = input.get("coupon").filter(|c| !c.is_null()).map(|c| cs::CouponCase {
+                    percent_x100: v_opt_i64(c, "percent_x100"),
+                    fixed_satang: v_opt_i64(c, "fixed_satang"),
+                    min_spend_satang: v_i64(c, "min_spend_satang"),
+                    max_discount_satang: v_i64(c, "max_discount_satang"),
+                    max_uses: v_i64(c, "max_uses"),
+                    used_count: v_i64(c, "used_count"),
+                    used_count_after: v_opt_i64(c, "used_count_after"),
+                    active: v_bool(c, "active"),
+                    expires_at_ms: v_opt_i64(c, "expires_at_ms"),
+                    coupon_guild_id: v_str(c, "coupon_guild_id"),
+                    target_guild_id: v_str(c, "target_guild_id"),
+                });
+                cs::coupon_claim(v_i64(input, "price_satang"), coupon.as_ref(), v_i64(input, "now_ms"))
+            }
+            "stock_check" | "stock_delivery" => {
+                let lines: Vec<cs::StockLine> = input
+                    .get("lines")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .map(|l| cs::StockLine {
+                                product_id: v_str(l, "product_id"),
+                                source: v_str(l, "source"),
+                                exists: l.get("exists").and_then(Value::as_bool).unwrap_or(true),
+                                unlimited: v_bool(l, "unlimited"),
+                                available: v_i64(l, "available"),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if domain == "stock_check" {
+                    cs::stock_check(&lines)
+                } else {
+                    cs::stock_delivery(&lines)
+                }
+            }
+            "pack_gate" => {
+                let items: Vec<cs::PackItem> = input
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .map(|i| cs::PackItem {
+                                product_id: v_str(i, "product_id"),
+                                kind: v_str(i, "kind"),
+                                monthly_token_limit: v_i64(i, "monthly_token_limit"),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                cs::pack_gate(
+                    v_bool(input, "has_ref"),
+                    &v_str(input, "order_status"),
+                    v_bool(input, "refunded"),
+                    v_i64(input, "price_satang"),
+                    v_i64(input, "paid_satang"),
+                    &items,
+                )
+            }
+            _ => return None,
+        };
+        Some(verdict)
+    }
+
+    async fn shadow_commerce(Json(body): Json<Value>) -> Json<Value> {
+        use meovv_core::commerce_shadow::{diff_verdict, Observed};
+        let cases = body.get("cases").and_then(Value::as_array).cloned().unwrap_or_default();
+        // เพดานต่อรอบกันคำขอใหญ่ผิดปกติ เงาเป็นงานพื้นหลัง ไม่ใช่งานหน้าบ้าน
+        let cases: Vec<Value> = cases.into_iter().take(200).collect();
+        let mut matched = 0usize;
+        let mut results = Vec::new();
+        for case in &cases {
+            let domain = v_str(case, "domain");
+            let input = case.get("input").cloned().unwrap_or(Value::Null);
+            let Some(verdict) = commerce_verdict(&domain, &input) else {
+                results.push(json!({
+                    "domain": domain, "clean": false,
+                    "error": "ไม่รู้จักสายเทียบนี้",
+                }));
+                continue;
+            };
+            let observed_raw = case.get("observed").cloned().unwrap_or(Value::Null);
+            let observed = Observed {
+                ok: observed_raw.get("ok").and_then(Value::as_bool),
+                amount_satang: v_opt_i64(&observed_raw, "amount_satang"),
+                secondary_satang: v_opt_i64(&observed_raw, "secondary_satang"),
+                status: observed_raw.get("status").and_then(Value::as_str).map(str::to_string),
+            };
+            let diffs = diff_verdict(&verdict, &observed);
+            let clean = diffs.is_empty();
+            if clean {
+                matched += 1;
+            }
+            results.push(json!({
+                "domain": domain,
+                "clean": clean,
+                "rust": {
+                    "ok": verdict.ok,
+                    "code": verdict.code,
+                    "amountSatang": verdict.amount_satang,
+                    "secondarySatang": verdict.secondary_satang,
+                    "status": verdict.status,
+                    "riskFlags": verdict.risk_flags,
+                },
+                "diffs": diffs.iter().map(|d| json!({
+                    "field": d.field, "node": d.node, "rust": d.rust,
+                })).collect::<Vec<_>>(),
+            }));
+        }
+        Json(json!({
+            "ok": true,
+            "mode": "shadow",
+            "decidesMoney": false,
+            "note": "เทียบพฤติกรรมอย่างเดียว ไม่ตัดเงิน ไม่เปิดสิทธิ์ ไม่แตะสต็อกจริง",
+            "total": cases.len(),
+            "matched": matched,
+            "mismatched": cases.len() - matched,
+            "clean": matched == cases.len(),
+            "results": results,
+        }))
+    }
+
     #[derive(Deserialize)]
     struct RouteIn {
         #[serde(default)]
@@ -494,6 +670,7 @@ mod http {
             .route("/v1/accounts/{id}/balance", get(balance))
             .route("/v1/ledger/transactions", post(post_transaction))
             .route("/v1/shadow/compare", post(shadow_compare))
+            .route("/v1/shadow/commerce", post(shadow_commerce))
             .route("/v1/shadow/runs/{run_id}", get(shadow_run))
             .route("/v1/slip/check", post(slip_check))
             .route("/v1/ai/route", post(ai_route))
@@ -690,6 +867,46 @@ mod http {
             ).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(body["qr"]["code"], json!("crc_mismatch"));
+        }
+
+        #[tokio::test]
+        async fn shadow_commerce_compares_behavior_without_deciding_money() {
+            let app = build_app(
+                SqliteLedger::open_in_memory().unwrap(),
+                Some(AuthToken::from_token(TEST_TOKEN).unwrap()),
+            );
+            let payload = json!({
+                "cases": [
+                    {
+                        "domain": "wallet_adjust",
+                        "input": {"user_id": "123456789012345678", "balance_satang": 20000, "delta_satang": -13410},
+                        "observed": {"ok": true, "amount_satang": 6590, "secondary_satang": 20000}
+                    },
+                    {
+                        "domain": "coupon_claim",
+                        "input": {
+                            "price_satang": 20000, "now_ms": 0,
+                            "coupon": {"percent_x100": 1250, "min_spend_satang": 10000,
+                                       "max_uses": 10, "used_count": 3, "active": true}
+                        },
+                        // Node รายงานส่วนลดผิดไป 1 สตางค์ ต้องจับได้
+                        "observed": {"ok": true, "amount_satang": 2501, "secondary_satang": 17500}
+                    },
+                    {"domain": "ไม่รู้จัก", "input": {}, "observed": {"ok": true}}
+                ]
+            });
+            // ไม่มี token ใช้ไม่ได้
+            let (status, _) = call(&app, "POST", "/v1/shadow/commerce", None, Some(payload.clone())).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            let (status, body) = call(&app, "POST", "/v1/shadow/commerce", Some(TEST_TOKEN), Some(payload)).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(body["decidesMoney"], json!(false));
+            assert_eq!(body["matched"], json!(1));
+            assert_eq!(body["mismatched"], json!(2));
+            assert_eq!(body["results"][0]["clean"], json!(true));
+            assert_eq!(body["results"][1]["diffs"][0]["field"], json!("amount_satang"));
+            assert_eq!(body["results"][1]["rust"]["riskFlags"][0],
+                json!("coupon_use_consumed_at_order_creation_before_payment"));
         }
 
         #[tokio::test]

@@ -15,7 +15,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL } from './AuthModal';
+import { BRAND_AVATAR_URL } from '../utils/brand';
 import type { AppRoute } from '../types';
 import { formatBaht } from '../utils/money';
 import { canSeeOwnerArea } from '../utils/adminAccess';
@@ -61,9 +61,9 @@ export function TopBar() {
   return (
     <>
       {/* Top Translucent Glass Header */}
-      <header className="sticky top-0 z-40 px-3 md:px-4 pt-2 md:pt-3 pb-2 pointer-events-none bg-gradient-to-b from-black/80 via-black/45 to-transparent">
+      <header className="sticky top-0 z-40 px-3 lg:px-4 pt-2 lg:pt-3 pb-2 pointer-events-none bg-gradient-to-b from-black/80 via-black/45 to-transparent">
         {/* Desktop 3-Zone Detached Floating Header */}
-        <div className="hidden md:flex max-w-6xl mx-auto h-12 items-center justify-between gap-6">
+        <div className="hidden lg:flex max-w-6xl mx-auto h-12 items-center justify-between gap-3 xl:gap-6">
           {/* Zone 1: Brand Glass Pill with White Kitten Avatar */}
           <button
             type="button"
@@ -79,8 +79,8 @@ export function TopBar() {
           </button>
 
           {/* Zone 2: Detached Floating Glass Nav Pills */}
-          <nav aria-label="Primary" className="pointer-events-auto flex items-center">
-            <div className="tactile-group gap-2">
+          <nav aria-label="Primary" className="pointer-events-auto flex items-center min-w-0">
+            <div className="tactile-group topbar-nav gap-1.5 xl:gap-2">
               {DESKTOP_NAV.map(item => {
                 const Icon = item.icon;
                 const active = item.match ? item.match.includes(route) : route === item.id;
@@ -89,13 +89,16 @@ export function TopBar() {
                     key={item.id}
                     type="button"
                     data-active={active}
+                    aria-current={active ? 'page' : undefined}
+                    aria-label={item.label}
+                    title={item.label}
                     onClick={() => goRoute(item.id)}
-                    className={`tactile-btn px-3 lg:px-4 h-10 text-[11px] lg:text-xs font-bold ${item.id === 'ai' && !active ? '!border-pink-400/60 !text-pink-200 shadow-[0_0_18px_rgba(225,45,132,0.35)]' : ''}`}
+                    className={`tactile-btn px-3 xl:px-4 h-10 text-xs font-bold ${item.id === 'ai' && !active ? '!border-pink-400/60 !text-pink-200 shadow-[0_0_18px_rgba(225,45,132,0.35)]' : ''}`}
                   >
-                    <Icon className={`w-3.5 h-3.5 ${item.id === 'ai' && !active ? 'text-pink-300' : ''}`} />
-                    <span>{item.label}</span>
+                    <Icon className={`w-4 h-4 xl:w-3.5 xl:h-3.5 ${item.id === 'ai' && !active ? 'text-pink-300' : ''}`} />
+                    <span className="hidden xl:inline">{item.label}</span>
                     {item.id === 'ai' && !active && (
-                      <span className="hidden lg:inline rounded-full bg-pink-500 px-1.5 py-px text-[9px] font-extrabold leading-none text-white">ใหม่</span>
+                      <span className="hidden xl:inline rounded-full bg-pink-500 px-1.5 py-px text-[9px] font-extrabold leading-none text-white">ใหม่</span>
                     )}
                   </button>
                 );
@@ -104,11 +107,14 @@ export function TopBar() {
                 <button
                   type="button"
                   data-active={route === 'admin'}
+                  aria-current={route === 'admin' ? 'page' : undefined}
+                  aria-label="แอดมินร้าน"
+                  title="แอดมินร้าน"
                   onClick={() => goRoute('admin')}
-                  className="tactile-btn px-3.5 h-10 text-xs font-bold"
+                  className="tactile-btn px-3 xl:px-3.5 h-10 text-xs font-bold"
                 >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>แอดมินร้าน</span>
+                  <Shield className="w-4 h-4 xl:w-3.5 xl:h-3.5" />
+                  <span className="hidden xl:inline">แอดมินร้าน</span>
                 </button>
               )}
             </div>
@@ -148,7 +154,7 @@ export function TopBar() {
                   className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
                 />
                 <div className="leading-tight pr-1">
-                  <div className="text-[11px] font-bold text-white max-w-[90px] truncate">
+                  <div className="hidden xl:block text-[11px] font-bold text-white max-w-[90px] truncate">
                     {auth.user.globalName || auth.user.username}
                   </div>
                   <div className="text-[10px] font-mono tabular-nums text-emerald-300 font-semibold">
@@ -181,7 +187,7 @@ export function TopBar() {
         </div>
 
         {/* Mobile Floating Frosted Glass Header Pill (inspired by sleek reference header) */}
-        <div className="md:hidden pointer-events-auto glass-capsule rounded-full h-12 px-2 flex items-center justify-between gap-2">
+        <div className="lg:hidden pointer-events-auto glass-capsule rounded-full h-12 px-2 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => goRoute('store')}
@@ -254,6 +260,7 @@ export function TopBar() {
               type="button"
               onClick={() => setMobileMenuOpen(v => !v)}
               aria-label={mobileMenuOpen ? 'ปิดเมนู' : 'เปิดเมนู'}
+              aria-expanded={mobileMenuOpen}
               className="w-8 h-8 rounded-full bg-white/[0.08] border border-white/16 flex items-center justify-center text-white cursor-pointer active:scale-105"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -265,7 +272,7 @@ export function TopBar() {
       {/* Mobile Translucent Frosted Overlay Menu Drawer */}
       {mobileMenuOpen && (
         <div
-          className="md:hidden fixed inset-0 z-50 bg-black/88 backdrop-blur-2xl flex flex-col justify-between p-4 pt-3 pb-6"
+          className="lg:hidden fixed inset-0 z-50 bg-black/88 backdrop-blur-2xl flex flex-col justify-between p-4 pt-3 pb-6"
           onClick={e => {
             if (e.target === e.currentTarget) setMobileMenuOpen(false);
           }}
@@ -437,7 +444,7 @@ export function TopBar() {
       {/* Mobile Bottom Translucent Floating Dock (expanding white stadium pill with label on active tab) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
+        className="lg:hidden fixed bottom-[calc(0.625rem+env(safe-area-inset-bottom))] inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
       >
         <div className="glass-dock pointer-events-auto">
           <button

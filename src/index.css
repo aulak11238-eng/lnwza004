@@ -142,6 +142,12 @@ body {
     border-radius: 0;
   }
 
+  /* เมนูบนห้ามห่อเป็นสองแถว แถวที่สองจะซ้อนทับเนื้อหาด้านล่าง */
+  .tactile-group.topbar-nav {
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+
   .tactile-btn {
     position: relative;
     display: inline-flex;
@@ -174,7 +180,7 @@ body {
   }
 
   .tactile-group .tactile-btn[data-active="true"] {
-    transform: scale(1.07);
+    transform: scale(1.03);
     opacity: 1;
     background: rgba(255, 255, 255, 0.94);
     color: #09090b;

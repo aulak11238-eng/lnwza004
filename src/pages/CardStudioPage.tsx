@@ -19,7 +19,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../components/AuthModal';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import { uploadImageFile } from '../utils/imageUpload';
 import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import { exportDiscordEmbedJson, parseDiscordEmbedJson } from '../utils/embedJson';
