@@ -1,108 +1,146 @@
-# ทะเบียนแอสเซ็ตภาพ
+# ทะเบียนรูปแจกฟรีของ meovvverse
 
-ภาพการ์ดลูมาดริฟต์ทุกใบวาดต้นฉบับด้วยโค้ดใน `lib/lumaCardArt.js` ตัวละคร เมืองลอยฟ้า ท่าเรือเมฆ หอระฆังดาว และป่าแสงเหนือคิดขึ้นเอง ไม่ใช้ภาพสต็อก ภาพคนจริง ตัวละครมีลิขสิทธิ์ โลโก้ของใคร หรือเนื้อหา K-pop เป็นตัวตนการ์ด จึงไม่มีเครดิตภายนอกที่ต้องแปะบนการ์ด
+ตรวจล่าสุด 22 ธันวาคม 2026 รูปทุกจุดของร้าน แผง Discord การ์ด สินค้า หน้าเว็บ และภาพแชร์ ใช้ภาพจากแหล่งแจกฟรีที่ตรวจสิทธิ์แล้วเท่านั้น ไม่วาดเอง ไม่สร้างภาพเอง และไม่ใช้รูปคนจริง ตัวละครมีลิขสิทธิ์ หรือ K-pop ชื่อตัวละคร เมือง และเรื่องของการ์ดยังเป็นต้นฉบับของ meovvverse ส่วนรูปประกอบมาจากทะเบียนนี้
 
-สร้างไฟล์ใหม่ด้วย `node scripts/generate-luma-card-art.mjs` ทุกครั้งที่แก้โค้ดวาด เทสต์ `lib/lumaCardArt.test.js` เช็กว่าไฟล์นิ่งตรงกับโค้ดและทะเบียนนี้ครบทุกไฟล์
+ทะเบียนในโค้ดอยู่ที่ `lib/freeImages.js` ทุกใบมีชื่อภาพ ผู้สร้าง หน้าแหล่งที่มา ลิงก์ไฟล์ตรง สิทธิ์ใช้ คำอธิบายภาพภาษาไทย และจุดที่ใช้ หน้าเว็บกับบอทชี้ทะเบียนเดียวกัน จะได้ไม่หลุดไปใช้รูปคนละชุด
 
-| ไฟล์ | รหัส | ที่มา | ใบอนุญาต | ใช้ตรงไหน |
-| --- | --- | --- | --- | --- |
-| `public/cards/luma/luma_prao.svg` | LD-001 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/luma_thian.svg` | LD-002 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/luma_nara.svg` | LD-003 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/luma_first_light.svg` | LD-004 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/luma_pink_sky.svg` | LD-005 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/port_wind.svg` | LD-006 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/port_maliwan.svg` | LD-007 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/port_kirin.svg` | LD-008 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/port_storm.svg` | LD-009 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/port_legend.svg` | LD-010 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/bell_arin.svg` | LD-011 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/bell_sai.svg` | LD-012 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/bell_echo.svg` | LD-013 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/bell_midnight.svg` | LD-014 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/aurora_pha.svg` | LD-015 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/aurora_nam.svg` | LD-016 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/aurora_river.svg` | LD-017 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/aurora_king.svg` | LD-018 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_summer.svg` | LD-019 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_sun.svg` | LD-020 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_rain.svg` | LD-021 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_rain_pink.svg` | LD-022 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_winter.svg` | LD-023 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/drift_newyear.svg` | LD-024 | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ตัวการ์ดในเกมลูมาดริฟต์ หน้าเกม แผง Discord และตัวอย่างหน้าแรก |
-| `public/cards/luma/back.svg` | BACK | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | หลังการ์ด หน้าเกมการ์ด หน้าแรก และแผง Discord |
-| `public/cards/luma/share.svg` | SHARE | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ภาพแชร์ลิงก์ (og:image ใน index.html) หน้าเกมการ์ด และแผง Discord |
-| `public/cards/luma/shop-banner.svg` | SHOP | วาดต้นฉบับด้วยโค้ดใน lib/lumaCardArt.js | งานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ | ภาพสินค้าชุดการ์ดในร้าน (lib/store.js) |
+## กติกาที่ใช้เลือก
 
-ตัวอย่างต่างชาติที่ดูหลักการประกอบ Karuta เรื่องเลขพิมพ์และสภาพการ์ด Cardonomy เรื่องขอบสีอ่านระดับได้ทันที Gachord เรื่องจังหวะเฉลยตอนเปิดซองและการันตีโชว์ชัด เอาเฉพาะหลักการ ไม่คัดลอกภาพ ตัวละคร กรอบเฉพาะ หรือหน้าตาของใคร
+- Pexels ใช้เชิงพาณิชย์และครอปปรับขนาดได้ ไม่บังคับเครดิต แต่ห้ามขายไฟล์รูปเดิมเดี่ยว ๆ และห้ามใช้เป็นเครื่องหมายการค้า ร้านจึงใช้เป็นภาพประกอบแผง สินค้า และการ์ดในเกม ไม่ขายไฟล์รูปแยก และไม่เรียกภาพเหล่านี้ว่าโลโก้ของร้าน
+- Wikimedia Commons ที่เลือกเป็น CC0 1.0 หรือสาธารณสมบัติ ใช้เชิงพาณิชย์และดัดแปลงได้ ร้านบันทึกชื่อผู้สร้างไว้แม้สิทธิ์จะไม่บังคับเครดิต
+- อิโมจิเคลื่อนไหวเป็นงาน Google Noto Animated Emoji สัญญาอนุญาต CC BY 4.0 ต้องให้เครดิตตามข้อความด้านล่าง
+- รูปที่เจ้าของร้านหรือลูกค้าอัปโหลดเองยังใช้ตามเดิม เพราะเป็นไฟล์ของเจ้าของงานนั้น ไม่ใช่รูปตั้งต้นของระบบ
+- API สร้างรูปตามคำสั่งผู้ใช้เป็นคนละเรื่องกับรูปตั้งต้น Pollinations ไม่เปิดเองโดยปริยาย เพราะสิทธิ์เชิงพาณิชย์ขึ้นกับโมเดลและอาจมีลายน้ำ เจ้าของต้องตรวจเงื่อนไขโมเดลแล้วเปิดเองในที่เก็บลับ
+- ลิงก์รูปตั้งต้นรุ่นเก่า เช่น `/banner/*.svg` `/cards/luma/*.png` และ `/brand/*` ถูกพาไปรูปแจกฟรีชุดนี้ แผงเดิมจึงไม่ค้างรูปวาดเองหรือกรอบพัง
 
-## ภาพประกอบหน้าแรกและร้านค้า
+## รูปตั้งต้นทุกใบ
 
-มาสคอตแมวสองใบนี้วาดต้นฉบับเป็น SVG ด้วยโค้ดรูปทรงล้วน แมวหัวกลม หูสามเหลี่ยม ปลอกคอดาว และหางโค้งคิดขึ้นเอง บนพื้นเนบิวลามืด แผงกระจก แสงม่วงชมพูฟ้า ไม่ใช้ภาพคนจริง ไม่ใช้เนื้อหา K-pop ไม่ใช้ตัวละครมีลิขสิทธิ์ และไม่ดึงภาพออนไลน์จากที่ไหนเลย ไฟล์ SVG คือต้นฉบับที่แก้ต่อได้ตรง ๆ ในไฟล์มีพื้นหลังสีทึบสำรองชั้นล่างสุด ถ้าไล่สีหรือแสงเนบิวลาแสดงไม่ได้ภาพก็ยังอ่านออก และไม่มีภาพหรือฟอนต์ภายนอกที่ต้องโหลดเพิ่ม
+| รหัสในโค้ด | ชื่อภาพ | ผู้สร้าง | สิทธิ์ | ใช้ตรงไหน | แหล่งที่มา | ไฟล์ตรง |
+| --- | --- | --- | --- | --- | --- | --- |
+| `catGalaxy` | A Cat in Front of Galaxy Background | Kyrylo Zahorodniy | [Pexels License](https://www.pexels.com/license/) | หัวแผงหลัก หน้าแรก และปกแบรนด์ | https://www.pexels.com/photo/a-cat-in-front-of-galaxy-background-16383427/ | https://images.pexels.com/photos/16383427/pexels-photo-16383427/free-photo-of-a-cat-in-front-of-galaxy-background.jpeg |
+| `nebula` | Photo of Galaxy | Felix Mittermeier | [Pexels License](https://www.pexels.com/license/) | แผงเนบิวลา หลังการ์ด และรูปสำรอง | https://www.pexels.com/photo/photo-of-galaxy-2832071/ | https://images.pexels.com/photos/2832071/pexels-photo-2832071.jpeg |
+| `spiralGalaxy` | Spiral Galaxy Illustration in Deep Space | Zelch Csaba | [Pexels License](https://www.pexels.com/license/) | แผงคอสมอส แพ็ก Studio และการ์ดระดับสูง | https://www.pexels.com/photo/spiral-galaxy-illustration-in-deep-space-32961169/ | https://images.pexels.com/photos/32961169/pexels-photo-32961169/free-photo-of-spiral-galaxy-illustration-in-deep-space.png |
+| `starsVertical` | Stars in Space | Iceberg San | [Pexels License](https://www.pexels.com/license/) | การ์ดดาวและแผงแนวตั้ง | https://www.pexels.com/photo/stars-in-space-26607691/ | https://images.pexels.com/photos/26607691/pexels-photo-26607691/free-photo-of-stars-in-space.png |
+| `galaxies` | Galaxies and Stars | Daniel Cid | [Pexels License](https://www.pexels.com/license/) | แผงเรืองแสงและการ์ดเมืองดาว | https://www.pexels.com/photo/galaxies-and-stars-17662494/ | https://images.pexels.com/photos/17662494/pexels-photo-17662494/free-photo-of-galaxies-and-stars.jpeg |
+| `catNeon` | Fluffy Cat in Rainbow Neon Light | Nikita | [Pexels License](https://www.pexels.com/license/) | รูปย่อแผง รูปประจำร้าน และการ์ดแมว | https://www.pexels.com/photo/fluffy-cat-in-rainbow-neon-light-34216550/ | https://images.pexels.com/photos/34216550/pexels-photo-34216550/free-photo-of-fluffy-cat-in-rainbow-neon-light.jpeg |
+| `catSign` | Red Lucky Cat Neon Sign | Momo | [Pexels License](https://www.pexels.com/license/) | แผงร้านและชุดการ์ดประกาศ | https://www.pexels.com/photo/red-lucky-cat-neon-sign-2256259/ | https://images.pexels.com/photos/2256259/pexels-photo-2256259.jpeg |
+| `catBangkokNight` | Street Cat Walking at Night in Bangkok | Aarin Husain | [Pexels License](https://www.pexels.com/license/) | แผงต้อนรับและการ์ดฤดูฝน | https://www.pexels.com/photo/street-cat-walking-at-night-in-bangkok-30728872/ | https://images.pexels.com/photos/30728872/pexels-photo-30728872/free-photo-of-street-cat-walking-at-night-in-bangkok.jpeg |
+| `catPink` | Black and White Cat | Kanashi | [Pexels License](https://www.pexels.com/license/) | การ์ดแสงชมพูและแพ็กฟรี | https://www.pexels.com/photo/black-and-white-cat-16101244/ | https://images.pexels.com/photos/16101244/pexels-photo-16101244/free-photo-of-black-and-white-cat.jpeg |
+| `catFunnyPink` | Brown Tabby Cat Making Funny Face | Anna Shvets | [Pexels License](https://www.pexels.com/license/) | การ์ดกิจกรรมและรูปตัวอย่างหน้าแรก | https://www.pexels.com/photo/brown-tabby-cat-making-funny-face-4587953/ | https://images.pexels.com/photos/4587953/pexels-photo-4587953.jpeg |
+| `auroraNight` | Aurora Borealis at Night | Tobias Bjørkli | [Pexels License](https://www.pexels.com/license/) | แผงออโรรา แพ็ก Pro และการ์ดป่าแสงเหนือ | https://www.pexels.com/photo/aurora-borealis-at-night-1663376/ | https://images.pexels.com/photos/1663376/pexels-photo-1663376.jpeg |
+| `auroraLake` | Aurora Borealis on Night Sky | stein egil liland | [Pexels License](https://www.pexels.com/license/) | การ์ดแสงเหนือ | https://www.pexels.com/photo/aurora-borealis-on-night-sky-15048752/ | https://images.pexels.com/photos/15048752/pexels-photo-15048752/free-photo-of-aurora-borealis-on-night-sky.jpeg |
+| `auroraIceland` | Northern Lights in Iceland | Gylfi Gylfason | [Pexels License](https://www.pexels.com/license/) | การ์ดแสงเหนือระดับสูง | https://www.pexels.com/photo/northern-lights-in-iceland-17315707/ | https://images.pexels.com/photos/17315707/pexels-photo-17315707/free-photo-of-aurora-borealis-on-night-sky.jpeg |
+| `auroraGreen` | Green Aurora Borealis on Night Sky | Stijn Dijkstra | [Pexels License](https://www.pexels.com/license/) | การ์ดป่าแสงเหนือและแผงออโรรา | https://www.pexels.com/photo/green-aurora-borealis-on-night-sky-16747785/ | https://images.pexels.com/photos/16747785/pexels-photo-16747785/free-photo-of-green-aurora-borealis-on-night-sky.jpeg |
+| `shipGolden` | Silhouette of a Pirate Ship Sailing on Sea During Golden Hour | Drais Pereyra | [Pexels License](https://www.pexels.com/license/) | การ์ดท่าเรือเมฆ | https://www.pexels.com/photo/silhouette-of-a-pirate-ship-sailing-on-sea-during-golden-hour-7113306/ | https://images.pexels.com/photos/7113306/pexels-photo-7113306.jpeg |
+| `shipSquare` | Silhouette of a Pirate Ship Sailing on Sea During Golden Hour | Curioso Photography | [Pexels License](https://www.pexels.com/license/) | การ์ดเรือตำนานและรูปแชร์ | https://www.pexels.com/photo/silhouette-of-a-pirate-ship-sailing-on-sea-during-golden-hour-343701/ | https://images.pexels.com/photos/343701/pexels-photo-343701.jpeg |
+| `bangkokStorm` | Dramatic Skyline View of Bangkok Cityscape | Follow Fauzia | [Pexels License](https://www.pexels.com/license/) | การ์ดเมืองลอยฟ้าและแผงจัดเซิร์ฟเวอร์ | https://www.pexels.com/photo/dramatic-skyline-view-of-bangkok-cityscape-32339581/ | https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg |
+| `balloonCity` | Hot Air Balloon Flying in Sky | FranDany | [Pexels License](https://www.pexels.com/license/) | การ์ดเมืองลอยฟ้าและแผงกิจกรรม | https://www.pexels.com/photo/hot-air-balloon-flying-in-sky-26131289/ | https://images.pexels.com/photos/26131289/pexels-photo-26131289/free-photo-of-hot-air-balloon-flying-in-sky.jpeg |
+| `lanterns` | Flying Lanterns at Night | Alex Hussein | [Pexels License](https://www.pexels.com/license/) | การ์ดหอระฆังดาวและเทศกาล | https://www.pexels.com/photo/flying-lanterns-at-night-2797789/ | https://images.pexels.com/photos/2797789/pexels-photo-2797789.jpeg |
+| `pinkSky` | Magnificent Cloudy Sky at Sunset | ArtHouse Studio | [Pexels License](https://www.pexels.com/license/) | การ์ดฟ้าชมพูและชุดการ์ดประกาศ | https://www.pexels.com/photo/magnificent-cloudy-sky-at-sunset-4534134/ | https://images.pexels.com/photos/4534134/pexels-photo-4534134.jpeg |
+| `clockStars` | Starry Night Over a Clock | John Fernald | [Pexels License](https://www.pexels.com/license/) | การ์ดหอระฆังดาว | https://www.pexels.com/photo/starry-night-over-a-clock-6185081/ | https://images.pexels.com/photos/6185081/pexels-photo-6185081.jpeg |
+| `gamingSetup` | A Gaming Computer Set Up | Ron Lach | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์และชุดโค้ดตกแต่ง | https://www.pexels.com/photo/a-gaming-computer-set-up-7858743/ | https://images.pexels.com/photos/7858743/pexels-photo-7858743.jpeg |
+| `gamingRoom` | Minimalist Interior Design of Room with Desktop Gaming Computer on Table | Isabella Mendes | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์ Pro | https://www.pexels.com/photo/minimalist-interior-design-of-room-with-desktop-gaming-computer-on-table-13071304/ | https://images.pexels.com/photos/13071304/pexels-photo-13071304.jpeg |
+| `streamDesk` | A Desktop Computer and Microphone on the Desk | Maurício Mascaro | [Pexels License](https://www.pexels.com/license/) | สินค้าชุมชนและแผงช่วยเหลือ | https://www.pexels.com/photo/a-desktop-computer-and-microphone-on-the-desk-6489046/ | https://images.pexels.com/photos/6489046/pexels-photo-6489046.jpeg |
+| `aiHand` | Robot Pointing on a Wall | Tara Winstead | [Pexels License](https://www.pexels.com/license/) | สินค้า AI Pro และแผง AI | https://www.pexels.com/photo/robot-pointing-on-a-wall-8386440/ | https://images.pexels.com/photos/8386440/pexels-photo-8386440.jpeg |
+| `aiRobot` | White AI Robot on the Stairs | Kindel Media | [Pexels License](https://www.pexels.com/license/) | สินค้า AI Starter | https://www.pexels.com/photo/white-ai-robot-on-the-stairs-9026285/ | https://images.pexels.com/photos/9026285/pexels-photo-9026285.jpeg |
+| `aiPortrait` | Portrait of a Humanoid Robot | igovar | [Pexels License](https://www.pexels.com/license/) | สินค้า AI ระดับสูง | https://www.pexels.com/photo/portrait-of-a-humanoid-robot-18799044/ | https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg |
+| `shopPhone` | Credit Cards and a Smartphone on a White Wall | Ivan S | [Pexels License](https://www.pexels.com/license/) | แผงร้านและสินค้าชำระเงิน | https://www.pexels.com/photo/credit-cards-and-a-smartphone-on-a-white-wall-7621381/ | https://images.pexels.com/photos/7621381/pexels-photo-7621381.jpeg |
+| `shopCart` | Person People Woman Smartphone | Nataliya Vaitkevich | [Pexels License](https://www.pexels.com/license/) | ตะกร้าสินค้าและแผงร้าน | https://www.pexels.com/photo/person-people-woman-smartphone-6214461/ | https://images.pexels.com/photos/6214461/pexels-photo-6214461.jpeg |
+| `auroraCc0` | Colorful aurora borealis | Alan Labisch | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแสงเหนือ | https://commons.wikimedia.org/wiki/File:Colorful_aurora_borealis_(Unsplash).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Colorful_aurora_borealis_%28Unsplash%29.jpg/960px-Colorful_aurora_borealis_%28Unsplash%29.jpg |
+| `auroraLofoten` | Aurora over Flakstad, Lofoten | Johannes Groll | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแสงเหนือ | https://commons.wikimedia.org/wiki/File:Lofoten%2C_Norway_%28Unsplash%29.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/8/86/Lofoten%2C_Norway_%28Unsplash%29.jpg/960px-Lofoten%2C_Norway_%28Unsplash%29.jpg |
+| `auroraPublic` | Northern lights scenic aurora borealis | Primmer, Rich and Rose, U.S. Fish and Wildlife Service | [Public Domain](https://creativecommons.org/publicdomain/mark/1.0/) | การ์ดแสงเหนือ | https://commons.wikimedia.org/wiki/File:Northern_lights_scenic_aurora_borealis.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Northern_lights_scenic_aurora_borealis.jpg/960px-Northern_lights_scenic_aurora_borealis.jpg |
+| `tallShip` | Brazilian Tall Ship Cisne Branco | Bruce Bodner | [Public Domain](https://creativecommons.org/publicdomain/mark/1.0/) | การ์ดท่าเรือเมฆ | https://commons.wikimedia.org/wiki/File:CisneBranco07.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/CisneBranco07.jpg/960px-CisneBranco07.jpg |
+| `royalCharles` | Schip de Royal Charles, 1672 | Abraham Storck / Rijksmuseum | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดเรือตำนาน | https://commons.wikimedia.org/wiki/File:Schip_de_Royal_Charles,_RP-T-00-256.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Schip_de_Royal_Charles%2C_RP-T-00-256.jpg/960px-Schip_de_Royal_Charles%2C_RP-T-00-256.jpg |
+| `omegaNebula` | The Omega Nebula | NASA, ESA, STScI และทีม ACS | [Public Domain](https://creativecommons.org/publicdomain/mark/1.0/) | การ์ดเนบิวลาและแผงอวกาศ | https://commons.wikimedia.org/wiki/File:The_Omega_Nebula-_Hotbed_of_Star_Formation_(2002-11-1186).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/The_Omega_Nebula-_Hotbed_of_Star_Formation_%282002-11-1186%29.jpg/960px-The_Omega_Nebula-_Hotbed_of_Star_Formation_%282002-11-1186%29.jpg |
+| `blackCatCc0` | Black barn cat | Lisafern / Lisa Redfern | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมวและรูปประจำร้านสำรอง | https://commons.wikimedia.org/wiki/File:Black_barn_cat_-_Public_Domain_(2014_photo;_cropped_2022).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Black_barn_cat_-_Public_Domain_%282014_photo%3B_cropped_2022%29.jpg/960px-Black_barn_cat_-_Public_Domain_%282014_photo%3B_cropped_2022%29.jpg |
+| `orangeCatCc0` | Red tabby | Octahedron80 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมว | https://commons.wikimedia.org/wiki/File:Red_tabby.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Red_tabby.jpg/960px-Red_tabby.jpg |
+| `catPortraitCc0` | Cat portrait | Roy Tanck | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมวและรูปย่อสำรอง | https://commons.wikimedia.org/wiki/File:Cat_portrait_(17236370444).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Cat_portrait_%2817236370444%29.jpg/960px-Cat_portrait_%2817236370444%29.jpg |
 
-| ไฟล์ | รหัส | ที่มา | ใช้ตรงไหน | ขนาดไฟล์ |
-| --- | --- | --- | --- | --- |
-| `public/banner/home-mascot.svg` | MV-HOME-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×630 | ภาพปกหลักของเว็บ (src/utils/brand.ts) และ preload ใน index.html | 9,181 ไบต์ |
-| `public/banner/shop-mascot.svg` | MV-SHOP-01 | วาดต้นฉบับด้วยโค้ด SVG ในไฟล์เอง ขนาดภาพ 1200×400 | ยังไม่วางบนหน้าเว็บ มีแค่ตารางแปลงภาพใน lib/discordSync.js รอสายหลักวางจุดใช้ | 9,917 ไบต์ |
+## การ์ดใช้รูปใบไหน
 
-ทั้งสองใบเป็นงานต้นฉบับของ meovvverse ใช้ในสินค้าและสื่อของร้านได้ ใบหน้าแรกต่อเข้าเว็บแล้ว ส่วนใบร้านค้ายังรอวางจุดใช้จริง
+| รหัสการ์ดหรือจุดใช้ | รหัสภาพ |
+| --- | --- |
+| `luma_prao` | `catGalaxy` |
+| `luma_thian` | `lanterns` |
+| `luma_nara` | `balloonCity` |
+| `luma_first_light` | `pinkSky` |
+| `luma_pink_sky` | `catPink` |
+| `port_wind` | `shipGolden` |
+| `port_kirin` | `tallShip` |
+| `port_maliwan` | `catBangkokNight` |
+| `port_storm` | `bangkokStorm` |
+| `port_legend` | `royalCharles` |
+| `bell_arin` | `clockStars` |
+| `bell_sai` | `lanterns` |
+| `bell_echo` | `starsVertical` |
+| `bell_midnight` | `omegaNebula` |
+| `aurora_pha` | `auroraGreen` |
+| `aurora_nam` | `auroraLake` |
+| `aurora_river` | `auroraLofoten` |
+| `aurora_king` | `auroraIceland` |
+| `drift_sun` | `pinkSky` |
+| `drift_summer` | `balloonCity` |
+| `drift_rain` | `catBangkokNight` |
+| `drift_rain_pink` | `catFunnyPink` |
+| `drift_winter` | `auroraPublic` |
+| `drift_newyear` | `lanterns` |
+| `back` | `nebula` |
+| `share` | `shipSquare` |
+| `shop-banner` | `catSign` |
 
-## ภาพแบรนด์ แบนเนอร์ และไอคอนที่ใช้บนเว็บ
+## สินค้าใช้รูปใบไหน
 
-ชุดนี้เป็น SVG วาดเองทั้งหมด ไม่มีภาพออนไลน์หรือภาพสต็อกปน
-เทสต์ `lib/brandAssets.test.js` เช็กว่าไฟล์มีจริงและไม่มีจุดไหนกลับไปอ้างภาพไบนารีชุดเก่า
+| รหัสสินค้า | รหัสภาพ |
+| --- | --- |
+| `plan_free` | `catPink` |
+| `plan_pro_30d` | `auroraNight` |
+| `plan_studio_30d` | `spiralGalaxy` |
+| `nitro_promo_pack` | `gamingSetup` |
+| `studio_card_set` | `pinkSky` |
+| `server_pro_bundle` | `gamingRoom` |
+| `ai_starter_50k` | `aiRobot` |
+| `ai_pro_250k` | `aiHand` |
 
-| ไฟล์ | ที่มา | สิทธิ์ | ใช้ตรงไหน | ขนาดไฟล์ |
-| --- | --- | --- | --- | --- |
-| `public/brand/meovv-avatar.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | โลโก้ใน index.html หน้าแรก และค่าคงที่ BRAND_AVATAR_URL | 4,666 ไบต์ |
-| `public/brand/meovv-cover.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพปกเด่นในรายการ GIF ของร้าน (lib/assets.js) และตารางแปลงภาพ Discord | 9,721 ไบต์ |
-| `public/favicon.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ไอคอนแท็บเบราว์เซอร์ใน index.html และ manifest | 1,619 ไบต์ |
-| `public/banner/cosmos.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้า/แพ็กเกจเริ่มต้น การ์ดสตูดิโอ และแผงแอดมินบอท | 10,555 ไบต์ |
-| `public/banner/aurora.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้า แพ็กเกจ และการ์ดสตูดิโอ | 8,691 ไบต์ |
-| `public/banner/grid.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพสินค้าหมวดบริการ แพ็กเกจ และการ์ดสตูดิโอ | 8,056 ไบต์ |
-| `public/banner/nebula.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ตัวเลือกภาพในการ์ดสตูดิโอ และภาพสำรองฝั่ง Discord | 11,772 ไบต์ |
-| `public/banner/paw.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ภาพแพ็กเกจและการ์ดสตูดิโอ | 7,584 ไบต์ |
-| `public/banner/glow.svg` | วาดต้นฉบับเป็น SVG ในไฟล์เอง | งานต้นฉบับของ meovvverse | ตัวเลือกภาพในการ์ดสตูดิโอ | 3,756 ไบต์ |
+## แบนเนอร์สตูดิโอใช้รูปใบไหน
 
-แบนเนอร์หกใบข้างบนมีเส้นทาง `/banner/<ชื่อ>.png` ที่เซิร์ฟเวอร์วาด PNG ให้ตอนใช้งาน
-(`lib/banners.js`) สำหรับ Discord ที่แสดง SVG ใน embed ไม่ได้ ไม่ต้องเก็บไฟล์ PNG ไว้ใน repo
+| ชื่อแบบเดิม | รหัสภาพ |
+| --- | --- |
+| `cosmos` | `spiralGalaxy` |
+| `aurora` | `auroraNight` |
+| `grid` | `gamingSetup` |
+| `nebula` | `nebula` |
+| `paw` | `catNeon` |
+| `glow` | `galaxies` |
+| `home-mascot` | `catGalaxy` |
+| `shop-mascot` | `catSign` |
 
-## GIF แอนิเมชันที่โค้ดวาดเอง (ราก repo)
+## อิโมจิเคลื่อนไหว
 
-สี่ไฟล์นี้สร้างจากโค้ดวาดใน `lib/gifs.js` (`ensureCuratedGifAssets`) ขนาด 360×120
-เซิร์ฟเวอร์เสิร์ฟที่ `/meovv-<ชื่อ>.gif` และร้านใช้เป็นตัวเลือกภาพปก
-ถ้าไฟล์หาย เซิร์ฟเวอร์วาดใหม่ให้เอง เป็นงานต้นฉบับของ meovvverse
+อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0 แหล่งที่มา https://googlefonts.github.io/noto-emoji-animation/ ไฟล์โหลดตรงจาก CDN ของ Google ไม่ได้แก้ไฟล์ต้นฉบับ
 
-| ไฟล์ | ใช้ตรงไหน | ขนาดไฟล์ |
-| --- | --- | --- |
-| `meovv-cat.gif` | มาสคอตขยับตา ภาพปกเริ่มต้นของร้าน (lib/store.js) | 115,275 ไบต์ |
-| `meovv-aurora.gif` | ตัวเลือกภาพปกในร้าน | 137,589 ไบต์ |
-| `meovv-cyber.gif` | ตัวเลือกภาพปกในร้าน | 145,536 ไบต์ |
-| `meovv-vip.gif` | ตัวเลือกภาพปกในร้าน | 144,845 ไบต์ |
-
-## ภาพแรสเตอร์ของเจ้าของ (ใช้เฉพาะฝั่ง Discord)
-
-สองไฟล์นี้เป็นไฟล์ของเจ้าของเอง คัดลอกจาก `public/assets/aistudio/` เข้า `public/brand/`
-(แฮชตรงกันทุกไบต์กับต้นฉบับในโฟลเดอร์นั้น) สิทธิ์เป็นของเจ้าของร้าน
-หน้าเว็บไม่โหลดสองไฟล์นี้แล้ว ใช้ SVG ข้างบนแทน เหลือใช้เฉพาะ embed ใน Discord
-ที่ต้องการภาพแรสเตอร์ ผ่าน `bot/index.js` จุดเดียว
-
-| ไฟล์ | ที่มา | ใช้ตรงไหน | ขนาดไฟล์ |
+| รหัส | ชื่อ | ใช้ตรงไหน | ไฟล์ตรง |
 | --- | --- | --- | --- |
-| `public/brand/meovv-avatar.png` | ไฟล์เจ้าของ แมวขาว 1254×1254 | ภาพย่อ (thumbnail) ใน embed แผงร้าน Discord | 1,213,864 ไบต์ |
-| `public/brand/meovv-cover.gif` | ไฟล์เจ้าของ 476×356 9 เฟรม | ภาพแบนเนอร์ใน embed แผงร้าน Discord | 454,026 ไบต์ |
+| `cat` | แมว | มาสคอตหลัก แผงหลัก | https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif |
+| `cat_heart` | แมวตาใจ | ต้อนรับสมาชิกใหม่ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f63b/512.gif |
+| `fire` | ไฟ | ของขายดี โปรแรง | https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.gif |
+| `heart` | หัวใจวิบวับ | ขอบคุณ รีวิวดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f496/512.gif |
+| `party` | ปาร์ตี้ | เปิดร้าน สมาชิกใหม่ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f389/512.gif |
+| `gift` | ของขวัญ | แจกของ รางวัล | https://fonts.gstatic.com/s/e/notoemoji/latest/1f381/512.gif |
+| `star` | ดาว | เหรียญแสงดาว การ์ดหายาก | https://fonts.gstatic.com/s/e/notoemoji/latest/2b50/512.gif |
+| `star_struck` | ตาดาว | ได้การ์ดดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f929/512.gif |
+| `money` | เงินบิน | เติมเงิน ขายสำเร็จ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4b8/512.gif |
+| `cart` | ตะกร้า | ร้านค้า ตะกร้าสินค้า | https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.gif |
+| `ticket` | ตั๋ว | เปิดตั๋วติดต่อทีมงาน | https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.gif |
+| `robot` | หุ่นยนต์ | บอท meovv AI | https://fonts.gstatic.com/s/e/notoemoji/latest/1f916/512.gif |
+| `rocket` | จรวด | เริ่มใช้งาน อัปเกรด | https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/512.gif |
+| `crown` | มงกุฎ | ยศพิเศษ สมาชิกวีไอพี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif |
+| `gem` | เพชร | แพ็กพรีเมียม | https://fonts.gstatic.com/s/e/notoemoji/latest/1f48e/512.gif |
+| `rainbow` | รุ้ง | ตกแต่งประกาศ | https://fonts.gstatic.com/s/e/notoemoji/latest/1f308/512.gif |
+| `boom` | ระเบิด | ต่อสู้การ์ด | https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a5/512.gif |
+| `love_face` | หน้ารัก | ปฏิกิริยาในแชท | https://fonts.gstatic.com/s/e/notoemoji/latest/1f60d/512.gif |
+| `celebrate` | ฉลอง | ครบรอบ ชนะกิจกรรม | https://fonts.gstatic.com/s/e/notoemoji/latest/1f973/512.gif |
+| `glowing_star` | ดาวเรืองแสง | การันตีการ์ดดี | https://fonts.gstatic.com/s/e/notoemoji/latest/1f31f/512.gif |
 
-ไฟล์ avatar ใหญ่เกินจำเป็นสำหรับภาพย่อ ถ้าจะลดน้ำหนัก ให้สายหลักย่อไฟล์นี้
-หรือชี้ embed ไปภาพ PNG ที่เซิร์ฟเวอร์วาดให้ (`/banner/paw.png`) แทน
-แต่อย่าลบไฟล์เจ้าของทิ้งโดยไม่ถาม
+## ไฟล์รุ่นเก่าที่เลิกใช้เป็นรูปตั้งต้น
 
-## ไฟล์ส่วนตัวและไฟล์ที่ย้ายเก็บ
-
-- `public/assets/aistudio/` คือไฟล์ที่เจ้าของวางไว้เอง 16 ไฟล์ มีภาพหน้าจอปน
-  ไม่ได้ใช้บนเว็บ ถูกกันออกจาก `dist/` ใน `vite.config.ts` และกันออกจาก Git ใน `.gitignore`
-  ห้ามลบและห้ามเอาขึ้นเว็บ สองไฟล์ในนั้นคือต้นฉบับของภาพแรสเตอร์ข้างบน
-- ภาพที่ไม่มีใครใช้แล้วย้ายไปเก็บที่ `docs/archive-assets/` มีบันทึกที่มาใน
-  `docs/archive-assets/README.md` ได้แก่ภาพแพ็กเกจชุดแรก 3 ไฟล์
-  (สิทธิ์ไม่มีบันทึก ห้ามใช้จนกว่าเจ้าของยืนยัน) และ `favicon.ico` ชุดเก่าที่ซ้ำกันสองที่
-- ไอคอนเซิร์ฟเวอร์และรูปโปรไฟล์ Discord ที่เว็บแสดง ดึงจาก CDN ของ Discord ตามบัญชีผู้ใช้
-  ไม่ใช่แอสเซ็ตของร้าน จึงไม่อยู่ในทะเบียนนี้
+ไฟล์ SVG และ GIF วาดเองรุ่นเก่าอาจยังอยู่ในคลังโค้ดเพราะชุดส่งขึ้น GitHub ลบไฟล์เดิมไม่ได้ แต่โค้ดตั้งต้นไม่ชี้ไปไฟล์เหล่านั้นแล้ว เส้นทางเดิมพาไปรูปแจกฟรีด้านบนแทน ห้ามนำไฟล์รุ่นเก่ากลับมาใช้เป็นรูปตั้งต้นโดยไม่ตรวจคำสั่งเจ้าของร้านก่อน

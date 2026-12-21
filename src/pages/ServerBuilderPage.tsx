@@ -50,6 +50,7 @@ import {
 } from '../lib/firebase';
 import type { User } from 'firebase/auth';
 import type { Blueprint, CommunityTemplate } from '../types';
+import { cloudErrorTh, createInFlightGuard, stableDraftId } from '../utils/cloudDraft';
 import { normalizeHealthIssues, type HealthIssueCard } from '../utils/healthIssues';
 
 const BUILDER_DRAFT_KEY = 'meovv_builder_draft_v1';
@@ -207,6 +208,19 @@ export function ServerBuilderPage() {
   const [liveGuildSnapshot, setLiveGuildSnapshot] = useState<ExistingGuildSnapshot | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const [savingBlueprint, setSavingBlueprint] = useState(false);
+  // สถานะคลาวด์ล่าสุดโชว์ค้างไว้ใต้ปุ่ม สำเร็จหรือพังเห็นชัด ไม่หายไปกับ toast
+  const [cloudStatus, setCloudStatus] = useState<{
+    tone: 'info' | 'success' | 'error';
+    text: string;
+    retry: 'load' | 'save' | null;
+  } | null>(null);
+  const [communityError, setCommunityError] = useState('');
+  // กดรัวระหว่างงานเดิมยังไม่จบ ใช้คำขอเดิม ไม่สร้างแบบร่าง/เทมเพลตซ้ำ
+  const cloudGuardRef = useRef(createInFlightGuard());
+  // บันทึกขึ้นคลาวด์พังแล้วกดลองใหม่ ต้องใช้ชื่อกับแบบเดิมเป๊ะ
+  // ไม่งั้นชื่อที่ล้างไปแล้วกลายเป็นชื่อใหม่ เกิดแบบร่างซ้ำอีกรายการ
+  const cloudRetrySaveRef = useRef<{ name: string; blueprint: Blueprint } | null>(null);
 
   const [communityModalOpen, setCommunityModalOpen] = useState(false);
   const [confirmRequest, setConfirmRequest] = useState<AdminConfirmRequest | null>(null);
@@ -242,19 +256,27 @@ export function ServerBuilderPage() {
     setDeployConfirmOpen(false);
   };
 
-  const loadCommunityTemplates = async () => {
+  const loadCommunityTemplates = async () => cloudGuardRef.current.run('community-load', async () => {
     setLoadingCommunity(true);
+    setCommunityError('');
     try {
-      const res = await fetch('/api/templates?kind=blueprint', { credentials: 'include', cache: 'no-store' });
-      const data = await res.json();
-      if (data?.ok && Array.isArray(data.templates)) {
-        setCommunityTemplates(data.templates);
+      const res = await fetch('/api/templates?kind=blueprint', {
+        credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(15000)
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !Array.isArray(data.templates)) {
+        throw new Error(data?.error || 'โหลดเทมเพลตชุมชนไม่สำเร็จ');
       }
-    } catch {}
-    finally {
+      setCommunityTemplates(data.templates);
+    } catch (err) {
+      const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      setCommunityError(timedOut
+        ? 'โหลดเทมเพลตชุมชนนานเกินไป เน็ตหรือเซิร์ฟเวอร์ตอบช้า กดลองใหม่ได้เลย'
+        : err instanceof Error ? err.message : 'โหลดเทมเพลตชุมชนไม่สำเร็จ กดลองใหม่ได้เลย');
+    } finally {
       setLoadingCommunity(false);
     }
-  };
+  });
 
   const handleDeleteBlueprintTemplate = async (tpl: CommunityTemplate) => {
     try {
@@ -280,33 +302,44 @@ export function ServerBuilderPage() {
       showToast('ตั้งชื่อเทมเพลตอย่างน้อย 2 ตัวอักษร', 'warn');
       return;
     }
-    setPublishingTemplate(true);
-    try {
-      const res = await fetch('/api/templates', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          kind: 'blueprint',
-          title: cleanTitle,
-          description: publishDesc.trim(),
-          payload: blueprint
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        showToast(data?.error || 'เผยแพร่เทมเพลตไม่สำเร็จ', 'error');
-        return;
+    await cloudGuardRef.current.run('community-publish', async () => {
+      setPublishingTemplate(true);
+      try {
+        const res = await fetch('/api/templates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          signal: AbortSignal.timeout(20000),
+          body: JSON.stringify({
+            kind: 'blueprint',
+            title: cleanTitle,
+            description: publishDesc.trim(),
+            payload: blueprint
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          showToast(data?.error || 'แชร์เทมเพลตไม่สำเร็จ ลองกดแชร์อีกครั้ง', 'error');
+          return;
+        }
+        setPublishTitle('');
+        setPublishDesc('');
+        showToast(
+          data.template?.duplicate
+            ? 'เทมเพลตนี้แชร์ไว้แล้ว ไม่ได้สร้างซ้ำให้'
+            : 'แชร์เทมเพลตเซิร์ฟเวอร์ให้ชุมชนแล้ว!',
+          'success'
+        );
+        await loadCommunityTemplates();
+      } catch (err) {
+        const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+        showToast(timedOut
+          ? 'แชร์เทมเพลตนานเกินไป เช็กในรายการก่อนกดซ้ำ ถ้ายังไม่มีค่อยกดแชร์อีกครั้ง'
+          : 'แชร์เทมเพลตไม่สำเร็จ เน็ตอาจหลุด ลองกดแชร์อีกครั้ง', 'error');
+      } finally {
+        setPublishingTemplate(false);
       }
-      setPublishTitle('');
-      setPublishDesc('');
-      showToast('แชร์เทมเพลตเซิร์ฟเวอร์ให้ชุมชนแล้ว!', 'success');
-      await loadCommunityTemplates();
-    } catch {
-      showToast('เผยแพร่เทมเพลตไม่สำเร็จ', 'error');
-    } finally {
-      setPublishingTemplate(false);
-    }
+    });
   };
 
   const handleUseCommunityTemplate = async (tpl: CommunityTemplate) => {
@@ -381,73 +414,121 @@ export function ServerBuilderPage() {
     } catch {}
   }, [guildSnapshots]);
 
-  const handleSaveCustomBlueprint = () => {
-    const clean = blueprintSaveName.trim() || `แบบเซิร์ฟ ${savedBlueprints.length + 1}`;
-    const bpId = `bp_${Date.now()}`;
-    const next: SavedBuilderPreset = {
-      id: bpId,
-      name: clean,
-      blueprint: JSON.parse(JSON.stringify(blueprint))
-    };
-    setSavedBlueprints(prev => [next, ...prev].slice(0, 12));
+  // บันทึกแบบร่าง: ในเครื่องเสมอ ขึ้นคลาวด์เมื่อเชื่อมไว้ และบอกผลทุกครั้ง
+  // รหัสคงที่จากชื่อ+เนื้อหา กดซ้ำแบบเดิมทับรายการเดิม ไม่เกิดซ้ำเป็นแถว
+  const handleSaveCustomBlueprint = async (retryOf?: { name: string; blueprint: Blueprint }) =>
+    cloudGuardRef.current.run('cloud-save', async () => {
+    const clean = retryOf?.name || blueprintSaveName.trim() || `แบบเซิร์ฟ ${savedBlueprints.length + 1}`;
+    const snapshot = JSON.parse(JSON.stringify(retryOf?.blueprint || blueprint)) as Blueprint;
+    const bpId = stableDraftId(clean, snapshot);
+    const next: SavedBuilderPreset = { id: bpId, name: clean, blueprint: snapshot };
+    setSavedBlueprints(prev => [next, ...prev.filter(x => x.id !== bpId)].slice(0, 12));
     setBlueprintSaveName('');
-    if (cloudUser?.uid && cloudUser.emailVerified) {
-      void syncBlueprintToCloud(cloudUser.uid, {
+    if (!cloudUser?.uid) {
+      setCloudStatus({
+        tone: 'info',
+        text: `บันทึก "${clean}" ไว้ในเครื่องนี้แล้ว ยังไม่ได้ขึ้นคลาวด์ กดปุ่มคลาวด์เพื่อเชื่อม Google แล้วบันทึกอีกครั้งจะขึ้นคลาวด์ให้`,
+        retry: null
+      });
+      showToast(`บันทึกแบบเซิร์ฟ "${clean}" ในเครื่องแล้ว`, 'success');
+      return;
+    }
+    if (!cloudUser.emailVerified) {
+      cloudRetrySaveRef.current = { name: clean, blueprint: snapshot };
+      setCloudStatus({
+        tone: 'error',
+        text: `บันทึก "${clean}" ในเครื่องแล้ว แต่ขึ้นคลาวด์ไม่ได้ อีเมลบัญชี Google ยังไม่ยืนยัน ยืนยันก่อนแล้วกดบันทึกอีกครั้ง`,
+        retry: 'save'
+      });
+      showToast('บันทึกในเครื่องแล้ว ขึ้นคลาวด์ไม่ได้ อีเมล Google ยังไม่ยืนยัน', 'warn');
+      return;
+    }
+    setSavingBlueprint(true);
+    setCloudStatus({ tone: 'info', text: `กำลังบันทึก "${clean}" ขึ้นคลาวด์…`, retry: null });
+    try {
+      await syncBlueprintToCloud(cloudUser.uid, {
         id: bpId,
         name: clean,
-        themeColor: blueprint.themeColor || '#e12d84',
-        catsCount: blueprint.cats.length,
-        rolesCount: blueprint.roles.length,
-        cats: blueprint.cats,
-        roles: blueprint.roles
-      }).catch(() => {});
+        themeColor: snapshot.themeColor || '#e12d84',
+        catsCount: snapshot.cats.length,
+        rolesCount: snapshot.roles.length,
+        cats: snapshot.cats,
+        roles: snapshot.roles
+      });
+      cloudRetrySaveRef.current = null;
+      setCloudStatus({ tone: 'success', text: `บันทึก "${clean}" ขึ้นคลาวด์แล้ว เปิดเครื่องอื่นเชื่อมบัญชีเดิมแล้วกดดึงจากคลาวด์ได้เลย`, retry: null });
+      showToast(`บันทึกแบบเซิร์ฟ "${clean}" ขึ้นคลาวด์แล้ว`, 'success');
+    } catch (err) {
+      cloudRetrySaveRef.current = { name: clean, blueprint: snapshot };
+      const text = cloudErrorTh(err, 'บันทึกแบบร่างขึ้นคลาวด์');
+      setCloudStatus({ tone: 'error', text: `${text} (แบบร่าง "${clean}" เก็บไว้ในเครื่องแล้ว)`, retry: 'save' });
+      showToast(text, 'error');
+    } finally {
+      setSavingBlueprint(false);
     }
-    showToast(`บันทึกแบบเซิร์ฟ "${clean}" แล้ว`, 'success');
-  };
+    });
 
-  const handleLoadCloudBlueprints = async () => {
+  // ดึงแบบร่างจากคลาวด์: เชื่อมบัญชีก่อนถ้ายังไม่เชื่อม จบทุกครั้งพร้อมบอกผล
+  // ปุ่มไม่ค้าง disabled เงียบ ๆ เพราะทุกขั้นมีตัวตัดเวลาและ finally ปลดปุ่ม
+  const handleLoadCloudBlueprints = async () => cloudGuardRef.current.run('cloud-load', async () => {
     setCloudSyncing(true);
+    setCloudStatus({
+      tone: 'info',
+      text: cloudUser ? 'กำลังดึงแบบร่างจากคลาวด์…' : 'กำลังเปิดหน้าต่างเชื่อม Google เพื่อดึงแบบร่างจากคลาวด์…',
+      retry: null
+    });
     try {
       const user = cloudUser || (await signInWithGoogleCloud(auth?.user?.id || ''));
-      if (!user?.uid) return;
+      if (!user?.uid) throw new Error('cloud/not-signed-in');
+      setCloudUser(user);
+      if (!user.emailVerified) {
+        const err = new Error('cloud/email-not-verified') as Error & { code?: string };
+        err.code = 'cloud/email-not-verified';
+        throw err;
+      }
       const list = await fetchCloudBlueprints(user.uid);
       if (list.length === 0) {
+        setCloudStatus({
+          tone: 'info',
+          text: 'เชื่อมคลาวด์แล้ว แต่ยังไม่มีแบบร่างบนคลาวด์ กดบันทึกแบบก่อน แล้วเครื่องอื่นจะดึงได้',
+          retry: null
+        });
         showToast('ยังไม่พบแบบเซิร์ฟที่บันทึกไว้บนคลาวด์', 'info');
         return;
       }
       setSavedBlueprints(prev => {
-        const existingIds = new Set(prev.map(p => p.id));
-        const merged = [...prev];
+        const byId = new Map(prev.map(item => [item.id, item]));
         for (const bp of list) {
-          if (!existingIds.has(bp.id)) {
-            merged.push({
-              id: bp.id,
-              name: bp.name,
-              blueprint: {
-                themeColor: bp.themeColor,
-                cats: bp.cats.map(c => ({
-                  name: c.name,
-                  chs: c.chs.map(ch => ({
-                    name: ch.name,
-                    type: ch.type,
-                    access: ch.access,
-                    tag: (ch.tag === 'ticket' || ch.tag === 'verify' ? ch.tag : '') as '' | 'ticket' | 'verify'
-                  }))
-                })),
-                roles: bp.roles
-              }
-            });
-          }
+          byId.set(bp.id, {
+            id: bp.id,
+            name: bp.name,
+            blueprint: {
+              themeColor: bp.themeColor,
+              cats: (Array.isArray(bp.cats) ? bp.cats : []).map(c => ({
+                name: c.name,
+                chs: (Array.isArray(c.chs) ? c.chs : []).map(ch => ({
+                  name: ch.name,
+                  type: ch.type,
+                  access: ch.access,
+                  tag: (ch.tag === 'ticket' || ch.tag === 'verify' ? ch.tag : '') as '' | 'ticket' | 'verify'
+                }))
+              })),
+              roles: Array.isArray(bp.roles) ? bp.roles : []
+            }
+          });
         }
-        return merged.slice(0, 15);
+        return [...byId.values()].slice(0, 15);
       });
+      setCloudStatus({ tone: 'success', text: `ดึงแบบร่างจากคลาวด์มา ${list.length} รายการแล้ว กดชื่อแบบด้านล่างเพื่อโหลดใช้ได้เลย`, retry: null });
       showToast(`ซิงก์แบบเซิร์ฟจากคลาวด์ ${list.length} รายการแล้ว`, 'success');
-    } catch {
-      showToast('โหลดแบบเซิร์ฟจากคลาวด์ไม่สำเร็จ', 'error');
+    } catch (err) {
+      const text = cloudErrorTh(err, 'โหลดแบบร่างจากคลาวด์');
+      setCloudStatus({ tone: 'error', text, retry: 'load' });
+      showToast(text, 'error');
     } finally {
       setCloudSyncing(false);
     }
-  };
+  });
 
   useEffect(() => {
     let active = true;
@@ -623,7 +704,7 @@ export function ServerBuilderPage() {
         return false;
       }
       const gName = selectedGuild?.name || data.guildName || `Guild ${guildId.slice(-4)}`;
-      const snapId = `snap_${Date.now()}`;
+      const snapId = `snap_${stableDraftId(`Backup:${guildId}`, data.blueprint).slice(3)}`;
       const snap: GuildSnapshotRecord = {
         id: snapId,
         guildId,
@@ -631,7 +712,7 @@ export function ServerBuilderPage() {
         createdAt: new Date().toISOString(),
         blueprint: data.blueprint
       };
-      setGuildSnapshots(prev => [snap, ...prev].slice(0, 10));
+      setGuildSnapshots(prev => [snap, ...prev.filter(x => x.id !== snapId)].slice(0, 10));
       if (cloudUser?.uid && cloudUser.emailVerified) {
         void syncBlueprintToCloud(cloudUser.uid, {
           id: snapId,
@@ -641,7 +722,15 @@ export function ServerBuilderPage() {
           rolesCount: data.blueprint.roles?.length || 0,
           cats: data.blueprint.cats || [],
           roles: data.blueprint.roles || []
-        }).catch(() => {});
+        }).then(() => {
+          setCloudStatus({ tone: 'success', text: `สำรองโครงสร้าง ${gName} ขึ้นคลาวด์แล้ว`, retry: null });
+        }).catch(err => {
+          setCloudStatus({
+            tone: 'error',
+            text: `${cloudErrorTh(err, 'สำรองโครงสร้างขึ้นคลาวด์')} (สำรองในเครื่องนี้ไว้แล้ว)`,
+            retry: null
+          });
+        });
       }
       if (loadIntoEditor) {
         setBlueprint(data.blueprint);
@@ -1059,11 +1148,12 @@ export function ServerBuilderPage() {
               />
               <button
                 type="button"
-                onClick={handleSaveCustomBlueprint}
-                className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                disabled={savingBlueprint}
+                onClick={() => void handleSaveCustomBlueprint()}
+                className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <BookmarkPlus className="w-3.5 h-3.5" />
-                <span>บันทึกแบบ</span>
+                <span>{savingBlueprint ? 'กำลังบันทึก…' : 'บันทึกแบบ'}</span>
               </button>
             </div>
 
@@ -1071,11 +1161,11 @@ export function ServerBuilderPage() {
               <button
                 type="button"
                 disabled={cloudSyncing}
-                onClick={handleLoadCloudBlueprints}
+                onClick={() => void handleLoadCloudBlueprints()}
                 className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
               >
                 <Cloud className="w-3.5 h-3.5 text-sky-300" />
-                <span>{cloudUser ? 'ดึงจากคลาวด์' : 'คลาวด์'}</span>
+                <span>{cloudSyncing ? 'กำลังดึงจากคลาวด์…' : cloudUser ? 'ดึงจากคลาวด์' : 'เชื่อมคลาวด์'}</span>
               </button>
               <button
                 type="button"
@@ -1102,6 +1192,32 @@ export function ServerBuilderPage() {
               </button>
             </div>
           </div>
+
+          {cloudStatus && (
+            <div
+              role="status"
+              className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+                cloudStatus.tone === 'error'
+                  ? 'border-rose-400/30 bg-rose-500/10 text-rose-100'
+                  : cloudStatus.tone === 'success'
+                    ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-100'
+                    : 'border-sky-400/30 bg-sky-500/10 text-sky-100'
+              }`}
+            >
+              <Cloud className="w-3.5 h-3.5 shrink-0" />
+              <span className="min-w-0 flex-1">{cloudStatus.text}</span>
+              {cloudStatus.retry && (
+                <button
+                  type="button"
+                  disabled={cloudSyncing || savingBlueprint}
+                  onClick={() => void (cloudStatus.retry === 'load' ? handleLoadCloudBlueprints() : handleSaveCustomBlueprint(cloudRetrySaveRef.current || undefined))}
+                  className="rounded-full border border-current px-3 py-1 font-bold cursor-pointer disabled:opacity-50"
+                >
+                  ลองใหม่
+                </button>
+              )}
+            </div>
+          )}
 
           {savedBlueprints.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
@@ -1969,6 +2085,17 @@ export function ServerBuilderPage() {
             {/* Templates List */}
             {loadingCommunity ? (
               <div className="py-10 text-center text-xs text-zinc-400">กำลังโหลดเทมเพลตชุมชน...</div>
+            ) : communityError ? (
+              <div className="py-10 text-center text-xs text-rose-200 space-y-3" role="alert">
+                <p>{communityError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadCommunityTemplates()}
+                  className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+                >
+                  โหลดเทมเพลตใหม่
+                </button>
+              </div>
             ) : communityTemplates.length === 0 ? (
               <div className="py-10 text-center text-xs text-zinc-400">
                 ยังไม่มีเทมเพลตในคลังชุมชน ลองแชร์แบบร่างแรกด้านบนได้เลย!

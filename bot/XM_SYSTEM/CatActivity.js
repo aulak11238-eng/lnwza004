@@ -11,20 +11,19 @@
 const fs = require('fs');
 const path = require('path');
 const {
-    SlashCommandBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits
+    SlashCommandBuilder, EmbedBuilder, MessageFlags, PermissionFlagsBits,
+    ActionRowBuilder, ButtonBuilder, ButtonStyle
 } = require('discord.js');
 
 // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์เหมือนเว็บและ CatCards ไม่ยึด cwd ของบอท
 // ไม่งั้นไฟล์สถานะกิจกรรมจะอยู่คนละโฟลเดอร์กับที่เว็บอ่านเงียบ ๆ
-const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '')
-    .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-const DATA_DIR = !configuredDataDir
-    ? path.join(__dirname, '../XM_DATA')
-    : path.isAbsolute(configuredDataDir)
-        ? path.resolve(configuredDataDir)
-        : path.resolve(__dirname, '../..', configuredDataDir);
-const STATE_PATH = process.env.CAT_ACTIVITY_STATE_PATH
-    || path.join(DATA_DIR, 'cat_activity.json');
+const { resolveDataDir, resolveDataFile } = require('../dataDir.js');
+const DATA_DIR = resolveDataDir();
+// ไฟล์สถานะกิจกรรมเว็บกับบอทต้องไฟล์เดียวกัน ค่าสัมพัทธ์ยึดรากโปรเจกต์
+// เดิมใช้ค่าดิบ ฝั่งบอทตีความตามโฟลเดอร์ bot/ เว็บตีความตามราก คนละไฟล์
+const STATE_PATH = resolveDataFile(
+    process.env.CAT_ACTIVITY_STATE_PATH,
+    path.join(DATA_DIR, 'cat_activity.json'));
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 
 let libPromise = null;
@@ -240,7 +239,14 @@ const COMMAND_NAMES = new Set(commands.map(c => c.name));
 
 const isAdmin = interaction =>
     Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
-const reply = (interaction, content) => interaction.reply({ content, ...EPHEMERAL });
+// ทุกแผงกิจกรรมมีปุ่มกลับแผงการ์ด ปลายทางตรงชื่อปุ่ม ไม่ตันอยู่ใบเดิม
+const backRow = userId => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`cp:open:${userId}:cat`).setLabel('กลับแผงการ์ด').setEmoji('⬅️').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cp:home:${userId}:`).setLabel('แผงหลัก').setEmoji('🏠').setStyle(ButtonStyle.Secondary)
+);
+const reply = (interaction, content) => interaction.reply({
+    content, components: [backRow(interaction.user.id)], ...EPHEMERAL
+});
 const accountCreatedAtMs = interaction => interaction.user?.createdTimestamp || null;
 
 async function handleSeason(lib, interaction) {
@@ -280,7 +286,7 @@ async function handleSeason(lib, interaction) {
                 `เลเวล ${r.minPassLevel}+ → 🪙 ${r.coins}${r.title ? ` + ฉายา「${r.title}」` : ''}`).join('\n')
         })
         .setFooter({ text: 'ซีซันยาว 7 สัปดาห์ · ไม่ขายสุ่ม · เหรียญแสงดาวถอนเงินจริงไม่ได้' });
-    return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+    return interaction.reply({ embeds: [embed], components: [backRow(interaction.user.id)], ...EPHEMERAL });
 }
 
 async function handlePass(lib, interaction) {
@@ -329,7 +335,7 @@ async function handlePass(lib, interaction) {
             + (summary.premium ? ` · พรีเมียม ${summary.unclaimedPremium} ขั้น` : ' · พรีเมียมยังไม่เปิด (ซื้อผ่านร้าน เนื้อหารางวัลรู้ครบก่อนซื้อ)'))
         .addFields({ name: 'ขั้นถัดไป', value: nextRows.join('\n') || 'ครบทุกขั้นแล้ว 🏆' })
         .setFooter({ text: 'รางวัลทุกขั้นระบุชัดล่วงหน้า ไม่มีการสุ่มขาย · XP จากเควสเท่านั้น' });
-    return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+    return interaction.reply({ embeds: [embed], components: [backRow(interaction.user.id)], ...EPHEMERAL });
 }
 
 async function handleRaid(lib, interaction) {
@@ -366,7 +372,7 @@ async function handleRaid(lib, interaction) {
             .setDescription(`HP **${s.hp}/${s.maxHp}** (${Math.round(s.hpRatio * 100)}%) · ผู้ร่วมตี ${s.participantCount} คน · ปิด <t:${Math.floor(Date.parse(s.endsAt) / 1000)}:R>`)
             .addFields({ name: 'อันดับผู้ร่วมตี', value: top || 'ยังไม่มีใครตี เปิดก่อนเลย!' })
             .setFooter({ text: 'ตีได้ทุก 4 ชม. สูงสุด 3 ครั้ง/วัน · รางวัลแบ่งตามส่วนร่วม' });
-        return interaction.reply({ embeds: [embed], ...EPHEMERAL });
+        return interaction.reply({ embeds: [embed], components: [backRow(interaction.user.id)], ...EPHEMERAL });
     }
     if (sub === 'attack') {
         const sharedStore = await resolveStore();
@@ -518,7 +524,7 @@ async function Handle(interaction) {
         if (interaction.commandName === 'cat_ugc') return await handleUgc(lib, interaction);
     } catch (err) {
         console.error(`[CatActivity] ❌ ระบบซีซัน/ตีบอสทำงานผิดพลาด (${interaction.commandName}): ${err.message}`);
-        const payload = { content: '🐾 ระบบซีซัน พาส ตีบอส และประกวดปิดชั่วคราว ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจบันทึกข้อผิดพลาดนะ', ...EPHEMERAL };
+        const payload = { content: '🐾 ระบบซีซัน พาส ตีบอส และประกวดปิดชั่วคราว ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจบันทึกข้อผิดพลาดนะ', components: [backRow(interaction.user.id)], ...EPHEMERAL };
         try {
             if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
             return await interaction.reply(payload);

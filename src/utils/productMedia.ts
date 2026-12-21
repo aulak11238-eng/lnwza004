@@ -1,21 +1,6 @@
-// ใช้ไฟล์ SVG ที่มีอยู่ในโปรเจกต์แล้ว (public/banner และ public/cards/luma)
-// แยกโทนสี พื้นผิว และไอคอนตามประเภทสินค้า เพื่อให้มองปุ๊บแยกออกทันทีว่าขายอะไร
-const STUDIO_BY_ID: Record<string, string> = {
-  nitro_promo_pack: '/banner/cosmos.svg',
-  studio_card_set: '/cards/luma/luma_pink_sky.svg',
-  server_pro_bundle: '/banner/grid.svg'
-};
-
-const BANNER_POOL = [
-  '/banner/cosmos.svg',
-  '/banner/aurora.svg',
-  '/banner/grid.svg',
-  '/cards/luma/aurora_pha.svg',
-  '/cards/luma/bell_midnight.svg',
-  '/cards/luma/port_storm.svg',
-  '/cards/luma/drift_rain_pink.svg',
-  '/cards/luma/luma_first_light.svg'
-];
+// รูปสินค้าใช้ภาพแจกฟรีที่ตรวจสิทธิ์แล้วจากทะเบียนกลาง
+// รูปเดิมที่ค้างในฐานข้อมูลแปลงเป็นภาพจริงชัด ๆ ไม่โชว์แบบจางหรือเบลอ
+import { legacyFreeImageUrl, productImageUrl } from '../../lib/freeImages.js';
 
 export type ProductVisualKind = 'key' | 'ai-starter' | 'ai-credit' | 'ai-chat' | 'ai-pro' | 'server' | 'card-set';
 
@@ -29,40 +14,17 @@ export interface ProductVisualMeta {
   specTag: string;
 }
 
-function stableHash(input: string): number {
-  let hash = 0;
-  for (let i = 0; i < input.length; i++) {
-    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
-  }
-  return hash;
-}
-
-function bannerForProduct(productId: string, category?: string): string {
-  const key = `${category || ''}:${productId}`;
-  return BANNER_POOL[stableHash(key) % BANNER_POOL.length];
-}
-
 export function resolveProductImage(
   productId?: string,
   rawImage?: string,
   category?: string
 ): string {
-  if (rawImage && !rawImage.startsWith('/banner/')) {
-    return rawImage;
-  }
-  if (productId && STUDIO_BY_ID[productId]) {
-    return STUDIO_BY_ID[productId];
-  }
-  if (productId) {
-    const k = productId.toLowerCase();
-    if (/card|studio|banner|การ์ด/.test(k)) return '/cards/luma/luma_pink_sky.svg';
-    if (/ultra|flagship|pro\b|premium/.test(k)) return '/cards/luma/aurora_pha.svg';
-    if (/starter|basic|trial/.test(k)) return '/cards/luma/luma_first_light.svg';
-    if (/credit|token|quota/.test(k)) return '/cards/luma/bell_midnight.svg';
-    if (category === 'service') return '/banner/grid.svg';
-    return bannerForProduct(productId, category);
-  }
-  return category === 'service' ? '/banner/grid.svg' : '/banner/cosmos.svg';
+  const raw = String(rawImage || '').trim();
+  const legacy = legacyFreeImageUrl(raw, 1200, 675);
+  if (legacy) return productId ? productImageUrl(productId, 1200, 675) : legacy;
+  if (raw && (raw.startsWith('/uploads/') || /^https:\/\//i.test(raw))) return raw;
+  if (productId) return productImageUrl(productId, 1200, 675);
+  return productImageUrl(category === 'service' ? 'server_pro_bundle' : 'nitro_promo_pack', 1200, 675);
 }
 
 export function getProductVisualMeta(product: {

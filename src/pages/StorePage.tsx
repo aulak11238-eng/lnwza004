@@ -798,7 +798,7 @@ export function StorePage() {
     Number(item.salePrice ?? item.price ?? 0);
 
   const resolveDecosImage = (item: XmDecosProduct): string =>
-    item.image || item.motionUrl || item.thumbUrl || item.assetUrl || '/banner/cosmos.svg';
+    item.image || item.motionUrl || item.thumbUrl || item.assetUrl || BRAND_COVER_URL;
 
   const handleInstantBuyDecos = (item: XmDecosProduct) => {
     setCheckoutItems([
@@ -1230,12 +1230,12 @@ export function StorePage() {
               {!coverLoaded && (
                 <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                   <img src={BRAND_AVATAR_URL} alt="" className="h-16 w-16 rounded-2xl animate-pulse" />
-                  <span className="text-xs font-semibold text-zinc-200">กำลังโหลดภาพมาสคอต…</span>
+                  <span className="text-xs font-semibold text-zinc-200">กำลังโหลดภาพแมว…</span>
                 </div>
               )}
               <img
                 src={BRAND_COVER_URL}
-                alt="มาสคอตแมว meovvverse บนพื้นเนบิวลา"
+                alt="แมวอยู่หน้าฉากกาแล็กซี"
                 width={1200}
                 height={630}
                 fetchPriority="high"
@@ -1617,7 +1617,7 @@ export function StorePage() {
               const isAlertSubscribed = restockAlertIds.includes(product.id);
 
               const visual = getProductVisualMeta(product);
-              const hasCustomPhoto = Boolean(product.image && !product.image.startsWith('/banner/'));
+              const hasCustomPhoto = true; // รูปสินค้าทุกใบเป็นภาพจริงแจกฟรีหรือรูปที่ร้านอัปโหลด โชว์ชัดเต็มใบ
               const daysMatch = product.id.match(/_(\d+)d$/);
               const metaParts = [
                 visual.shortLabel,
@@ -1643,6 +1643,8 @@ export function StorePage() {
                       <img
                         src={imgSrc}
                         alt={product.title}
+                        width={1200}
+                        height={675}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         className={`product-img w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
@@ -2797,12 +2799,15 @@ export function StorePage() {
 
             {(() => {
               const detailVisual = getProductVisualMeta(detailProduct);
-              const detailCustomPhoto = Boolean(detailProduct.image && !detailProduct.image.startsWith('/banner/'));
+              const detailCustomPhoto = true;
               return (
                 <div className={`relative aspect-[16/9] rounded-xl overflow-hidden bg-gradient-to-br ${detailVisual.backdropClass} border border-white/10`}>
                   <img
                     src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
                     alt={detailProduct.title}
+                    width={1200}
+                    height={675}
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className={`w-full h-full object-cover ${detailCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'}`}
                   />

@@ -585,7 +585,7 @@ test('ร้านค้า: ปุ่มเช็กยอดตอบยอด
 
 // ---------- ซัพพอร์ต / กัน raid (ชั้นบริการ รูปข้อมูลเดียวกับที่บอทส่ง) ----------
 
-test('ซัพพอร์ต: คำถามราคาตอบเองพร้อมแหล่งอ้างอิง เรื่องคืนเงินส่งต่อทีมงานเสมอ', async () => {
+test('ซัพพอร์ต: คำถามราคาและเงื่อนไขคืนเงินตอบเอง เคสคืนเงินของตัวเองส่งต่อทีมงาน', async () => {
     const { DatabaseSync } = require('node:sqlite');
     const { createAiSupport, seedSupportKnowledge } = await import('../lib/aiSupport.js');
     const support = createAiSupport(new DatabaseSync(':memory:'));
@@ -599,7 +599,11 @@ test('ซัพพอร์ต: คำถามราคาตอบเองพ
     assert.ok(price.confidence >= 0.55);
 
     const refund = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'ขอคืนเงินได้ไหม' });
-    assert.equal(refund.handoff, true);
+    assert.equal(refund.handoff, false);
+    assert.match(refund.answer, /7 วัน/);
+
+    const ownCase = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'โอนเงินแล้วของไม่มา ขอคืนเงินออเดอร์ของผม' });
+    assert.equal(ownCase.handoff, true);
 
     const unknown = await support.ask({ guildId: GUILD, userId: nextUser().id, question: 'เลี้ยงแมวพันธุ์ไหนดีสำหรับคอนโด' });
     assert.equal(unknown.handoff, true);
@@ -829,4 +833,27 @@ test('แผงเหรียญเปิดซองใบเดียว ห�
     const text = allText(battle.seen);
     assert.ok(!text.includes('[object Object]'), 'ห้องต่อสู้ห้ามโชว์ object ดิบ');
     assert.match(text, /ห้องต่อสู้|การ์ดอย่างน้อย 3 แบบ/);
+});
+
+// คำสั่งโหมดจำลองเปลี่ยนชื่อเป็นภาษาไทย คำสั่งเก่าต้องตอบชี้ทาง ไม่หายเงียบ
+test('คำสั่ง /โหมดจำลอง เปิดแผงได้ คำสั่งเก่า /test_mode ตอบชี้ชื่อใหม่พร้อมปุ่ม', async () => {
+    const names = TestMode.commands.map(c => c.toJSON().name);
+    assert.deepEqual(names, ['โหมดจำลอง', 'test_mode']);
+    const subs = TestMode.commands[0].toJSON().options.map(o => o.name);
+    assert.deepEqual(subs,
+        ['เปิดแผง', 'เปิด', 'ปิด', 'เติมเหรียญ', 'รายวัน', 'เปิดซอง', 'ออเดอร์', 'ส่งสลิป', 'อนุมัติ', 'ปฏิเสธ', 'ยกเลิก']);
+
+    const user = nextUser();
+    const legacy = fakeInteraction({ commandName: 'test_mode', subcommand: 'panel', user });
+    await TestMode.Handle(legacy.interaction);
+    const legacyText = allText(legacy.seen);
+    assert.match(legacyText, /เปลี่ยนชื่อเป็น \*\*\/โหมดจำลอง\*\*/);
+    const legacyButtons = (legacy.seen.replies[0]?.components || [])
+        .flatMap(row => row.components.map(b => b.data));
+    assert.ok(legacyButtons.some(b => b.custom_id === 'meovv_test_panel'),
+        'คำสั่งเก่าต้องมีปุ่มเปิดแผงให้กดต่อ ไม่ต้องพิมพ์คำสั่งใหม่เอง');
+
+    const fresh = fakeInteraction({ commandName: 'โหมดจำลอง', subcommand: 'เปิดแผง', user });
+    await TestMode.Handle(fresh.interaction);
+    assert.match(allText(fresh.seen), /แผงควบคุมโหมดจำลอง/);
 });

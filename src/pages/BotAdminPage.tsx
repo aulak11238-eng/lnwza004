@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import {
   Save,
   Send,
@@ -61,9 +62,10 @@ import {
 import { mergeBulkStockText } from '../utils/bulkStock';
 import {
   pickRoleShopPanelChannel,
-  suggestRoleShopItems,
+  suggestRoleShopItemsWithWarnings,
   validateRoleShopDraft
 } from '../utils/roleShopSetup';
+import { displayLegacyTestName } from '../utils/displayNames';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
 import { SectionSkeleton } from '../components/LoadingSkeleton';
@@ -342,7 +344,7 @@ const EMPTY_STOCK_FORM: StockFormState = {
   warrantyDays: '0',
   badge: 'พร้อมส่ง',
   description: '',
-  image: '/banner/cosmos.svg',
+  image: BRAND_COVER_URL,
   roleId: '',
   unlimited: false,
   itemsText: ''
@@ -1286,11 +1288,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
   const handleDownloadTranscriptTxt = (tkt: TicketRecord) => {
     const lines = [
-      `Ticket #${tkt.channelId} | Topic: ${tkt.topic}`,
+      `Ticket #${tkt.channelId} | Topic: ${displayLegacyTestName(tkt.topic)}`,
       `Opened by: ${tkt.openerTag} (${tkt.openerId}) at ${tkt.createdAt}`,
       `Status: ${tkt.status}${tkt.closedBy ? ` | Closed by: ${tkt.closedBy}` : ''}`,
       '------------------------------------------------------------',
-      ...((tkt.transcript || []).map(m => `[${m.createdAt}] ${m.authorTag}: ${m.content}`))
+      ...((tkt.transcript || []).map(m => `[${m.createdAt}] ${m.authorTag}: ${displayLegacyTestName(m.content)}`))
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1326,12 +1328,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       showToast('ยังอ่านรายชื่อยศของเซิร์ฟนี้ไม่ได้ เช็กว่าบอทอยู่ในเซิร์ฟแล้วลองใหม่', 'warn');
       return;
     }
-    const suggested = suggestRoleShopItems(resources.roles, settings.roleShopItems);
+    const { items: suggested, warnings: suggestWarnings } =
+      suggestRoleShopItemsWithWarnings(resources.roles, settings.roleShopItems);
     if (suggested.length === 0) {
       showToast(
-        settings.roleShopItems.length > 0
+        suggestWarnings[0] || (settings.roleShopItems.length > 0
           ? 'ยศปลอดภัยที่ขายได้อยู่ในรายการครบแล้ว ปรับราคาแล้วกดบันทึกได้เลย'
-          : 'ไม่พบยศสมาชิกธรรมดาที่ขายได้ สร้างยศ VIP ใน Discord ก่อน หรือกดเพิ่มยศที่ขายเอง',
+          : 'ไม่พบยศสมาชิกธรรมดาที่ขายได้ สร้างยศ VIP ใน Discord ก่อน หรือกดเพิ่มยศที่ขายเอง'),
         'warn'
       );
       return;
@@ -1340,8 +1343,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const panelChannel = rolePanelChannelId || pickRoleShopPanelChannel(resources.textChannels);
     if (panelChannel && panelChannel !== rolePanelChannelId) setRolePanelChannelId(panelChannel);
     showToast(
-      `ร่างยศที่ขายให้ ${suggested.length} รายการแล้ว ตรวจราคาแล้วกดบันทึกการตั้งค่าเซิร์ฟนี้${panelChannel ? ' จากนั้นส่งแผงขายยศได้เลย' : ' ส่วนห้องส่งแผงเลือกเองด้านล่าง'}`,
-      'success'
+      `ร่างยศที่ขายให้ ${suggested.length} รายการแล้ว ตรวจราคาแล้วกดบันทึกการตั้งค่าเซิร์ฟนี้${panelChannel ? ' จากนั้นส่งแผงขายยศได้เลย' : ' ส่วนห้องส่งแผงเลือกเองด้านล่าง'}${suggestWarnings.length ? ` · ${suggestWarnings.join(' · ')}` : ''}`,
+      suggestWarnings.length ? 'warn' : 'success'
     );
   };
 
@@ -2091,7 +2094,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       warrantyDays: String(p.warrantyDays ?? 0),
       badge: p.badge || '',
       description: p.description || '',
-      image: p.image || '/banner/cosmos.svg',
+      image: p.image || BRAND_COVER_URL,
       roleId: p.roleId || '',
       unlimited: Boolean(p.unlimited),
       itemsText: Array.isArray(p.items) ? p.items.join('\n') : ''
@@ -3365,7 +3368,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         <div className="admin-content min-w-0 space-y-6 scroll-mt-[248px] lg:scroll-mt-24">
       {!authChecked && subTab !== 'invite' ? (
         <div className="py-8 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
-          <img src="/brand/meovv-avatar.svg" alt="" className="mx-auto h-10 w-10 rounded-2xl animate-pulse" />
+          <img src={BRAND_AVATAR_URL} alt="" className="mx-auto h-10 w-10 rounded-2xl animate-pulse" />
           <p className="mt-3 text-xs text-zinc-400">กำลังตรวจสอบบัญชี Discord ของคุณ…</p>
         </div>
       ) : effectiveSubTab === 'invite' ? (
@@ -7004,7 +7007,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   ประวัติแชทตั๋วช่วยเหลือ #{transcriptModalTicket.channelId}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  หัวข้อ: {transcriptModalTicket.topic} · ผู้เปิด: {transcriptModalTicket.openerTag}
+                  หัวข้อ: {displayLegacyTestName(transcriptModalTicket.topic)} · ผู้เปิด: {transcriptModalTicket.openerTag}
                   {transcriptModalTicket.closedBy ? ` · ปิดโดย ${transcriptModalTicket.closedBy}` : ''}
                 </p>
               </div>
@@ -7042,7 +7045,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         {new Date(entry.createdAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}
                       </span>
                     </div>
-                    {entry.content && <p className="text-zinc-200 whitespace-pre-wrap">{entry.content}</p>}
+                    {entry.content && <p className="text-zinc-200 whitespace-pre-wrap">{displayLegacyTestName(entry.content)}</p>}
                   </div>
                 ))
               )}

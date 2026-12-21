@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CARD_BACK_URL, CARD_SHARE_URL, cardImageUrl } from '../../lib/freeImages.js';
 import { Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { AnimatedEmoji, AnimatedEmojiCredit } from '../components/AnimatedEmoji';
 import {
   clearPendingPullId,
   getOrCreatePendingPullId,
@@ -218,9 +220,17 @@ export function CatActivityPage() {
     }
     clearPendingPullId(localStorage, userId);
     const cards = out.cards as DrawnCard[];
-    cards.forEach(card => {
-      if (card.image) { const preload = new Image(); preload.src = card.image; }
-    });
+    // โหลดและถอดรหัสรูปการ์ดให้เสร็จก่อนเริ่มเฉลย ใบที่เฉลยแล้วจะได้
+    // ชัดทันที ไม่เบลอค้างรอรูป มีเพดานเวลากันเน็ตช้าทำให้ค้างทั้งซอง
+    await Promise.race([
+      Promise.all(cards.map(card => {
+        if (!card.image) return Promise.resolve();
+        const preload = new Image();
+        preload.src = card.image;
+        return preload.decode().catch(() => undefined);
+      })),
+      new Promise(resolve => window.setTimeout(resolve, 1200))
+    ]);
     revealTimersRef.current.forEach(timer => window.clearTimeout(timer));
     revealTimersRef.current = [];
     setDrawn(cards);
@@ -255,11 +265,11 @@ export function CatActivityPage() {
   if (needLogin) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <img src="/cards/luma/share.svg" alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
+        <img src={CARD_SHARE_URL} alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} fetchPriority="high" decoding="async" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
         <div className="mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
-          <img src="/cards/luma/luma_prao.svg" alt="พราว นักเก็บแสงดาว" width={600} height={840} loading="lazy" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
-          <img src="/cards/luma/luma_pink_sky.svg" alt="พราวใต้ฟ้าชมพู" width={600} height={840} loading="lazy" className="z-10 w-28 rounded-xl shadow-2xl" />
-          <img src="/cards/luma/port_legend.svg" alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} loading="lazy" className="w-24 rotate-6 rounded-xl shadow-2xl" />
+          <img src={cardImageUrl('luma_prao')} alt="พราว นักเก็บแสงดาว" width={600} height={840} decoding="async" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
+          <img src={cardImageUrl('luma_pink_sky')} alt="พราวใต้ฟ้าชมพู" width={600} height={840} decoding="async" className="z-10 w-28 rounded-xl shadow-2xl" />
+          <img src={cardImageUrl('port_legend')} alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} decoding="async" className="w-24 rotate-6 rounded-xl shadow-2xl" />
         </div>
         <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
@@ -280,6 +290,7 @@ export function CatActivityPage() {
           </ul>
           <p className="mt-3 text-xs leading-5 text-zinc-500">
             เหรียญแสงดาวเป็นเหรียญในเกมเท่านั้น แลกหรือถอนเป็นเงินจริงไม่ได้
+            <AnimatedEmojiCredit className="mt-1" />
             การ์ดและเหรียญผูกกับบัญชี Discord เดียวกับที่เล่นผ่านคำสั่งบอท
           </p>
         </div>
@@ -320,7 +331,7 @@ export function CatActivityPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white">
-            <Sparkles className="h-7 w-7 text-pink-300" />
+            <AnimatedEmoji id="cat_heart" size={36} />
             เกมการ์ดลูมาดริฟต์
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
@@ -332,7 +343,7 @@ export function CatActivityPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm font-bold text-amber-200">
-          <Coins className="h-4 w-4" />
+          <AnimatedEmoji id="glowing_star" size={26} />
           {player.coins.toLocaleString('th-TH')} เหรียญแสงดาว
         </div>
       </div>
@@ -421,12 +432,12 @@ export function CatActivityPage() {
                   </p>
                   <div className="relative mt-3 overflow-hidden rounded-xl">
                     <img
-                      src={i < revealed ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
+                      src={i < revealed ? (card.image || CARD_BACK_URL) : CARD_BACK_URL}
                       alt={i < revealed ? card.name : 'การ์ดกำลังเปล่งแสง'}
                       width={600}
                       height={840}
                       decoding="async"
-                      onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
+                      onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                       className={`aspect-[5/7] w-full object-cover transition-[transform,filter] duration-700 ${i < revealed ? 'scale-100 blur-none brightness-100' : 'scale-110 blur-md brightness-150'}`}
                     />
                     {i >= revealed && <span className="absolute inset-0 grid place-items-center text-sm font-extrabold text-white drop-shadow">แสงกำลังรวมตัว…</span>}
@@ -553,18 +564,20 @@ export function CatActivityPage() {
                   </div>
                   <button
                     type="button"
+                    onMouseEnter={() => { if (owned && card.image) { const preload = new Image(); preload.src = card.image; } }}
+                    onFocus={() => { if (owned && card.image) { const preload = new Image(); preload.src = card.image; } }}
                     onClick={() => owned && setExpandedCard(card)}
                     aria-label={owned ? `ขยายการ์ด ${card.name}` : 'การ์ดที่ยังไม่มี'}
                     className="img-fallback-bg relative mb-3 block w-full overflow-hidden rounded-xl cursor-pointer"
                   >
                     <img
-                      src={owned ? (card.image || '/cards/luma/back.svg') : '/cards/luma/back.svg'}
+                      src={owned ? (card.image || CARD_BACK_URL) : CARD_BACK_URL}
                       alt={owned ? card.name : 'การ์ดที่ยังไม่มี'}
                       width={600}
                       height={840}
                       loading="lazy"
                       decoding="async"
-                      onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
+                      onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                       className={`aspect-[5/7] w-full object-cover ${owned ? '' : 'opacity-45 grayscale'}`}
                     />
                     <span className="card-rarity-badge" style={{ background: rarity?.color || '#3f3f46' }}>
@@ -605,13 +618,13 @@ export function CatActivityPage() {
           <div className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="img-fallback-bg relative overflow-hidden rounded-3xl">
               <img
-                src={expandedCard.image || '/cards/luma/back.svg'}
+                src={expandedCard.image || CARD_BACK_URL}
                 alt={expandedCard.name}
                 width={600}
                 height={840}
                 decoding="async"
                 fetchPriority="high"
-                onError={e => { if (!e.currentTarget.src.endsWith('/cards/luma/back.svg')) e.currentTarget.src = '/cards/luma/back.svg'; }}
+                onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                 className="aspect-[5/7] w-full object-cover"
               />
               <span className="card-rarity-badge" style={{ background: rarityById[expandedCard.rarity]?.color || '#3f3f46' }}>

@@ -1,5 +1,7 @@
 // TestMode — แผงควบคุมโหมดจำลองประจำเซิร์ฟเวอร์ (ปุ่มเป็นทางหลัก)
-// เปิดแผงจากปุ่มบนแผงร้านยศ / ปุ่มในร้าน /store หรือคำสั่ง /test_mode (ทางลัด)
+// เปิดแผงจากปุ่มบนแผงร้านยศ / ปุ่มในร้าน /store หรือคำสั่ง /โหมดจำลอง (ทางลัด)
+// คำสั่งเก่า /test_mode ยังลงทะเบียนไว้เป็นตัวชี้ทาง กดแล้วตอบบอกชื่อใหม่
+// พร้อมปุ่มเปิดแผง ไม่หายเงียบ คนที่จำชื่อเก่าไว้จะได้ไม่คิดว่าบอทพัง
 // ทุกอย่างกดปุ่มทำได้: เปิด/ปิดโหมด เติมเหรียญจำลอง รับรายวัน เปิดซองจำลอง
 // สร้างออเดอร์จำลอง ส่งสลิปจำลอง อนุมัติ/ปฏิเสธ — ไม่ต้องพิมพ์คำสั่ง
 // ตรรกะและความปลอดภัยอยู่ใน lib/testMode.js ไฟล์นี้เป็นชั้น Discord อย่างเดียว
@@ -82,27 +84,50 @@ async function refreshRoleShopPanels(interaction, settings) {
     }
 }
 
+const SIMULATED_COMMAND_NAME = 'โหมดจำลอง';
+const LEGACY_COMMAND_NAME = 'test_mode';
+// ชื่อคำสั่งย่อยภาษาไทยคือชื่อหลัก ชื่ออังกฤษเดิมยังรับได้เผื่อ Discord
+// ส่งคำสั่งเก่าที่ค้างแคชมา จะได้ไม่พังเงียบ
+const SUBCOMMAND_ALIASES = {
+    'เปิดแผง': 'panel', panel: 'panel',
+    'เปิด': 'on', on: 'on',
+    'ปิด': 'off', off: 'off',
+    'เติมเหรียญ': 'give', give: 'give',
+    'รายวัน': 'daily', daily: 'daily',
+    'เปิดซอง': 'pack', pack: 'pack',
+    'ออเดอร์': 'order', order: 'order',
+    'ส่งสลิป': 'slip', slip: 'slip',
+    'อนุมัติ': 'approve', approve: 'approve',
+    'ปฏิเสธ': 'reject', reject: 'reject',
+    'ยกเลิก': 'cancel', cancel: 'cancel'
+};
+
 const commands = [
-    new SlashCommandBuilder().setName('test_mode')
+    new SlashCommandBuilder().setName(SIMULATED_COMMAND_NAME)
         .setDescription('🧪 เปิดแผงควบคุมโหมดจำลองของเซิร์ฟเวอร์นี้ (กดปุ่มทำได้ครบ)')
-        .addSubcommand(s => s.setName('panel').setDescription('เปิดแผงควบคุมโหมดจำลอง'))
-        .addSubcommand(s => s.setName('on').setDescription('เปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
-        .addSubcommand(s => s.setName('off').setDescription('ปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
-        .addSubcommand(s => s.setName('give').setDescription('เติมเหรียญจำลองให้สมาชิก (แอดมิน)')
+        .addSubcommand(s => s.setName('เปิดแผง').setDescription('เปิดแผงควบคุมโหมดจำลอง'))
+        .addSubcommand(s => s.setName('เปิด').setDescription('เปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('ปิด').setDescription('ปิดโหมดจำลอง (เจ้าของเซิร์ฟเวอร์/แอดมิน)'))
+        .addSubcommand(s => s.setName('เติมเหรียญ').setDescription('เติมเหรียญจำลองให้สมาชิก (แอดมิน)')
             .addUserOption(o => o.setName('สมาชิก').setDescription('สมาชิกที่จะเติมเหรียญจำลองให้').setRequired(true))
             .addIntegerOption(o => o.setName('จำนวน').setDescription('จำนวนเหรียญจำลอง').setRequired(true).setMinValue(1).setMaxValue(100000)))
-        .addSubcommand(s => s.setName('daily').setDescription('รับเหรียญจำลองรายวัน (ไม่เช็กอายุบัญชี)'))
-        .addSubcommand(s => s.setName('pack').setDescription('เปิดซองจำลองด้วยเหรียญจำลอง การ์ดไม่เข้าคอลเลกชันจริง'))
-        .addSubcommand(s => s.setName('order').setDescription('สร้างออเดอร์จำลอง ไม่โอนเงินจริง'))
-        .addSubcommand(s => s.setName('slip').setDescription('ส่งสลิปจำลองให้ออเดอร์จำลอง')
+        .addSubcommand(s => s.setName('รายวัน').setDescription('รับเหรียญจำลองรายวัน (ไม่เช็กอายุบัญชี)'))
+        .addSubcommand(s => s.setName('เปิดซอง').setDescription('เปิดซองจำลองด้วยเหรียญจำลอง การ์ดไม่เข้าคอลเลกชันจริง'))
+        .addSubcommand(s => s.setName('ออเดอร์').setDescription('สร้างออเดอร์จำลอง ไม่โอนเงินจริง'))
+        .addSubcommand(s => s.setName('ส่งสลิป').setDescription('ส่งสลิปจำลองให้ออเดอร์จำลอง')
             .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง เช่น TEST-ABC123').setRequired(true))
             .addStringOption(o => o.setName('ข้อความสลิป').setDescription('ข้อความสลิปจำลอง').setRequired(false)))
-        .addSubcommand(s => s.setName('approve').setDescription('อนุมัติสลิปจำลอง (แอดมิน ไม่มอบยศ/ของจริง)')
+        .addSubcommand(s => s.setName('อนุมัติ').setDescription('อนุมัติสลิปจำลอง (แอดมิน ไม่มอบยศ/ของจริง)')
             .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
-        .addSubcommand(s => s.setName('reject').setDescription('ปฏิเสธสลิปจำลอง (แอดมิน)')
+        .addSubcommand(s => s.setName('ปฏิเสธ').setDescription('ปฏิเสธสลิปจำลอง (แอดมิน)')
             .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
-        .addSubcommand(s => s.setName('cancel').setDescription('ยกเลิกออเดอร์จำลองของตัวเอง')
-            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true)))
+        .addSubcommand(s => s.setName('ยกเลิก').setDescription('ยกเลิกออเดอร์จำลองของตัวเอง')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จำลอง').setRequired(true))),
+    // ตัวชี้ทางจากชื่อเก่า: กดแล้วบอกชื่อใหม่พร้อมปุ่มเปิดแผงทันที
+    // ไม่ทำงานแทนเงียบ ๆ และไม่หายไปเฉย ๆ
+    new SlashCommandBuilder().setName(LEGACY_COMMAND_NAME)
+        .setDescription('ย้ายไปคำสั่ง /โหมดจำลอง แล้ว กดคำสั่งนี้เพื่อเปิดแผงโหมดจำลอง')
+        .addSubcommand(s => s.setName('panel').setDescription('ย้ายไป /โหมดจำลอง เปิดแผง แล้ว'))
 ];
 
 function isGuildManager(interaction) {
@@ -888,12 +913,22 @@ async function handleAction(interaction, libs, action, arg = '') {
 }
 
 async function Handle(interaction) {
-    const isCommand = interaction.isChatInputCommand?.() && interaction.commandName === 'test_mode';
+    const isCommand = interaction.isChatInputCommand?.()
+        && [SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME].includes(interaction.commandName);
     const customId = String(interaction.customId || '');
     const isButton = interaction.isButton?.() && customId.startsWith('meovv_test_');
     const isModal = interaction.isModalSubmit?.() && customId.startsWith('meovv_test_');
     const isUserSelect = interaction.isUserSelectMenu?.() && customId === 'meovv_test_grant_user';
     if (!isCommand && !isButton && !isModal && !isUserSelect) return;
+    if (isCommand && interaction.commandName === LEGACY_COMMAND_NAME) {
+        return interaction.reply({
+            content: '🧪 คำสั่งนี้เปลี่ยนชื่อเป็น **/โหมดจำลอง** แล้ว กดปุ่มด้านล่างเปิดแผงโหมดจำลองได้เลย ไม่ต้องพิมพ์คำสั่ง',
+            components: [new ActionRowBuilder().addComponents(
+                btn('meovv_test_panel', '🧪 เปิดแผงโหมดจำลอง', ButtonStyle.Primary)
+            )],
+            ...EPHEMERAL
+        }).catch(() => null);
+    }
     installResponseRouting(interaction);
     if (!interaction.guildId) {
         return interaction.reply({ content: '🧪 โหมดจำลองใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
@@ -1005,7 +1040,7 @@ async function Handle(interaction) {
         }
 
         // คำสั่งทางลัด: ทุกตัวพาไปแผง/การกระทำเดียวกับปุ่ม
-        const sub = interaction.options.getSubcommand();
+        const sub = SUBCOMMAND_ALIASES[interaction.options.getSubcommand()] || '';
         if (sub === 'panel' || !sub) return handleAction(interaction, libs, 'panel');
         if (['on', 'off', 'daily', 'pack', 'order'].includes(sub)) return handleAction(interaction, libs, sub);
         const settings = libs.store.getGuildSettings(interaction.guildId);
@@ -1086,4 +1121,4 @@ async function showPanel(interaction) {
 // ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
 void loadLibs();
 
-module.exports = { Handle, commands, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };
+module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };

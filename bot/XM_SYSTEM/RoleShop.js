@@ -21,12 +21,7 @@ const { send } = require('./Shop');
 // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดจำลองเสมอ
 // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นค่าโหมดจำลอง
 // คนละค่ากับปุ่มเฉพาะตัว กติกาเดียวกับ resolveTestDataDir
-const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '').trim();
-const DATA_DIR = !configuredDataDir
-    ? path.join(__dirname, '../XM_DATA')
-    : path.isAbsolute(configuredDataDir)
-        ? path.resolve(configuredDataDir)
-        : path.resolve(__dirname, '../..', configuredDataDir);
+const DATA_DIR = require('../dataDir.js').resolveDataDir();
 const GUILD_SETTINGS_PATH = path.join(DATA_DIR, 'guild_settings.json');
 const redeeming = new Set();
 // ล็อกในโปรเซสตามผู้ซื้อ+เซิร์ฟ+ยศ กดพร้อมกันสองครั้งรอผลรอบเดียวกัน
