@@ -500,6 +500,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [ownerLoading, setOwnerLoading] = useState(false);
   const [ownerLoadedOnce, setOwnerLoadedOnce] = useState(false);
   const [botTag, setBotTag] = useState('');
+  // สถานะบอทชุดเดียวจากเซิร์ฟเวอร์ (ออนไลน์/กำลังเชื่อม/ค้าง/รอเชื่อมใหม่)
+  const [botStatus, setBotStatus] = useState<{
+    state: string; labelTh: string; messageTh: string; online: boolean; canRetry: boolean;
+  } | null>(null);
   const [shopConfig, setShopConfig] = useState<{ WalletPhone: string; ProfitPercent: number }>({
     WalletPhone: '',
     ProfitPercent: 50
@@ -637,6 +641,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [activeSection, setActiveSection] = useState('admin-guild-identity');
   // หน้าแอดมินยาวมาก ค่าเริ่มต้นโชว์ทีละส่วน กดสลับเป็นดูทั้งหมดได้จากเมนูซ้าย
   const [focusMode, setFocusMode] = useState(true);
+  // ส่วนลบห้อง/ยศพับไว้ก่อนเสมอ กดเมนูหรือกดหัวส่วนถึงจะเปิด
+  const [cleanupOpen, setCleanupOpen] = useState(false);
   // ปิดบังข้อมูลอ่อนไหวบนหน้าจอ (แสดงชั่วคราวเมื่อกด)
   const [showGuildPhone, setShowGuildPhone] = useState(false);
   const [showShopPhone, setShowShopPhone] = useState(false);
@@ -880,6 +886,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (botStatusKnown) {
         setBotRunning(Boolean(bj.running));
         setBotTag(String(bj.botTag || ''));
+        if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
       }
       if (cj?.ok && cj.config) {
         setShopConfig({
@@ -955,6 +962,25 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   useEffect(() => {
     if (subTab === 'owner') loadOwnerConsole();
   }, [subTab, loadOwnerConsole]);
+
+  // สถานะบอทต้องสด: เช็กซ้ำทุก 15 วินาทีเฉพาะตอนอยู่แท็บเจ้าของร้าน
+  // บอทหลุดหรือกลับมาออนไลน์จะเห็นเอง ไม่ต้องรีเฟรชหน้า
+  useEffect(() => {
+    if (subTab !== 'owner' || !ownerAuthInfo.isOwner) return;
+    const tick = () => {
+      fetch('/api/bot/status', { headers: adminHeaders(), credentials: 'include' })
+        .then(r => r.json().catch(() => null))
+        .then(bj => {
+          if (!bj || typeof bj.running !== 'boolean') return;
+          setBotRunning(Boolean(bj.running));
+          setBotTag(String(bj.botTag || ''));
+          if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
+        })
+        .catch(() => null);
+    };
+    const timer = window.setInterval(tick, 15000);
+    return () => window.clearInterval(timer);
+  }, [subTab, ownerAuthInfo.isOwner, adminHeaders]);
 
   useEffect(() => {
     const firstOfTab =
@@ -1394,7 +1420,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const doBotPower = async (action: 'start' | 'restart' | 'stop') => {
+  const doBotPower = async (action: 'start' | 'restart' | 'stop' | 'retry') => {
     try {
       const res = await fetch('/api/bot/control', {
         method: 'POST',
@@ -1408,8 +1434,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         return false;
       }
       setBotRunning(action !== 'stop');
+      if (data?.status && typeof data.status === 'object') setBotStatus(data.status);
       showToast(
-        action === 'start' ? 'เปิดบอทแล้ว' : action === 'restart' ? 'รีสตาร์ตบอทแล้ว' : 'ปิดบอทแล้ว',
+        action === 'start' ? 'เปิดบอทแล้ว'
+          : action === 'retry' ? 'กำลังลองเชื่อมบอทใหม่ รอสถานะเปลี่ยนเป็นออนไลน์สักครู่'
+          : action === 'restart' ? 'รีสตาร์ตบอทแล้ว' : 'ปิดบอทแล้ว',
         'success'
       );
       void loadOwnerConsole();
@@ -1420,9 +1449,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }
   };
 
-  const handleBotPower = (action: 'start' | 'restart' | 'stop') => {
-    if (action === 'start') {
-      void doBotPower('start');
+  const handleBotPower = (action: 'start' | 'restart' | 'stop' | 'retry') => {
+    if (action === 'start' || action === 'retry') {
+      void doBotPower(action);
       return;
     }
     askConfirm({
@@ -3146,6 +3175,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       );
   const goToAdminSection = (item: AdminNavItem) => {
     setActiveSection(item.id);
+    if (item.id === 'admin-guild-cleanup') setCleanupOpen(true);
     if (item.tab !== effectiveSubTab) setSubTab(item.tab);
     if (focusMode) {
       // ส่วนที่เลือกจะโผล่แทนส่วนเดิม เลื่อนไปหัวเนื้อหาให้เห็นตั้งแต่ต้นส่วน
@@ -3303,9 +3333,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         )}
         <div className="admin-content min-w-0 space-y-6 scroll-mt-[248px] lg:scroll-mt-24">
       {!authChecked && subTab !== 'invite' ? (
-        <div className="py-12 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
-          <div className="mx-auto h-7 w-44 rounded-lg bg-white/10 animate-pulse" />
-          <p className="mt-3 text-xs text-zinc-400">กำลังตรวจสอบบัญชี Discord ของคุณ...</p>
+        <div className="py-8 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
+          <img src="/brand/meovv-avatar.svg" alt="" className="mx-auto h-10 w-10 rounded-2xl animate-pulse" />
+          <p className="mt-3 text-xs text-zinc-400">กำลังตรวจสอบบัญชี Discord ของคุณ…</p>
         </div>
       ) : effectiveSubTab === 'invite' ? (
         <div id="admin-invite" className="scroll-mt-32 min-w-0">
@@ -4701,19 +4731,38 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
             </div>
 
-            {/* ลบห้อง/ยศ ตรวจผลกระทบก่อนลบ สร้างของทดสอบและสร้างใหม่ได้ในแผงเดียว */}
+            {/* ลบห้อง/ยศเป็นส่วนอันตราย พับเก็บไว้ก่อน ไม่เปิดค้างท้ายหน้า
+                กดหัวส่วนหรือกดเมนูซ้ายถึงจะเปิดแผงตรวจผลกระทบก่อนลบ */}
             <div id="admin-guild-cleanup" className="scroll-mt-32 min-w-0">
-              <GuildCleanupPanel
-                guildId={selectedGuildId}
-                botPresent={Boolean(selectedGuild?.botPresent)}
-                channels={resources.textChannels}
-                categories={resources.categories}
-                roles={resources.roles}
-                settings={settings}
-                loading={guildLoading}
-                onChanged={refreshGuildResourcesAfterChange}
-                onNotify={showToast}
-              />
+              <details
+                open={cleanupOpen}
+                onToggle={e => setCleanupOpen(e.currentTarget.open)}
+                className="rounded-[26px] border border-rose-400/25 bg-rose-500/[0.04]"
+              >
+                <summary className="flex min-h-[52px] cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-sm font-bold text-white sm:px-5">
+                  <Trash2 className="h-4 w-4 shrink-0 text-rose-300" />
+                  <span>ลบห้องและยศ</span>
+                  <span className="rounded-full border border-rose-300/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-extrabold text-rose-200">
+                    ส่วนอันตราย
+                  </span>
+                  <span className="text-xs font-semibold text-zinc-400">
+                    {cleanupOpen ? 'กดเพื่อพับเก็บ' : 'พับไว้ก่อน กดเพื่อเปิดใช้'}
+                  </span>
+                </summary>
+                <div className="px-2 pb-2 sm:px-3 sm:pb-3">
+                  <GuildCleanupPanel
+                    guildId={selectedGuildId}
+                    botPresent={Boolean(selectedGuild?.botPresent)}
+                    channels={resources.textChannels}
+                    categories={resources.categories}
+                    roles={resources.roles}
+                    settings={settings}
+                    loading={guildLoading}
+                    onChanged={refreshGuildResourcesAfterChange}
+                    onNotify={showToast}
+                  />
+                </div>
+              </details>
             </div>
           </div>
         )
@@ -5229,20 +5278,22 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <div className="min-w-0">
                       <h2 className="text-sm font-bold text-white">สถานะบอทหลัก</h2>
                       <p className="text-xs text-zinc-400">
-                        {botRunning === null
-                          ? 'กำลังตรวจสถานะบอท…'
-                          : botRunning
-                            ? `ออนไลน์ (${botTag || 'meovv'})`
-                            : 'ปิดอยู่ / รอเปิดทำงาน'}
+                        {botStatus
+                          ? botStatus.messageTh
+                          : botRunning === null
+                            ? 'กำลังตรวจสถานะบอท…'
+                            : botRunning
+                              ? `ออนไลน์ (${botTag || 'meovv'})`
+                              : 'ปิดอยู่ / รอเปิดทำงาน'}
                       </p>
                     </div>
                     <span
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                        botRunning ? 'text-emerald-300' : 'text-zinc-400'
+                        botStatus?.online ? 'text-emerald-300' : botStatus ? 'text-amber-300' : 'text-zinc-400'
                       }`}
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>{botRunning === null ? 'กำลังตรวจ…' : botRunning ? 'กำลังทำงาน' : 'หยุดทำงาน'}</span>
+                      <span>{botStatus ? botStatus.labelTh : botRunning === null ? 'กำลังตรวจ…' : botRunning ? 'กำลังทำงาน' : 'หยุดทำงาน'}</span>
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -5260,6 +5311,18 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       <Power className="w-3.5 h-3.5" />
                       <span>{botRunning ? 'บอทเปิดอยู่แล้ว' : 'เปิดบอท'}</span>
                     </button>
+                    {botStatus && !botStatus.online && (
+                      <button
+                        type="button"
+                        disabled={!botStatus.canRetry}
+                        title={botStatus.canRetry ? 'ปิดตัวที่ค้างหรือยกเลิกรอบรอ แล้วเชื่อมใหม่ทันที' : botStatus.messageTh}
+                        onClick={() => handleBotPower('retry')}
+                        className="px-4 py-2 rounded-full border text-xs font-semibold flex items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 border-amber-400/25 text-amber-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        <span>ลองเชื่อมใหม่</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={botRunning !== true}

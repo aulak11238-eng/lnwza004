@@ -114,7 +114,7 @@ function panelPayload(libs, interaction, note = '') {
             `เหรียญทดสอบของคุณในเซิร์ฟนี้: **${balance}** เหรียญ (แยกจากเหรียญแสงดาวจริง แลกเงินจริงไม่ได้)`,
             `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${items.length} รายการ**`,
             on
-                ? 'กดปุ่มด้านล่างทำได้เลย: รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์ทดสอบแล้วส่งสลิปจำลอง'
+                ? 'กดปุ่มด้านล่างทำได้เลย: ทดสอบซื้อยศด้วยเครดิตทดสอบ (ร้านปิดหรือกระเป๋าจริงเป็นศูนย์ก็ได้) รับเหรียญรายวัน เปิดซองจำลอง สร้างออเดอร์ทดสอบ'
                 : manager
                     ? 'กด **เปิดโหมดทดสอบ** เพื่อเริ่มเทสต์ เหรียญ/ออเดอร์ทดสอบแยกจากของจริงทั้งหมด'
                     : 'โหมดทดสอบยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
@@ -132,6 +132,7 @@ function panelPayload(libs, interaction, note = '') {
             btn('meovv_test_order', '🧾 สร้างออเดอร์ทดสอบ', ButtonStyle.Primary, !on)
         ),
         new ActionRowBuilder().addComponents(
+            btn('meovv_test_role_buy', '👑 ทดสอบซื้อยศ (เครดิตทดสอบ)', ButtonStyle.Success, !on),
             btn('meovv_test_grant', '🪙 เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
             btn('meovv_test_approve', '✅ อนุมัติสลิปทดสอบ', ButtonStyle.Success, !on || !manager),
             btn('meovv_test_reject', '✖️ ปฏิเสธสลิปทดสอบ', ButtonStyle.Danger, !on || !manager),
@@ -295,6 +296,22 @@ function createTestOrderFor(libs, interaction) {
     });
 }
 
+// ทดสอบซื้อยศ: ใช้รายการยศแรกของเซิร์ฟ ไม่มีรายการก็ใช้ยศจำลอง
+// ไม่สนเบอร์รับเงิน/สถานะเปิดร้าน/ยอดกระเป๋าจริง เครดิตทดสอบแยกต่างหาก
+function buyTestRoleFor(libs, interaction, roundKey = '') {
+    const settings = libs.store.getGuildSettings(interaction.guildId);
+    const item = (settings.roleShopItems || [])[0];
+    return libs.testStore.buyTestRole({
+        guildId: interaction.guildId,
+        buyerId: interaction.user.id,
+        itemTitle: item ? `${item.title} (ทดสอบ)` : 'ยศทดสอบ (จำลอง)',
+        roleId: item?.roleId || '',
+        price: item?.price || 0,
+        testModeOn: libs.testMode.isTestModeOn(settings),
+        roundKey
+    });
+}
+
 function modal(id, title, fields) {
     return new ModalBuilder().setCustomId(id).setTitle(title).addComponents(
         ...fields.map(f => new ActionRowBuilder().addComponents(
@@ -363,6 +380,26 @@ async function handleAction(interaction, libs, action, arg = '') {
                     ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไปได้เลย'
                     : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป',
                 libs.discordSync));
+        }
+        case 'role_buy': {
+            // กดรัวปุ่มเดิมได้ใบเดิมหักครั้งเดียว ปุ่มรอบใหม่ในผลลัพธ์ถึงจะเริ่มรอบใหม่
+            const out = buyTestRoleFor(libs, interaction, arg === 'new' ? String(interaction.id || '') : '');
+            if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
+            const order = out.order;
+            return reply(notePayload(
+                out.duplicate ? '👑 ทดสอบซื้อยศ (ใบเดิม)' : '👑 ทดสอบซื้อยศสำเร็จ (จำลอง)',
+                [
+                    out.duplicate
+                        ? 'กดซ้ำติดกัน ระบบใช้ใบเดิมให้ ไม่หักเครดิตทดสอบซ้ำ'
+                        : 'เดินวงซื้อยศครบแล้ว: หักเครดิตทดสอบและจำลองมอบยศให้เรียบร้อย',
+                    `**${order.itemTitle}**${order.roleId ? ` · ยศ <@&${order.roleId}> (จำลอง ไม่ได้ให้ยศจริง)` : ' · ยศจำลอง ไม่ได้ให้ยศจริง'}`,
+                    `เลขทดสอบ \`${order.ref}\` · หักเครดิตทดสอบ **${out.cost}**${out.credited ? ` (เติมเครดิตทดสอบให้ก่อน ${out.credited} เพราะยอดเดิมไม่พอ)` : ''} · คงเหลือ **${out.balance}**`,
+                    '-# เงินจริง กระเป๋าจริง และยศจริงไม่ขยับเลยสักอย่าง'
+                ].join('\n'),
+                [new ActionRowBuilder().addComponents(
+                    btn('meovv_test_role_buy_new', '🔁 ทดสอบซื้อรอบใหม่', ButtonStyle.Primary)
+                )]
+            ));
         }
         case 'grant_modal': {
             if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
@@ -444,10 +481,14 @@ async function Handle(interaction) {
             const map = {
                 meovv_test_panel: 'panel', meovv_test_on: 'on', meovv_test_off: 'off',
                 meovv_test_daily: 'daily', meovv_test_pack: 'pack', meovv_test_order: 'order',
+                meovv_test_role_buy: 'role_buy',
                 meovv_test_grant: 'grant_modal', meovv_test_approve: 'approve_modal',
                 meovv_test_reject: 'reject_modal'
             };
             if (map[customId]) return handleAction(interaction, libs, map[customId]);
+            if (customId === 'meovv_test_role_buy_new') {
+                return handleAction(interaction, libs, 'role_buy', 'new');
+            }
             if (customId.startsWith('meovv_test_slip:')) {
                 return handleAction(interaction, libs, 'slip_modal', customId.slice('meovv_test_slip:'.length));
             }

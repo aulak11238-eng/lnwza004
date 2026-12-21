@@ -357,7 +357,7 @@ body {
 }
 .skeleton-block {
   border-radius: 12px;
-  background: linear-gradient(100deg, rgba(255,255,255,0.05) 40%, rgba(255,255,255,0.14) 50%, rgba(255,255,255,0.05) 60%);
+  background: linear-gradient(100deg, rgba(225,45,132,0.10) 40%, rgba(88,101,242,0.20) 50%, rgba(225,45,132,0.10) 60%);
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.4s linear infinite;
 }
@@ -569,6 +569,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-coupons"] [id^="admin-"]:not(#admin-guild-coupons):not(#admin-guild-server):not(:has(#admin-guild-coupons)) { display: none !important; }
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-grants"] [id^="admin-"]:not(#admin-guild-grants):not(#admin-guild-server):not(:has(#admin-guild-grants)) { display: none !important; }
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-identity"] [id^="admin-"]:not(#admin-guild-identity):not(#admin-guild-server):not(:has(#admin-guild-identity)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-server"] [id^="admin-"]:not(#admin-guild-server):not(:has(#admin-guild-server)) { display: none !important; }
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-orders"] [id^="admin-"]:not(#admin-guild-orders):not(#admin-guild-server):not(:has(#admin-guild-orders)) { display: none !important; }
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-welcome"] [id^="admin-"]:not(#admin-guild-welcome):not(#admin-guild-server):not(:has(#admin-guild-welcome)) { display: none !important; }
 .admin-page[data-admin-focus="true"][data-admin-focus-section="admin-invite"] [id^="admin-"]:not(#admin-invite):not(#admin-guild-server):not(:has(#admin-invite)) { display: none !important; }

@@ -74,6 +74,17 @@ const guildCleanupReady = import('../lib/guildCleanup.js')
     .then(m => { guildCleanupApi = m; return m; }).catch(() => null);
 let bannersApi = null;
 const bannersReady = import('../lib/banners.js').then(m => { bannersApi = m; return m; }).catch(() => null);
+// กันแผง/การ์ดซ้ำ: ล็อกเรียงคิวตามห้อง+ชนิดแผง (lib/panelDedupe.js)
+let panelDedupeApi = null;
+let panelLock = null;
+const panelDedupeReady = import('../lib/panelDedupe.js')
+    .then(m => { panelDedupeApi = m; panelLock = m.createKeyedLock(); return m; })
+    .catch(() => null);
+async function withPanelLock(key, fn) {
+    await panelDedupeReady;
+    if (panelLock) return panelLock.run(key, fn);
+    return fn();
+}
 
 // ตัวตรวจยศอันตราย (เฟส 0 ส่วน B): บอทต้องไม่แจกยศสิทธิ์ผู้ดูแลอัตโนมัติ
 // โหลด helper จาก lib/roleGuard.js ถ้าโหลดไม่สำเร็จให้ใช้มาสก์สำรองด้านล่าง
@@ -409,8 +420,29 @@ async function pinPanelMessage(message) {
 
 // วางแผงแบบไม่ซ้อน: เจอแผงเดิมของบอทแก้ข้อความเดิมให้เป็นปัจจุบัน
 // และลบแผงซ้ำที่เป็นของบอทเองทิ้ง ไม่แตะข้อความของคนอื่นเด็ดขาด
-async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, { createIfMissing = true, pin = false } = {}) {
+async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, options = {}) {
     if (!channel?.isTextBased?.()) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: false, found: false, pinned: false };
+    // กุญแจห้อง + ชนิดแผง: กดส่งพร้อมกันกี่ทางก็เรียงคิวทำทีละทาง
+    // ทางหลังสแกนเห็นแผงของทางแรกแล้วแก้ใบเดิม ไม่โพสต์ซ้อนเวลาเดียวกัน
+    await panelDedupeReady;
+    const kind = (Array.isArray(markers) ? markers[0] : markers) || 'panel';
+    const key = panelDedupeApi
+        ? panelDedupeApi.panelKey(channel.id, kind)
+        : `${channel.id}:${kind}`;
+    return withPanelLock(key, () => postOrUpdatePanelMessageOnce(channel, botUserId, markers, payload, options));
+}
+
+async function postOrUpdatePanelMessageOnce(channel, botUserId, markers, payload, { createIfMissing = true, pin = false } = {}) {
+    const kind = (Array.isArray(markers) ? markers[0] : markers) || 'panel';
+    const registryKey = `${channel.id}:${kind}`;
+    const guildId = String(channel.guildId || channel.guild?.id || '');
+    const rememberPanel = messageId => {
+        if (!guildId || !messageId) return;
+        const registry = { ...(loadBotLocalSettings(guildId).panelRegistry || {}) };
+        if (registry[registryKey] === messageId) return;
+        registry[registryKey] = messageId;
+        saveBotLocalSettings(guildId, { panelRegistry: registry });
+    };
     const existing = await scanPanelMessages(channel, botUserId, markers);
     if (existing?.length) {
         const [keeper, ...duplicates] = existing;
@@ -421,13 +453,30 @@ async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, { 
             const deleted = await duplicate.delete().then(() => true).catch(() => false);
             if (deleted) removedDuplicates++;
         }
+        rememberPanel(keeper.id);
         const pinned = pin ? await pinPanelMessage(keeper) : Boolean(keeper.pinned);
         return { posted: false, updated: true, removedDuplicates, messageId: keeper.id, scanKnown: true, found: true, pinned };
+    }
+    // สแกนประวัติไม่ได้ (ไม่มีสิทธิ์อ่าน) แต่เคยจำแผงใบเดิมไว้ ลองแก้ใบนั้นก่อน
+    // จะได้ไม่โพสต์ใบใหม่ซ้ำเพียงเพราะอ่านประวัติห้องไม่ได้รอบนี้
+    if (existing === null && guildId) {
+        const knownId = loadBotLocalSettings(guildId).panelRegistry?.[registryKey];
+        if (knownId && channel.messages?.fetch) {
+            const known = await channel.messages.fetch(knownId).catch(() => null);
+            if (known && String(known.author?.id || '') === String(botUserId || '')) {
+                const edited = await known.edit(payload).then(() => true).catch(() => false);
+                if (edited) {
+                    const pinned = pin ? await pinPanelMessage(known) : Boolean(known.pinned);
+                    return { posted: false, updated: true, removedDuplicates: 0, messageId: known.id, scanKnown: false, found: true, pinned };
+                }
+            }
+        }
     }
     // โหมดรีเฟรชอย่างเดียว: ไม่มีแผงเดิมก็ไม่สร้างแผงใหม่ซ้ำให้รกห้อง
     // scanKnown=false คืออ่านประวัติไม่ได้ ห้ามสรุปว่าแผงหายไปแล้ว
     if (!createIfMissing) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: existing !== null, found: false, pinned: false };
     const sent = await channel.send(payload);
+    rememberPanel(sent?.id || '');
     const pinned = pin ? await pinPanelMessage(sent) : false;
     return { posted: true, updated: false, removedDuplicates: 0, messageId: sent?.id || '', scanKnown: existing !== null, found: false, pinned };
 }
@@ -980,6 +1029,28 @@ function buildClient(withMembersIntent = true) {
         });
     }
 
+    // สัญญาณชีพให้โฮสต์รู้ว่าออนไลน์จริง ไม่ใช่โปรเซสยังอยู่แต่ค้างเงียบ
+    const heartbeatTimer = setInterval(() => {
+        if (typeof process.send !== 'function' || !client.isReady()) return;
+        try {
+            process.send({ type: 'heartbeat', tag: client.user?.tag || '', id: client.user?.id || '' });
+        } catch {}
+    }, 15000);
+    heartbeatTimer.unref?.();
+    client.on('shardDisconnect', () => {
+        if (typeof process.send === 'function') {
+            try { process.send({ type: 'gateway_state', state: 'disconnected' }); } catch {}
+        }
+    });
+    client.on('shardResume', () => {
+        if (typeof process.send === 'function') {
+            try { process.send({ type: 'gateway_state', state: 'resumed' }); } catch {}
+        }
+    });
+    // ข้อผิดพลาดของตัวเชื่อมต่อต้องไม่ทำให้โปรเซสตายเงียบ ๆ โดยไม่มีบันทึก
+    client.on('error', err => console.error('[discord]', err?.message || err));
+    client.on('shardError', err => console.error('[discord shard]', err?.message || err));
+
     client.once('ready', async () => {
         await client.application.commands.set(commands).catch(err => console.error('Register commands', err.message));
         console.log(`✅ ${client.user.tag} พร้อมใช้งาน${withMembersIntent ? ' (Full Intents: Members, Messages, Invites)' : ' (Standard Intents)'}`);
@@ -1154,18 +1225,32 @@ function buildClient(withMembersIntent = true) {
 
             // ไม่แจกยศสมาชิกตอนเข้าเซิร์ฟเวอร์ สมาชิกต้องกดปุ่มยืนยันตัวตนเองก่อน
             if (settings.welcomeEnabled && settings.welcomeChannelId) {
-                const welcomeKey = `${member.guild.id}:${member.id}:${member.joinedTimestamp || ''}`;
-                const now = Date.now();
-                for (const [key, at] of recentWelcomeCards) {
-                    if (now - at > 10 * 60 * 1000) recentWelcomeCards.delete(key);
-                }
-                if (!recentWelcomeCards.has(welcomeKey)) {
-                    recentWelcomeCards.set(welcomeKey, now);
+                // กุญแจเซิร์ฟ+สมาชิกอย่างเดียว ไม่ผูกเวลาเข้า (เหตุการณ์ซ้ำอาจพก
+                // เวลาต่างกันนิดเดียวจนเคยได้การ์ดสองใบเวลาเดียวกัน) เรียงคิว
+                // ต่อคน และเช็กการ์ดใบล่าสุดในห้องเผื่อบอทอีกตัวโพสต์ไปก่อน
+                await panelDedupeReady;
+                const welcomeKey = panelDedupeApi
+                    ? panelDedupeApi.welcomeCardKey(member.guild.id, member.id)
+                    : `welcome:${member.guild.id}:${member.id}`;
+                await withPanelLock(welcomeKey, async () => {
+                    const now = Date.now();
+                    for (const [key, at] of recentWelcomeCards) {
+                        if (now - at > 10 * 60 * 1000) recentWelcomeCards.delete(key);
+                    }
+                    if (recentWelcomeCards.has(welcomeKey)) return;
                     const ch = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
-                    if (ch && ch.isTextBased()) {
+                    if (!ch || !ch.isTextBased()) return;
+                    const recent = await ch.messages.fetch({ limit: 20 }).catch(() => null);
+                    const alreadyCarded = recent && panelDedupeApi
+                        ? [...recent.values()].some(m => panelDedupeApi.isRecentWelcomeCard(m, {
+                            botUserId: client.user?.id || '', userId: member.id, nowMs: now
+                        }))
+                        : false;
+                    recentWelcomeCards.set(welcomeKey, now);
+                    if (!alreadyCarded) {
                         await ch.send(buildWelcomePayload(member.user, member.guild, settings)).catch(() => null);
                     }
-                }
+                });
             }
         } catch {}
     });
@@ -3247,6 +3332,56 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return interaction.editReply(balance === null ? '``❌`` เช็คยอดไม่ได้ ตรวจสอบ ApiKey' : `\`\`💰\`\` เงิน API คงเหลือ \`\`\`${balance}\`\`\` บาท`);
     }
 
+
+    // เปิดห้องตั๋วทางเดียวทั้งปุ่มและเมนูเลือกหัวข้อ: ล็อกตามเซิร์ฟ+ผู้ใช้
+    // กดรัวพร้อมกันก็ได้ห้องเดียว ทางหลังเห็นห้องที่ทางแรกเพิ่งสร้าง
+    // เช็กห้องเดิมจากสิทธิ์ประจำห้องด้วย ไม่พึ่งชื่อห้องอย่างเดียว
+    async function openTicketChannel(interaction, topic) {
+        const guild = interaction.guild;
+        const lockKey = `ticket:${guild.id}:${interaction.user.id}`;
+        return withPanelLock(lockKey, async () => {
+            const settings = loadGuildSettings(guild.id);
+            const safeUser = String(interaction.user.username || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
+            const channelName = `ticket-${safeUser}-${interaction.user.id.slice(-4)}`;
+            // ดึงรายการห้องล่าสุดก่อนตัดสิน กันห้องที่เพิ่งสร้างแต่แคชยังไม่เห็น
+            await guild.channels.fetch().catch(() => null);
+            const existingCh = guild.channels.cache.find(c => c.name === channelName
+                || (String(c.name || '').startsWith('ticket-')
+                    && c.permissionOverwrites?.cache?.has(interaction.user.id)));
+            if (existingCh) return { channel: existingCh, existing: true };
+            const { overwrites, staffRole } = buildTicketOverwrites(guild, interaction.user.id, client.user.id, settings);
+            const ticketCh = await guild.channels.create({
+                name: channelName,
+                type: ChannelType.GuildText,
+                parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
+                permissionOverwrites: overwrites
+            });
+            await ticketCh.send({
+                content: staffRole ? `<@${interaction.user.id}> <@&${staffRole.id}>` : `<@${interaction.user.id}>`,
+                embeds: [new EmbedBuilder()
+                    .setColor(settings.welcomeColor || config.Color || '#e12d84')
+                    .setAuthor({ name: 'SUPPORT TICKET' })
+                    .setTitle(`🎫 ${topic}`)
+                    .setDescription(`สวัสดี <@${interaction.user.id}>! แจ้งรายละเอียดเรื่อง **${topic}** ได้เลยครับ\nเมื่อคุยเสร็จแล้วกดปุ่ม **🔒 ปิด Ticket** ด้านล่าง`)
+                    .setTimestamp()],
+                components: [new ActionRowBuilder().addComponents(
+                    new ButtonBuilder().setCustomId('meovv_ticket_close').setLabel('🔒 ปิด Ticket').setStyle(ButtonStyle.Danger)
+                )]
+            });
+            if (typeof process.send === 'function') {
+                process.send({
+                    type: 'ticket_opened',
+                    guildId: guild.id,
+                    channelId: ticketCh.id,
+                    openerId: interaction.user.id,
+                    openerTag: interaction.user.tag || interaction.user.username,
+                    topic
+                });
+            }
+            return { channel: ticketCh, existing: false };
+        });
+    }
+
     async function StudioActions(interaction) {
         // ปุ่มวิธีเริ่มต้นในห้องต้อนรับ: บอกทางไปยืนยันตัวตนแบบเห็นเฉพาะคนกด
         if (interaction.isButton() && interaction.customId === 'meovv_welcome_info') {
@@ -3446,50 +3581,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
         if (interaction.isStringSelectMenu() && interaction.customId === 'meovv_ticket_select') {
             const topic = String(interaction.values?.[0] || 'ติดต่อสอบถาม').slice(0, 60);
-            const guild = interaction.guild;
-            if (!guild) return;
+            if (!interaction.guild) return;
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            const settings = loadGuildSettings(guild.id);
-            const safeUser = String(interaction.user.username || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
-            const channelName = `ticket-${safeUser}-${interaction.user.id.slice(-4)}`;
-            const existingCh = guild.channels.cache.find(c => c.name === channelName);
-            if (existingCh) {
-                return interaction.editReply(`คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${existingCh.id}>`);
-            }
-            // Staff ต้องเห็นห้องเสมอ: ใช้ staffRoleId ที่ตั้งไว้ หรือหายศ Staff/Mod อัตโนมัติ
-            const { overwrites, staffRole } = buildTicketOverwrites(guild, interaction.user.id, client.user.id, settings);
             try {
-                const ticketCh = await guild.channels.create({
-                    name: channelName,
-                    type: ChannelType.GuildText,
-                    parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
-                    permissionOverwrites: overwrites
-                });
-                await ticketCh.send({
-                    content: staffRole ? `<@${interaction.user.id}> <@&${staffRole.id}>` : `<@${interaction.user.id}>`,
-                    embeds: [new EmbedBuilder()
-                        .setColor(settings.welcomeColor || config.Color || '#e12d84')
-                        .setAuthor({ name: 'SUPPORT TICKET' })
-                        .setTitle(`🎫 ${topic}`)
-                        .setDescription(`สวัสดี <@${interaction.user.id}>! แจ้งรายละเอียดเรื่อง **${topic}** ได้เลยครับ\nเมื่อคุยเสร็จแล้วกดปุ่ม **🔒 ปิด Ticket** ด้านล่าง`)
-                        .setTimestamp()],
-                    components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('meovv_ticket_close').setLabel('🔒 ปิด Ticket').setStyle(ButtonStyle.Danger)
-                    )]
-                });
-                if (typeof process.send === 'function') {
-                    process.send({
-                        type: 'ticket_opened',
-                        guildId: guild.id,
-                        channelId: ticketCh.id,
-                        openerId: interaction.user.id,
-                        openerTag: interaction.user.tag || interaction.user.username,
-                        topic
-                    });
-                }
-                return interaction.editReply(`✅ เปิด Ticket หัวข้อ **${topic}** เรียบร้อย: <#${ticketCh.id}>`);
+                const { channel, existing } = await openTicketChannel(interaction, topic);
+                return interaction.editReply(existing
+                    ? `คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${channel.id}> ไม่ได้สร้างห้องซ้ำ`
+                    : `✅ เปิด Ticket หัวข้อ **${topic}** เรียบร้อย: <#${channel.id}>`);
             } catch (err) {
-                return interaction.editReply(`❌ สร้างห้อง Ticket ไม่สำเร็จ: ${err.message}`);
+                return interaction.editReply(`❌ สร้างห้อง Ticket ไม่สำเร็จ: ${err.message} ลองกดอีกครั้ง ถ้ายังไม่ได้แจ้งแอดมินเซิร์ฟเวอร์นะ`);
             }
         }
 
@@ -3737,55 +3837,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
         if (id.startsWith('meovv_ticket_open')) {
             const topic = (id.split(':')[1] || 'ติดต่อสอบถาม').slice(0, 60);
-            const guild = interaction.guild;
-            if (!guild) return;
+            if (!interaction.guild) return;
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            const settings = loadGuildSettings(guild.id);
-            const safeUser = String(interaction.user.username || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'user';
-            const channelName = `ticket-${safeUser}-${interaction.user.id.slice(-4)}`;
-
-            const existingCh = guild.channels.cache.find(c => c.name === channelName);
-            if (existingCh) {
-                return interaction.editReply(`คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${existingCh.id}>`);
-            }
-
-            // Staff ต้องเห็นห้องเสมอ: ใช้ staffRoleId ที่ตั้งไว้ หรือหายศ Staff/Mod อัตโนมัติ
-            const { overwrites, staffRole } = buildTicketOverwrites(guild, interaction.user.id, client.user.id, settings);
-
             try {
-                const ticketCh = await guild.channels.create({
-                    name: channelName,
-                    type: ChannelType.GuildText,
-                    parent: (guild.channels.cache.get(settings.ticketCategoryId)?.type === ChannelType.GuildCategory ? settings.ticketCategoryId : undefined),
-                    permissionOverwrites: overwrites
-                });
-
-                await ticketCh.send({
-                    content: staffRole ? `<@${interaction.user.id}> <@&${staffRole.id}>` : `<@${interaction.user.id}>`,
-                    embeds: [new EmbedBuilder()
-                        .setColor(settings.welcomeColor || config.Color || '#e12d84')
-                        .setTitle(`🎫 Ticket: ${topic}`)
-                        .setDescription(`สวัสดี <@${interaction.user.id}>! พิมพ์รายละเอียดที่ต้องการแจ้งทีมงานได้เลยครับ\nเมื่อคุยเสร็จแล้วสามารถกดปุ่ม **🔒 ปิด Ticket** ด้านล่าง`)
-                        .setTimestamp()],
-                    components: [new ActionRowBuilder().addComponents(
-                        new ButtonBuilder().setCustomId('meovv_ticket_close').setLabel('🔒 ปิด Ticket').setStyle(ButtonStyle.Danger)
-                    )]
-                });
-
-                if (typeof process.send === 'function') {
-                    process.send({
-                        type: 'ticket_opened',
-                        guildId: guild.id,
-                        channelId: ticketCh.id,
-                        openerId: interaction.user.id,
-                        openerTag: interaction.user.tag || interaction.user.username,
-                        topic
-                    });
-                }
-
-                return interaction.editReply(`✅ เปิด Ticket เรียบร้อย: <#${ticketCh.id}>`);
+                const { channel, existing } = await openTicketChannel(interaction, topic);
+                return interaction.editReply(existing
+                    ? `คุณมีห้อง Ticket เปิดอยู่แล้ว: <#${channel.id}> ไม่ได้สร้างห้องซ้ำ`
+                    : `✅ เปิด Ticket เรียบร้อย: <#${channel.id}>`);
             } catch (err) {
-                return interaction.editReply(`❌ สร้างห้อง Ticket ไม่สำเร็จ: ${err.message}`);
+                return interaction.editReply(`❌ สร้างห้อง Ticket ไม่สำเร็จ: ${err.message} ลองกดอีกครั้ง ถ้ายังไม่ได้แจ้งแอดมินเซิร์ฟเวอร์นะ`);
             }
         }
 
@@ -3871,17 +3931,38 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         : payload;
                 });
             }
+            // เปิดหน้าต่างกรอกข้อมูลนับว่าตอบแล้ว จะได้ไม่ตอบซ้ำทับ
+            let modalShown = false;
+            if (typeof interaction.showModal === 'function') {
+                const originalShowModal = interaction.showModal.bind(interaction);
+                interaction.showModal = async modal => {
+                    modalShown = true;
+                    return originalShowModal(modal);
+                };
+            }
             const handlers = [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, TestMode.Handle, CatActivity.Handle]
                 // ปุ่มส่งแผงร้านยศจัดการใน StudioActions แล้ว ไม่ให้ชั้นร้านยศเดิมวางซ้ำ/ทับข้อความสถานะว่าง
                 .filter(handle => !(customId === 'meovv_setup_send_panel' && handle === RoleShop.Handle));
             for (const handle of handlers) {
                 await handle(interaction);
                 // ตัวที่รับงานตอบไปแล้วหยุดเลย ไม่ให้ตัวถัดไปทำซ้ำอีกชั้น
-                if (interaction.replied || interaction.deferred) break;
+                if (interaction.replied || interaction.deferred || modalShown) break;
+            }
+            // ไม่มีตัวไหนรับปุ่ม/เมนูนี้เลย ต้องตอบชัด ๆ ไม่ปล่อยให้กดแล้วเงียบ
+            // (แผงเก่าจากรุ่นก่อน หรือปุ่มที่ระบบถอดออกไปแล้ว)
+            if (!interaction.replied && !interaction.deferred && !modalShown
+                && (interaction.isButton?.() || interaction.isStringSelectMenu?.()
+                    || interaction.isChannelSelectMenu?.() || interaction.isRoleSelectMenu?.()
+                    || interaction.isUserSelectMenu?.() || interaction.isModalSubmit?.()
+                    || interaction.isChatInputCommand?.())) {
+                await interaction.reply({
+                    content: 'ปุ่มนี้ใช้ไม่ได้แล้ว อาจเป็นแผงเก่า ลองกดปุ่มรีเฟรชหรือเปิดแผงหลักใหม่ ถ้ายังไม่ได้แจ้งแอดมินเซิร์ฟเวอร์นะ',
+                    flags: MessageFlags.Ephemeral
+                }).catch(() => null);
             }
         } catch (error) {
             console.error('Interaction', error);
-            const payload = { content: '```❌ เกิดข้อผิดพลาด กรุณาลองใหม่```', flags: MessageFlags.Ephemeral };
+            const payload = { content: 'ทำรายการนี้ไม่สำเร็จ ลองกดอีกครั้ง ถ้ายังไม่ได้แจ้งแอดมินเซิร์ฟเวอร์พร้อมบอกว่ากดปุ่มไหนนะ', flags: MessageFlags.Ephemeral };
             if (interaction.deferred || interaction.replied) await interaction.followUp(payload).catch(() => null);
             else await interaction.reply(payload).catch(() => null);
         }
@@ -4767,19 +4848,56 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     return client;
 }
 
+// ล็อกอินค้างต้องไม่เงียบตลอดไป: เกิน 45 วินาทีถือว่าพัง ปิดตัวให้โฮสต์
+// เชื่อมใหม่เอง ส่วนกุญแจใช้ไม่ได้ลองซ้ำก็ไม่ช่วย ส่งเหตุผลชัด ๆ ให้โฮสต์
+// หยุดวนเชื่อม แล้วรอคนแก้กุญแจในที่เก็บลับก่อนกดลองเชื่อมใหม่
+function loginWithTimeout(client, ms = 45000) {
+    return Promise.race([
+        client.login(token),
+        new Promise((_, reject) => {
+            const timer = setTimeout(() => reject(new Error('เชื่อมต่อ Discord ค้างเกิน 45 วินาที')), ms);
+            timer.unref?.();
+        })
+    ]);
+}
+
+function reportFatalLogin(err) {
+    const message = String(err?.message || err || '');
+    const tokenProblem = /invalid token|token.*invalid|incorrect login|401/i.test(message);
+    const messageTh = tokenProblem
+        ? 'กุญแจบอทใช้ไม่ได้ (Discord ปฏิเสธการล็อกอิน) เปลี่ยนกุญแจในที่เก็บลับของเซิร์ฟเวอร์แล้วกดลองเชื่อมใหม่ ปุ่มใน Discord จะยังไม่ตอบจนกว่าจะแก้'
+        : `บอทล็อกอินไม่สำเร็จ: ${message.slice(0, 200)}`;
+    console.error('Discord login error:', message);
+    if (typeof process.send === 'function') {
+        try { process.send({ type: 'fatal', messageTh }); } catch {}
+    }
+    // รหัสออก 2 = โฮสต์รู้ว่าลองเชื่อมเองซ้ำไม่ช่วย ไม่วนเชื่อมเปล่า ๆ
+    setTimeout(() => process.exit(2), 300);
+}
+
 (async () => {
     let client = buildClient(true);
     try {
-        await client.login(token);
+        await loginWithTimeout(client);
     } catch (err) {
         if (String(err?.message || '').toLowerCase().includes('disallowed intents')) {
             console.warn('⚠️ Server Members Intent ยังไม่ได้เปิดใน Discord Portal — กำลังสลับเป็น Standard Intents...');
             try { await client.destroy(); } catch {}
             client = buildClient(false);
-            await client.login(token);
-        } else {
+            try {
+                await loginWithTimeout(client);
+            } catch (retryErr) {
+                if (/ค้างเกิน/.test(String(retryErr?.message || ''))) {
+                    console.error('Discord login error:', retryErr.message);
+                    process.exit(1);
+                }
+                reportFatalLogin(retryErr);
+            }
+        } else if (/ค้างเกิน/.test(String(err?.message || ''))) {
             console.error('Discord login error:', err.message);
             process.exit(1);
+        } else {
+            reportFatalLogin(err);
         }
     }
 })();

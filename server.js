@@ -299,15 +299,17 @@ function guardOrderLookup(req, res, rawRef, secret, sessionUserId) {
     receiptSecret: secret || '',
     order,
     actorDiscordId: sessionUserId || '',
-    ownerDiscordId: order && sessionUserId && String(order.giftDiscordId || '') === String(sessionUserId)
-      ? String(sessionUserId)
-      : undefined
+    // เจ้าของใบคือผู้ซื้อ หรือผู้รับของขวัญ เช็กเองได้โดยไม่ต้องใส่รหัสลับ
+    ownerDiscordId: order && sessionUserId && (
+      String(order.discordUserId || '') === String(sessionUserId)
+      || String(order.giftDiscordId || '') === String(sessionUserId)
+    ) ? String(sessionUserId) : undefined
   }, { ip: req.ip || '' });
   if (!decision.ok) {
     if (decision.code === 'rate_limited') {
       res.status(429).json({ ok: false, error: decision.reason, retryAfterMs: decision.retryAfterMs || 0 });
     } else if (decision.code === 'secret_required') {
-      res.status(401).json({ ok: false, error: 'ใส่รหัสลับใบเสร็จก่อน ถึงจะเช็กออเดอร์นี้ได้' });
+      res.status(401).json({ ok: false, error: 'ใบนี้ต้องใส่รหัสลับใบเสร็จ หรือเข้าสู่ระบบด้วยบัญชี Discord ที่สั่งซื้อก่อน ถึงจะเช็กได้' });
     } else if (decision.code === 'invalid_code') {
       res.status(400).json({ ok: false, error: decision.reason });
     } else {
@@ -621,7 +623,7 @@ function currentPublicStatus() {
   try { store.db.prepare('SELECT 1').get(); dbOk = true; } catch {}
   const base = buildPublicStatus({
     dbOk,
-    botRunning: Boolean(bot.runtime.running),
+    botRunning: bot.getBotStatus().online,
     aiConfigured: aiRouter.getStatus().configured,
     ledgerMode: ledgerPromotion.getMode().mode
   });
@@ -884,7 +886,8 @@ app.get('/api/health', (_req, res) => {
     version: APP_VERSION,
     apiVersion: API_VERSION,
     schemaVersion: SCHEMA_VERSION,
-    botRunning: Boolean(bot.runtime.running),
+    botRunning: bot.getBotStatus().online,
+    botStatus: bot.getBotStatus(),
     botTag: bot.runtime.botTag || '',
     uptimeSec: Math.floor(process.uptime()),
     timestamp: new Date().toISOString()
@@ -1470,7 +1473,9 @@ app.get('/api/invite-config', (req, res) => {
   res.json({
     ok: true,
     botName: 'lnwzameovv₊˚⊹',
-    status: bot.runtime.running && bot.runtime.botTag ? 'online' : bot.hasBotToken() ? 'ready' : 'preview',
+    // สถานะชุดเดียวกับหลังบ้าน: ออนไลน์เฉพาะตอนล็อกอินเสร็จและสัญญาณชีพสด
+    status: bot.getBotStatus().online ? 'online' : bot.hasBotToken() ? 'ready' : 'preview',
+    botStatus: bot.getBotStatus(),
     botTag: bot.runtime.botTag,
     hasToken: bot.hasBotToken(),
     oauthConfigured: oauthCfg.configured,
@@ -3517,7 +3522,7 @@ app.get('/api/admin/overview', (req, res) => {
     orders,
     products: stock,
     aiQuota: aiQuotas,
-    bot: { online: Boolean(bot.runtime?.running), heartbeatAt: bot.runtime?.lastHeartbeatAt || null },
+    bot: { online: bot.getBotStatus().online, heartbeatAt: bot.runtime?.lastHeartbeatAt || null },
     errors: []
   }, { lowStockThreshold: LOW_STOCK_THRESHOLD });
   overview.aiQuotas = summarizeAiQuotas(aiQuotas);
@@ -4316,16 +4321,21 @@ app.post('/api/bot/control', auth.requireAdmin, async (req, res) => {
   const origin = `${req.protocol}://${req.get('host')}`;
   if (action === 'stop') {
     await bot.stop();
-    return res.json({ ok: true, running: false });
+    return res.json({ ok: true, running: false, status: bot.getBotStatus() });
+  }
+  if (action === 'retry') {
+    // ลองเชื่อมใหม่ใช้ได้ทุกสถานะ รวมถึงตอนค้างเงียบหรือรอรอบเชื่อมอัตโนมัติ
+    const r = await bot.retry(origin);
+    return res.status(r.ok ? 200 : 400).json(r);
   }
   if (action === 'restart') {
     await bot.stop();
     const r = bot.start(origin);
-    return res.status(r.ok ? 200 : 400).json(r);
+    return res.status(r.ok ? 200 : 400).json({ ...r, status: bot.getBotStatus() });
   }
   if (action === 'start') {
     const r = bot.start(origin);
-    return res.status(r.ok ? 200 : 400).json(r);
+    return res.status(r.ok ? 200 : 400).json({ ...r, status: bot.getBotStatus() });
   }
   return res.status(400).json({ ok: false, error: 'คำสั่งไม่ถูกต้อง' });
 });

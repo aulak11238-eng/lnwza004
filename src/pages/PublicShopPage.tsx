@@ -38,7 +38,7 @@ export function PublicShopPage({ slug }: { slug: string }) {
     return () => { alive = false; };
   }, [slug, ref]);
 
-  if (loading) return <div className="max-w-6xl mx-auto px-4 py-10"><div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดร้าน" /></div>;
+  if (loading) return <div className="max-w-6xl mx-auto px-4 py-8" role="status" aria-label="กำลังโหลดร้าน"><div className="h-24 sm:h-32 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-hidden="true" /><p className="mt-3 text-xs text-zinc-400">กำลังโหลดหน้าร้าน…</p></div>;
   if (error || !page) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-3">

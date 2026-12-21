@@ -42,7 +42,7 @@ export function LiveEventBanner({ siteConfig }: LiveEventBannerProps) {
   const code = (siteConfig.eventCouponCode || '').trim().toUpperCase();
 
   return (
-    <section className="rounded-3xl bg-gradient-to-r from-[#241122] via-[#191529] to-[#0f1d2e] border border-rose-400/35 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <section className="rounded-3xl bg-gradient-to-r from-[#241122] via-[#191529] to-[#0f1d2e] border border-rose-400/35 px-3.5 sm:px-6 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
           <Flame className="w-4 h-4 text-rose-300" />

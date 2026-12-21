@@ -280,13 +280,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // โหลดยอดใหม่ทุกธุรกรรมและตอนกลับมาโฟกัสหน้า
   // ผลของคำขอล่าสุดเท่านั้นที่เขียนลงจอ คำขอเก่าที่ตอบช้ากว่าจะไม่ทับยอดใหม่
   const walletRefresherRef = useRef<(() => Promise<number | null>) | null>(null);
+  const authUidRef = useRef('');
   if (!walletRefresherRef.current) {
     walletRefresherRef.current = createWalletRefresher(
       async () => {
         const res = await fetch('/api/store/wallet', { credentials: 'include', cache: 'no-store' });
         const data = await res.json().catch(() => null);
         if (!data?.ok) return null;
+        // ยอดต้องเป็นของบัญชีที่ล็อกอินอยู่เท่านั้น สลับบัญชีกลางทางห้ามโชว์ยอดคนก่อน
+        const uid = data.discordUserId ? String(data.discordUserId) : '';
+        if (authUidRef.current && uid && uid !== authUidRef.current) return null;
+        if (!authUidRef.current && uid) return null;
         return {
+          discordUserId: uid,
           balance: Number(data.balance || 0),
           walletPhone: data.walletPhone ? String(data.walletPhone) : '',
           transactions: Array.isArray(data.transactions) ? data.transactions : []
@@ -338,6 +344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/auth/status', { credentials: 'include', cache: 'no-store' });
       const data = (await res.json()) as AuthStatus;
       const nextUid = data?.authenticated && data?.user?.id ? String(data.user.id) : '';
+      authUidRef.current = nextUid;
       let prevUid = '';
       try {
         prevUid = localStorage.getItem(LAST_DISCORD_UID_KEY) || '';

@@ -247,7 +247,7 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
     // interaction เดิมทำครั้งเดียว ตัวที่ตอบแล้วหยุดวง handler
     assert.ok(src.includes('seenInteractionIds.has(interaction.id)'));
-    assert.ok(src.includes('if (interaction.replied || interaction.deferred) break;'));
+    assert.ok(src.includes('if (interaction.replied || interaction.deferred || modalShown) break;'));
     // การ์ดต้อนรับซ้ำทั้งสมาชิกเข้าใหม่และปุ่มทดสอบบนเว็บ
     assert.ok(src.includes('recentWelcomeCards.has(welcomeKey)'));
     assert.ok(src.includes('recentWelcomeTests.get(testKey)'));

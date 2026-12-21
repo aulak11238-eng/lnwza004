@@ -1,10 +1,10 @@
 // โครงรอโหลดใช้ร่วมกันทุกหน้า
 // โหลดช้าแล้วต้องเห็นว่ากำลังโหลด ไม่ใช่เห็นสถานะว่างเหมือนไม่มีข้อมูลจริง
 
-export function SectionSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+export function SectionSkeleton({ label, rows = 2 }: { label: string; rows?: number }) {
   return (
     <div
-      className="glass-panel rounded-[26px] p-4 sm:p-5 space-y-3"
+      className="glass-panel rounded-[26px] px-4 py-3.5 sm:px-5 space-y-2.5"
       role="status"
       aria-label={label}
       aria-busy="true"
@@ -13,9 +13,8 @@ export function SectionSkeleton({ label, rows = 3 }: { label: string; rows?: num
         <span className="h-2 w-2 rounded-full bg-pink-300 animate-pulse shrink-0" aria-hidden="true" />
         <span>{label}</span>
       </div>
-      <div className="skeleton-block h-4 w-2/5" aria-hidden="true" />
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="skeleton-block h-11 w-full" aria-hidden="true" />
+      {Array.from({ length: Math.min(Math.max(rows, 1), 2) }).map((_, i) => (
+        <div key={i} className={`skeleton-block h-3 ${i === 0 ? 'w-2/3' : 'w-1/3'}`} aria-hidden="true" />
       ))}
     </div>
   );

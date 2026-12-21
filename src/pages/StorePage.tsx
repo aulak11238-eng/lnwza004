@@ -1038,7 +1038,7 @@ export function StorePage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pt-4 md:pt-7 pb-24 md:pb-16 space-y-5 md:space-y-7">
+    <div className="max-w-6xl mx-auto px-4 pt-2 sm:pt-4 md:pt-7 pb-24 md:pb-16 space-y-3 sm:space-y-5 md:space-y-7">
       {siteConfig?.announcement && !announcementDismissed && (
         <div className="rounded-2xl bg-white/[0.06] border border-white/15 px-4 py-2 flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 min-w-0">
@@ -1098,15 +1098,15 @@ export function StorePage() {
       )}
 
       {/* ส่วนหัวหน้าแรก: วางบนพื้นตรง ๆ ไม่มีกล่องซ้อน ลดปุ่มที่แย่งกัน */}
-      <section className="relative pt-4 sm:pt-8 pb-7 border-b border-white/10">
+      <section className="relative pt-1 sm:pt-8 pb-4 sm:pb-7 border-b border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left: Headline, Primary CTA & Quiet Search */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="space-y-3">
-              <p className="text-xs font-semibold tracking-wide text-pink-300">
+          <div className="lg:col-span-7 space-y-3 sm:space-y-5">
+            <div className="space-y-1.5 sm:space-y-3">
+              <p className="hidden sm:block text-xs font-semibold tracking-wide text-pink-300">
                 meovvverse · ร้านและเครื่องมือ Discord
               </p>
-              <h1 className="text-[32px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.2] tracking-tight text-white [text-wrap:balance]">
+              <h1 className="text-[27px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.22] sm:leading-[1.2] tracking-tight text-white [text-wrap:balance]">
                 พิมพ์บอก AI
                 <br />
                 ได้เซิร์ฟ Discord{' '}
@@ -1114,16 +1114,16 @@ export function StorePage() {
                   พร้อมขาย
                 </span>
               </h1>
-              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-lg">
+              <p className="text-[13px] sm:text-base text-zinc-300 leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-none">
                 บอกว่าอยากได้เซิร์ฟแบบไหน ระบบจัดห้อง ยศ และร้านให้ดูตัวอย่างก่อนสร้าง กดยืนยันเองได้ ย้อนกลับได้
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
+            <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2 sm:gap-y-3 sm:pt-1">
               <button
                 type="button"
                 onClick={() => navigate('builder')}
-                className="btn-glow-white min-h-[48px] px-6 py-3 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="btn-glow-white min-h-[44px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>เริ่มจัดเซิร์ฟฟรี</span>
@@ -1138,7 +1138,7 @@ export function StorePage() {
               </button>
             </div>
             <p className="text-[11px] text-zinc-400">
-              ลองจัดฟรีก่อน ไม่ต้องสมัคร · เห็นรายการที่จะสร้างก่อนกดยืนยัน · ย้อนกลับได้ ·{' '}
+              ลองจัดฟรีก่อน ไม่ต้องสมัคร<span className="hidden sm:inline"> · เห็นรายการที่จะสร้างก่อนกดยืนยัน · ย้อนกลับได้</span> ·{' '}
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
@@ -1160,7 +1160,7 @@ export function StorePage() {
                   if (tab !== 'catalog') setTab('catalog');
                 }}
                 placeholder="ค้นหาสินค้า คีย์ หรือบริการ..."
-                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-2 pr-2"
+                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-1.5 sm:py-2 pr-2"
               />
               {query && (
                 <button
@@ -1224,8 +1224,7 @@ export function StorePage() {
             <>
               {[1, 2, 3].map(n => (
                 <div key={n} aria-hidden="true">
-                  <div className="skeleton-block h-7 w-14" />
-                  <div className="skeleton-block h-3 w-20 mt-1.5" />
+                  <div className="skeleton-block h-6 w-16" />
                 </div>
               ))}
               <span className="sr-only">กำลังโหลดข้อมูลร้าน…</span>
@@ -1301,7 +1300,7 @@ export function StorePage() {
                   setTab('catalog');
                   setCategory(item.id);
                 }}
-                className={`relative shrink-0 px-3.5 py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                className={`relative shrink-0 px-3 sm:px-3.5 py-2.5 sm:py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${
                   active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -1320,7 +1319,7 @@ export function StorePage() {
         <button
           type="button"
           onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
-          className={`relative shrink-0 px-3.5 py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors self-start sm:self-auto ${
+          className={`relative shrink-0 px-3 sm:px-3.5 py-2.5 sm:py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors self-start sm:self-auto ${
             tab === 'orders' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -1405,9 +1404,9 @@ export function StorePage() {
             </div>
 
             {decosLoading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" aria-busy="true" aria-label="กำลังโหลดกรอบโปรไฟล์">
                 {[1, 2, 3].map(n => (
-                  <div key={n} className="hero-cover-placeholder skeleton-block rounded-[26px] h-80 border border-white/10" />
+                  <div key={n} className={`hero-cover-placeholder skeleton-block rounded-[26px] h-48 sm:h-64 border border-white/10 ${n > 2 ? 'hidden sm:block' : ''}`} aria-hidden="true" />
                 ))}
               </div>
             ) : filteredDecosProducts.length === 0 ? (
@@ -1530,21 +1529,20 @@ export function StorePage() {
           </div>
           )
         ) : loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" aria-busy="true" aria-label="กำลังโหลดรายการสินค้า">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" aria-busy="true" aria-label="กำลังโหลดรายการสินค้า">
             {[1, 2, 3, 4, 5, 6].map(n => (
-              <div key={n} className="glass-panel rounded-[26px] p-3.5 space-y-4" aria-hidden="true">
-                <div className="skeleton-block aspect-[4/3] w-full !rounded-[18px]" />
+              <div key={n} className={`glass-panel rounded-[26px] p-3 space-y-3 ${n > 2 ? 'hidden sm:block' : ''}`} aria-hidden="true">
+                <div className="skeleton-block aspect-[16/9] sm:aspect-[16/10] w-full !rounded-[18px]" />
                 <div className="px-1.5 pb-1 space-y-2">
-                  <div className="skeleton-block h-3 w-1/3" />
-                  <div className="skeleton-block h-5 w-3/4" />
-                  <div className="skeleton-block h-3 w-full" />
-                  <div className="flex items-center justify-between pt-2">
+                  <div className="skeleton-block h-4 w-3/4" />
+                  <div className="flex items-center justify-between pt-1">
                     <div className="skeleton-block h-6 w-16" />
                     <div className="skeleton-block h-8 w-20 !rounded-full" />
                   </div>
                 </div>
               </div>
             ))}
+            <span className="sr-only">กำลังโหลดรายการสินค้า…</span>
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="glass-panel rounded-[26px] p-12 text-center space-y-4">
@@ -1561,7 +1559,7 @@ export function StorePage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {filteredProducts.map(product => {
               const isFav = favorites.includes(product.id);
               const stockText = product.unlimited
@@ -1589,10 +1587,10 @@ export function StorePage() {
               return (
                 <article
                   key={product.id}
-                  className="rounded-2xl border border-white/10 bg-white/[0.025] p-3 flex flex-col gap-3.5 hover:border-white/22 transition-colors"
+                  className="rounded-2xl border border-white/10 bg-white/[0.025] p-2.5 sm:p-3 flex flex-col gap-3 sm:gap-3.5 hover:border-white/22 transition-colors"
                 >
                   {/* หัวการ์ดแยกสีและไอคอนตามประเภทสินค้า กดเปิดรายละเอียดได้ */}
-                  <div className={`relative aspect-[16/10] rounded-xl overflow-hidden border border-white/[0.14] bg-gradient-to-br ${visual.backdropClass}`}>
+                  <div className={`relative aspect-[16/9] sm:aspect-[16/10] rounded-xl overflow-hidden border border-white/[0.14] bg-gradient-to-br ${visual.backdropClass}`}>
                     <button
                       type="button"
                       onClick={() => setDetailProduct(product)}
@@ -1687,7 +1685,7 @@ export function StorePage() {
                           {product.title}
                         </h3>
                       </button>
-                      <p className="text-[13px] text-zinc-300 leading-[1.55]">
+                      <p className="text-[13px] text-zinc-300 leading-[1.55] line-clamp-2 sm:line-clamp-none">
                         {getCardShortDescription(product)}
                       </p>
                       <p className="text-xs text-zinc-400 pt-0.5">
@@ -2461,7 +2459,7 @@ export function StorePage() {
       )}
 
       {/* ตัวอย่างระบบจริงกดเล่นได้ อยู่หลังสินค้า คนมาซื้อเห็นของก่อน */}
-      <Suspense fallback={<div className="h-64 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดตัวอย่างระบบ" />}>
+      <Suspense fallback={<div className="h-36 sm:h-48 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดตัวอย่างระบบ" />}>
         <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
       </Suspense>
 
@@ -2477,7 +2475,7 @@ export function StorePage() {
           : 'ดูของฟรีและเครื่องมือครีเอเตอร์'}
       </button>
       {showHomeExtras && (
-        <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดส่วนเสริม" />}>
+        <Suspense fallback={<div className="h-28 sm:h-36 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดส่วนเสริม" />}>
       <GrowthHub
         onTryBuilder={() => navigate('builder')}
         onInviteBot={() => navigate('invite')}
@@ -2498,7 +2496,7 @@ export function StorePage() {
       />
 
       {/* เครื่องมือครีเอเตอร์ */}
-      <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดเครื่องมือครีเอเตอร์" />}>
+      <Suspense fallback={<div className="h-28 sm:h-36 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดเครื่องมือครีเอเตอร์" />}>
         <CreatorOsPanel
         loggedIn={Boolean(auth?.authenticated)}
         onRequireLogin={() => openAuthModal()}

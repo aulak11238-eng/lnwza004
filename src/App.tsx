@@ -50,13 +50,16 @@ const CatActivityPage = lazyWithRetry(() => import('./pages/CatActivityPage').th
 
 function PageLoading() {
   return (
-    <div className="max-w-6xl mx-auto px-4 py-10" role="status" aria-label="กำลังโหลดหน้า">
-      <div className="h-8 w-56 rounded-xl bg-white/10 animate-pulse" />
-      <div className="mt-4 h-40 rounded-3xl bg-white/[0.06] animate-pulse" />
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
-        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
-        <div className="h-28 rounded-3xl bg-white/[0.06] animate-pulse" />
+    <div className="max-w-6xl mx-auto px-4 py-8 sm:py-10" role="status" aria-label="กำลังโหลดหน้า">
+      <div className="flex items-center gap-3">
+        <img src="/brand/meovv-avatar.svg" alt="" className="h-10 w-10 rounded-2xl animate-pulse" />
+        <div className="min-w-0">
+          <p className="text-sm font-extrabold text-white">meovvverse</p>
+          <p className="text-xs text-zinc-400">กำลังเปิดหน้านี้ให้…</p>
+        </div>
+      </div>
+      <div className="mt-4 h-1.5 w-44 max-w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+        <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-[#e12d84] to-[#5865f2] animate-pulse" />
       </div>
     </div>
   );

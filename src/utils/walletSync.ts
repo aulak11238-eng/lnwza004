@@ -7,6 +7,7 @@ export interface WalletSnapshot {
   balance: number;
   walletPhone?: string;
   transactions?: unknown[];
+  discordUserId?: string;
 }
 
 export type WalletFetcher = () => Promise<WalletSnapshot | null>;

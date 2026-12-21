@@ -97,8 +97,8 @@ export function StatusPage() {
 
       {loading && !status && (
         <div className="mt-5 space-y-3" role="status" aria-label="กำลังโหลดสถานะ">
-          <div className="h-20 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" />
-          <div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" />
+          <div className="h-16 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-hidden="true" />
+          <p className="text-xs text-zinc-400">กำลังเช็กสถานะระบบ…</p>
         </div>
       )}
 

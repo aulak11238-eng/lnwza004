@@ -196,7 +196,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        setTlError(t('ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ตรง ลองตรวจอีกครั้ง', 'Order not found, or the receipt code does not match'));
+        setTlError(data?.error || t('ไม่พบออเดอร์นี้ หรือรหัสลับใบเสร็จไม่ตรง ลองตรวจอีกครั้ง', 'Order not found, or the receipt code does not match'));
         return;
       }
       setTlData(data);

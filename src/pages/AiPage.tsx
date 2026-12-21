@@ -2369,9 +2369,11 @@ export function AiPage() {
                   meovv AI
                 </h1>
                 <p className="text-xs text-zinc-300">
-                  {catalogLive === false || meLive === false
-                    ? 'เชื่อมต่อเซิร์ฟเวอร์ AI ไม่ได้บางส่วน'
-                    : `${models.length} โมเดล · คุยไทย สร้างรูป ค้นเว็บ`}
+                  {models.length > 0
+                    ? `${models.length} โมเดล · คุยไทย สร้างรูป ค้นเว็บ`
+                    : catalogLive === null
+                      ? 'กำลังโหลดรายชื่อโมเดล…'
+                      : 'ยังไม่มีโมเดลพร้อมใช้ตอนนี้'}
                 </p>
               </div>
               {/* มือถือแสดงโควตาตรงนี้ที่เดียว (เดสก์ท็อปอยู่ที่แถบซ้ายแล้ว ไม่ซ้ำสองที่) */}
@@ -2429,7 +2431,7 @@ export function AiPage() {
               >
                 <Columns2 className="h-3.5 w-3.5" /> เทียบโมเดล
               </button>
-              {!canCompare && (
+              {availableModels.length === 1 && (
                 <span className="text-[11px] text-zinc-500">มีโมเดลพร้อมใช้ตัวเดียว เทียบไม่ได้ตอนนี้</span>
               )}
 
@@ -2483,13 +2485,19 @@ export function AiPage() {
                         <input
                           value={modelSearch}
                           onChange={e => setModelSearch(e.target.value)}
-                          placeholder={`ค้นหาใน ${models.length} โมเดล…`}
+                          placeholder={models.length > 0 ? `ค้นหาใน ${models.length} โมเดล…` : 'ค้นหาโมเดล…'}
                           className="glass-input w-full rounded-full py-2.5 pl-9 pr-3 text-sm"
                         />
                       </div>
                     </div>
                     {modelGroups.length === 0 && (
-                      <p className="px-2 py-4 text-center text-sm text-zinc-400">ไม่พบโมเดลที่ค้นหา</p>
+                      <p className="px-2 py-4 text-center text-sm text-zinc-400">
+                        {models.length === 0
+                          ? catalogLive === null
+                            ? 'กำลังโหลดรายชื่อโมเดล…'
+                            : 'ยังไม่มีโมเดลพร้อมใช้ตอนนี้'
+                          : 'ไม่พบโมเดลที่ค้นหา'}
+                      </p>
                     )}
                     {modelGroups.map(([group, list]) => (
                       <div key={group} className="mb-3">

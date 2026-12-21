@@ -107,8 +107,8 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         embed.addFields({
             name: '⚙️ ร้านยังไม่เปิดขาย',
             value: testMode
-                ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **สร้างออเดอร์ทดสอบ** ด้านล่างเดินวงสลิปจำลองได้เลย ไม่โอนเงินจริง'
-                : 'แอดมินกำลังตั้งค่าร้านอยู่ เปิดขายเมื่อไรปุ่มเลือกยศและเติมซองจะใช้ได้ทันที'
+                ? '🧪 เซิร์ฟเวอร์นี้เปิดโหมดทดสอบอยู่ กดปุ่ม **ทดสอบซื้อยศ** ด้านล่างได้เลย ใช้เครดิตทดสอบแยกจากเงินจริง ร้านปิดหรือยังไม่มีเบอร์ก็ทดสอบได้'
+                : 'แอดมินกำลังตั้งค่าร้านอยู่ เปิดขายเมื่อไรปุ่มเลือกยศและเติมซองจะใช้ได้ทันที อยากลองวงซื้อก่อน แอดมินเปิดโหมดทดสอบจากแผงหลักของบอทได้ แล้วปุ่มทดสอบซื้อยศจะโผล่บนแผงนี้'
         });
     }
     if (testMode) {
@@ -149,9 +149,13 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                 .setStyle(ButtonStyle.Secondary),
             ...(testMode ? [
                 new ButtonBuilder()
+                    .setCustomId('meovv_test_role_buy')
+                    .setLabel('👑 ทดสอบซื้อยศ (เครดิตทดสอบ)')
+                    .setStyle(ButtonStyle.Primary),
+                new ButtonBuilder()
                     .setCustomId('meovv_test_order')
                     .setLabel('🧪 สร้างออเดอร์ทดสอบ')
-                    .setStyle(ButtonStyle.Primary)
+                    .setStyle(ButtonStyle.Secondary)
             ] : [])
         )
     );
@@ -513,16 +517,42 @@ async function Handle(interaction) {
     }
 }
 
-// วางแผงร้านยศแบบไม่ซ้อน: เจอแผงเดิมของบอทในห้องแล้วแก้ข้อความเดิม
+// วางแผงร้านยศแบบไม่ซ้อน: กุญแจห้อง + ชนิดแผงเรียงคิวกดพร้อมกัน
+// เจอแผงเดิมของบอทตัวนี้แก้ใบล่าสุดและลบใบซ้ำของตัวเองทิ้ง
 // คืน true เมื่อโพสต์ใหม่จริง
+let panelLockPromise = null;
+function roleShopPanelLock() {
+    if (!panelLockPromise) {
+        panelLockPromise = import('../../lib/panelDedupe.js')
+            .then(m => m.createKeyedLock())
+            .catch(() => null);
+    }
+    return panelLockPromise;
+}
+
 async function postOrUpdatePanel(channel, guildId, settings = null) {
     if (!channel?.isTextBased?.()) return false;
+    const lock = await roleShopPanelLock();
+    const run = () => postOrUpdatePanelOnce(channel, guildId, settings);
+    return lock ? lock.run(`${channel.id}:meovv_guild_bal`, run) : run();
+}
+
+async function postOrUpdatePanelOnce(channel, guildId, settings = null) {
     const payload = RoleShopPanel(guildId, settings);
+    const botUserId = channel.client?.user?.id || '';
     const recent = await channel.messages.fetch({ limit: 100 }).catch(() => null);
-    const found = recent && [...recent.values()].find(m => m.author?.bot
-        && JSON.stringify(m.components || []).includes('meovv_guild_bal'));
-    if (found) {
-        await found.edit(payload).catch(() => null);
+    const found = recent
+        ? [...recent.values()]
+            .filter(m => (!botUserId || m.author?.id === botUserId)
+                && JSON.stringify(m.components || []).includes('meovv_guild_bal'))
+            .sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0))
+        : [];
+    if (found.length) {
+        const [keeper, ...duplicates] = found;
+        await keeper.edit(payload).catch(() => null);
+        for (const duplicate of duplicates) {
+            await duplicate.delete().catch(() => null);
+        }
         return false;
     }
     await channel.send(payload);

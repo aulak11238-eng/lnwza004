@@ -655,6 +655,7 @@ test('แผงร้านยศสาธารณะยังไม่ตั�
     });
     const testIds = testPanel.components.flatMap(row => row.components.map(b => b.data.custom_id));
     assert.ok(testIds.includes('meovv_test_order'));
+    assert.ok(testIds.includes('meovv_test_role_buy')); // ทดสอบซื้อยศได้แม้ร้านยังไม่เปิด/ไม่มีเบอร์
     assert.match(JSON.stringify(testPanel.embeds[0].data), /โหมดทดสอบ/);
 });
 
