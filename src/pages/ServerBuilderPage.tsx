@@ -788,41 +788,61 @@ export function ServerBuilderPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
-      {/* Unified Studio Mode Switch + Hero */}
-      <section className="glass-panel rounded-[28px] p-5 sm:p-8 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
+      {/* หัวข้อหน้าจัดเซิร์ฟแบบเปิดโล่ง ไม่มีกล่องซ้อน */}
+      <section className="space-y-6 pb-6 border-b border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1.5 max-w-2xl">
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
-              สตูดิโอจัดเซิร์ฟเวอร์ Discord
+              จัดโครงเซิร์ฟเวอร์ Discord
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              ออกแบบหมวดหมู่ ห้อง และยศ พร้อมดูตัวอย่างก่อนสร้างเข้าเซิร์ฟ
+            <p className="text-sm text-zinc-300 leading-relaxed">
+              เลือกเทมเพลตหรือพิมพ์บอกแนวที่ต้องการ ดูตัวอย่างก่อนสร้างจริงได้
             </p>
           </div>
 
-          <div className="tactile-group self-start lg:self-auto">
-            <button type="button" data-active={true} aria-current="page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="tactile-btn px-4 py-2 text-xs font-bold">
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>จัดเซิร์ฟ</span>
-            </button>
-            <button
-              type="button"
-              data-active={false}
-              onClick={() => navigate('studio')}
-              className="tactile-btn px-4 py-2 text-xs font-bold"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>แต่งการ์ด</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate('studio')}
+            className="text-xs font-semibold text-zinc-300 hover:text-white underline decoration-white/25 underline-offset-4 inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-pink-300" />
+            <span>ไปหน้าแต่งการ์ด</span>
+          </button>
         </div>
 
-        {/* คลังเทมเพลตจัดเซิร์ฟ + ตัวตกแต่งธีม */}
-        <div className="space-y-4 pt-3 border-t border-white/[0.08]">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        {/* แถบสั่ง AI ร่างโครงห้อง (ปุ่มหลักของส่วนนี้) */}
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            handleGenerateBlueprint();
+          }}
+          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 border border-white/14 bg-white/[0.03] rounded-2xl sm:rounded-full p-1.5 sm:pl-4 focus-within:border-white/30 transition-colors"
+        >
+          <input
+            type="text"
+            value={blueprintPrompt}
+            onChange={e => setBlueprintPrompt(e.target.value)}
+            placeholder="เช่น ร้านขายคีย์ ห้องรีวิว"
+            className="flex-1 min-w-0 bg-transparent border-0 outline-none px-2 py-2 text-sm text-white placeholder:text-zinc-400"
+          />
+          <button
+            type="submit"
+            disabled={generatingBlueprint}
+            className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          >
+            <Wand2 className="w-4 h-4" />
+            <span>{generatingBlueprint ? 'กำลังจัดโครง...' : 'สร้างโครงห้อง'}</span>
+          </button>
+        </form>
+
+        {/* คลังเทมเพลตจัดเซิร์ฟ แยกสีตามหมวดหมู่ให้อ่านง่าย */}
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-bold text-white">คลังเทมเพลตจัดเซิร์ฟ ({CURATED_SERVER_BLUEPRINTS.length} แนวทางพร้อมตกแต่ง)</span>
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
+              <span className="text-sm font-bold text-white">
+                เทมเพลตสำเร็จรูป ({CURATED_SERVER_BLUEPRINTS.length} แบบ)
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
                 <span>สีธีม</span>
                 <input
                   type="color"
@@ -833,24 +853,39 @@ export function ServerBuilderPage() {
                 />
               </label>
             </div>
-            <div className="tactile-group">
-              {PRESET_CATEGORIES.map(c => (
-                <button
-                  key={c.id}
-                  type="button"
-                  data-active={presetCategory === c.id}
-                  onClick={() => setPresetCategory(c.id)}
-                  className="tactile-btn px-3 py-1.5 text-[11px] font-bold"
-                >
-                  {c.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1 border-b border-white/10">
+              {PRESET_CATEGORIES.map(c => {
+                const active = presetCategory === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setPresetCategory(c.id)}
+                    className={`relative px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                      active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {c.label}
+                    {active && (
+                      <span aria-hidden="true" className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-pink-400" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {visiblePresets.map(p => {
               const isSelected = activePreset === p.id;
+              const accentDot =
+                p.category === 'shop'
+                  ? 'bg-pink-400'
+                  : p.category === 'gaming'
+                    ? 'bg-sky-400'
+                    : p.category === 'community'
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-400';
               return (
                 <button
                   key={p.id}
@@ -860,186 +895,180 @@ export function ServerBuilderPage() {
                     setBlueprint(JSON.parse(JSON.stringify(p.blueprint)));
                     showToast(`โหลดเทมเพลต "${p.label}" แล้ว`, 'info');
                   }}
-                  className={`text-left rounded-2xl p-3 border transition-all cursor-pointer space-y-1 ${
+                  className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer space-y-1.5 ${
                     isSelected
-                      ? 'bg-white/[0.11] border-white/35 shadow-[0_8px_24px_rgba(255,255,255,0.08)]'
-                      : 'bg-white/[0.03] hover:bg-white/[0.07] border-white/10'
+                      ? 'bg-pink-500/[0.09] border-pink-400/50'
+                      : 'bg-white/[0.02] hover:bg-white/[0.05] border-white/10'
                   }`}
                 >
-                  <div className="text-xs font-extrabold text-white truncate">{p.label}</div>
-                  <div className="text-[10px] text-zinc-400 line-clamp-2 leading-relaxed">{p.summary}</div>
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${accentDot}`} aria-hidden="true" />
+                    <span className="text-sm font-bold text-white leading-snug">{p.label}</span>
+                  </div>
+                  <p className="text-xs text-zinc-300 leading-relaxed">{p.summary}</p>
                 </button>
               );
             })}
           </div>
 
-          {/* Aesthetic Server Framing & Typography Decorator Bar */}
-          <div id="builder-decor" className="rounded-2xl bg-white/[0.035] border border-white/10 p-3.5 sm:p-4 space-y-3 scroll-mt-24">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Palette className="w-3.5 h-3.5 text-rose-300" />
-                <span>จัดแต่งกรอบห้อง ตัวอักษร และโทนสียศ (ไม่ใช่แค่อิโมจิ)</span>
-              </div>
-              <label className="inline-flex items-center gap-2 text-[11px] text-zinc-200 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={smallCapsEnabled}
-                  onChange={e => handleApplyDecor(decorStyle, e.target.checked)}
-                />
-                <span>แปลงอังกฤษเป็น ꜱᴍᴀʟʟ ᴄᴀᴘꜱ</span>
-              </label>
-            </div>
+          {/* ตัวแต่งกรอบห้องและโทนสียศ แบบเส้นคั่นบางไม่ซ้อนกล่อง */}
+          <details id="builder-decor" className="pt-4 border-t border-white/10 scroll-mt-24 group" open>
+            <summary className="flex items-center justify-between gap-2 text-xs font-bold text-white cursor-pointer list-none">
+              <span className="inline-flex items-center gap-1.5">
+                <Palette className="w-4 h-4 text-pink-300" />
+                <span>กรอบชื่อห้องและโทนสียศ</span>
+              </span>
+              <span className="text-xs font-medium text-zinc-400">แตะเพื่อย่อ/ขยาย</span>
+            </summary>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              {DECOR_STYLES.map(st => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => handleApplyDecor(st.id, smallCapsEnabled)}
-                  className={`text-left rounded-xl px-3 py-2 border transition-colors cursor-pointer space-y-0.5 ${
-                    decorStyle === st.id
-                      ? 'bg-white/15 border-white/40 text-white'
-                      : 'bg-black/30 hover:bg-white/[0.06] border-white/10 text-zinc-300'
-                  }`}
-                >
-                  <div className="text-[11px] font-bold truncate">{st.label}</div>
-                  <div className="text-[10px] text-zinc-400 font-mono truncate">{st.sampleCh}</div>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-zinc-400 mr-1">โทนสียศ:</span>
-                {ROLE_PALETTES.map(pal => (
+            <div className="mt-3 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                {DECOR_STYLES.map(st => (
                   <button
-                    key={pal.id}
+                    key={st.id}
                     type="button"
-                    onClick={() => handleApplyColorPalette(pal.id)}
-                    className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                      paletteId === pal.id
-                        ? 'bg-white/15 border-white/40 text-white'
-                        : 'bg-black/25 hover:bg-white/[0.06] border-white/10 text-zinc-300'
+                    onClick={() => handleApplyDecor(st.id, smallCapsEnabled)}
+                    className={`text-left rounded-xl px-3 py-2 border transition-colors cursor-pointer space-y-0.5 ${
+                      decorStyle === st.id
+                        ? 'bg-white/12 border-white/35 text-white'
+                        : 'bg-white/[0.02] hover:bg-white/[0.06] border-white/10 text-zinc-300'
                     }`}
                   >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: pal.themeColor }}
-                    />
-                    <span>{pal.label}</span>
+                    <div className="text-xs font-semibold">{st.label}</div>
+                    <div className="text-xs text-zinc-400 font-mono truncate">{st.sampleCh}</div>
                   </button>
                 ))}
               </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-zinc-400 mr-1">โทนสียศ:</span>
+                  {ROLE_PALETTES.map(pal => (
+                    <button
+                      key={pal.id}
+                      type="button"
+                      onClick={() => handleApplyColorPalette(pal.id)}
+                      className={`px-2.5 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        paletteId === pal.id
+                          ? 'bg-white/14 border-white/35 text-white'
+                          : 'hover:bg-white/[0.06] border-white/10 text-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: pal.themeColor }}
+                      />
+                      <span>{pal.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={smallCapsEnabled}
+                      onChange={e => handleApplyDecor(decorStyle, e.target.checked)}
+                    />
+                    <span>แปลงเป็น ꜱᴍᴀʟʟ ᴄᴀᴘꜱ</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyDecor(decorStyle, smallCapsEnabled)}
+                    className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                  >
+                    ใช้กับทุกห้อง
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          {/* บันทึกแบบที่แก้ไว้ + ลิงก์รองแบบเงียบ */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <input
+                type="text"
+                value={blueprintSaveName}
+                onChange={e => setBlueprintSaveName(e.target.value)}
+                placeholder="ตั้งชื่อแบบเพื่อบันทึก..."
+                className="glass-input rounded-full px-3.5 py-1.5 text-xs w-full sm:w-52"
+              />
               <button
                 type="button"
-                onClick={() => handleApplyDecor(decorStyle, smallCapsEnabled)}
-                className="btn-glass px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer"
+                onClick={handleSaveCustomBlueprint}
+                className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                จัดแต่งทุกหมวด-ห้อง-ยศอีกครั้ง
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>บันทึกแบบ</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <button
+                type="button"
+                disabled={cloudSyncing}
+                onClick={handleLoadCloudBlueprints}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
+              >
+                <Cloud className="w-3.5 h-3.5 text-sky-300" />
+                <span>{cloudUser ? 'ดึงจากคลาวด์' : 'คลาวด์'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommunityModalOpen(true);
+                  void loadCommunityTemplates();
+                }}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-300" />
+                <span>เทมเพลตชุมชน</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePreset(CURATED_SERVER_BLUEPRINTS[0].id);
+                  setBlueprint(CURATED_SERVER_BLUEPRINTS[0].blueprint);
+                  showToast('รีเซ็ตโครงสร้างกลับเป็นค่าตั้งต้นแล้ว', 'info');
+                }}
+                className="inline-flex items-center gap-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>รีเซ็ต</span>
               </button>
             </div>
           </div>
 
-          <form
-            onSubmit={e => {
-              e.preventDefault();
-              handleGenerateBlueprint();
-            }}
-            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 glass-input rounded-2xl sm:rounded-full p-1.5 sm:pl-4"
-          >
-            <input
-              type="text"
-              value={blueprintPrompt}
-              onChange={e => setBlueprintPrompt(e.target.value)}
-              placeholder="หรือพิมพ์แนวเซิร์ฟที่อยากให้ AI ออกแบบให้ เช่น ร้านขายคีย์ มีตั๋วสั่งซื้อ แยกห้องรีวิว..."
-              className="flex-1 bg-transparent border-0 outline-none px-3 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-500"
-            />
-            <button
-              type="submit"
-              disabled={generatingBlueprint}
-              className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-            >
-              <Wand2 className="w-4 h-4" />
-              <span>{generatingBlueprint ? 'กำลังจัดโครง...' : 'สร้างโครงห้อง'}</span>
-            </button>
-          </form>
-
-          {/* Custom Saved Blueprints Bar */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <input
-              type="text"
-              value={blueprintSaveName}
-              onChange={e => setBlueprintSaveName(e.target.value)}
-              placeholder="ตั้งชื่อแบบเซิร์ฟที่แก้ไว้..."
-              className="glass-input rounded-full px-3.5 py-1.5 text-xs min-w-[170px]"
-            />
-            <button
-              type="button"
-              onClick={handleSaveCustomBlueprint}
-              className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>บันทึกแบบที่แก้ไข</span>
-            </button>
-            <button
-              type="button"
-              disabled={cloudSyncing}
-              onClick={handleLoadCloudBlueprints}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-sky-200 cursor-pointer disabled:opacity-50"
-            >
-              <Cloud className="w-3.5 h-3.5" />
-              <span>{cloudUser ? 'ดึงแบบจากคลาวด์' : 'ล็อกอินเพื่อดึงแบบจากคลาวด์'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCommunityModalOpen(true);
-                void loadCommunityTemplates();
-              }}
-              className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 text-emerald-200 cursor-pointer"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>เทมเพลตชุมชน</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActivePreset(CURATED_SERVER_BLUEPRINTS[0].id);
-                setBlueprint(CURATED_SERVER_BLUEPRINTS[0].blueprint);
-                showToast('รีเซ็ตโครงสร้างกลับเป็นค่าตั้งต้นแล้ว', 'info');
-              }}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 text-zinc-300 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>ค่าตั้งต้น</span>
-            </button>
-            {savedBlueprints.map(bp => (
-              <div
-                key={bp.id}
-                className="inline-flex items-center rounded-full bg-white/[0.06] border border-white/15 pl-3 pr-1.5 py-1 text-[11px] gap-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePreset('');
-                    setBlueprint(bp.blueprint);
-                    showToast(`โหลดแบบ "${bp.name}" แล้ว`, 'info');
-                  }}
-                  className="text-white font-semibold hover:underline cursor-pointer"
+          {savedBlueprints.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {savedBlueprints.map(bp => (
+                <div
+                  key={bp.id}
+                  className="inline-flex items-center rounded-full bg-white/[0.06] border border-white/12 pl-3 pr-1.5 py-1 text-xs gap-1.5"
                 >
-                  {bp.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`ลบแบบ ${bp.name}`}
-                  onClick={() => setSavedBlueprints(prev => prev.filter(x => x.id !== bp.id))}
-                  className="w-4 h-4 rounded-full text-zinc-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePreset('');
+                      setBlueprint(bp.blueprint);
+                      showToast(`โหลดแบบ "${bp.name}" แล้ว`, 'info');
+                    }}
+                    className="text-white font-semibold hover:underline cursor-pointer"
+                  >
+                    {bp.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`ลบแบบ ${bp.name}`}
+                    onClick={() => setSavedBlueprints(prev => prev.filter(x => x.id !== bp.id))}
+                    className="w-4 h-4 rounded-full text-zinc-400 hover:text-rose-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

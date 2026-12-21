@@ -175,137 +175,156 @@ setBestRank(rank => Math.max(rank, next.rarityRank));
 };
 
 return (
-<section aria-label="เดโมทดลองเล่นบนหน้าแรก" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
+<section aria-label="เดโมทดลองเล่นบนหน้าแรก" className="py-7 border-b border-white/10 space-y-6">
 <div className="space-y-1.5">
-<h2 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
-<Sparkles className="w-5 h-5 text-rose-300 shrink-0" />
+<h2 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
+<Sparkles className="w-5 h-5 text-pink-300 shrink-0" />
 <span>ลองเล่นก่อน ไม่ต้องสมัคร</span>
 </h2>
-<p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-เปิดการ์ดลูมาดริฟต์เล่นเพลิน ๆ แล้วดูตัวอย่างโครงเซิร์ฟที่ AI จัดให้ — ของจริงในหน้าจัดเซิร์ฟแก้ชื่อห้อง สี และยศต่อได้ทั้งหมด
+<p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
+ลองเปิดการ์ดและสลับดูโครงเซิร์ฟตัวอย่างได้เลย เข้าหน้าจัดเซิร์ฟแล้วแก้ชื่อห้อง สี และยศต่อได้ทั้งหมด
 </p>
 </div>
 
-<div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+<div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10 items-start">
 {/* Cat card pack demo */}
-<div className="rounded-[22px] bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col gap-4 min-w-0">
-<div className="flex items-center justify-between gap-2">
-<h3 className="text-sm font-extrabold text-white">ซองการ์ดลูมาดริฟต์ meovvverse</h3>
-<span className="text-[11px] text-zinc-400 shrink-0">
+<div className="flex flex-col gap-4 min-w-0">
+<div className="flex items-baseline justify-between gap-3">
+<h3 className="text-base font-bold text-white">ซองการ์ดตัวอย่าง</h3>
+<span className="text-xs text-zinc-300 shrink-0 tabular-nums">
 เปิดแล้ว {opened} ซอง
-{bestRank >= 0 && <> · ดีที่สุด: {CAT_POOL.find(e => e.card.rarityRank === bestRank)?.card.rarity}</>}
+{bestRank >= 0 && <> · ดีสุด {CAT_POOL.find(e => e.card.rarityRank === bestRank)?.card.rarity}</>}
 </span>
 </div>
 
 <div
 key={opened}
-className={`home-demo-pop flex-1 rounded-2xl border bg-gradient-to-br p-5 flex flex-col items-center justify-center text-center gap-2 min-h-[190px] ${
-card? card.cardCls: 'from-rose-500/20 via-white/[0.05] to-pink-900/30 border-rose-400/30'
+className={`home-demo-pop rounded-2xl border bg-gradient-to-br p-5 flex flex-col items-center justify-center text-center gap-2.5 min-h-[210px] ${
+card? card.cardCls: 'from-pink-500/15 via-white/[0.03] to-violet-900/20 border-white/12'
 }`}
 aria-live="polite"
 >
 {card? (
 <>
-<button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-2xl">
-<span className="card-rarity-badge">{card.rarity}</span>
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-32 sm:w-40 rounded-2xl shadow-2xl transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
-<span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/65 border border-white/25 px-2 py-0.5 text-[10px] font-bold text-white"><ZoomIn className="w-3 h-3" />แตะขยาย</span>
+<button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-xl">
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-32 sm:w-36 rounded-xl shadow-lg transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
+<span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white"><ZoomIn className="w-3 h-3" />ขยาย</span>
 </button>
-<div className="text-base font-extrabold text-white">{card.name}</div>
-<span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${card.badgeCls}`}>
+<div className="text-base font-bold text-white">{card.name}</div>
+<span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${card.badgeCls}`}>
 {card.rarity}
 </span>
-<p className="text-xs text-zinc-300 leading-relaxed max-w-[280px]">{card.blurb}</p>
+<p className="text-xs sm:text-[13px] text-zinc-200 leading-relaxed max-w-[300px]">{card.blurb}</p>
 </>
 ): (
 <>
-<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-32 sm:w-40 rounded-2xl shadow-2xl" />
-<div className="text-base font-extrabold text-white">ซองยังไม่เปิด</div>
-<p className="text-xs text-zinc-300 leading-relaxed max-w-[280px]">
-การ์ดต้นฉบับ 24 แบบจากเมืองลอยฟ้า ท่าเรือเมฆ หอระฆังดาว และป่าแสงเหนือ
+<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-32 sm:w-36 rounded-xl shadow-lg" />
+<div className="text-base font-bold text-white">ยังไม่ได้เปิดซอง</div>
+<p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-[300px]">
+สุ่มชมภาพการ์ดต้นฉบับ 24 แบบจากชุดลูมาดริฟต์
 </p>
 </>
 )}
 </div>
 
+<div className="flex flex-wrap items-center gap-3">
 <button
 type="button"
 onClick={openPack}
-className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
 >
 <RotateCcw className="w-3.5 h-3.5" />
-<span>{card? 'เปิดอีกซอง': 'เปิดซองการ์ดลูมาดริฟต์'}</span>
+<span>{card? 'เปิดอีกซอง': 'เปิดซองตัวอย่าง'}</span>
 </button>
-<p className="text-[11px] text-zinc-500 leading-relaxed">
-เดโมเล่นฟรีบนหน้าแรก ไม่ผูกกับบัญชีและไม่มีรางวัลจริง — เอาไว้ลองสัมผัสบรรยากาศร้านก่อน
-</p>
 {onPlayCards && (
-<button type="button" onClick={onPlayCards} className="btn-glass w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer">
-<span>เล่นเกมการ์ดจริงเลย ไม่ต้องสร้างเด็คก่อน</span>
+<button type="button" onClick={onPlayCards} className="text-xs font-semibold text-zinc-200 hover:text-white underline decoration-white/25 underline-offset-4 inline-flex items-center gap-1 cursor-pointer">
+<span>ไปเล่นเกมการ์ดจริง</span>
 <ArrowRight className="w-3.5 h-3.5" />
 </button>
 )}
 </div>
+<p className="text-xs text-zinc-400">
+ตัวอย่างหน้าแรก ไม่ผูกบัญชีและไม่มีรางวัลจริง
+</p>
+</div>
 
 {/* Mini server-structure preview */}
-<div className="rounded-[22px] bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col gap-4 min-w-0">
-<h3 className="text-sm font-extrabold text-white">พิมพ์บอก AI แล้วโครงเซิร์ฟหน้าตาแบบนี้</h3>
+<div className="flex flex-col gap-4 min-w-0 lg:border-l lg:border-white/10 lg:pl-10">
+<h3 className="text-base font-bold text-white">ตัวอย่างโครงเซิร์ฟที่ AI ร่างให้</h3>
 
-<div className="tactile-group" role="tablist" aria-label="เลือกสถานการณ์ตัวอย่าง">
+<div className="flex items-center gap-1 border-b border-white/10 overflow-x-auto" role="tablist" aria-label="เลือกสถานการณ์ตัวอย่าง">
 {SCENARIO_TABS.map(tab => (
-<button key={tab.id} type="button" role="tab" aria-selected={scenario === tab.id} data-active={scenario === tab.id} onClick={() => setScenario(tab.id)} className="tactile-btn px-3.5 py-1.5 text-xs font-bold">
+<button
+key={tab.id}
+type="button"
+role="tab"
+aria-selected={scenario === tab.id}
+onClick={() => setScenario(tab.id)}
+className={`relative px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+scenario === tab.id ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+}`}
+>
 {tab.label}
+{scenario === tab.id && (
+<span aria-hidden="true" className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-pink-400" />
+)}
 </button>
 ))}
 </div>
 
 {scenario === 'structure' && (
 <>
-<div className="tactile-group" role="tablist" aria-label="เลือกเทมเพลตตัวอย่าง">
+<div className="flex flex-wrap gap-2" role="tablist" aria-label="เลือกเทมเพลตตัวอย่าง">
 {DEMO_TEMPLATES.map(tpl => (
 <button
 key={tpl.id}
 type="button"
 role="tab"
 aria-selected={templateId === tpl.id}
-data-active={templateId === tpl.id}
 onClick={() => setTemplateId(tpl.id)}
-className="tactile-btn px-3.5 py-1.5 text-xs font-bold"
+className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
+templateId === tpl.id
+? 'bg-white text-zinc-950'
+: 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'
+}`}
 >
 {tpl.label}
 </button>
 ))}
 </div>
 
-<div key={template.id} className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-3 min-w-0">
-<div className="rounded-xl bg-rose-500/10 border border-rose-400/25 px-3 py-2 text-xs text-rose-100 leading-relaxed break-words">
+<div key={template.id} className="home-demo-pop rounded-2xl border border-white/10 bg-[#12121a] p-4 space-y-3 min-w-0">
+<p className="text-xs text-pink-200 leading-relaxed break-words">
 {template.prompt}
+</p>
+<div className="flex items-center gap-2 text-sm font-bold text-white border-b border-white/10 pb-2.5">
+<img src="/brand/meovv-avatar.svg" alt="" className="h-6 w-6 rounded-lg shrink-0" />
+<span>{template.serverName}</span>
 </div>
-<div className="flex items-center gap-2 text-sm font-extrabold text-white"><img src="/brand/meovv-avatar.svg" alt="" className="h-6 w-6 rounded-lg shrink-0" /><span className="truncate">{template.serverName}</span></div>
-<div className="space-y-2.5">
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
 {template.categories.map(cat => (
-<div key={cat.name} className="min-w-0">
-<div className="text-[11px] font-bold text-zinc-400 truncate">{cat.name}</div>
-<ul className="mt-1 space-y-0.5">
+<div key={cat.name || 'voice'} className="min-w-0">
+{cat.name && <div className="text-xs font-semibold text-zinc-400">{cat.name}</div>}
+<ul className="mt-1 space-y-1">
 {cat.channels.map(ch => (
 <li key={ch.name} className="flex items-center gap-1.5 text-xs text-zinc-200 min-w-0">
 {ch.voice? (
-<Volume2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+<Volume2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
 ): (
-<Hash className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+<Hash className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
 )}
-<span className="truncate">{ch.name}</span>
+<span>{ch.name}</span>
 </li>
 ))}
 </ul>
 </div>
 ))}
 </div>
-<div className="flex flex-wrap gap-1.5 pt-1">
+<div className="flex flex-wrap gap-x-3 gap-y-1.5 pt-2 border-t border-white/[0.08]">
 {template.roles.map(role => (
 <span
 key={role.name}
-className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-200 bg-white/[0.06] border border-white/12 rounded-full px-2.5 py-0.5"
+className="inline-flex items-center gap-1.5 text-xs text-zinc-300"
 >
 <span className={`w-2 h-2 rounded-full shrink-0 ${role.dotCls}`} aria-hidden="true" />
 {role.name}
@@ -313,14 +332,13 @@ className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-
 ))}
 </div>
 </div>
-
 </>
 )}
 
 {scenario === 'panel' && (
-<div key="panel" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-3 min-w-0">
-<div className="text-sm font-extrabold text-white">แผงบริการของร้าน</div>
-<p className="text-xs text-zinc-300 leading-relaxed">สมาชิกกดปุ่มเองได้เลย ไม่ต้องพิมพ์คำสั่ง ลองกดดูว่าบอทตอบอะไร</p>
+<div key="panel" className="home-demo-pop rounded-2xl border border-white/10 bg-[#12121a] p-4 space-y-3 min-w-0">
+<div className="text-sm font-bold text-white">แผงปุ่มใน Discord</div>
+<p className="text-xs text-zinc-300 leading-relaxed">สมาชิกกดปุ่มได้เอง ไม่ต้องพิมพ์คำสั่ง ลองกดดูข้อความตอบกลับ</p>
 <div className="flex flex-wrap gap-2">
 {PANEL_BUTTONS.map(btn => (
 <button key={btn.id} type="button" onClick={() => setPanelReply(btn.reply)} className="rounded-lg bg-[#5865F2] hover:bg-[#4752c4] px-3.5 py-2 text-xs font-bold text-white cursor-pointer transition-colors">
@@ -329,37 +347,38 @@ className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-
 ))}
 </div>
 {panelReply ? (
-<p role="status" className="rounded-xl bg-emerald-500/12 border border-emerald-400/30 px-3 py-2 text-xs text-emerald-100 leading-relaxed">🤖 {panelReply}</p>
+<p role="status" className="rounded-xl bg-emerald-500/12 border border-emerald-400/25 px-3 py-2 text-xs text-emerald-100 leading-relaxed">{panelReply}</p>
 ) : (
-<p className="text-[11px] text-zinc-500">ตัวอย่างจำลอง กดปุ่มด้านบนได้เลย ของจริงตั้งค่าได้ในหน้าตั้งค่าบอท</p>
+<p className="text-xs text-zinc-400">ตัวอย่างจำลอง ตั้งค่าจริงได้ในหน้าบอท</p>
 )}
 </div>
 )}
 
 {scenario === 'shop' && (
-<div key="shop" className="home-demo-pop flex-1 rounded-2xl bg-black/45 border border-white/10 p-4 space-y-2.5 min-w-0">
-<div className="text-sm font-extrabold text-white">ร้านขายยศประจำเซิร์ฟ</div>
+<div key="shop" className="home-demo-pop rounded-2xl border border-white/10 bg-[#12121a] divide-y divide-white/[0.08] px-4 py-1 min-w-0">
 {SHOP_ROWS.map(row => (
-<div key={row.name} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5">
+<div key={row.name} className="flex items-center justify-between gap-3 py-3">
 <div className="min-w-0">
-<div className="text-xs font-bold text-white truncate">{row.name}</div>
-<div className="text-[11px] text-zinc-400 truncate">{row.note}</div>
+<div className="text-sm font-semibold text-white">{row.name}</div>
+<div className="text-xs text-zinc-400">{row.note}</div>
 </div>
-<span className="font-mono tabular-nums text-sm font-extrabold text-white shrink-0">{row.price}</span>
+<span className="font-mono tabular-nums text-sm font-bold text-white shrink-0">{row.price}</span>
 </div>
 ))}
-<p className="text-[11px] text-zinc-500 leading-relaxed">ตัวอย่างจำลอง ราคาและระยะเวลาเจ้าของเซิร์ฟตั้งเองได้ เงินเข้ากระเป๋าของเซิร์ฟนั้น</p>
+<p className="py-2.5 text-xs text-zinc-400">ราคาและระยะเวลาเจ้าของเซิร์ฟตั้งเองได้</p>
 </div>
 )}
 
+<div>
 <button
 type="button"
 onClick={onTryBuilder}
-className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+className="btn-glass px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
 >
 <span>ลองจัดเซิร์ฟของตัวเองฟรี</span>
 <ArrowRight className="w-3.5 h-3.5" />
 </button>
+</div>
 </div>
 </div>
 

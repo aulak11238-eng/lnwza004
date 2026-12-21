@@ -112,7 +112,7 @@ function Shell() {
       </a>
       <TopBar />
 
-      <main id="main" className="flex-1 min-w-0 pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <main id="main" className="flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0">
         <Suspense fallback={<PageLoading />}>
           {route === 'store' && <StorePage />}
           {route === 'builder' && <ServerBuilderPage />}
@@ -128,9 +128,9 @@ function Shell() {
         </Suspense>
       </main>
 
-      <footer className="max-w-6xl w-full mx-auto px-3 sm:px-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] lg:pb-8 pt-6">
-        <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <span className="text-zinc-500">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
+      <footer className="max-w-6xl w-full mx-auto px-3 sm:px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-10 pt-8">
+        <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-300">
+          <span className="text-zinc-400 font-medium">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
           <div className="flex items-center justify-center gap-x-1 gap-y-1 flex-wrap">
             <button type="button" onClick={() => openPalette('timeline')} className="inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer">
               {t('เช็กออเดอร์', 'Orders')}
@@ -142,9 +142,9 @@ function Shell() {
               {t('สถานะระบบ', 'Status')}
             </button>
             <button type="button" onClick={() => navigate('activity')} className="inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer">
-              {t('เกมการ์ดลูมาดริฟต์', 'Cat Cards')}
+              {t('เกมการ์ด', 'Cat Cards')}
             </button>
-            <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer font-mono text-[11px] text-zinc-500">
+            <button type="button" onClick={() => openPalette('nav')} className="hidden sm:inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer font-mono text-xs text-zinc-400">
               Ctrl+K
             </button>
             <button type="button" onClick={() => openPolicy('terms')} className="inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer">
@@ -159,7 +159,7 @@ function Shell() {
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-3.5 py-1 text-[11px] font-semibold text-zinc-300 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-3.5 py-1 text-xs font-semibold text-zinc-200 hover:text-white hover:border-white/30 transition-colors cursor-pointer"
             >
               {lang === 'th' ? 'EN' : 'TH'}
             </button>

@@ -176,30 +176,27 @@ export function FreeLibrary({
   };
 
   return (
-    <section aria-label="คลังของฟรี" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
+    <section aria-label="คลังของฟรี" className="py-7 border-t border-white/10 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-1.5">
-          <h2 className="text-lg sm:text-xl font-extrabold text-white inline-flex items-center gap-2">
-            <Gift className="w-5 h-5 text-rose-300" />
-            คลังของฟรี กดใช้ได้ทันที
+          <h2 className="text-xl font-extrabold text-white inline-flex items-center gap-2">
+            <Gift className="w-5 h-5 text-pink-300" />
+            คลังของฟรี กดใช้ได้เลย
           </h2>
-          <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
-            เทมเพลตเซิร์ฟเวอร์ การ์ดและแบนเนอร์ตัวอย่าง อีโมจิแมว และโควตา AI ทดลอง — ทุกชิ้นเป็นของต้นฉบับของเรา
-            ใช้ฟรีโดยไม่ต้องชวนเพื่อน ไม่ต้องปั่นสมาชิก เงื่อนไขมีแค่ล็อกอินหรือติดตั้งบอทในบางชิ้นเท่านั้น
+          <p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
+            เทมเพลตเซิร์ฟ การ์ด แบนเนอร์ อีโมจิแมว และโควตา AI ทดลอง ใช้ฟรีได้ทันที บางชิ้นแค่ล็อกอินหรือติดตั้งบอทก่อน
           </p>
         </div>
-        <div className="text-[11px] text-zinc-400 shrink-0 sm:text-right">
+        <div className="text-xs text-zinc-300 shrink-0 sm:text-right">
           {(totalServerUses || totalLocalUses) > 0 ? (
             <>
-              <div className="text-base font-extrabold font-mono tabular-nums text-white">{(totalServerUses || totalLocalUses).toLocaleString('th-TH')}</div>
-              <div>ครั้งที่ผู้ใช้ทั้งหมดใช้ของฟรี</div>
-              <div className="text-zinc-500">นับรวมศูนย์ กันนับซ้ำรายวัน</div>
+              <div className="text-lg font-extrabold font-mono tabular-nums text-white">{(totalServerUses || totalLocalUses).toLocaleString('th-TH')}</div>
+              <div>ครั้งที่มีคนใช้ของฟรี</div>
             </>
           ) : (
             <>
-              <div className="text-base font-extrabold font-mono tabular-nums text-white">{freeLibrary.FREE_LIBRARY_ITEMS.length}</div>
-              <div>ชิ้นให้หยิบใช้ฟรี</div>
-              <div className="text-zinc-500">ไม่ต้องชวนเพื่อน ไม่ต้องปั่นสมาชิก</div>
+              <div className="text-lg font-extrabold font-mono tabular-nums text-white">{freeLibrary.FREE_LIBRARY_ITEMS.length}</div>
+              <div>รายการฟรี</div>
             </>
           )}
         </div>
@@ -210,13 +207,13 @@ export function FreeLibrary({
           type="button"
           onClick={() => setKindFilter('all')}
           data-active={kindFilter === 'all'}
-          className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
             kindFilter === 'all'
-              ? 'bg-white text-zinc-900 border-white'
-              : 'bg-white/[0.04] text-zinc-300 border-white/10 hover:bg-white/[0.08]'
+              ? 'bg-white text-zinc-950'
+              : 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'
           }`}
         >
-          ทั้งหมด {freeLibrary.FREE_LIBRARY_ITEMS.length} ชิ้น
+          ทั้งหมด ({freeLibrary.FREE_LIBRARY_ITEMS.length})
         </button>
         {(Object.keys(KIND_META) as FreeItem['kind'][]).map(kind => {
           const count = freeLibrary.FREE_LIBRARY_ITEMS.filter(item => item.kind === kind).length;
@@ -226,10 +223,10 @@ export function FreeLibrary({
               type="button"
               onClick={() => setKindFilter(kind)}
               data-active={kindFilter === kind}
-              className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold cursor-pointer border transition-colors ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
                 kindFilter === kind
-                  ? 'bg-white text-zinc-900 border-white'
-                  : 'bg-white/[0.04] text-zinc-300 border-white/10 hover:bg-white/[0.08]'
+                  ? 'bg-white text-zinc-950'
+                  : 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'
               }`}
             >
               {KIND_META[kind].label} ({count})
@@ -238,7 +235,7 @@ export function FreeLibrary({
         })}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {items.map(item => {
           const unlock = freeLibrary.evaluateUnlock(item, { loggedIn, botInstalled });
           const Icon = KIND_META[item.kind].icon;
@@ -246,30 +243,30 @@ export function FreeLibrary({
           return (
             <article
               key={item.id}
-              className="rounded-2xl bg-white/[0.035] border border-white/10 p-4 flex flex-col gap-2.5"
+              className="rounded-2xl bg-white/[0.025] border border-white/10 p-4 flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-200">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-pink-200">
                   <Icon className="w-3.5 h-3.5" />
                   {KIND_META[item.kind].label}
                 </span>
-                <span className="text-[10px] font-mono text-zinc-500">
-                  {localUses > 0 ? `คุณใช้แล้ว ${localUses} วัน` : 'ฟรี'}
+                <span className="text-xs font-mono text-zinc-400">
+                  {localUses > 0 ? `ใช้แล้ว ${localUses} วัน` : 'ฟรี'}
                 </span>
               </div>
-              <h3 className="text-sm font-extrabold text-white leading-snug">{item.title}</h3>
-              <p className="text-xs text-zinc-400 leading-relaxed flex-1">{item.detail}</p>
-              {item.upsell && <p className="text-[11px] text-amber-200/90 leading-relaxed">{item.upsell}</p>}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="inline-flex items-center gap-1 text-[10px] text-zinc-500">
+              <h3 className="text-sm font-bold text-white leading-snug">{item.title}</h3>
+              <p className="text-[13px] text-zinc-300 leading-relaxed flex-1">{item.detail}</p>
+              {item.upsell && <p className="text-xs text-amber-200/90 leading-relaxed">{item.upsell}</p>}
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+                <span className="inline-flex items-center gap-1 text-xs text-zinc-300">
                   {unlock.unlocked ? (
                     <>
-                      <Check className="w-3 h-3 text-emerald-300" />
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
                       {unlock.label}
                     </>
                   ) : (
                     <>
-                      <Lock className="w-3 h-3 text-amber-300" />
+                      <Lock className="w-3.5 h-3.5 text-amber-300" />
                       {unlock.label}
                     </>
                   )}
@@ -277,7 +274,7 @@ export function FreeLibrary({
                 <button
                   type="button"
                   onClick={() => handleUse(item)}
-                  className="btn-glow-white px-3.5 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   {item.action === 'copy' ? (
                     copiedId === item.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />

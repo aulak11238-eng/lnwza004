@@ -60,32 +60,33 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
   const current = COMMAND_PREVIEWS[cmd];
 
   return (
-    <div className={embedded ? 'space-y-4' : 'max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-4'}>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <div className={embedded ? 'space-y-6' : 'max-w-6xl mx-auto px-4 pt-6 md:pt-10 pb-28 md:pb-16 space-y-6'}>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
         {/* Left: Invite CTA */}
-        <section className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 flex flex-col gap-4">
-          <div className="space-y-3.5">
-            <div className="text-xs text-zinc-400">
-              <span>{botTag}</span>
+        <section className="lg:col-span-6 flex flex-col gap-5">
+          <div className="space-y-3">
+            <div className="text-xs text-zinc-300">
+              <span className="font-semibold text-white">{botTag}</span>
               <span aria-hidden="true"> · </span>
               <span className="text-emerald-300 font-semibold">{statusLabel}</span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.1] [text-wrap:balance]">
-              เชิญบอทครั้งเดียว จัดเซิร์ฟ ขายของ และเปิดห้องติดต่อทีมงานได้ในบอทเดียว
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.18] [text-wrap:balance]">
+              เชิญบอทครั้งเดียว จัดเซิร์ฟ ขายของ และดูแลห้องติดต่อทีมงานได้ทันที
             </h1>
             <p className="text-sm text-zinc-300 leading-relaxed">
-              สร้างห้องและยศได้ มีคลังสินค้าพร้อมส่ง ร้านขายยศแยกเบอร์รับเงินต่อเซิร์ฟ และห้องติดต่อทีมงาน
+              สร้างห้องและยศ มีคลังสินค้าพร้อมส่ง ร้านขายยศแยกเบอร์รับเงินต่อเซิร์ฟ และห้องติดต่อทีมงาน
             </p>
           </div>
 
-          <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-zinc-300">
+          <ol className="divide-y divide-white/[0.08] border-y border-white/[0.08] text-xs sm:text-sm text-zinc-200">
             {[
-              '1. กดปุ่มเชิญด้านล่าง แล้วเลือกเซิร์ฟเวอร์ของคุณ',
-              '2. ตรวจรายการสิทธิ์ในหน้าจอ Discord แล้วกดอนุญาต',
-              '3. กลับมาที่เว็บเพื่อจัดห้อง ยศ และตั้งค่าร้านต่อได้เลย'
-            ].map(step => (
-              <li key={step} className="rounded-2xl bg-white/[0.04] border border-white/10 px-3 py-2.5 leading-relaxed">
-                {step}
+              'กดปุ่มเชิญด้านล่าง แล้วเลือกเซิร์ฟเวอร์ของคุณ',
+              'ตรวจรายการสิทธิ์ในหน้าจอ Discord แล้วกดอนุญาต',
+              'กลับมาที่เว็บเพื่อจัดห้อง ยศ และตั้งค่าร้านต่อได้เลย'
+            ].map((step, i) => (
+              <li key={step} className="flex items-start gap-3 py-3 leading-relaxed">
+                <span className="font-mono font-bold text-[#e12d84] shrink-0">{i + 1}.</span>
+                <span>{step}</span>
               </li>
             ))}
           </ol>
@@ -94,13 +95,13 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
             <button
               type="button"
               onClick={() => startDiscordOAuth('bot')}
-              className="w-full py-3.5 px-5 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_26px_rgba(88,101,242,0.34)] transition-transform active:scale-95"
+              className="w-full py-3.5 px-5 rounded-xl bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
               <Bot className="w-4 h-4" />
               <span>เชิญบอทเข้าเซิร์ฟเวอร์</span>
             </button>
             {(inviteUrl || auth?.directInviteUrl) && (
-              <p className="text-center text-[11px] text-zinc-400">
+              <p className="text-center text-xs text-zinc-400">
                 ปุ่มหลักใช้ไม่ได้?{' '}
                 <a
                   href={inviteUrl || auth?.directInviteUrl}
@@ -111,55 +112,58 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
                   เชิญตรงผ่านลิงก์ Discord
                   <ExternalLink className="w-3 h-3" />
                 </a>{' '}
-                (แบบนี้จะไม่ซิงค์กับเว็บอัตโนมัติ)
+                (จะไม่ซิงค์กับเว็บอัตโนมัติ)
               </p>
             )}
           </div>
 
-          <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 space-y-1.5">
+          <div className="pt-4 border-t border-white/[0.08] space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-              สิทธิ์ขั้นต่ำที่บอทใช้ทำงาน
+              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              <span>สิทธิ์ขั้นต่ำที่บอทใช้ทำงาน</span>
             </div>
-            <ul className="text-[11px] text-zinc-300 leading-relaxed list-disc pl-4 space-y-0.5">
+            <ul className="text-xs text-zinc-300 leading-relaxed list-disc pl-4 space-y-1">
               <li>จัดการห้องและหมวดหมู่ — สร้างโครงเซิร์ฟและห้องติดต่อทีมงาน</li>
-              <li>จัดการยศ — สร้างยศและมอบยศให้สมาชิกตามระบบร้านและยืนยันตัวตน</li>
-              <li>ส่งข้อความ ฝังลิงก์ แนบไฟล์ อีโมจิภายนอก และอ่านประวัติแชท — โพสต์แผง ประกาศ และการ์ด</li>
-              <li>จัดการข้อความ — ปักหมุดและเก็บกวาดแผงซ้ำของบอทเอง</li>
-              <li>ดูแลสมาชิกชั่วคราวและเตะบัญชีผิดเกณฑ์ — ใช้เฉพาะระบบกันคนป่วนหมู่ที่เจ้าของเซิร์ฟเปิดเอง</li>
+              <li>จัดการยศ — สร้างและมอบยศตามระบบร้านและยืนยันตัวตน</li>
+              <li>ส่งข้อความ แนบไฟล์ อีโมจิภายนอก และอ่านประวัติแชท — โพสต์แผง ประกาศ และการ์ด</li>
+              <li>จัดการข้อความ — ปักหมุดและลบแผงซ้ำของบอทเอง</li>
+              <li>ดูแลสมาชิกชั่วคราวและเตะบัญชีผิดเกณฑ์ — ใช้เฉพาะระบบกันคนป่วนที่เจ้าของเซิร์ฟเปิดเอง</li>
               <li>เปลี่ยนชื่อเล่นของบอทเอง — แสดงชื่อร้านในเซิร์ฟเวอร์</li>
               <li>ไม่ขอสิทธิ์ผู้ดูแลสูงสุด ไม่ขอแบนสมาชิก และไม่ขอจัดการเซิร์ฟเวอร์</li>
             </ul>
-            <p className="text-[11px] text-zinc-400">
-              ตรวจรายการสิทธิ์จริงในหน้าจออนุญาตของ Discord ทุกครั้งก่อนกดยืนยัน และถอนบอทออกได้ทุกเมื่อจากตั้งค่าเซิร์ฟเวอร์
+            <p className="text-xs text-zinc-400 pt-1">
+              ตรวจสิทธิ์จริงในหน้าจออนุญาตของ Discord ก่อนกดยืนยัน ถอนบอทได้ทุกเมื่อจากตั้งค่าเซิร์ฟเวอร์
             </p>
           </div>
         </section>
 
         {/* Right: Interactive Slash Command Preview */}
-        <aside className="lg:col-span-6 glass-panel rounded-[28px] p-5 sm:p-6 flex flex-col gap-3.5">
-          <div className="flex items-center justify-between text-xs text-zinc-300">
-            <span className="flex items-center gap-1.5 font-bold text-white">
-              <Terminal className="w-4 h-4 text-rose-400" />
-              <span>ทดลองคำสั่งในเซิร์ฟเวอร์</span>
-            </span>
+        <aside className="lg:col-span-6 lg:border-l lg:border-white/[0.08] lg:pl-8 flex flex-col gap-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-white">
+            <Terminal className="w-4 h-4 text-[#e12d84]" />
+            <span>ทดลองคำสั่งในเซิร์ฟเวอร์</span>
           </div>
 
-          <div className="tactile-group flex-wrap self-start">
+          <div className="flex flex-wrap gap-1 border-b border-white/[0.08]" role="tablist" aria-label="เลือกคำสั่งตัวอย่าง">
             {(Object.keys(COMMAND_PREVIEWS) as CmdKey[]).map(key => (
               <button
                 key={key}
                 type="button"
-                data-active={cmd === key}
+                role="tab"
+                aria-selected={cmd === key}
                 onClick={() => setCmd(key)}
-                className="tactile-btn px-3.5 py-1.5 text-xs font-mono font-bold"
+                className={`px-3 py-2 text-xs font-mono font-bold border-b-2 transition-colors cursor-pointer ${
+                  cmd === key
+                    ? 'border-[#e12d84] text-white'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200'
+                }`}
               >
                 {key}
               </button>
             ))}
           </div>
 
-          <div className="rounded-2xl bg-[#2b2d31]/85 border border-white/10 p-4">
+          <div className="rounded-xl bg-[#2b2d31]/90 border border-white/10 p-4">
             <div className="flex items-start gap-3">
               <span className="relative w-9 h-9 rounded-full shrink-0 overflow-hidden border border-white/20 bg-gradient-to-br from-rose-500/70 to-indigo-500/70 flex items-center justify-center" aria-hidden="true">
                 <span className="text-base leading-none">🐱</span>
@@ -173,11 +177,11 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
               <div className="flex-1 min-w-0 space-y-2">
                 <div className="flex items-center gap-2 text-xs">
                   <strong className="text-white">meovv</strong>
-                  <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[11px] font-bold">
                     APP
                   </span>
                 </div>
-                <div className="rounded-xl bg-[#232428] overflow-hidden flex">
+                <div className="rounded-lg bg-[#232428] overflow-hidden flex">
                   <div className="w-1 shrink-0 bg-[#e12d84]" />
                   <div className="p-3.5 space-y-2 flex-1 min-w-0">
                     <div className="text-sm font-bold text-white">{current.title}</div>
@@ -193,7 +197,7 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
                       }}
                       className="w-full h-24 object-cover rounded-lg bg-white/[0.04]"
                     />
-                    <div className="text-[11px] text-zinc-400">{current.note}</div>
+                    <div className="text-xs text-zinc-400">{current.note}</div>
                   </div>
                 </div>
               </div>

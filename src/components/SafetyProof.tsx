@@ -30,23 +30,23 @@ const SAFETY_ITEMS = [
 
 export function SafetyProof() {
   return (
-    <section aria-label="ความปลอดภัยก่อนจัดเซิร์ฟ" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
+    <section aria-label="ความปลอดภัยก่อนจัดเซิร์ฟ" className="py-8 border-t border-white/10 space-y-6">
       <div className="space-y-1.5">
-        <h2 className="text-lg sm:text-xl font-extrabold text-white flex items-center gap-2">
+        <h2 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
           <ShieldCheck className="w-5 h-5 text-emerald-300 shrink-0" />
           <span>เซิร์ฟของคุณ คุณคุมทุกขั้นตอน</span>
         </h2>
-        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-          ให้ AI ช่วยร่างได้ แต่ไม่มีอะไรเปลี่ยนในเซิร์ฟจริงโดยที่คุณไม่เห็นและไม่กดยืนยันก่อน
+        <p className="text-sm text-zinc-300 leading-relaxed">
+          AI ช่วยร่างให้เท่านั้น ไม่มีอะไรเปลี่ยนในเซิร์ฟจริงถ้าคุณยังไม่ได้กดยืนยัน
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         {SAFETY_ITEMS.map(item => (
-          <article key={item.title} className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2 min-w-0">
-            <item.icon className="w-5 h-5 text-rose-300" />
-            <h3 className="text-sm font-extrabold text-white">{item.title}</h3>
-            <p className="text-xs text-zinc-400 leading-relaxed">{item.detail}</p>
+          <article key={item.title} className="space-y-2 min-w-0">
+            <item.icon className="w-5 h-5 text-pink-300" />
+            <h3 className="text-sm font-bold text-white">{item.title}</h3>
+            <p className="text-[13px] text-zinc-300 leading-relaxed">{item.detail}</p>
           </article>
         ))}
       </div>

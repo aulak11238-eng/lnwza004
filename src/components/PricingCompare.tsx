@@ -67,11 +67,11 @@ export function PricingCompare({
   onChoosePaid: (tier: 'pro' | 'studio') => void;
 }) {
   return (
-    <section aria-label="ตารางราคาแพ็กเกจ" className="glass-panel rounded-[28px] p-5 sm:p-7 space-y-5 overflow-hidden">
+    <section aria-label="ตารางราคาแพ็กเกจ" className="py-8 border-t border-white/10 space-y-6">
       <div className="space-y-1.5">
-        <h2 className="text-lg sm:text-xl font-extrabold text-white">ราคาเดียว ชัดตั้งแต่หน้าแรก</h2>
-        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-          เริ่มฟรีก่อนได้เลย อัปเกรดเมื่อเซิร์ฟเริ่มมีลูกค้า — จ่ายผ่านร้าน meovvverse ด้วยซองอั่งเปา TrueMoney สลิปโอนเงิน หรือกระเป๋าเงินในเว็บ
+        <h2 className="text-xl sm:text-2xl font-extrabold text-white">ราคาเดียว ชัดตั้งแต่หน้าแรก</h2>
+        <p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
+          เริ่มฟรีก่อนได้ อัปเกรดทีหลังเมื่อเซิร์ฟเริ่มขายจริง จ่ายผ่านซองอั่งเปา TrueMoney สลิปโอนเงิน หรือกระเป๋าเงินในเว็บ
         </p>
       </div>
 
@@ -79,31 +79,31 @@ export function PricingCompare({
         {TIERS.map(tier => (
           <article
             key={tier.id}
-            className={`rounded-[22px] border p-5 flex flex-col gap-4 min-w-0 ${
+            className={`rounded-2xl border p-5 flex flex-col gap-4 min-w-0 ${
               tier.highlighted
-                ? 'bg-rose-500/[0.09] border-rose-400/40 shadow-[0_18px_44px_rgba(225,45,132,0.18)]'
-                : 'bg-white/[0.03] border-white/10'
+                ? 'bg-pink-500/[0.06] border-pink-400/35'
+                : 'bg-white/[0.02] border-white/10'
             }`}
           >
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-extrabold text-white">{tier.name}</h3>
+                <h3 className="text-base font-bold text-white">{tier.name}</h3>
                 {tier.highlighted && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-100 bg-rose-500/30 border border-rose-300/40 rounded-full px-2.5 py-0.5">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-pink-200 bg-pink-500/20 rounded-full px-2.5 py-0.5">
                     <Crown className="w-3 h-3" />
                     แนะนำ
                   </span>
                 )}
               </div>
-              <div className="text-2xl font-extrabold text-white break-words">{tier.priceLabel}</div>
-              <p className="text-xs text-zinc-400 leading-relaxed">{tier.tagline}</p>
+              <div className="text-2xl font-extrabold text-white tabular-nums">{tier.priceLabel}</div>
+              <p className="text-xs text-zinc-300 leading-relaxed">{tier.tagline}</p>
             </div>
 
-            <ul className="space-y-2 flex-1">
+            <ul className="space-y-2.5 flex-1">
               {tier.features.map(feature => (
-                <li key={feature} className="flex items-start gap-2 text-xs text-zinc-200 leading-relaxed">
+                <li key={feature} className="flex items-start gap-2 text-[13px] text-zinc-200 leading-relaxed">
                   <CheckCircle2
-                    className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${tier.highlighted ? 'text-rose-300' : 'text-emerald-300'}`}
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${tier.highlighted ? 'text-pink-300' : 'text-emerald-300'}`}
                   />
                   <span className="min-w-0">{feature}</span>
                 </li>
@@ -113,7 +113,7 @@ export function PricingCompare({
             <button
               type="button"
               onClick={tier.id === 'free' ? onStartFree : () => onChoosePaid(tier.id as 'pro' | 'studio')}
-              className={`w-full py-2.5 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`w-full py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                 tier.highlighted ? 'btn-glow-white' : 'btn-glass'
               }`}
             >

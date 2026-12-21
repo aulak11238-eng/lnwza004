@@ -35,7 +35,12 @@ import {
   Megaphone,
   AlertCircle,
   Layers,
-  CreditCard
+  CreditCard,
+  KeyRound,
+  Cpu,
+  Server,
+  MessageSquare,
+  Zap
 } from 'lucide-react';
 import { formatPhoneDisplay, useApp } from '../context/AppContext';
 import type {
@@ -64,7 +69,7 @@ import { PricingCompare } from '../components/PricingCompare';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
-import { resolveProductImage } from '../utils/productMedia';
+import { getProductVisualMeta, resolveProductImage, type ProductVisualKind } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
@@ -135,25 +140,23 @@ const SHOWCASE_TEMPLATES = [
   }
 ];
 
-// AI packs share one fallback photo upstream, so each pack gets its own
-// gradient tint + emoji badge derived from its id/title keywords.
-const AI_PACK_PALETTES = [
-  'from-rose-500/55 via-fuchsia-500/25 to-transparent',
-  'from-sky-500/55 via-indigo-500/25 to-transparent',
-  'from-amber-400/55 via-orange-500/25 to-transparent',
-  'from-emerald-400/50 via-teal-500/25 to-transparent',
-  'from-violet-500/55 via-purple-500/25 to-transparent'
-];
-function aiPackVisual(product: { id: string; title: string }): { emoji: string; tint: string; label: string } {
-  const key = `${product.id} ${product.title}`.toLowerCase();
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  const tint = AI_PACK_PALETTES[hash % AI_PACK_PALETTES.length];
-  if (/ultra|flagship|premium|pro\b|โปร/.test(key)) return { emoji: '👑', tint, label: 'AI ระดับโปร' };
-  if (/starter|basic|เริ่มต้น|ทดลอง/.test(key)) return { emoji: '🌱', tint, label: 'AI เริ่มต้น' };
-  if (/quota|credit|token|เครดิต|โควตา/.test(key)) return { emoji: '💎', tint, label: 'เครดิต AI' };
-  if (/chat|คุย|ตอบ/.test(key)) return { emoji: '💬', tint, label: 'AI ตอบแชท' };
-  return { emoji: '🤖', tint, label: 'แพ็ก AI' };
+function ProductTypeIcon({ kind, className = 'w-6 h-6' }: { kind: ProductVisualKind; className?: string }) {
+  switch (kind) {
+    case 'ai-pro':
+      return <Crown className={className} />;
+    case 'ai-starter':
+      return <Zap className={className} />;
+    case 'ai-credit':
+      return <Cpu className={className} />;
+    case 'ai-chat':
+      return <MessageSquare className={className} />;
+    case 'server':
+      return <Server className={className} />;
+    case 'card-set':
+      return <Sparkles className={className} />;
+    default:
+      return <KeyRound className={className} />;
+  }
 }
 
 const ORDER_STATUS_THAI: Record<string, string> = {
@@ -187,6 +190,38 @@ const PRODUCT_INCLUDES: Record<string, string[]> = {
     'ตั้งชื่อบอท สีบทบาท และเบอร์รับเงินแยกเฉพาะเซิร์ฟของคุณได้เอง'
   ]
 };
+
+// ข้อความย่อสำหรับแสดงบนการ์ดหน้าร้านเท่านั้น (2 บรรทัดจบประโยค ไม่แก้ข้อมูลจริงในฐานข้อมูล)
+const CARD_SHORT_DESCRIPTIONS: Record<string, string> = {
+  plan_pro_30d: 'AI 100,000 โทเคน/เดือน ใช้ได้ 3 เซิร์ฟ เทมเพลต 20 ชิ้น ลดร้าน 3%',
+  plan_studio_30d: 'AI 500,000 โทเคน/เดือน ใช้ได้ 10 เซิร์ฟ เทมเพลต 100 ชิ้น คิว VIP',
+  nitro_promo_pack: 'ส่งโค้ดทันทีหลังชำระ แถมคูปองต้อนรับและไกด์จัดหน้าร้าน',
+  studio_card_set: 'การ์ดประกาศ 6 ห้อง พร้อมแบนเนอร์ 1200×400 แก้ได้ 1 รอบ',
+  server_pro_bundle: 'จัดหมวด ห้อง ยศสีอัตโนมัติ พร้อมกันป่วน Audit Log และ Ticket',
+  ai_starter_50k: 'เปิดใช้ /ai ในเซิร์ฟ โควตา 50,000 โทเคน/เดือน รีเซ็ตทุก 30 วัน',
+  ai_pro_250k: 'โควตา AI 250,000 โทเคน/เดือน ตอบยาวขึ้น ช่วยดูแลลูกค้าไวขึ้น',
+  ai_ultra_1m: 'จัดเซิร์ฟ Pro การ์ด 6 ห้อง แบนเนอร์ และ AI 1 ล้านโทเคน/เดือน'
+};
+
+function getCardShortDescription(product: { id: string; description?: string }): string {
+  if (CARD_SHORT_DESCRIPTIONS[product.id]) return CARD_SHORT_DESCRIPTIONS[product.id];
+  const raw = String(product.description || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!raw) return '';
+  if (raw.length <= 72) return raw;
+  const segments = raw.split(/\s*[•·|]\s*/).map(s => s.trim()).filter(Boolean);
+  if (segments.length > 1) {
+    let acc = segments[0];
+    for (let i = 1; i < segments.length; i++) {
+      const next = `${acc} · ${segments[i]}`;
+      if (next.length > 72) break;
+      acc = next;
+    }
+    return acc;
+  }
+  const cut = raw.slice(0, 72);
+  const lastSpace = cut.lastIndexOf(' ');
+  return lastSpace > 36 ? cut.slice(0, lastSpace) : cut;
+}
 
 export function StorePage() {
   const {
@@ -1043,40 +1078,57 @@ export function StorePage() {
         </div>
       )}
 
-      {/* ส่วนหัวหน้าแรก: ข้อความหลัก ค้นหา และภาพปก */}
-      <section className="glass-panel relative rounded-[28px] p-5 sm:p-8 lg:p-10 overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-32 -right-24 h-72 w-72 rounded-full bg-rose-500/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-36 -left-20 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl"
-        />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          {/* Left: Headline, Live Search & Actions */}
+      {/* ส่วนหัวหน้าแรก: วางบนพื้นตรง ๆ ไม่มีกล่องซ้อน ลดปุ่มที่แย่งกัน */}
+      <section className="relative pt-4 sm:pt-8 pb-7 border-b border-white/10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left: Headline, Primary CTA & Quiet Search */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="space-y-2.5">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-200 bg-white/[0.06] border border-white/12 rounded-full px-3 py-1.5">
-                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                meovvverse · ร้านและสตูดิโอ Discord
-              </span>
-              <h1 className="text-[34px] sm:text-[52px] font-extrabold leading-[1.18] tracking-tight text-white [text-wrap:balance]">
+            <div className="space-y-3">
+              <p className="text-xs font-semibold tracking-wide text-pink-300">
+                meovvverse · ร้านและเครื่องมือ Discord
+              </p>
+              <h1 className="text-[32px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.2] tracking-tight text-white">
                 พิมพ์บอก AI
                 <br />
-                แล้วได้เซิร์ฟ Discord{' '}
-                <span className="bg-gradient-to-r from-rose-300 via-fuchsia-300 to-indigo-300 bg-clip-text text-transparent">
+                ได้เซิร์ฟ Discord{' '}
+                <span className="whitespace-nowrap bg-gradient-to-r from-pink-300 to-violet-300 bg-clip-text text-transparent">
                   พร้อมขาย
                 </span>
               </h1>
-              <p className="text-sm sm:text-base text-zinc-200/90 leading-relaxed max-w-lg">
-                บอกแค่ว่าอยากได้เซิร์ฟแบบไหน ระบบร่างห้อง ยศ และร้านให้ครบ
-                เห็นรายการก่อนสร้าง กดปุ่มยืนยันเอง ย้อนกลับได้ ไม่ต้องพิมพ์คำสั่งเอง
+              <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-lg">
+                บอกว่าอยากได้เซิร์ฟแบบไหน ระบบจัดห้อง ยศ และร้านให้ดูตัวอย่างก่อนสร้าง กดยืนยันเองได้ ย้อนกลับได้
               </p>
             </div>
 
-            {/* ช่องค้นหาสินค้า */}
-            <div className="flex items-center glass-input rounded-full p-1.5 pl-4 max-w-xl">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('builder')}
+                className="btn-glow-white min-h-[48px] px-6 py-3 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>เริ่มจัดเซิร์ฟฟรี</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={scrollToCatalog}
+                className="min-h-[44px] px-1 text-sm font-semibold text-zinc-200 hover:text-white underline decoration-white/25 underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                ดูสินค้าทั้งหมด
+              </button>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="min-h-[44px] px-1 text-sm font-medium text-zinc-400 hover:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+              >
+                <HelpCircle className="w-4 h-4" />
+                วิธีใช้งาน
+              </button>
+            </div>
+
+            {/* ช่องค้นหาเรียบ ๆ ไม่แย่งปุ่มหลัก */}
+            <div className="flex items-center border border-white/12 bg-white/[0.03] rounded-full p-1 pl-4 max-w-md focus-within:border-white/30 transition-colors">
               <Search className="w-4 h-4 text-zinc-400 shrink-0 mr-2.5" />
               <input
                 id="store-search-input"
@@ -1086,23 +1138,18 @@ export function StorePage() {
                   setQuery(e.target.value);
                   if (tab !== 'catalog') setTab('catalog');
                 }}
-                placeholder="ค้นหาคีย์ แพ็กเกจ หรือบริการจัดเซิร์ฟ..."
-                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-500 py-2 pr-2"
+                placeholder="ค้นหาสินค้า คีย์ หรือบริการ..."
+                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-2 pr-2"
               />
-              <button
-                type="button"
-                onClick={() => {
-                  if (query) {
-                    setQuery('');
-                  } else {
-                    setTab('catalog');
-                    scrollToCatalog();
-                  }
-                }}
-                className="btn-glass px-4 py-2 rounded-full text-xs font-bold shrink-0 cursor-pointer whitespace-nowrap"
-              >
-                {query ? 'ล้าง' : 'ค้นหา'}
-              </button>
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold text-zinc-300 hover:text-white hover:bg-white/10 shrink-0 cursor-pointer"
+                >
+                  ล้าง
+                </button>
+              )}
             </div>
 
             {query.trim() && (
@@ -1110,49 +1157,19 @@ export function StorePage() {
                 {loading
                   ? 'กำลังค้นหา...'
                   : filteredProducts.length > 0
-                    ? `พบ ${filteredProducts.length} รายการที่ตรงกับ "${query.trim()}" อยู่ด้านล่างในหมวดสินค้า`
-                    : `ไม่พบสินค้าที่ตรงกับ "${query.trim()}" ลองคำอื่น เช่น คีย์ แพ็ก AI จัดเซิร์ฟ หรือกดล้างเพื่อดูทั้งหมด`}
+                    ? `พบ ${filteredProducts.length} รายการสำหรับ "${query.trim()}"`
+                    : `ไม่พบ "${query.trim()}" ลองคำอื่น เช่น คีย์ แพ็ก AI จัดเซิร์ฟ`}
               </p>
             )}
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              <button
-                type="button"
-                onClick={() => navigate('builder')}
-                className="btn-glow-white min-h-[52px] px-7 py-3.5 rounded-full text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>เริ่มจัดเซิร์ฟฟรี</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={scrollToCatalog}
-                className="min-h-[44px] px-1 text-sm font-bold text-zinc-100 underline decoration-rose-300/70 decoration-2 underline-offset-4 hover:text-white cursor-pointer whitespace-nowrap"
-              >
-                ดูแพ็กและสินค้า
-              </button>
-              <button
-                type="button"
-                onClick={() => setGuideOpen(true)}
-                className="min-h-[44px] px-1 text-sm font-semibold text-zinc-300 hover:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
-              >
-                <HelpCircle className="w-4 h-4" />
-                วิธีใช้งาน
-              </button>
-            </div>
-            <p className="text-[11px] text-zinc-400">
-              ลองจัดฟรีก่อน ไม่ต้องสมัคร · เห็นรายการที่จะสร้างก่อนกดยืนยัน · ย้อนกลับได้
-            </p>
           </div>
 
-          {/* ภาพปกฝั่งขวา */}
+          {/* ภาพปกฝั่งขวา ไม่มีกล่องทับด้านล่าง */}
           <div className="lg:col-span-5">
-            <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/20 aspect-[1200/630] flex items-center justify-center shadow-[0_24px_70px_rgba(225,45,132,0.28)] ring-1 ring-white/10">
+            <div className="hero-cover-placeholder relative rounded-2xl overflow-hidden border border-white/12 aspect-[1200/630] flex items-center justify-center">
               {!coverLoaded && (
                 <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                  <img src={BRAND_AVATAR_URL} alt="" className="h-20 w-20 rounded-[24px] animate-pulse shadow-[0_16px_44px_rgba(225,45,132,0.4)]" />
-                  <span className="text-xs font-bold text-zinc-100">meovvverse · กำลังเปิดภาพมาสคอต…</span>
+                  <img src={BRAND_AVATAR_URL} alt="" className="h-16 w-16 rounded-2xl animate-pulse" />
+                  <span className="text-xs font-semibold text-zinc-200">กำลังโหลดภาพมาสคอต…</span>
                 </div>
               )}
               <img
@@ -1163,44 +1180,30 @@ export function StorePage() {
                 onError={() => setCoverLoaded(false)}
                 className={`relative w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15"
-              />
-              <div className="absolute bottom-3 inset-x-3 hidden sm:flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-black/55 backdrop-blur-md border border-white/12">
-                <div className="flex items-center gap-2 min-w-0">
-                  <img
-                    src={BRAND_AVATAR_URL}
-                    alt="meovv"
-                    className="w-7 h-7 rounded-full object-cover border border-white/25 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-white truncate">meovv studio</div>
-                    <div className="text-[10px] text-zinc-300 truncate">ตกแต่งร้านและเซิร์ฟในแบบของคุณ</div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('studio')}
-                  className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 cursor-pointer"
-                >
-                  แต่งการ์ด
-                </button>
-              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-zinc-400">
+              <span>ทดลองจัดฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
+              <button
+                type="button"
+                onClick={() => navigate('studio')}
+                className="font-semibold text-zinc-200 hover:text-white underline decoration-white/25 underline-offset-4 cursor-pointer whitespace-nowrap"
+              >
+                ลองแต่งการ์ด
+              </button>
             </div>
           </div>
         </div>
 
-        {/* ตัวเลขหน้าร้าน ค่าที่เป็นศูนย์ไม่โชว์ */}
+        {/* ตัวเลขสำคัญแบบเรียบ ไม่มีกรอบซ้อน */}
         <div
-          className="flex flex-wrap items-center gap-x-6 gap-y-4 pt-5 mt-6 border-t border-white/[0.09]"
+          className="flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 mt-7 border-t border-white/[0.08]"
           aria-busy={loading}
         >
           {loading ? (
             <>
               {[1, 2, 3].map(n => (
                 <div key={n} aria-hidden="true">
-                  <div className="skeleton-block h-8 w-14" />
+                  <div className="skeleton-block h-7 w-14" />
                   <div className="skeleton-block h-3 w-20 mt-1.5" />
                 </div>
               ))}
@@ -1208,31 +1211,31 @@ export function StorePage() {
             </>
           ) : (
             heroStats.map(stat => (
-            <div key={stat.label} className="min-w-0">
-              <div className="text-xl sm:text-3xl font-extrabold font-mono tabular-nums text-white">
-                {stat.value}
+              <div key={stat.label} className="min-w-0">
+                <div className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-white">
+                  {stat.value}
+                </div>
+                <div className="text-xs text-zinc-400 mt-0.5">{stat.label}</div>
               </div>
-              <div className="text-xs text-zinc-400 mt-0.5">{stat.label}</div>
-            </div>
             ))
           )}
 
-          <div className="flex flex-wrap sm:flex-col sm:items-end gap-2 sm:ml-auto">
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
             {auth?.authenticated ? (
               <>
                 {storePhone && (
                   <span
-                    className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2"
+                    className="text-xs text-zinc-300 inline-flex items-center gap-1.5"
                     title="เบอร์รับเงินปิดบางส่วนไว้ จ่ายผ่าน QR ในหน้าชำระเงินเท่านั้น"
                   >
                     <span className="text-zinc-400">เบอร์รับเงิน</span>
-                    <span className="font-mono tabular-nums font-bold text-white">{formatPhoneDisplay(storePhone)}</span>
+                    <span className="font-mono tabular-nums font-semibold text-white">{formatPhoneDisplay(storePhone)}</span>
                   </span>
                 )}
                 <button
                   type="button"
                   onClick={() => setTab('orders')}
-                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 text-emerald-200 border-emerald-400/25 cursor-pointer"
+                  className="px-3.5 py-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 text-xs inline-flex items-center gap-1.5 text-emerald-200 hover:bg-emerald-500/15 cursor-pointer"
                 >
                   <Wallet className="w-3.5 h-3.5 text-emerald-300" />
                   <span className="font-mono tabular-nums font-semibold">
@@ -1244,7 +1247,7 @@ export function StorePage() {
               <button
                 type="button"
                 onClick={() => setTab('orders')}
-                className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                className="text-xs font-semibold text-zinc-300 hover:text-white underline decoration-white/25 underline-offset-4 cursor-pointer"
               >
                 เช็กออเดอร์ด้วยรหัสใบเสร็จ
               </button>
@@ -1301,21 +1304,21 @@ export function StorePage() {
         </Suspense>
       )}
 
-      {/* แถบเครื่องมือด่วนของร้าน */}
-      <section className="glass-panel rounded-[24px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
+      {/* แถบเครื่องมือเสริมของร้าน แบบแถบเรียบไม่ซ้อนกล่อง */}
+      <section className="py-4 border-y border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <img
             src={BRAND_AVATAR_URL}
             alt="ร้านค้าทางการ meovv"
-            className="w-11 h-11 rounded-full object-cover border border-white/25 shrink-0"
+            className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
           />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-extrabold text-white truncate">meovv Official</span>
+              <span className="text-sm font-bold text-white">meovv Official</span>
               <BadgeCheck className="w-4 h-4 text-[#5865F2] shrink-0" />
             </div>
-            <p className="text-xs text-zinc-400 truncate">
-              ทดลองจัดหมวดหมู่ห้อง สร้างการ์ดประกาศ และเชิญบอทเข้าเซิร์ฟของคุณได้ฟรี
+            <p className="text-xs text-zinc-300">
+              ลองจัดห้อง สร้างการ์ด และเชิญบอทได้ฟรี
             </p>
           </div>
         </div>
@@ -1324,7 +1327,7 @@ export function StorePage() {
           <button
             type="button"
             onClick={() => setMemberCardOpen(true)}
-            className="btn-glass px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border-amber-400/30 text-amber-200 cursor-pointer"
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <CreditCard className="w-3.5 h-3.5 text-amber-300" />
             <span>บัตรสมาชิก</span>
@@ -1332,7 +1335,7 @@ export function StorePage() {
           <button
             type="button"
             onClick={() => setBundleOpen(true)}
-            className="btn-glass px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border-sky-400/30 text-sky-200 cursor-pointer"
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Layers className="w-3.5 h-3.5 text-sky-300" />
             <span>จัดเซ็ตสินค้า</span>
@@ -1340,9 +1343,9 @@ export function StorePage() {
           <button
             type="button"
             onClick={() => setArcadeOpen(true)}
-            className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Gamepad2 className="w-3.5 h-3.5" />
+            <Gamepad2 className="w-3.5 h-3.5 text-pink-300" />
             <span>มินิเกม</span>
           </button>
         </div>
@@ -1350,78 +1353,58 @@ export function StorePage() {
 
       <LiveEventBanner siteConfig={siteConfig} />
 
-      {/* Detached Floating Category Pills (NO connected rail, expand on click/active) */}
-      <div id="store-catalog-section" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 scroll-mt-20">
-        <div className="tactile-group">
-          <button
-            type="button"
-            data-active={tab === 'catalog' && category === 'all'}
-            onClick={() => {
-              setTab('catalog');
-              setCategory('all');
-            }}
-            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-          >
-            ทั้งหมด{loading ? '' : ` (${products.length})`}
-          </button>
-          <button
-            type="button"
-            data-active={tab === 'catalog' && category === 'digital'}
-            onClick={() => {
-              setTab('catalog');
-              setCategory('digital');
-            }}
-            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-          >
-            คีย์ดิจิทัล
-          </button>
-          <button
-            type="button"
-            data-active={tab === 'catalog' && category === 'service'}
-            onClick={() => {
-              setTab('catalog');
-              setCategory('service');
-            }}
-            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-          >
-            บริการ Discord
-          </button>
-          <button
-            type="button"
-            data-active={tab === 'catalog' && category === 'ai'}
-            onClick={() => {
-              setTab('catalog');
-              setCategory('ai');
-            }}
-            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-          >
-            AI เซิร์ฟเวอร์
-          </button>
-          {siteConfig?.showDecos && (
-            <button
-              type="button"
-              data-active={tab === 'catalog' && category === 'decos'}
-              onClick={() => {
-                setTab('catalog');
-                setCategory('decos');
-              }}
-              className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-            >
-              กรอบโปรไฟล์
-            </button>
-          )}
+      {/* แถบหมวดหมู่แบบเส้นใต้ อ่านง่าย ไม่แย่งปุ่มสั่งซื้อ */}
+      <div id="store-catalog-section" className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 scroll-mt-20">
+        <div className="flex items-center gap-1 overflow-x-auto chip-row pr-6" role="tablist" aria-label="หมวดหมู่สินค้า">
+          {[
+            { id: 'all' as CategoryFilter, label: `ทั้งหมด${loading ? '' : ` (${products.length})`}` },
+            { id: 'digital' as CategoryFilter, label: 'คีย์ดิจิทัล' },
+            { id: 'service' as CategoryFilter, label: 'บริการ Discord' },
+            { id: 'ai' as CategoryFilter, label: 'AI เซิร์ฟเวอร์' },
+            ...(siteConfig?.showDecos ? [{ id: 'decos' as CategoryFilter, label: 'กรอบโปรไฟล์' }] : [])
+          ].map(item => {
+            const active = tab === 'catalog' && category === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab('catalog');
+                  setCategory(item.id);
+                }}
+                className={`relative shrink-0 px-3.5 py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                  active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {item.label}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-gradient-to-r from-pink-400 to-violet-400"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="tactile-group">
-          <button
-            type="button"
-            data-active={tab === 'orders'}
-            onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
-            className="tactile-btn px-4 py-2.5 text-[13px] font-bold"
-          >
-            ออเดอร์และกระเป๋าเงิน
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
+          className={`relative shrink-0 px-3.5 py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors self-start sm:self-auto ${
+            tab === 'orders' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          ออเดอร์และกระเป๋าเงิน
+          {tab === 'orders' && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-gradient-to-r from-pink-400 to-violet-400"
+            />
+          )}
+        </button>
       </div>
 
       {tab === 'catalog' ? (
@@ -1539,7 +1522,7 @@ export function StorePage() {
                   return (
                     <article
                       key={item.id}
-                      className="glass-panel tactile-card rounded-[26px] p-3.5 flex flex-col gap-4 hover:border-rose-300/30"
+                      className="rounded-2xl border border-white/10 bg-white/[0.025] p-3 flex flex-col gap-3.5 hover:border-white/20 transition-colors"
                     >
                       <button
                         type="button"
@@ -1547,7 +1530,7 @@ export function StorePage() {
                           setPreviewAnimated(true);
                           setPreviewDecos(item);
                         }}
-                        className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-gradient-to-b from-white/[0.05] to-black/75 border border-white/[0.09] flex items-center justify-center cursor-pointer group w-full text-left"
+                        className="relative aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-b from-white/[0.05] to-black/70 flex items-center justify-center cursor-pointer group w-full text-left"
                       >
                         <img
                           src={imgSrc}
@@ -1556,16 +1539,16 @@ export function StorePage() {
                           className="w-full h-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.04]"
                         />
                         {item.isNew && (
-                          <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-rose-500/85 text-white text-[11px] font-bold">
+                          <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-xs font-bold">
                             มาใหม่
                           </span>
                         )}
-                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/20 text-[10px] font-semibold text-white inline-flex items-center gap-1">
-                          <Eye className="w-3 h-3" />
-                          <span>ลองสวมตัวอย่าง</span>
+                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/70 text-xs font-medium text-zinc-100 inline-flex items-center gap-1">
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>ลองสวม</span>
                         </span>
                       </button>
-                      <div className="px-1.5 pb-1 flex-1 flex flex-col justify-between gap-4">
+                      <div className="px-1 pb-1 flex-1 flex flex-col justify-between gap-3.5">
                         <div className="space-y-1">
                           <div className="text-xs text-zinc-400">
                             {item.typeLabel || 'กรอบโปรไฟล์ Discord'}
@@ -1579,18 +1562,18 @@ export function StorePage() {
                             }}
                             className="text-left block w-full cursor-pointer hover:underline"
                           >
-                            <h3 className="text-base font-bold text-white leading-snug truncate">
+                            <h3 className="text-base font-bold text-white leading-snug">
                               {displayTitle}
                             </h3>
                           </button>
                           {item.description && (
-                            <p className="text-xs text-zinc-300 line-clamp-2 leading-relaxed">
+                            <p className="text-xs text-zinc-300 leading-relaxed">
                               {item.description}
                             </p>
                           )}
                         </div>
                         <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
-                          <div className="text-xl font-extrabold font-mono tabular-nums text-white">
+                          <div className="text-lg font-extrabold font-mono tabular-nums text-white">
                             ฿{price.toLocaleString('th-TH')}
                           </div>
                           <div className="flex items-center gap-2">
@@ -1598,14 +1581,14 @@ export function StorePage() {
                               type="button"
                               onClick={() => handleAddDecosToCart(item)}
                               aria-label={`เพิ่ม ${displayTitle} ลงตะกร้า`}
-                              className="btn-glass w-11 h-11 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                              className="btn-glass w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0"
                             >
                               <ShoppingBag className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleInstantBuyDecos(item)}
-                              className="btn-glow-white min-h-[44px] px-6 py-2.5 rounded-full text-[13px] font-extrabold cursor-pointer whitespace-nowrap"
+                              className="btn-glow-white min-h-[40px] px-5 py-2 rounded-full text-xs font-bold cursor-pointer whitespace-nowrap"
                             >
                               สั่งซื้อ
                             </button>
@@ -1665,13 +1648,24 @@ export function StorePage() {
               const isOutOfStock = !product.unlimited && Number(product.availableCount ?? 0) <= 0;
               const isAlertSubscribed = restockAlertIds.includes(product.id);
 
+              const visual = getProductVisualMeta(product);
+              const hasCustomPhoto = Boolean(product.image && !product.image.startsWith('/banner/'));
+              const daysMatch = product.id.match(/_(\d+)d$/);
+              const metaParts = [
+                visual.shortLabel,
+                isOutOfStock ? 'หมดชั่วคราว' : stockText,
+                daysMatch ? `${daysMatch[1]} วัน` : '',
+                (product.warrantyDays ?? 0) > 0 ? `ประกัน ${product.warrantyDays} วัน` : '',
+                flashCountdown
+              ].filter(Boolean);
+
               return (
                 <article
                   key={product.id}
-                  className="glass-panel tactile-card rounded-[26px] p-3.5 flex flex-col gap-4 hover:border-rose-300/30"
+                  className="rounded-2xl border border-white/10 bg-white/[0.025] p-3 flex flex-col gap-3.5 hover:border-white/22 transition-colors"
                 >
-                  {/* Clickable Stage -> opens full Product Detail Modal */}
-                  <div className="relative aspect-[4/3] rounded-[18px] overflow-hidden bg-gradient-to-b from-white/[0.04] to-black/75 border border-white/[0.09]">
+                  {/* Visual header แยกสีและไอคอนตามประเภทสินค้า ไม่ซ้ำเป็นลายเดียวกันหมด */}
+                  <div className={`relative aspect-[16/10] rounded-xl overflow-hidden bg-gradient-to-br ${visual.backdropClass}`}>
                     <button
                       type="button"
                       onClick={() => setDetailProduct(product)}
@@ -1683,111 +1677,75 @@ export function StorePage() {
                         alt={product.title}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                          hasCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'
+                        }`}
                       />
-                      {product.category === 'ai' && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(product).tint}`}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
-                          >
-                            {aiPackVisual(product).label}
+                      {!hasCustomPhoto && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 flex flex-col items-start justify-end p-4 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
+                        >
+                          <span className={`mb-2 inline-flex h-11 w-11 items-center justify-center rounded-xl border ${visual.iconBgClass}`}>
+                            <ProductTypeIcon kind={visual.kind} className="w-5 h-5" />
                           </span>
-                        </>
+                          <span className={`text-xs font-bold tracking-wide ${visual.accentTextClass}`}>
+                            {product.badge || visual.shortLabel}
+                          </span>
+                        </div>
                       )}
                     </button>
+
                     {hasFlash && (
-                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-rose-500/90 text-white text-[10px] font-extrabold inline-flex items-center gap-1 shadow-lg">
+                      <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1">
                         <Flame className="w-3 h-3" />
-                        <span>Flash Sale -{product.discountPercent}%</span>
+                        <span>-{product.discountPercent}%</span>
                       </span>
                     )}
                     <button
                       type="button"
                       onClick={() => toggleFavorite(product.id)}
                       aria-label={`บันทึก ${product.title} ในรายการโปรด`}
-                      className={`absolute top-3 right-3 w-9 h-9 rounded-full backdrop-blur-md border flex items-center justify-center transition-transform active:scale-110 cursor-pointer ${
+                      className={`absolute top-2.5 right-2.5 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                         isFav
-                          ? 'bg-rose-500/85 border-rose-300/60 text-white'
-                          : 'bg-black/45 border-white/20 text-zinc-200 hover:bg-black/70'
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-black/45 text-zinc-200 hover:bg-black/70'
                       }`}
                     >
                       <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
                     </button>
-                    {(product.warrantyDays ?? 0) > 0 && (
-                      <span className="absolute bottom-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-black/70 border border-emerald-400/35 text-[10px] font-semibold text-emerald-200 inline-flex items-center gap-1">
-                        <ShieldCheck className="w-3 h-3 text-emerald-300" />
-                        <span>ประกัน {product.warrantyDays} วัน</span>
-                      </span>
-                    )}
                   </div>
 
-                  {/* Clean Metadata & Product Info */}
-                  <div className="px-1.5 pb-1 flex-1 flex flex-col justify-between gap-4">
+                  {/* เนื้อหาสินค้า: อ่านง่าย ไม่ตัดคำกลางประโยค ไม่มีป้ายกองซ้อน */}
+                  <div className="px-1 pb-1 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-1.5">
-                      <div className="text-xs text-zinc-400 tabular-nums">
-                        <span>{product.category === 'service' ? 'บริการ Discord' : product.category === 'ai' ? 'แพ็ก AI ประจำเซิร์ฟ' : 'คีย์ดิจิทัล'}</span>
-                        <span aria-hidden="true"> · </span>
-                        <span className={isOutOfStock ? 'text-amber-300 font-semibold' : ''}>
-                          {isOutOfStock ? 'สินค้าหมดชั่วคราว' : stockText}
-                        </span>
-                        {flashCountdown && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            <span className="text-rose-300 font-semibold">{flashCountdown}</span>
-                          </>
-                        )}
+                      <div className={`text-xs tabular-nums ${isOutOfStock ? 'text-amber-300 font-semibold' : 'text-zinc-400'}`}>
+                        {metaParts.join(' · ')}
                       </div>
                       <button
                         type="button"
                         onClick={() => setDetailProduct(product)}
                         className="text-left block w-full cursor-pointer hover:underline"
                       >
-                        <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                        <h3 className="text-base font-bold text-white leading-snug">
                           {product.title}
                         </h3>
                       </button>
-                      <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed line-clamp-2">
-                        {product.description}
+                      <p className="text-[13px] text-zinc-300 leading-[1.55]">
+                        {getCardShortDescription(product)}
                       </p>
-                      {(() => {
-                        const daysMatch = product.id.match(/_(\d+)d$/);
-                        const terms = [
-                          daysMatch ? `ใช้งาน ${daysMatch[1]} วัน` : '',
-                          (product.warrantyDays ?? 0) > 0 ? `ประกัน ${product.warrantyDays} วัน` : '',
-                          product.category === 'service'
-                            ? 'แบ่งจ่ายมัดจำ 50% ได้'
-                            : 'รับของทันทีเมื่อยอดชำระเข้า',
-                          product.badge || ''
-                        ].filter(Boolean);
-                        return terms.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {terms.map(term => (
-                              <span
-                                key={term}
-                                className="rounded-full bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300"
-                              >
-                                {term}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null;
-                      })()}
-                      <p className="hidden">
+                      <p className="text-xs text-zinc-400 pt-0.5">
+                        {product.category === 'service' ? 'แบ่งจ่ายมัดจำ 50% ได้' : 'รับของทันทีหลังยอดชำระเข้า'}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
                       <div className="flex items-baseline gap-2">
-                        <div className="text-xl font-extrabold font-mono tabular-nums text-white">
+                        <div className="text-lg font-extrabold font-mono tabular-nums text-white">
                           ฿{formatBaht(Number(product.price))}
                         </div>
                         {hasFlash && (
-                          <span className="text-xs font-mono tabular-nums text-zinc-500 line-through">
+                          <span className="text-xs font-mono tabular-nums text-zinc-400 line-through">
                             ฿{formatBaht(Number(product.originalPrice))}
                           </span>
                         )}
@@ -1798,14 +1756,14 @@ export function StorePage() {
                             type="button"
                             disabled={restockBusyId === product.id}
                             onClick={() => handleToggleRestockAlert(product)}
-                            className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                            className={`px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                               isAlertSubscribed
                                 ? 'bg-emerald-500/20 border border-emerald-400/35 text-emerald-200'
                                 : 'btn-glass text-amber-200'
                             }`}
                           >
                             {isAlertSubscribed ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
-                            <span>{isAlertSubscribed ? 'เปิดแจ้งเตือนแล้ว' : 'แจ้งเตือนเมื่อมีของ'}</span>
+                            <span>{isAlertSubscribed ? 'แจ้งเตือนแล้ว' : 'แจ้งเตือน'}</span>
                           </button>
                         ) : (
                           <>
@@ -1813,14 +1771,14 @@ export function StorePage() {
                               type="button"
                               onClick={() => addAndOpenCart(product)}
                               aria-label={`เพิ่ม ${product.title} ลงตะกร้า`}
-                              className="btn-glass w-11 h-11 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                              className="btn-glass w-10 h-10 rounded-full flex items-center justify-center cursor-pointer shrink-0"
                             >
                               <ShoppingBag className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleInstantBuy(product)}
-                              className="btn-glow-white min-h-[44px] px-6 py-2.5 rounded-full text-[13px] font-extrabold cursor-pointer whitespace-nowrap"
+                              className="btn-glow-white min-h-[40px] px-5 py-2 rounded-full text-xs font-bold cursor-pointer whitespace-nowrap"
                             >
                               สั่งซื้อ
                             </button>
@@ -2729,29 +2687,33 @@ export function StorePage() {
               </button>
             </div>
 
-            <div className="hero-cover-placeholder relative aspect-[16/9] rounded-2xl overflow-hidden border border-white/10">
-              <img
-                src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
-                alt={detailProduct.title}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-              {detailProduct.category === 'ai' && (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(detailProduct).tint}`}
+            {(() => {
+              const detailVisual = getProductVisualMeta(detailProduct);
+              const detailCustomPhoto = Boolean(detailProduct.image && !detailProduct.image.startsWith('/banner/'));
+              return (
+                <div className={`relative aspect-[16/9] rounded-xl overflow-hidden bg-gradient-to-br ${detailVisual.backdropClass} border border-white/10`}>
+                  <img
+                    src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
+                    alt={detailProduct.title}
+                    referrerPolicy="no-referrer"
+                    className={`w-full h-full object-cover ${detailCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'}`}
                   />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-2.5 right-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
-                  >
-                    <span className="text-sm leading-none">{aiPackVisual(detailProduct).emoji}</span>
-                    {aiPackVisual(detailProduct).label}
-                  </span>
-                </>
-              )}
-            </div>
+                  {!detailCustomPhoto && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex flex-col items-start justify-end p-4 bg-gradient-to-t from-black/75 via-black/20 to-transparent"
+                    >
+                      <span className={`mb-2 inline-flex h-11 w-11 items-center justify-center rounded-xl border ${detailVisual.iconBgClass}`}>
+                        <ProductTypeIcon kind={detailVisual.kind} className="w-5 h-5" />
+                      </span>
+                      <span className={`text-xs font-bold tracking-wide ${detailVisual.accentTextClass}`}>
+                        {detailProduct.badge || detailVisual.shortLabel}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">{detailProduct.description}</p>
 

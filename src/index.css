@@ -7,13 +7,17 @@
 
 :root {
   color-scheme: dark;
-  --bg-carbon: #040406;
-  --glass-surface: rgba(255, 255, 255, 0.042);
-  --glass-elevated: rgba(16, 16, 22, 0.92);
-  --glass-capsule: rgba(14, 14, 20, 0.9);
-  --glass-border: rgba(255, 255, 255, 0.13);
-  --glass-border-strong: rgba(255, 255, 255, 0.22);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --bg-carbon: #09090d;
+  --bg-elevated: #111118;
+  --glass-surface: rgba(255, 255, 255, 0.028);
+  --glass-elevated: rgba(17, 17, 24, 0.96);
+  --glass-capsule: rgba(18, 18, 25, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-border-strong: rgba(255, 255, 255, 0.16);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --brand-pink: #e12d84;
+  --brand-violet: #8b5cf6;
+  --text-muted-readable: #b4b4be;
 }
 
 * {
@@ -49,29 +53,78 @@ body {
     radial-gradient(680px circle at 76% 84%, rgba(251, 191, 36, 0.075), transparent 60%);
 }
 
-/* แผงกระจกฝ้าโปร่งแสง */
+/* แผงผิวบางสำหรับกล่องระดับเดียว ลดความหนักของกรอบซ้อน */
 .glass-panel {
   background: var(--glass-surface);
-  backdrop-filter: blur(28px) saturate(175%);
-  -webkit-backdrop-filter: blur(28px) saturate(175%);
   border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-specular), 0 20px 50px rgba(0, 0, 0, 0.48);
+  box-shadow: var(--glass-specular);
 }
 
 .glass-panel-elevated {
   background: var(--glass-elevated);
-  backdrop-filter: blur(36px) saturate(185%);
-  -webkit-backdrop-filter: blur(36px) saturate(185%);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
   border: 1px solid var(--glass-border-strong);
-  box-shadow: var(--glass-specular), 0 28px 68px rgba(0, 0, 0, 0.66);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
 
 .glass-capsule {
   background: var(--glass-capsule);
-  backdrop-filter: blur(32px) saturate(185%);
-  -webkit-backdrop-filter: blur(32px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 36px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.surface-flat {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.section-hairline {
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.btn-danger-quiet {
+  background: rgba(244, 63, 94, 0.08);
+  border: 1px solid rgba(244, 63, 94, 0.34);
+  color: #fecdd3;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.btn-danger-quiet:hover {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(244, 63, 94, 0.55);
+  color: #ffffff;
+}
+
+.nav-link-clean {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: #b4b4be;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.nav-link-clean:hover {
+  color: #ffffff;
+}
+
+.nav-link-clean[data-active="true"] {
+  color: #ffffff;
+}
+
+.nav-link-clean[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -6px;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ec4899, #a78bfa);
 }
 
 .glass-input {
@@ -90,47 +143,39 @@ body {
   background: rgba(255, 255, 255, 0.085);
 }
 
-/* ปุ่มหลักสีขาวทรงแคปซูล */
+/* ปุ่มหลักสีขาวเรียบ */
 .btn-glow-white {
-  background: rgba(255, 255, 255, 0.94);
+  background: #fafafa;
   color: #09090b;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 0 26px rgba(255, 255, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 1);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-glow-white:hover {
   background: #ffffff;
-  transform: scale(1.03);
-  box-shadow: 0 0 34px rgba(255, 255, 255, 0.38);
 }
 
 .btn-glow-white:active {
-  transform: scale(1.08);
+  transform: scale(0.98);
 }
 
 .btn-glass {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #f4f4f5;
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e4e4e7;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .btn-glass:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .btn-glass:active {
-  transform: scale(1.06);
+  transform: scale(0.98);
 }
 
 /* ปุ่มเมนูลอยแยกกันทีละเม็ด ไม่มีรางรวม ตัวที่เลือกอยู่จะกว้างขึ้น */
@@ -162,73 +207,40 @@ body {
     flex-shrink: 0;
     cursor: pointer;
     border-radius: 9999px;
-    color: #e4e4e7;
-    background: rgba(16, 16, 22, 0.86);
-    backdrop-filter: blur(28px) saturate(180%);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.17);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 20px rgba(0, 0, 0, 0.36);
+    color: #b4b4be;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.11);
     transition:
-      transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      opacity 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1);
-    transform-origin: center;
-  }
-
-  .tactile-group:has([data-active="true"]) .tactile-btn[data-active="false"] {
-    transform: scale(0.94);
-    opacity: 0.78;
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
   }
 
   .tactile-group .tactile-btn[data-active="true"] {
-    transform: scale(1.03);
-    opacity: 1;
-    background: rgba(255, 255, 255, 0.94);
+    background: #fafafa;
     color: #09090b;
-    border-color: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 0 28px rgba(255, 255, 255, 0.3), 0 10px 24px rgba(0, 0, 0, 0.42);
+    border-color: #fafafa;
   }
 
   .tactile-group .tactile-btn[data-active="false"]:hover {
-    transform: scale(1.02);
-    opacity: 0.98;
     color: #ffffff;
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
   }
 
-  .tactile-group:has(.tactile-btn:active) .tactile-btn:not(:active) {
-    transform: scale(0.9);
-    opacity: 0.58;
-  }
-
-  /* กดแล้วปุ่มขยายให้เห็นชัดว่ากดติด */
-  .tactile-btn:active {
-    transform: scale(1.11) !important;
-  }
-
-  /* แถบเมนูล่างบนมือถือ แบบกระจกโปร่ง
-     จอแคบสุด 320px ก็ต้องเห็นป้ายครบทุกช่องและแตะง่าย
-     เลยลดช่องไฟกับระยะขอบก่อน ไม่ตัดตัวหนังสือทิ้ง */
+  /* แถบเมนูล่างมือถือ: เต็มขอบล่างแบบแอปจริง 5 ช่องพอดี ไม่มีกรอบซ้อนกรอบ */
   .glass-dock {
     display: flex;
     align-items: stretch;
-    justify-content: center;
-    gap: 3px;
-    padding: 5px;
+    justify-content: space-between;
+    gap: 2px;
     width: 100%;
-    max-width: 28rem;
-    border-radius: 26px;
-    background: rgba(18, 18, 24, 0.92);
-    backdrop-filter: blur(28px) saturate(185%);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      0 18px 44px rgba(0, 0, 0, 0.55);
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(11, 11, 16, 0.96);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.48);
   }
 
   .dock-pill {
@@ -238,70 +250,55 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    height: 54px;
+    gap: 3px;
     min-height: 52px;
     min-width: 0;
-    padding: 5px 1px;
-    border-radius: 20px;
-    color: #d4d4d8;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 6px 2px 5px;
+    border-radius: 14px;
+    color: #9ca3af;
+    background: transparent;
+    border: none;
     cursor: pointer;
     white-space: nowrap;
-    transition:
-      transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      padding 200ms cubic-bezier(0.16, 1, 0.3, 1),
-      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color 150ms ease, color 150ms ease;
   }
 
-  /* ตัวที่เลือกอยู่เปลี่ยนแค่สี ไม่ขยายขนาด ช่องอื่นจะได้ไม่ถูกบีบจนป้ายหาย */
+  /* ตัวที่เลือกอยู่ชัดที่สุด ทั้งสีขาวสว่าง พื้นเน้นจาง ๆ และขีดแบรนด์ด้านบน */
   .dock-pill[data-active="true"] {
-    background: rgba(255, 255, 255, 0.96);
-    color: #09090b;
-    border-color: #ffffff;
-    box-shadow: 0 0 24px rgba(255, 255, 255, 0.32), 0 8px 20px rgba(0, 0, 0, 0.35);
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
   }
 
-  /* ป้ายเมนูล่างห้ามตัดด้วยจุดไข่ปลา คำยาวสุดคือ "จัดเซิร์ฟ"
-     ที่ขนาดนี้กว้างราว 37px ช่องแคบสุดบนจอ 320px ยังเหลือราว 45px */
+  .dock-pill[data-active="true"]::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 22%;
+    right: 22%;
+    height: 2.5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ec4899, #a78bfa);
+  }
+
   .dock-label {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     max-width: 100%;
   }
 
-  .dock-pill:active {
-    transform: scale(0.96);
+  .dock-pill[data-active="true"] .dock-label {
+    font-weight: 700;
   }
 
-  /* มือถือทั่วไปถึงจอแคบมาก ลดช่องไฟก่อน ป้ายยังครบและช่องแตะยังสูงพอ */
-  @media (max-width: 430px) {
-    .glass-dock {
-      gap: 2px;
-      padding: 4px;
-      border-radius: 24px;
-    }
-    .dock-pill {
-      height: 52px;
-      padding: 4px 1px;
-      border-radius: 18px;
-    }
-    .dock-label {
-      font-size: 10.5px;
-    }
+  .dock-pill:active {
+    background: rgba(255, 255, 255, 0.06);
   }
 
   @media (max-width: 359px) {
     .dock-label {
-      font-size: 10px;
-    }
-    .dock-pill {
-      padding: 4px 0;
+      font-size: 10.5px;
     }
   }
 }
@@ -453,16 +450,16 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .data-table tbody tr { transition: background-color 120ms ease; }
 .data-table tbody tr:hover { background: rgba(255, 255, 255, 0.04); }
 
-/* หน้าแอดมินตัวหนังสือเล็กไปทั้งหน้า ขยับขึ้นหนึ่งขั้น ช่องกรอกสูงพอแตะบนมือถือ */
-.admin-page h2 { font-size: 15px; }
+/* หน้าแอดมิน: ตัวหนังสืออ่านง่าย ช่องกรอกแตะสบายบนมือถือ */
+.admin-page h2 { font-size: 16px; }
 .admin-page input:not([type="checkbox"]):not([type="radio"]),
 .admin-page select { min-height: 44px; }
 .admin-page input::placeholder,
-.admin-page textarea::placeholder { color: #71717a; }
+.admin-page textarea::placeholder { color: #8b8b96; }
 
-/* ปุ่มขาวหลักลดแสงเรืองลง ให้ดูเป็นปุ่ม ไม่ใช่หลอดไฟ */
-.btn-glow-white { box-shadow: 0 8px 24px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255,255,255,1); }
-.btn-glow-white:hover { box-shadow: 0 10px 28px rgba(255, 255, 255, 0.22); }
+/* ปุ่มขาวหลักแบบเรียบ ไม่เรืองแสงฟุ้ง */
+.btn-glow-white { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+.btn-glow-white:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32); }
 
 /* ลิงก์ข้ามเมนู ซ่อนไว้จนกว่าจะกด Tab มาถึง */
 .skip-link {

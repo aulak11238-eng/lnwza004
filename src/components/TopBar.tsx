@@ -75,104 +75,103 @@ export function TopBar() {
 
   return (
     <>
-      {/* Top Translucent Glass Header */}
-      <header className="sticky top-0 z-40 px-2 sm:px-3 lg:px-4 py-2 lg:py-2.5 mb-2 lg:mb-3 bg-[#040406]/85 backdrop-blur-xl border-b border-white/[0.07] shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
-        {/* Desktop 3-Zone Detached Floating Header */}
-        <div className="hidden lg:flex max-w-6xl mx-auto h-12 items-center justify-between gap-3 xl:gap-6">
-          {/* Zone 1: Brand Glass Pill with White Kitten Avatar */}
+      {/* Top Clean Header */}
+      <header className="sticky top-0 z-40 px-3 sm:px-4 lg:px-6 py-2 bg-[#09090d]/90 backdrop-blur-xl border-b border-white/[0.08]">
+        {/* Desktop 3-Zone Clean Header */}
+        <div className="hidden lg:flex max-w-6xl mx-auto h-12 items-center justify-between gap-6">
+          {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
             onClick={() => goRoute('store')}
-            className="pointer-events-auto glass-capsule flex items-center gap-2.5 pl-2 pr-4 h-11 rounded-full text-left whitespace-nowrap shrink-0 cursor-pointer transition-transform active:scale-105"
+            className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
           >
             <img
               src={BRAND_AVATAR_URL}
               alt="meovv"
-              className="w-7 h-7 rounded-full object-cover border border-white/25 shrink-0"
+              className="w-7 h-7 rounded-full object-cover border border-white/15 shrink-0"
             />
-            <span className="text-base font-extrabold tracking-tight text-white">meovv</span>
+            <span className="text-[17px] font-extrabold tracking-tight text-white">meovv</span>
           </button>
 
-          {/* Zone 2: Detached Floating Glass Nav Pills */}
-          <nav aria-label="Primary" className="pointer-events-auto flex items-center min-w-0">
-            <div className="tactile-group topbar-nav gap-1.5 xl:gap-2">
-              {DESKTOP_NAV.map(item => {
-                const Icon = item.icon;
-                const active = item.match ? item.match.includes(route) : route === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    data-active={active}
-                    aria-current={active ? 'page' : undefined}
-                    aria-label={item.label}
-                    title={item.label}
-                    onClick={() => goRoute(item.id)}
-                    className={`tactile-btn px-3 xl:px-4 h-10 text-xs font-bold ${item.id === 'ai' && !active ? '!border-pink-400/60 !text-pink-200 shadow-[0_0_18px_rgba(225,45,132,0.35)]' : ''}`}
-                  >
-                    <Icon className={`w-4 h-4 xl:w-3.5 xl:h-3.5 ${item.id === 'ai' && !active ? 'text-pink-300' : ''}`} />
-                    <span className="hidden xl:inline">{item.label}</span>
-                    {item.id === 'ai' && !active && (
-                      <span className="hidden xl:inline rounded-full bg-pink-500 px-1.5 py-px text-[9px] font-extrabold leading-none text-white">ใหม่</span>
-                    )}
-                  </button>
-                );
-              })}
-              {canSeeOwnerArea(auth, false) && (
+          {/* Zone 2: Clean Text Nav Links (no pill clutter, active underline) */}
+          <nav aria-label="Primary" className="flex items-center gap-1 xl:gap-2 min-w-0">
+            {DESKTOP_NAV.map(item => {
+              const Icon = item.icon;
+              const active = item.match ? item.match.includes(route) : route === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  data-active={route === 'admin'}
-                  aria-current={route === 'admin' ? 'page' : undefined}
-                  aria-label="แอดมินร้าน"
-                  title="แอดมินร้าน"
-                  onClick={() => goRoute('admin')}
-                  className="tactile-btn px-3 xl:px-3.5 h-10 text-xs font-bold"
+                  data-active={active}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={item.label}
+                  title={item.label}
+                  onClick={() => goRoute(item.id)}
+                  className="nav-link-clean px-2.5 xl:px-3.5 h-9 text-[13.5px] font-semibold cursor-pointer rounded-lg hover:bg-white/[0.05]"
                 >
-                  <Shield className="w-4 h-4 xl:w-3.5 xl:h-3.5" />
-                  <span className="hidden xl:inline">แอดมินร้าน</span>
+                  <Icon className="w-4 h-4 xl:hidden shrink-0" />
+                  <span className="hidden xl:inline">{item.label}</span>
                 </button>
-              )}
-            </div>
+              );
+            })}
+            {canSeeOwnerArea(auth, false) && (
+              <button
+                type="button"
+                data-active={route === 'admin'}
+                aria-current={route === 'admin' ? 'page' : undefined}
+                aria-label="แอดมินร้าน"
+                title="แอดมินร้าน"
+                onClick={() => goRoute('admin')}
+                className="nav-link-clean px-2.5 xl:px-3.5 h-9 text-[13.5px] font-semibold cursor-pointer rounded-lg hover:bg-white/[0.05]"
+              >
+                <Shield className="w-4 h-4 xl:w-3.5 xl:h-3.5 shrink-0" />
+                <span className="hidden xl:inline">แอดมิน</span>
+              </button>
+            )}
           </nav>
 
-          {/* Zone 3: Quick Search + Cart + Account Wallet Pill */}
-          <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+          {/* Zone 3: Quiet Search + Cart + Single Primary CTA */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={jumpToSearch}
               aria-label="ค้นหาสินค้า"
-              className="glass-capsule inline-flex items-center justify-center w-10 h-10 rounded-full text-zinc-200 hover:text-white hover:bg-white/15 cursor-pointer transition-transform active:scale-105"
+              title="ค้นหาสินค้า"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full text-zinc-300 hover:text-white hover:bg-white/[0.07] cursor-pointer transition-colors"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-[18px] h-[18px]" />
             </button>
 
             <button
               type="button"
               onClick={() => setCartDrawerOpen(true)}
               aria-label="เปิดตะกร้าสินค้า"
-              className="glass-capsule relative inline-flex items-center justify-center w-10 h-10 rounded-full text-zinc-200 hover:text-white hover:bg-white/15 cursor-pointer transition-transform active:scale-105"
+              title="ตะกร้าสินค้า"
+              className="relative inline-flex items-center justify-center w-9 h-9 rounded-full text-zinc-300 hover:text-white hover:bg-white/[0.07] cursor-pointer transition-colors"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-[18px] h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-zinc-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow">
+                <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {cartCount}
                 </span>
               )}
             </button>
 
+            <div className="w-px h-5 bg-white/10 mx-1" aria-hidden="true" />
+
             {auth?.authenticated && auth.user ? (
-              <div className="glass-capsule flex items-center gap-2 pl-1.5 pr-1.5 h-10 rounded-full">
+              <div className="flex items-center gap-2 pl-1 pr-1 h-9 rounded-full bg-white/[0.05] border border-white/10">
                 <img
                   src={auth.user.avatarUrl || BRAND_AVATAR_URL}
                   alt={auth.user.username}
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover border border-white/20 shrink-0"
+                  className="w-7 h-7 rounded-full object-cover shrink-0"
                 />
                 <div className="leading-tight pr-1">
-                  <div className="hidden xl:block text-[11px] font-bold text-white max-w-[90px] truncate">
+                  <div className="hidden xl:block text-xs font-semibold text-white max-w-[96px] truncate">
                     {auth.user.globalName || auth.user.username}
                   </div>
-                  <div className="text-[10px] font-mono tabular-nums text-emerald-300 font-semibold">
+                  <div className="text-[11px] font-mono tabular-nums text-emerald-300 font-semibold">
                     ฿{formatBaht(walletBalance)}
                   </div>
                 </div>
@@ -181,18 +180,18 @@ export function TopBar() {
                   onClick={logoutDiscord}
                   title="ออกจากระบบ"
                   aria-label="ออกจากระบบ Discord"
-                  className="p-1.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                 </button>
               </div>
             ) : !authChecked ? (
-              <span className="skeleton-block inline-block w-24 h-10 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
+              <span className="skeleton-block inline-block w-24 h-9 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
             ) : (
               <button
                 type="button"
                 onClick={() => openAuthModal()}
-                className="btn-glow-white inline-flex items-center gap-1.5 px-4 h-10 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 cursor-pointer"
+                className="btn-glow-white inline-flex items-center gap-1.5 px-4 h-9 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 <span>เข้าสู่ระบบ</span>
@@ -201,21 +200,20 @@ export function TopBar() {
           </div>
         </div>
 
-        {/* แถบบนมือถือ: ปุ่มทุกปุ่มสูง 40px ขึ้นไป จอ 320px ชื่อร้านเหลือแค่รูป
-            จะได้ไม่บีบยอดเงินกับปุ่มอื่นจนตัวหนังสือถูกตัด */}
-        <div className="lg:hidden pointer-events-auto glass-capsule rounded-full h-[52px] px-1.5 flex items-center justify-between gap-1.5">
+        {/* Mobile Slim Header */}
+        <div className="lg:hidden h-11 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => goRoute('store')}
             aria-label="meovv หน้าร้านค้า"
-            className="flex items-center gap-2 pl-0.5 pr-1.5 min-h-[44px] rounded-full cursor-pointer shrink-0"
+            className="flex items-center gap-2 pr-1 min-h-[40px] cursor-pointer shrink-0"
           >
             <img
               src={BRAND_AVATAR_URL}
               alt="meovv"
-              className="w-8 h-8 rounded-full object-cover border border-white/25 shrink-0"
+              className="w-7 h-7 rounded-full object-cover border border-white/15 shrink-0"
             />
-            <span className="hidden min-[361px]:inline text-sm font-extrabold tracking-tight text-white whitespace-nowrap">meovv</span>
+            <span className="hidden min-[361px]:inline text-[15px] font-extrabold tracking-tight text-white whitespace-nowrap">meovv</span>
           </button>
 
           <div className="flex items-center gap-1 shrink-0">
@@ -223,9 +221,9 @@ export function TopBar() {
               type="button"
               onClick={jumpToSearch}
               aria-label="ค้นหาสินค้า"
-              className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center text-zinc-200 cursor-pointer active:scale-105"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 cursor-pointer"
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-[18px] h-[18px]" />
             </button>
 
             <button
@@ -235,11 +233,11 @@ export function TopBar() {
                 setCartDrawerOpen(true);
               }}
               aria-label="เปิดตะกร้าสินค้า"
-              className="relative w-10 h-10 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center text-zinc-200 cursor-pointer active:scale-105"
+              className="relative w-9 h-9 rounded-full flex items-center justify-center text-zinc-200 hover:bg-white/10 cursor-pointer"
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-[18px] h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-white text-zinc-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {cartCount}
                 </span>
               )}
@@ -250,7 +248,7 @@ export function TopBar() {
                 type="button"
                 onClick={() => setMobileMenuOpen(v => !v)}
                 aria-label={`บัญชีของฉัน กระเป๋าเงิน ฿${formatBaht(walletBalance)}`}
-                className="flex items-center gap-1 pl-1 pr-2 h-10 rounded-full bg-white/[0.07] border border-white/14 cursor-pointer"
+                className="flex items-center gap-1.5 pl-1 pr-2 h-9 rounded-full bg-white/[0.06] border border-white/10 cursor-pointer"
               >
                 <img
                   src={auth.user.avatarUrl || BRAND_AVATAR_URL}
@@ -260,18 +258,18 @@ export function TopBar() {
                 />
                 <span
                   title={`฿${formatBaht(walletBalance)}`}
-                  className="text-[11px] font-mono tabular-nums font-bold text-emerald-300 whitespace-nowrap max-w-[76px] truncate"
+                  className="text-xs font-mono tabular-nums font-semibold text-emerald-300 whitespace-nowrap max-w-[74px] truncate"
                 >
                   ฿{formatBaht(walletBalance)}
                 </span>
               </button>
             ) : !authChecked ? (
-              <span className="skeleton-block inline-block w-[76px] h-10 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
+              <span className="skeleton-block inline-block w-[76px] h-9 !rounded-full" aria-label="กำลังตรวจสอบการเข้าสู่ระบบ" />
             ) : (
               <button
                 type="button"
                 onClick={() => openAuthModal()}
-                className="btn-glow-white h-10 px-3 rounded-full text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+                className="btn-glow-white h-8 px-3 rounded-full text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 เข้าสู่ระบบ
               </button>
@@ -282,7 +280,7 @@ export function TopBar() {
               onClick={() => setMobileMenuOpen(v => !v)}
               aria-label={mobileMenuOpen ? 'ปิดเมนู' : 'เปิดเมนู'}
               aria-expanded={mobileMenuOpen}
-              className="w-10 h-10 rounded-full bg-white/[0.08] border border-white/16 flex items-center justify-center text-white cursor-pointer active:scale-105"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-white hover:bg-white/10 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -475,20 +473,21 @@ export function TopBar() {
         </div>
       )}
 
-      {/* แถบเมนูล่างมือถือ ป้ายครบทุกช่อง ตัวที่เลือกอยู่เปลี่ยนแค่สี (expanding white stadium pill with label on active tab) */}
+      {/* แถบเมนูล่างมือถือ 5 ช่องพอดี ตัวที่เลือกอยู่ชัดที่สุด (ตะกร้าอยู่ที่แถบบนแล้ว) */}
       <nav
         aria-label="เมนูล่างมือถือ"
-        className="lg:hidden fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom))] inset-x-0 z-40 flex justify-center px-2 min-[431px]:px-3 pointer-events-none"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40"
       >
-        <div className="glass-dock pointer-events-auto">
+        <div className="glass-dock">
           <button
             type="button"
             data-active={!cartDrawerOpen && route === 'store'}
             onClick={() => goRoute('store')}
+            aria-current={route === 'store' ? 'page' : undefined}
             aria-label="ร้านค้า"
             className="dock-pill"
           >
-            <Store className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+            <Store className="w-5 h-5 shrink-0" strokeWidth={route === 'store' ? 2.4 : 1.9} />
             <span className="dock-label">ร้านค้า</span>
           </button>
 
@@ -496,10 +495,11 @@ export function TopBar() {
             type="button"
             data-active={!cartDrawerOpen && route === 'ai'}
             onClick={() => goRoute('ai')}
+            aria-current={route === 'ai' ? 'page' : undefined}
             aria-label="meovv AI"
-            className={`dock-pill ${route !== 'ai' ? '!border-pink-400/50 text-pink-200' : ''}`}
+            className="dock-pill"
           >
-            <Bot className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+            <Bot className="w-5 h-5 shrink-0" strokeWidth={route === 'ai' ? 2.4 : 1.9} />
             <span className="dock-label">AI</span>
           </button>
 
@@ -507,10 +507,11 @@ export function TopBar() {
             type="button"
             data-active={!cartDrawerOpen && route === 'builder'}
             onClick={() => goRoute('builder')}
+            aria-current={route === 'builder' ? 'page' : undefined}
             aria-label="จัดเซิร์ฟ"
             className="dock-pill"
           >
-            <LayoutGrid className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+            <LayoutGrid className="w-5 h-5 shrink-0" strokeWidth={route === 'builder' ? 2.4 : 1.9} />
             <span className="dock-label">จัดเซิร์ฟ</span>
           </button>
 
@@ -518,37 +519,23 @@ export function TopBar() {
             type="button"
             data-active={!cartDrawerOpen && route === 'studio'}
             onClick={() => goRoute('studio')}
+            aria-current={route === 'studio' ? 'page' : undefined}
             aria-label="การ์ดและแบนเนอร์"
             className="dock-pill"
           >
-            <Sparkles className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+            <Sparkles className="w-5 h-5 shrink-0" strokeWidth={route === 'studio' ? 2.4 : 1.9} />
             <span className="dock-label">การ์ด</span>
-          </button>
-
-          <button
-            type="button"
-            data-active={cartDrawerOpen}
-            onClick={() => setCartDrawerOpen(true)}
-            aria-label="เปิดตะกร้าสินค้า"
-            className="dock-pill"
-          >
-            <ShoppingBag className="w-5 h-5 shrink-0" strokeWidth={2.2} />
-            <span className="dock-label">ตะกร้า</span>
-            {cartCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">
-                {cartCount}
-              </span>
-            )}
           </button>
 
           <button
             type="button"
             data-active={!cartDrawerOpen && (route === 'bot' || route === 'invite' || route === 'admin')}
             onClick={() => goRoute('bot')}
+            aria-current={route === 'bot' || route === 'invite' || route === 'admin' ? 'page' : undefined}
             aria-label="ตั้งค่าบอท"
             className="dock-pill"
           >
-            <Sliders className="w-5 h-5 shrink-0" strokeWidth={2.2} />
+            <Sliders className="w-5 h-5 shrink-0" strokeWidth={route === 'bot' || route === 'invite' || route === 'admin' ? 2.4 : 1.9} />
             <span className="dock-label">บอท</span>
           </button>
         </div>

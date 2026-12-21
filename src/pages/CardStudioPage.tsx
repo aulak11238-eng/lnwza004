@@ -824,23 +824,20 @@ export function CardStudioPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 pt-5 md:pt-8 pb-28 md:pb-16 space-y-6">
-      <section className="glass-panel rounded-[28px] p-5 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-2 max-w-2xl">
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
-            ออกแบบการ์ดประกาศและแบนเนอร์
-          </h1>
-          <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-            ปรับข้อความ สีแถบ และอัปโหลดรูปแบนเนอร์ด้วยตัวเอง พร้อมบันทึกเทมเพลตไว้ใช้งานซ้ำได้ตลอด
-          </p>
-        </div>
-
-      </section>
+      <header className="pb-5 border-b border-white/10 space-y-1.5">
+        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance]">
+          แต่งการ์ดประกาศและแบนเนอร์
+        </h1>
+        <p className="text-sm text-zinc-300 leading-relaxed max-w-2xl">
+          แก้ข้อความ สีแถบ และใส่รูปแบนเนอร์ พร้อมดูตัวอย่างแบบ Discord ทันที
+        </p>
+      </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Embed Controls */}
-        <div className="lg:col-span-6 glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
-          {/* แบบสำเร็จรูป กดใช้เลย ไม่บังคับสร้างเองก่อน */}
-          <div className="space-y-2 pb-3 border-b border-white/[0.08]">
+        <div className="lg:col-span-6 space-y-5">
+          {/* แบบสำเร็จรูป กดใช้เลย */}
+          <div className="space-y-2 pb-4 border-b border-white/10">
             <div className="text-xs font-bold text-white">เริ่มจากแบบสำเร็จรูป</div>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="เลือกแบบการ์ดสำเร็จรูป">
               {STARTER_DRAFTS.map(starter => (
@@ -851,69 +848,73 @@ export function CardStudioPage() {
                     applyDraft(starter.draft);
                     showToast(`ใช้แบบ "${starter.label}" แล้ว แก้ข้อความต่อได้เลย`, 'success');
                   }}
-                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
                 >
                   {starter.label}
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-500">กดแล้วตัวอย่างด้านข้างเปลี่ยนทันที แก้ชื่อห้อง ข้อความ สี และปุ่มต่อได้ทุกจุด</p>
+            <p className="text-xs text-zinc-400">กดแล้วตัวอย่างด้านข้างเปลี่ยนทันที</p>
           </div>
 
-          {/* Save / Reset Template Strip */}
-          <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-white/[0.08]">
-            <input
-              type="text"
-              value={presetName}
-              onChange={e => setPresetName(e.target.value)}
-              placeholder="ตั้งชื่อแบบการ์ดเพื่อบันทึกไว้ใช้ซ้ำ..."
-              className="glass-input flex-1 min-w-[160px] rounded-full px-3.5 py-1.5 text-xs"
-            />
-            <button
-              type="button"
-              onClick={handleSavePreset}
-              className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <BookmarkPlus className="w-3.5 h-3.5" />
-              <span>บันทึกแบบการ์ด</span>
-            </button>
-            <button
-              type="button"
-              disabled={cloudSyncing}
-              onClick={handleLoadCloudDrafts}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 text-sky-200 cursor-pointer disabled:opacity-50"
-            >
-              <Cloud className="w-3.5 h-3.5" />
-              <span>{cloudUser ? 'ดึงการ์ดคลาวด์' : 'Cloud'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCommunityModalOpen(true);
-                void loadCommunityCardTemplates();
-              }}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 text-emerald-200 cursor-pointer"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>ชุมชน</span>
-            </button>
-            <button
-              type="button"
-              onClick={openJsonModal}
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Code2 className="w-3.5 h-3.5" />
-              <span>JSON</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetDraft}
-              aria-label="รีเซ็ตแบบการ์ด"
-              className="btn-glass px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 text-zinc-300 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>รีเซ็ต</span>
-            </button>
+          {/* บันทึกแบบ & เมนูรองแบบเงียบ ไม่แย่งปุ่มส่ง */}
+          <div className="space-y-3 pb-4 border-b border-white/10">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                value={presetName}
+                onChange={e => setPresetName(e.target.value)}
+                placeholder="ตั้งชื่อแบบการ์ด..."
+                className="glass-input flex-1 min-w-0 rounded-full px-3.5 py-2 text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleSavePreset}
+                className="btn-glass px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <BookmarkPlus className="w-3.5 h-3.5" />
+                <span>บันทึกแบบ</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <button
+                type="button"
+                disabled={cloudSyncing}
+                onClick={handleLoadCloudDrafts}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer disabled:opacity-50"
+              >
+                <Cloud className="w-3.5 h-3.5 text-sky-300" />
+                <span>{cloudUser ? 'ดึงการ์ดคลาวด์' : 'คลาวด์'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCommunityModalOpen(true);
+                  void loadCommunityCardTemplates();
+                }}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5 text-emerald-300" />
+                <span>เทมเพลตชุมชน</span>
+              </button>
+              <button
+                type="button"
+                onClick={openJsonModal}
+                className="inline-flex items-center gap-1 text-zinc-300 hover:text-white cursor-pointer"
+              >
+                <Code2 className="w-3.5 h-3.5" />
+                <span>JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDraft}
+                aria-label="รีเซ็ตแบบการ์ด"
+                className="inline-flex items-center gap-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>รีเซ็ต</span>
+              </button>
+            </div>
           </div>
 
           {savedPresets.length > 0 && (
@@ -1282,19 +1283,19 @@ export function CardStudioPage() {
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                   <input
                     type="text"
                     value={editMessageId}
                     onChange={e => setEditMessageId(e.target.value)}
-                    placeholder="แก้ไขข้อความเดิมของบอท: วาง Message ID (เว้นว่าง = ส่งข้อความใหม่)"
-                    className="glass-input flex-1 min-w-[200px] rounded-full px-4 py-2 text-[11px] font-mono"
+                    placeholder="วาง Message ID ถ้าต้องการแก้ข้อความเดิม"
+                    className="glass-input flex-1 min-w-0 rounded-full px-4 py-2 text-xs font-mono"
                   />
                   {editMessageId && (
                     <button
                       type="button"
                       onClick={() => setEditMessageId('')}
-                      className="btn-glass px-3 py-1.5 rounded-full text-[11px] text-zinc-300 cursor-pointer"
+                      className="btn-glass px-3 py-1.5 rounded-full text-xs text-zinc-300 cursor-pointer self-start sm:self-auto"
                     >
                       ล้าง ID
                     </button>

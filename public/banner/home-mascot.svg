@@ -17,14 +17,14 @@
 <circle cx="880" cy="315" r="238" fill="#ffffff" opacity=".06"/>
 <circle cx="880" cy="315" r="238" fill="none" stroke="#e9d5ff" stroke-opacity=".35" stroke-width="2"/>
 <circle cx="880" cy="315" r="196" fill="none" stroke="#f9a8d4" stroke-opacity=".28" stroke-width="2" stroke-dasharray="4 10"/>
-<rect x="72" y="120" width="520" height="390" rx="28" fill="#ffffff" opacity="0.1"/><rect x="72" y="120" width="520" height="390" rx="28" fill="none" stroke="#e9d5ff" stroke-opacity=".45" stroke-width="2"/>
-<text x="118" y="248" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="76" font-weight="800" fill="url(#word)">meovvverse</text>
-<rect x="120" y="278" width="150" height="8" rx="4" fill="#ec4899"/>
-<rect x="282" y="278" width="52" height="8" rx="4" fill="#38bdf8"/>
-<circle cx="140" cy="348" r="17" fill="#f472b6" opacity=".9"/><circle cx="196" cy="348" r="17" fill="#a78bfa" opacity=".9"/><circle cx="252" cy="348" r="17" fill="#38bdf8" opacity=".9"/>
-<path d="M133 348 l6 6 10 -12 M189 348 l6 6 10 -12 M245 348 l6 6 10 -12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="118" y="418" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="30" font-weight="700" fill="#f5f3ff">ร้าน · บอท · AI · เกมการ์ด</text>
-<text x="118" y="462" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="24" fill="#ddd6fe">กดปุ่มเดียว ระบบตั้งค่าให้เอง</text>
+<rect x="64" y="120" width="536" height="390" rx="28" fill="#ffffff" opacity="0.1"/><rect x="64" y="120" width="536" height="390" rx="28" fill="none" stroke="#e9d5ff" stroke-opacity=".45" stroke-width="2"/>
+<text x="108" y="246" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="64" font-weight="800" fill="url(#word)">meovvverse</text>
+<rect x="110" y="278" width="150" height="8" rx="4" fill="#ec4899"/>
+<rect x="272" y="278" width="52" height="8" rx="4" fill="#38bdf8"/>
+<circle cx="130" cy="348" r="17" fill="#f472b6" opacity=".9"/><circle cx="186" cy="348" r="17" fill="#a78bfa" opacity=".9"/><circle cx="242" cy="348" r="17" fill="#38bdf8" opacity=".9"/>
+<path d="M123 348 l6 6 10 -12 M179 348 l6 6 10 -12 M235 348 l6 6 10 -12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="418" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="28" font-weight="700" fill="#f5f3ff">ร้าน · บอท · AI · การ์ดประกาศ</text>
+<text x="108" y="460" font-family="system-ui,-apple-system,'Segoe UI',sans-serif" font-size="23" fill="#ddd6fe">เลือกแบบแล้วกดให้บอทตั้งค่าให้</text>
 <g transform="translate(880 300) scale(1.02)">
 <path d="M118 128 Q196 108 188 28 Q184 -18 142 -26" fill="none" stroke="#312e81" stroke-width="34" stroke-linecap="round"/>
 <path d="M118 128 Q196 108 188 28" fill="none" stroke="#6366f1" stroke-width="20" stroke-linecap="round" opacity=".55"/>

@@ -2072,12 +2072,12 @@ export function AiPage() {
       : null;
 
   const renderQuotaCard = () => (
-    <section aria-label="โควตา meovv AI" className="glass-panel rounded-3xl p-4">
+    <section aria-label="โควตา meovv AI" className="pb-4 border-b border-white/10">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-zinc-400">โควตา AI วันนี้</h2>
+        <h2 className="text-xs font-semibold text-zinc-300">โควตาวันนี้</h2>
         <span
-          className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-            isGuest ? 'bg-amber-400/15 text-amber-300 border border-amber-300/30' : 'bg-emerald-400/15 text-emerald-300 border border-emerald-300/30'
+          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+            isGuest ? 'bg-amber-400/15 text-amber-200' : 'bg-emerald-400/15 text-emerald-200'
           }`}
         >
           {quota?.planLabel || (isGuest ? 'แขก' : 'สมาชิก')}
@@ -2085,30 +2085,30 @@ export function AiPage() {
       </div>
       {quota ? (
         <>
-          <div className="mt-2 flex items-end gap-2">
+          <div className="mt-2 flex items-baseline gap-2">
             <span
               key={quota.remaining ?? 'na'}
-              className="home-demo-pop text-4xl font-extrabold tabular-nums leading-none text-white"
+              className="home-demo-pop text-3xl font-extrabold tabular-nums leading-none text-white"
             >
               {quota.remaining !== null ? quota.remaining.toLocaleString('th-TH') : '—'}
             </span>
-            <span className="pb-0.5 text-xs font-semibold text-zinc-400">ครั้งที่เหลือ</span>
+            <span className="text-xs text-zinc-300">ครั้งที่เหลือ</span>
           </div>
-          <p className="mt-1.5 text-xs text-zinc-400 tabular-nums">
+          <p className="mt-1.5 text-xs text-zinc-300 tabular-nums">
             ใช้ไป {quota.used !== null ? quota.used.toLocaleString('th-TH') : '—'}
-            {quota.limit !== null ? ` / ${quota.limit.toLocaleString('th-TH')}` : ''} ครั้ง
+            {quota.limit !== null ? ` / ${quota.limit.toLocaleString('th-TH')}` : ''}
             {quota.resetAt ? ` · รีเซ็ต ${formatWhen(quota.resetAt)}` : ''}
           </p>
           {quota.imageRemaining !== null && (
             <p className="mt-1 text-xs text-zinc-400 tabular-nums">
-              สร้างรูปเหลือ {quota.imageRemaining.toLocaleString('th-TH')}
-              {quota.imageLimit !== null ? ` / ${quota.imageLimit.toLocaleString('th-TH')}` : ''} รูปวันนี้
+              รูปเหลือ {quota.imageRemaining.toLocaleString('th-TH')}
+              {quota.imageLimit !== null ? ` / ${quota.imageLimit.toLocaleString('th-TH')}` : ''} รูป
             </p>
           )}
           {quotaPct !== null && (
-            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
               <div
-                className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-rose-400/80'}`}
+                className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-pink-400'}`}
                 style={{ width: `${quotaPct}%` }}
               />
             </div>
@@ -2117,16 +2117,16 @@ export function AiPage() {
             <button
               type="button"
               onClick={() => openAuthModal()}
-              className="btn-glow-white mt-3 w-full rounded-full px-3 py-2 text-xs font-extrabold cursor-pointer"
+              className="btn-glass mt-3 w-full rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
             >
-              เข้าสู่ระบบด้วย Discord เพื่อโควตามากขึ้น
+              ล็อกอิน Discord เพิ่มโควตา
             </button>
           )}
         </>
       ) : (
         <p className="mt-2 text-xs leading-relaxed text-zinc-400">
           {meLive === false
-            ? 'โหลดโควตาจากเซิร์ฟเวอร์ไม่ได้ตอนนี้ ตัวนับจะอัปเดตเมื่อเชื่อมต่อสำเร็จ'
+            ? 'โหลดโควตาไม่ได้ตอนนี้'
             : 'กำลังโหลดโควตา…'}
         </p>
       )}
@@ -2134,32 +2134,32 @@ export function AiPage() {
   );
 
   const renderSidebar = () => (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-4 pr-1">
       <button
         type="button"
         onClick={newChat}
-        className="btn-glow-white inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-extrabold cursor-pointer"
+        className="btn-glow-white inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold cursor-pointer"
       >
         <Plus className="h-4 w-4" /> แชทใหม่
       </button>
 
       {renderQuotaCard()}
 
-      <section aria-label="ประวัติบทสนทนา" className="glass-panel min-h-0 rounded-3xl p-3">
-        <h2 className="flex items-center gap-1.5 px-1 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
+      <section aria-label="ประวัติบทสนทนา" className="min-h-0 pb-4 border-b border-white/10">
+        <h2 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
           <History className="h-3.5 w-3.5" /> ประวัติบทสนทนา
         </h2>
-        <div className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-1 lg:max-h-[32dvh]">
+        <div className="mt-2 max-h-64 space-y-0.5 overflow-y-auto pr-1 lg:max-h-[34dvh]">
           {conversations.length === 0 && (
-            <p className="px-1 py-2 text-xs leading-relaxed text-zinc-500">
-              ยังไม่มีประวัติ เริ่มถามอะไรก็ได้ บทสนทนาจะเก็บไว้ให้กลับมาคุยต่อ
+            <p className="py-2 text-xs leading-relaxed text-zinc-400">
+              ยังไม่มีประวัติ เริ่มถามได้เลย
             </p>
           )}
           {conversations.map(conv => (
             <div
               key={conv.id}
-              className={`group flex items-center gap-1 rounded-2xl px-2 py-1 ${
-                conv.id === activeConvId ? 'bg-white text-zinc-950' : 'hover:bg-white/[0.07]'
+              className={`group flex items-center gap-1 rounded-xl px-2 py-1 ${
+                conv.id === activeConvId ? 'bg-white text-zinc-950' : 'hover:bg-white/[0.06]'
               }`}
             >
               <button
@@ -2167,11 +2167,11 @@ export function AiPage() {
                 onClick={() => void openConversation(conv)}
                 className="min-w-0 flex-1 cursor-pointer px-1 py-1.5 text-left"
               >
-                <span className={`block truncate text-[13px] font-semibold ${conv.id === activeConvId ? 'text-zinc-950' : 'text-zinc-100'}`}>
+                <span className={`block truncate text-[13px] font-medium ${conv.id === activeConvId ? 'text-zinc-950 font-semibold' : 'text-zinc-200'}`}>
                   {conv.title}
                 </span>
                 {conv.updatedAt && (
-                  <span className={`block text-[11px] ${conv.id === activeConvId ? 'text-zinc-600' : 'text-zinc-500'}`}>
+                  <span className={`block text-xs ${conv.id === activeConvId ? 'text-zinc-600' : 'text-zinc-400'}`}>
                     {formatWhen(conv.updatedAt)}
                   </span>
                 )}
@@ -2180,23 +2180,23 @@ export function AiPage() {
                 type="button"
                 onClick={() => void deleteConversation(conv)}
                 aria-label={`ลบบทสนทนา ${conv.title}`}
-                className={`shrink-0 rounded-full px-2 py-1.5 text-[11px] font-bold cursor-pointer ${
+                className={`shrink-0 rounded-full px-2 py-1.5 text-xs font-semibold cursor-pointer ${
                   confirmDeleteId === conv.id
                     ? 'bg-rose-500 text-white'
                     : conv.id === activeConvId
                       ? 'text-zinc-600 hover:bg-zinc-200'
-                      : 'text-zinc-500 hover:bg-white/10 hover:text-rose-300'
+                      : 'text-zinc-400 hover:bg-white/10 hover:text-rose-300'
                 }`}
               >
-                {confirmDeleteId === conv.id ? 'ลบจริง?' : <Trash2 className="h-3.5 w-3.5" />}
+                {confirmDeleteId === conv.id ? 'ลบ?' : <Trash2 className="h-3.5 w-3.5" />}
               </button>
             </div>
           ))}
         </div>
       </section>
 
-      <section aria-label="ความจำของ AI" className="glass-panel rounded-3xl p-4">
-        <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-zinc-400">
+      <section aria-label="ความจำของ AI" className="pb-2">
+        <h2 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
           <Brain className="h-3.5 w-3.5" /> ความจำของ AI
         </h2>
         {serverMemories.length > 0 ? (
@@ -2204,7 +2204,7 @@ export function AiPage() {
             {serverMemories.map((m, i) => (
               <li
                 key={m.id || i}
-                className="flex items-start gap-2 rounded-2xl bg-white/[0.05] border border-white/10 px-3 py-2 text-xs leading-relaxed text-zinc-200"
+                className="flex items-start gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs leading-relaxed text-zinc-200"
               >
                 <span className="min-w-0 flex-1 break-words">{m.content}</span>
                 {m.id && (
@@ -2221,8 +2221,8 @@ export function AiPage() {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
-            เซิร์ฟเวอร์ยังไม่มีความจำระยะยาวของคุณ คุยไปเรื่อย ๆ แล้ว AI จะจำเรื่องสำคัญให้
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+            ยังไม่มีความจำที่บันทึกไว้
           </p>
         )}
         {localMemories.length > 0 && (
@@ -2230,7 +2230,7 @@ export function AiPage() {
             {localMemories.map((m, i) => (
               <li
                 key={i}
-                className="flex items-start gap-2 rounded-2xl bg-pink-500/[0.08] border border-pink-300/20 px-3 py-2 text-xs leading-relaxed text-zinc-200"
+                className="flex items-start gap-2 rounded-xl bg-pink-500/[0.08] px-3 py-2 text-xs leading-relaxed text-zinc-200"
               >
                 <span className="min-w-0 flex-1 break-words">{m}</span>
                 <button
@@ -2252,21 +2252,20 @@ export function AiPage() {
             onKeyDown={e => {
               if (e.key === 'Enter') void addLocalMemory();
             }}
-            placeholder="บอก AI ให้จำ เช่น ชอบคำตอบสั้น ๆ"
+            placeholder="เช่น ชอบคำตอบสั้น ๆ"
             className="glass-input min-w-0 flex-1 rounded-full px-3 py-2 text-xs"
             maxLength={300}
           />
           <button
             type="button"
             onClick={() => void addLocalMemory()}
-            className="btn-glass shrink-0 rounded-full px-3 py-2 text-xs font-bold cursor-pointer"
+            className="btn-glass shrink-0 rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
           >
             จำไว้
           </button>
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-500">
-          หรือพิมพ์ในแชทว่า “จำไว้ว่า …” เพื่อให้ AI บันทึกความจำบนเซิร์ฟเวอร์
-          โน้ตสีชมพูเก็บในเครื่องนี้และส่งไปพร้อมทุกคำถาม ลบได้ตลอด
+        <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+          หรือพิมพ์ “จำไว้ว่า …” ในแชทได้เลย
         </p>
       </section>
     </div>
@@ -2291,10 +2290,10 @@ export function AiPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-3 pt-1 pb-3 sm:px-4">
-      <div className="grid items-start gap-3 lg:grid-cols-[300px_minmax(0,1fr)]">
-        {/* Sidebar desktop */}
-        <aside className="sticky top-[4.5rem] hidden max-h-[calc(100dvh-5.5rem)] overflow-y-auto pr-0.5 lg:block">
+    <div className="mx-auto w-full max-w-[1440px] px-3 pt-2 pb-3 sm:px-5">
+      <div className="grid items-start gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
+        {/* Sidebar desktop — hairline divider แทนกล่องซ้อน */}
+        <aside className="sticky top-[4.5rem] hidden max-h-[calc(100dvh-5.5rem)] overflow-y-auto border-r border-white/10 pr-5 lg:block">
           {renderSidebar()}
         </aside>
 
@@ -2327,47 +2326,40 @@ export function AiPage() {
           </div>
         )}
 
-        {/* Main chat panel */}
-        <section className="glass-panel flex h-[calc(100dvh-13.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-[28px] lg:h-[calc(100dvh-6.75rem)]">
+        {/* Main chat area — โล่งสบายตา ไม่เป็นกล่องดำซ้อนกล่อง */}
+        <section className="flex h-[calc(100dvh-11.5rem)] min-h-[420px] min-w-0 flex-col overflow-hidden lg:h-[calc(100dvh-5.5rem)]">
           {/* Header */}
-          <header className="border-b border-white/10 bg-white/[0.03] px-3 py-3 sm:px-4">
+          <header className="shrink-0 border-b border-white/10 pb-3 pt-1">
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="เปิดประวัติบทสนทนา"
-                className="rounded-full bg-white/[0.07] border border-white/12 p-2 text-zinc-100 cursor-pointer lg:hidden"
+                className="rounded-full bg-white/[0.06] border border-white/12 p-2 text-zinc-100 cursor-pointer lg:hidden"
               >
                 <History className="h-4 w-4" />
               </button>
               <img
                 src={BRAND_AVATAR_URL}
                 alt="meovv AI"
-                className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/25"
+                className="h-9 w-9 shrink-0 rounded-full object-cover border border-white/15"
               />
               <div className="min-w-0 flex-1">
                 <h1 className="flex flex-wrap items-center gap-x-2 text-base font-extrabold leading-tight text-white sm:text-lg">
                   meovv AI
-                  <span className="rounded-full bg-white/[0.08] border border-white/12 px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
-                    {models.length} โมเดลใช้ได้จริง · {personas.length} บุคลิก
-                  </span>
-                  {appVersion && (
-                    <span className="rounded-full bg-white/[0.07] border border-white/12 px-2 py-0.5 text-[10px] font-bold text-zinc-300" title="เลขรุ่นโค้ดบนเซิร์ฟเวอร์ เทียบกับหน้า /status ได้">
-                      รุ่น {appVersion}
-                    </span>
-                  )}
                 </h1>
-                <p className="truncate text-xs text-zinc-400">
+                <p className="text-xs text-zinc-300">
                   {catalogLive === false || meLive === false
-                    ? 'เชื่อมต่อเซิร์ฟเวอร์ AI ไม่ได้บางส่วน — ลองส่งคำถาม หรือกดโหลดใหม่'
-                    : `คุยไทย สร้างรูป ค้นเว็บ อ่านไฟล์ · ตอนนี้เป็น${isGuest ? 'แขก' : 'สมาชิก'}`}
+                    ? 'เชื่อมต่อเซิร์ฟเวอร์ AI ไม่ได้บางส่วน'
+                    : `${models.length} โมเดล · คุยไทย สร้างรูป ค้นเว็บ`}
                 </p>
               </div>
-              <div className="shrink-0 text-right">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">โควตาเหลือ</div>
+              {/* มือถือแสดงโควตาตรงนี้ที่เดียว (เดสก์ท็อปอยู่ที่แถบซ้ายแล้ว ไม่ซ้ำสองที่) */}
+              <div className="shrink-0 text-right lg:hidden">
+                <div className="text-xs text-zinc-400">เหลือ</div>
                 <div
                   key={quota?.remaining ?? 'na'}
-                  className="home-demo-pop text-xl font-extrabold tabular-nums leading-none text-white"
+                  className="home-demo-pop text-lg font-extrabold tabular-nums leading-none text-white"
                 >
                   {quota?.remaining !== null && quota?.remaining !== undefined
                     ? quota.remaining.toLocaleString('th-TH')
@@ -2381,7 +2373,7 @@ export function AiPage() {
                     void loadCatalog();
                     void refreshMe();
                   }}
-                  className="btn-glass inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                  className="btn-glass inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" /> โหลดใหม่
                 </button>
@@ -2537,26 +2529,25 @@ export function AiPage() {
               )}
             </div>
 
-            {/* Persona chips */}
-            <div className="mt-2.5 flex flex-wrap gap-1.5 pb-0.5" role="group" aria-label="เลือกบุคลิก AI">
-              {personas.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  title={p.description}
-                  aria-pressed={p.id === personaId}
-                  onClick={() => patchSettings({ personaId: p.id })}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                    p.id === personaId
-                      ? 'bg-white text-zinc-950 border border-white'
-                      : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
-                  }`}
+            {/* เปลี่ยนบุคลิก 8 ปุ่มสองแถวเป็นเมนูเลือกกะทัดรัด */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 text-xs text-zinc-300">
+                <span>บุคลิก</span>
+                <select
+                  value={personaId}
+                  onChange={e => patchSettings({ personaId: e.target.value })}
+                  aria-label="เลือกบุคลิก AI"
+                  className="glass-input rounded-full px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
                 >
-                  {p.name}
-                </button>
-              ))}
+                  {personas.map(p => (
+                    <option key={p.id} value={p.id} className="bg-zinc-900">
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {activePersona?.description && (
-                <span className="hidden shrink-0 items-center text-[11px] text-zinc-500 md:inline-flex">
+                <span className="hidden text-xs text-zinc-400 md:inline">
                   {activePersona.description}
                 </span>
               )}
@@ -2565,20 +2556,25 @@ export function AiPage() {
 
           {/* Messages */}
           <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} onScroll={handleChatScroll} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
+          <div
+            ref={scrollRef}
+            onScroll={handleChatScroll}
+            className={`min-h-0 flex-1 overflow-y-auto px-2 py-4 sm:px-5 sm:py-5 ${
+              messages.length === 0 ? 'flex flex-col' : ''
+            }`}
+          >
             {messages.length === 0 ? (
-              <div className="mx-auto max-w-2xl py-4 text-center sm:py-10">
+              <div className="mx-auto my-auto w-full max-w-2xl py-2 text-center sm:py-3">
                 <img
                   src={BRAND_AVATAR_URL}
                   alt=""
-                  className="mx-auto h-20 w-20 rounded-full object-cover ring-2 ring-white/25"
+                  className="mx-auto h-12 w-12 rounded-full object-cover border border-white/20 sm:h-14 sm:w-14"
                 />
-                <h2 className="mt-4 text-2xl font-extrabold text-white">สวัสดี ฉันคือ meovv AI</h2>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
-                  ถามได้ทุกเรื่องเป็นภาษาไทย แนบไฟล์ให้อ่าน ค้นเว็บ ค้นคว้าเชิงลึก
-                  เทียบสองโมเดลพร้อมกัน หรือสั่งสร้างรูปก็ได้
+                <h2 className="mt-3 pt-1 text-2xl font-extrabold leading-[1.45] text-white">อยากให้ช่วยอะไรดี</h2>
+                <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-zinc-300">
+                  ถามเป็นภาษาไทย แนบไฟล์ ค้นเว็บ หรือสั่งสร้างรูปได้เลย
                 </p>
-                <div className="mt-5 grid gap-2 text-left sm:grid-cols-2">
+                <div className="mt-4 grid gap-2.5 text-left sm:mt-5 sm:grid-cols-2">
                   {SUGGESTIONS.map(s => (
                     <button
                       key={s.label}
@@ -2588,7 +2584,7 @@ export function AiPage() {
                         setInput(s.prompt);
                         textareaRef.current?.focus();
                       }}
-                      className="glass-panel tactile-card rounded-3xl px-4 py-3 cursor-pointer"
+                      className="rounded-2xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] hover:border-white/20 px-3.5 py-2.5 cursor-pointer transition-colors"
                     >
                       <span className="flex items-center gap-1.5 text-sm font-bold text-white">
                         {s.mode === 'image' ? (
@@ -2820,7 +2816,7 @@ export function AiPage() {
           </div>
 
           {/* Composer */}
-          <div className="border-t border-white/10 bg-white/[0.03] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 lg:pb-3">
+          <div className="shrink-0 border-t border-white/10 bg-white/[0.03] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 lg:pb-3">
             <div className="mx-auto max-w-3xl">
               <div className="chip-row flex gap-1.5 overflow-x-auto pb-2 pr-7" role="group" aria-label="โหมดการทำงาน">
                 {modeButton('web', 'ค้นเว็บ', Globe, 'ค้นข้อมูลล่าสุดจากเว็บพร้อมแหล่งอ้างอิง')}

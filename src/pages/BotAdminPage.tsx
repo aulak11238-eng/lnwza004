@@ -3096,33 +3096,43 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const ownerCount = (n: number) => (ownerLoadedOnce ? String(n) : '…');
 
   return (
-    <div className="admin-page max-w-7xl mx-auto px-3 sm:px-4 pt-5 md:pt-8 pb-36 md:pb-20 space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
-      <section className="glass-panel rounded-[28px] p-4 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0">
-        <div className="space-y-2 max-w-2xl">
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white [text-wrap:balance] break-words">
-            จัดการบอทและร้านขายยศประจำเซิร์ฟ
+    <div className="admin-page max-w-7xl mx-auto px-3 sm:px-4 pt-4 md:pt-8 pb-[calc(9.5rem+env(safe-area-inset-bottom))] lg:pb-20 scroll-mb-36 space-y-4 sm:space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
+      <section className="border-b border-white/[0.08] pb-3.5 sm:pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4 min-w-0">
+        <div className="space-y-1.5 sm:space-y-2 max-w-2xl">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.18] [text-wrap:balance]">
+            จัดการบอทและร้านประจำเซิร์ฟ
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-{auth?.authenticated
-              ? 'เชิญบอทเข้าเซิร์ฟ ทดลองคำสั่ง ตั้งชื่อเล่นบอท สีบทบาท เบอร์รับเงิน และสร้างลิงก์หน้าร้านขายยศแยกเฉพาะเซิร์ฟของคุณ'
-              : 'เชิญบอทเข้าเซิร์ฟเวอร์ Discord ของคุณ ดูคำสั่งทั้งหมด และเข้าสู่ระบบเพื่อตั้งค่าบอทในเซิร์ฟที่คุณดูแล'}
+            {auth?.authenticated
+              ? 'เชิญบอทเข้าเซิร์ฟ ทดลองคำสั่ง ตั้งชื่อเล่นบอท สียศ เบอร์รับเงิน และเปิดหน้าร้านขายยศแยกเฉพาะเซิร์ฟของคุณ'
+              : 'เชิญบอทเข้าเซิร์ฟเวอร์ Discord ดูคำสั่งทั้งหมด และเข้าสู่ระบบเพื่อตั้งค่าบอทในเซิร์ฟที่คุณดูแล'}
           </p>
         </div>
 
-        <div className="tactile-group self-start lg:self-auto flex flex-wrap max-w-full">
+        <div className="flex flex-wrap items-center gap-1 sm:gap-2 border-b border-white/[0.08] lg:border-b-0 self-start lg:self-auto max-w-full" role="tablist" aria-label="หมวดจัดการบอท">
           <button
             type="button"
-            data-active={effectiveSubTab === 'guild'}
+            role="tab"
+            aria-selected={effectiveSubTab === 'guild'}
             onClick={() => setSubTab('guild')}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+              effectiveSubTab === 'guild'
+                ? 'border-[#e12d84] text-white'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+            }`}
           >
             ตั้งค่าเฉพาะเซิร์ฟ
           </button>
           <button
             type="button"
-            data-active={effectiveSubTab === 'invite'}
+            role="tab"
+            aria-selected={effectiveSubTab === 'invite'}
             onClick={() => setSubTab('invite')}
-            className="tactile-btn px-4 py-2 text-xs font-bold"
+            className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              effectiveSubTab === 'invite'
+                ? 'border-[#e12d84] text-white'
+                : 'border-transparent text-zinc-400 hover:text-zinc-200'
+            }`}
           >
             <Terminal className="w-3.5 h-3.5" />
             <span>เชิญบอทและคำสั่ง</span>
@@ -3130,9 +3140,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           {showOwnerTab && (
             <button
               type="button"
-              data-active={effectiveSubTab === 'owner'}
+              role="tab"
+              aria-selected={effectiveSubTab === 'owner'}
               onClick={() => setSubTab('owner')}
-              className="tactile-btn px-4 py-2 text-xs font-bold"
+              className={`px-3.5 py-2.5 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                effectiveSubTab === 'owner'
+                  ? 'border-[#e12d84] text-white'
+                  : 'border-transparent text-zinc-400 hover:text-zinc-200'
+              }`}
             >
               <Lock className="w-3 h-3" />
               <span>หลังบ้านร้าน</span>
@@ -3141,58 +3156,61 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         </div>
       </section>
 
-      <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-6 lg:items-start">
-        <aside className="glass-panel rounded-[26px] p-3 sm:p-4 mb-6 lg:mb-0 lg:sticky lg:top-24 space-y-3 min-w-0">
+      <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-7 lg:items-start">
+        <aside className="pb-3 mb-4 border-b border-white/[0.08] lg:border-b-0 lg:border-r lg:pr-5 lg:mb-0 lg:pb-0 lg:sticky lg:top-20 space-y-2.5 lg:space-y-3 min-w-0">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={navQuery}
               onChange={e => setNavQuery(e.target.value)}
-              placeholder="ค้นเมนูทุกแท็บ เช่น สินค้า สต็อก ออเดอร์"
+              placeholder="ค้นเมนู เช่น สินค้า สต็อก ออเดอร์"
               aria-label="ค้นหาเมนูและส่วนงานแอดมิน"
-              className="glass-input w-full rounded-full pl-8 pr-3.5 py-2 text-xs"
+              className="glass-input w-full rounded-xl pl-9 pr-3.5 py-2 text-xs"
             />
           </div>
-          <p className="text-[11px] text-zinc-400 px-1">
+          <p className={`${navSearching ? 'block' : 'hidden lg:block'} text-xs text-zinc-400 px-0.5 leading-relaxed`}>
             {navSearching
-              ? `ค้นจากทุกแท็บที่คุณมีสิทธิ์ (ตั้งค่าเซิร์ฟ หลังบ้านร้าน เชิญบอท) เจอ ${filteredNavItems.length} เมนู กดแล้วจะสลับแท็บให้เอง`
-              : 'ช่องค้นนี้ค้นเมนูจากทุกแท็บที่คุณมีสิทธิ์ ไม่ใช่แค่แท็บที่เปิดอยู่'}
+              ? `เจอ ${filteredNavItems.length} เมนูจากทุกแท็บ กดแล้วจะสลับแท็บให้เอง`
+              : 'ค้นเมนูข้ามแท็บตามสิทธิ์ที่มีได้ทันที'}
           </p>
           <nav
             aria-label="เมนูส่วนงานแอดมิน"
-            className="chip-row flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1.5 lg:pb-0 -mx-1 px-1 pr-7 lg:mx-0 lg:px-0 lg:[mask-image:none]"
+            className="chip-row flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-1.5 lg:pb-0 -mx-1 px-1 pr-7 lg:mx-0 lg:px-0 lg:[mask-image:none]"
           >
-            {filteredNavItems.map(item => (
-              <button
-                key={`${item.tab}-${item.id}-${item.label}`}
-                type="button"
-                onClick={() => goToAdminSection(item)}
-                className={`shrink-0 lg:shrink whitespace-nowrap lg:whitespace-normal text-left px-3.5 py-2 rounded-full lg:rounded-2xl text-xs font-semibold cursor-pointer transition-colors ${
-                  activeSection === item.id && item.tab === effectiveSubTab
-                    ? 'bg-white text-zinc-950'
-                    : 'bg-white/[0.04] text-zinc-200 border border-white/[0.08] hover:bg-white/[0.1]'
-                }`}
-              >
-                {item.id === 'admin-owner-analytics' && !adminUnlocked ? 'หลังบ้านร้าน' : item.label}
-                {navSearching && item.tab !== effectiveSubTab && (
-                  <span className="ml-1.5 text-[10px] opacity-70">
-                    ({item.tab === 'owner' ? 'หลังบ้านร้าน' : item.tab === 'guild' ? 'ตั้งค่าเซิร์ฟ' : 'เชิญบอท'})
-                  </span>
-                )}
-              </button>
-            ))}
+            {filteredNavItems.map(item => {
+              const isActive = activeSection === item.id && item.tab === effectiveSubTab;
+              return (
+                <button
+                  key={`${item.tab}-${item.id}-${item.label}`}
+                  type="button"
+                  onClick={() => goToAdminSection(item)}
+                  className={`shrink-0 lg:shrink whitespace-nowrap lg:whitespace-normal text-left px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                    isActive
+                      ? 'bg-white/[0.1] text-white border-l-2 border-[#e12d84]'
+                      : 'text-zinc-300 border-l-2 border-transparent hover:bg-white/[0.05] hover:text-white'
+                  }`}
+                >
+                  {item.id === 'admin-owner-analytics' && !adminUnlocked ? 'หลังบ้านร้าน' : item.label}
+                  {navSearching && item.tab !== effectiveSubTab && (
+                    <span className="ml-1.5 text-xs text-zinc-400">
+                      ({item.tab === 'owner' ? 'หลังบ้านร้าน' : item.tab === 'guild' ? 'ตั้งค่าเซิร์ฟ' : 'เชิญบอท'})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
             {filteredNavItems.length === 0 && (
-              <p className="text-[11px] text-zinc-400 px-2 py-1.5 whitespace-nowrap">
-                ค้นทุกแท็บที่คุณมีสิทธิ์แล้ว ไม่พบเมนูที่ตรงกับ "{navQuery}" ลองคำอื่น เช่น สินค้า สต็อก ออเดอร์ คูปอง
+              <p className="text-xs text-zinc-400 px-2 py-1.5 whitespace-nowrap">
+                ไม่พบเมนูที่ตรงกับ "{navQuery}" ลองคำอื่น เช่น สินค้า สต็อก ออเดอร์
               </p>
             )}
           </nav>
         </aside>
         <div className="min-w-0 space-y-6">
       {!authChecked && subTab !== 'invite' ? (
-        <div className="glass-panel rounded-[26px] p-10 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
-          <div className="mx-auto h-8 w-48 rounded-xl bg-white/10 animate-pulse" />
+        <div className="py-12 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
+          <div className="mx-auto h-7 w-44 rounded-lg bg-white/10 animate-pulse" />
           <p className="mt-3 text-xs text-zinc-400">กำลังตรวจสอบบัญชี Discord ของคุณ...</p>
         </div>
       ) : effectiveSubTab === 'invite' ? (
@@ -3201,7 +3219,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         </div>
       ) : effectiveSubTab === 'guild' ? (
         !auth?.authenticated ? (
-          <div className="glass-panel rounded-[26px] p-4 sm:p-6 sm:p-10 text-center space-y-4">
+          <div className="surface-flat rounded-2xl p-5 sm:p-10 mb-8 lg:mb-0 scroll-mt-24 text-center space-y-3.5 sm:space-y-4">
             <h2 className="text-lg font-extrabold text-white">เข้าสู่ระบบ Discord เพื่อตั้งค่าบอทในเซิร์ฟของคุณ</h2>
             <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
               บัญชีที่ดูแลเซิร์ฟเวอร์ Discord ไหนอยู่ จะตั้งค่าบอทและเปิดหน้าร้านขายยศของเซิร์ฟนั้นได้ทันทีหลังเข้าสู่ระบบ
@@ -4577,7 +4595,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           </div>
         )
       ) : !adminUnlocked ? (
-        <div className="glass-panel rounded-[26px] p-4 sm:p-8 max-w-md mx-auto space-y-4">
+        <div className="surface-flat rounded-2xl p-6 sm:p-8 max-w-md mx-auto space-y-4">
           <div className="flex items-center gap-2 text-white font-extrabold text-base">
             <Lock className="w-4 h-4 text-amber-300" />
             <span>ปลดล็อกสิทธิ์เจ้าของร้าน</span>
@@ -4590,7 +4608,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               type="button"
               disabled={unlocking}
               onClick={() => handleAdminUnlock(true)}
-              className="w-full py-2.5 px-4 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer shadow-[0_0_24px_rgba(88,101,242,0.3)] disabled:opacity-50"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
             >
               {unlocking ? 'กำลังปลดล็อก...' : 'ปลดล็อกด้วย Discord ที่ล็อกอินอยู่'}
             </button>
@@ -4606,20 +4624,20 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               onKeyDown={e => {
                 if (e.key === 'Enter') void handleAdminUnlock(false);
               }}
-              className="glass-input flex-1 rounded-full px-4 py-2 text-xs"
+              className="glass-input flex-1 rounded-xl px-3.5 py-2 text-xs"
             />
             <button
               type="button"
               disabled={unlocking || !passcode.trim()}
               onClick={() => handleAdminUnlock(false)}
-              className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer whitespace-nowrap disabled:opacity-50"
+              className="btn-glow-white px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               {unlocking ? 'กำลังตรวจ...' : 'ปลดล็อก'}
             </button>
           </div>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-8">
           {ownerLoading && !ownerLoadedOnce && (
             <SectionSkeleton
               label="กำลังโหลดข้อมูลหลังบ้าน (ออเดอร์ คูปอง สินค้า สถานะบอท) ตัวเลขจะขึ้นเมื่อข้อมูลมาถึง"
@@ -4627,17 +4645,50 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             />
           )}
           {/* แถบสถานะสิทธิ์ของผู้ใช้หลังบ้าน */}
-          <div className="glass-panel rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-300" />
-              <span className="font-bold text-white">
-                {ownerAuthInfo.isOwner
-                  ? 'สิทธิ์: เจ้าของร้าน (สิทธิ์เต็ม)'
-                  : `สิทธิ์ทีมงาน: ${thaiStaffRole(ownerAuthInfo.role)}`}
-              </span>
+          <div className="border-b border-white/[0.08] pb-4 flex flex-col gap-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-4 h-4 text-emerald-300" />
+                <span className="font-bold text-white">
+                  {ownerAuthInfo.isOwner
+                    ? 'สิทธิ์: เจ้าของร้าน (สิทธิ์เต็ม)'
+                    : `สิทธิ์ทีมงาน: ${thaiStaffRole(ownerAuthInfo.role)}`}
+                </span>
+              </div>
+              {ownerAuthInfo.isOwner && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-rose-200/80 font-medium mr-1">การกระทำที่มีผลกระทบ:</span>
+                  <label
+                    title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
+                    className="btn-danger-quiet px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>กู้คืนจากไฟล์สำรอง</span>
+                    <input
+                      type="file"
+                      accept="application/json,.json"
+                      className="hidden"
+                      onChange={e => {
+                        void handleUploadBackupPreview(e.target.files?.[0] || null);
+                        e.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={cleaningUploads}
+                    onClick={handleCleanupUploads}
+                    title="ย้ายไฟล์รูปอัปโหลดเก่ากว่า 30 วันไปถังพัก ต้องพิมพ์คำยืนยัน"
+                    className="btn-danger-quiet px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{cleaningUploads ? 'กำลังล้างรูปเก่า...' : 'ล้างรูปเก่า 30 วัน'}</span>
+                  </button>
+                </div>
+              )}
             </div>
             {ownerAuthInfo.isOwner && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <input
                   type="password"
                   value={backupPassword}
@@ -4645,7 +4696,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   placeholder="รหัสผ่านไฟล์สำรอง 12 ตัวขึ้นไป"
                   aria-label="รหัสผ่านไฟล์สำรอง"
                   autoComplete="new-password"
-                  className="glass-input rounded-full px-3 py-1.5 text-xs w-52"
+                  className="glass-input rounded-lg px-3 py-1.5 text-xs w-52"
                 />
                 <input
                   type="password"
@@ -4654,42 +4705,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   placeholder="พิมพ์รหัสผ่านอีกครั้ง"
                   aria-label="ยืนยันรหัสผ่านไฟล์สำรอง"
                   autoComplete="new-password"
-                  className="glass-input rounded-full px-3 py-1.5 text-xs w-44"
+                  className="glass-input rounded-lg px-3 py-1.5 text-xs w-44"
                 />
                 <button
                   type="button"
                   onClick={handleDownloadBackup}
-                  className="btn-glass px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="btn-glass px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>สำรองข้อมูลเข้ารหัส</span>
-                </button>
-                <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
-                <label
-                  title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer bg-rose-500/10 border border-rose-400/30 text-rose-100 hover:bg-rose-500/20"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>กู้คืนจากไฟล์สำรอง</span>
-                  <input
-                    type="file"
-                    accept="application/json,.json"
-                    className="hidden"
-                    onChange={e => {
-                      void handleUploadBackupPreview(e.target.files?.[0] || null);
-                      e.currentTarget.value = '';
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={cleaningUploads}
-                  onClick={handleCleanupUploads}
-                  title="ย้ายไฟล์รูปอัปโหลดเก่ากว่า 30 วันไปถังพัก ต้องพิมพ์คำยืนยัน"
-                  className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer bg-rose-500/10 border border-rose-400/30 text-rose-100 hover:bg-rose-500/20 disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{cleaningUploads ? 'กำลังล้างรูปเก่า...' : 'ล้างรูปเก่า 30 วัน'}</span>
                 </button>
               </div>
             )}
@@ -4697,54 +4721,54 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
           {/* Owner Analytics KPIs & 7-Day Chart */}
           {ownerAuthInfo.isOwner && analytics && (
-            <div id="admin-owner-analytics" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-5 scroll-mt-32">
+            <div id="admin-owner-analytics" className="space-y-5 border-b border-white/[0.08] pb-6 scroll-mt-32">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-rose-400" />
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[#e12d84]" />
                   <span>สรุปยอดขายและภาพรวมร้าน</span>
                 </h2>
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-                <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-400/25">
-                  <div className="text-[11px] text-rose-200">ยอดขายรวมวันนี้</div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-white mt-1">
+              <div className="grid grid-cols-2 lg:grid-cols-5 border-y border-white/[0.08] divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]">
+                <div className="py-4 pr-4 lg:pr-5">
+                  <div className="text-xs text-rose-200 font-medium">ยอดขายรวมวันนี้</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white mt-1">
                     ฿{Number(todaySales?.revenue || 0).toLocaleString('th-TH')}
                   </div>
-                  <div className="text-[11px] text-zinc-400 mt-0.5">
-                    {todaySales ? `${todaySales.orders} ออเดอร์ที่ชำระแล้ววันนี้` : 'ยังไม่มียอดขายที่ชำระแล้ววันนี้'}
+                  <div className="text-xs text-zinc-400 mt-1">
+                    {todaySales ? `${todaySales.orders} ออเดอร์วันนี้` : 'ยังไม่มียอดวันนี้'}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <div className="text-[11px] text-zinc-400">ยอดขายรวมทั้งหมด</div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-white mt-1">
+                <div className="py-4 pl-4 lg:px-5">
+                  <div className="text-xs text-zinc-300">ยอดขายรวมทั้งหมด</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white mt-1">
                     ฿{Number(analytics.webRevenue || 0).toLocaleString('th-TH')}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <div className="text-[11px] text-zinc-400">ออเดอร์ที่ชำระแล้ว</div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-emerald-300 mt-1">
+                <div className="py-4 pr-4 lg:px-5">
+                  <div className="text-xs text-zinc-300">ออเดอร์ที่ชำระแล้ว</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-emerald-300 mt-1">
                     {analytics.paidCount}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <div className="text-[11px] text-zinc-400">สลิปรอตรวจสอบ</div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-amber-300 mt-1">
+                <div className="py-4 pl-4 lg:px-5">
+                  <div className="text-xs text-zinc-300">สลิปรอตรวจสอบ</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-amber-300 mt-1">
                     {analytics.pendingReviewCount}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <div className="text-[11px] text-zinc-400">ตั๋วช่วยเหลือเปิดอยู่</div>
-                  <div className="text-2xl font-extrabold font-mono tabular-nums text-white mt-1">
+                <div className="py-4 lg:pl-5 col-span-2 lg:col-span-1">
+                  <div className="text-xs text-zinc-300">ตั๋วช่วยเหลือเปิดอยู่</div>
+                  <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-white mt-1">
                     {analytics.openTicketsCount}
                   </div>
                 </div>
               </div>
 
               {analytics.dailySeries && analytics.dailySeries.length > 0 ? (
-                <div className="space-y-2 pt-2 border-t border-white/[0.08]">
-                  <div className="text-xs text-zinc-400">
-                    กราฟยอดขายย้อนหลัง 7 วัน (แท่งสีชมพูเข้มคือวันนี้ ฿
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs text-zinc-300">
+                    ยอดขายย้อนหลัง 7 วัน (แท่งสีชมพูเข้มคือวันนี้ ฿
                     {Number(todaySales?.revenue || 0).toLocaleString('th-TH')})
                   </div>
                   <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
@@ -4754,8 +4778,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       return (
                         <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1.5 min-w-0">
                           <span
-                            className={`text-[10px] font-mono tabular-nums truncate max-w-full ${
-                              isToday ? 'text-rose-200 font-bold' : 'text-zinc-500'
+                            className={`text-xs font-mono tabular-nums truncate max-w-full ${
+                              isToday ? 'text-rose-200 font-bold' : 'text-zinc-400'
                             }`}
                           >
                             ฿{Number(day.revenue || 0).toLocaleString('th-TH')}
@@ -6375,14 +6399,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
               </div>
               <div className="overflow-x-auto -mx-1 px-1">
-                <table className="data-table w-full min-w-[620px] text-left text-[13px]">
-                  <thead className="text-zinc-400 border-b border-white/[0.08]">
+                <table className="data-table w-full min-w-[660px] text-left text-[13px]">
+                  <thead className="text-zinc-300 border-b border-white/[0.1] text-xs">
                     <tr>
-                      <th className="py-2.5 pr-3">เลขออเดอร์</th>
-                      <th className="py-2.5 pr-3">รายการและสลิป</th>
-                      <th className="py-2.5 pr-3 text-right">ราคา</th>
-                      <th className="py-2.5 pr-3">สถานะ</th>
-                      <th className="py-2.5 pl-3 text-right sticky right-0 z-10 bg-zinc-950/95 shadow-[-12px_0_16px_-12px_rgba(0,0,0,0.9)]">จัดการ</th>
+                      <th className="py-3 pr-3 font-semibold">เลขออเดอร์</th>
+                      <th className="py-3 pr-3 font-semibold">รายการและสลิป</th>
+                      <th className="py-3 pr-3 text-right font-semibold">ราคา</th>
+                      <th className="py-3 pr-3 font-semibold">สถานะ</th>
+                      <th className="py-3 pl-3 text-right font-semibold sticky right-0 z-10 bg-[#09090d]/95">จัดการ</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
@@ -6418,53 +6442,53 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         !o.refundedAt &&
                         Boolean(o.discordUserId);
                       return (
-                        <tr key={o.ref}>
-                          <td className="py-2.5 pr-3 font-mono text-white align-top">
+                        <tr key={o.ref} className="hover:bg-white/[0.02] transition-colors">
+                          <td className="py-3 pr-3 font-mono text-white align-top">
                             <div>{o.ref}</div>
                             {o.paymentPlan === 'deposit_50' && (
-                              <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px]">
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-xs">
                                 มัดจำ 50% (฿{o.paidAmount}/{o.fullPrice})
                               </span>
                             )}
                           </td>
-                          <td className="py-2.5 pr-3 text-zinc-200 max-w-[260px] align-top">
-                            <div className="truncate">{o.title}</div>
+                          <td className="py-3 pr-3 text-zinc-200 max-w-[260px] align-top">
+                            <div className="font-medium leading-snug">{o.title}</div>
                             {o.giftDiscordId && (
-                              <div className="text-[10px] text-rose-300 truncate">
+                              <div className="text-xs text-rose-300 mt-0.5">
                                 ของขวัญถึงลูกค้า {shortIdLabel(o.giftDiscordId)}
                               </div>
                             )}
                             {(o.slipBank || o.slipRef || o.slipImageUrl) && (
-                              <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-zinc-400">
+                              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-zinc-300">
                                 {o.slipImageUrl && (
                                   <button
                                     type="button"
                                     onClick={() => setSlipPreviewUrl(o.slipImageUrl || '')}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-zinc-100 hover:bg-white/20 cursor-pointer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border border-white/15 bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12] cursor-pointer"
                                   >
                                     <Eye className="w-3 h-3" />
                                     <span>ดูสลิป</span>
                                   </button>
                                 )}
                                 {o.slipBank && <span>{o.slipBank}</span>}
-                                {o.slipRef && <span className="font-mono">{o.slipRef}</span>}
+                                {o.slipRef && <span className="font-mono text-zinc-400">{o.slipRef}</span>}
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-white align-top">
+                          <td className="py-3 pr-3 text-right font-mono tabular-nums font-bold text-white align-top">
                             ฿{o.price}
                           </td>
-                          <td className="py-2.5 pr-3 align-top">
-                            <div className={st.cls}>{st.label}</div>
+                          <td className="py-3 pr-3 align-top">
+                            <div className={`text-xs font-semibold ${st.cls}`}>{st.label}</div>
                             {o.refundedAt && (
-                              <div className="text-[10px] text-rose-300 mt-0.5">คืนเงินเข้ากระเป๋าเงินแล้ว</div>
+                              <div className="text-xs text-rose-300 mt-0.5">คืนเงินเข้ากระเป๋าเงินแล้ว</div>
                             )}
                             {o.category === 'service' && (
                               <select
                                 value={o.serviceStatus || 'queued'}
                                 onChange={e => handleServiceStatus(o.ref, e.target.value)}
                                 aria-label={`คิวงานบริการ ${o.ref}`}
-                                className="mt-1 glass-input rounded-full px-2.5 py-0.5 text-[10px]"
+                                className="mt-1.5 glass-input rounded-lg px-2.5 py-1 text-xs"
                               >
                                 <option value="queued">รอรับคิวงาน</option>
                                 <option value="in_progress">กำลังดำเนินการ</option>
@@ -6472,88 +6496,90 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               </select>
                             )}
                           </td>
-                          <td className="py-2.5 pl-3 text-right align-top sticky right-0 z-10 bg-zinc-950/95 shadow-[-12px_0_16px_-12px_rgba(0,0,0,0.9)]">
-                            <span className="inline-flex flex-col items-end gap-1 mr-1.5">
+                          <td className="py-3 pl-3 text-right align-top sticky right-0 z-10 bg-[#09090d]/95">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <span className="inline-flex flex-col items-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(deliverBlockReason)}
+                                  title={deliverBlockReason || undefined}
+                                  onClick={() => handleOrderStatus(o, 'delivered')}
+                                  className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                                    deliverBlockReason
+                                      ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
+                                      : o.status === 'pending_review'
+                                        ? 'bg-amber-400 text-zinc-950 font-bold cursor-pointer'
+                                        : 'bg-emerald-500/20 text-emerald-200 cursor-pointer'
+                                  }`}
+                                >
+                                  {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งมอบ'}
+                                </button>
+                                {deliverBlockReason && (
+                                  <span className="text-xs text-amber-300/90 whitespace-normal text-right">
+                                    {deliverBlockReason}
+                                  </span>
+                                )}
+                              </span>
+                              {o.isTest && o.status === 'pending_payment' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleSimulatedSlip(o, 'submit')}
+                                  className="px-3 py-1 rounded-lg bg-violet-500/20 text-violet-100 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                                >
+                                  ส่งสลิปจำลอง
+                                </button>
+                              )}
+                              {o.isTest && o.status === 'pending_review' && String(o.slipRef || '').startsWith('TEST-SLIP-') && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSimulatedSlip(o, 'approve')}
+                                    className="px-3 py-1 rounded-lg bg-violet-400 text-zinc-950 text-xs font-bold whitespace-nowrap cursor-pointer"
+                                  >
+                                    อนุมัติสลิปจำลอง
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleSimulatedSlip(o, 'reject')}
+                                    className="px-3 py-1 rounded-lg bg-white/[0.08] text-zinc-200 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                                  >
+                                    ปฏิเสธสลิปจำลอง
+                                  </button>
+                                </>
+                              )}
+                              {canRefund && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRefundTargetOrder(o);
+                                    setRefundReason('คืนเงินตามคำขอ');
+                                  }}
+                                  className="px-3 py-1 rounded-lg bg-sky-500/20 text-sky-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>คืนเงินเข้ากระเป๋า</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                disabled={Boolean(deliverBlockReason)}
-                                title={deliverBlockReason || undefined}
-                                onClick={() => handleOrderStatus(o, 'delivered')}
-                                className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
-                                  deliverBlockReason
-                                    ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
-                                    : o.status === 'pending_review'
-                                      ? 'bg-amber-400 text-zinc-950 font-bold cursor-pointer'
-                                      : 'bg-emerald-500/20 text-emerald-200 cursor-pointer'
+                                disabled={o.status === 'cancelled' || o.status === 'delivered'}
+                                title={
+                                  o.status === 'cancelled'
+                                    ? 'ยกเลิกไปแล้ว'
+                                    : o.status === 'delivered'
+                                      ? 'ส่งมอบแล้ว ยกเลิกไม่ได้'
+                                      : undefined
+                                }
+                                onClick={() => handleOrderStatus(o, 'cancelled')}
+                                className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap ml-1 ${
+                                  o.status === 'cancelled' || o.status === 'delivered'
+                                    ? 'bg-white/[0.05] text-zinc-500 cursor-not-allowed'
+                                    : 'btn-danger-quiet cursor-pointer'
                                 }`}
                               >
-                                {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งมอบ'}
+                                ยกเลิก
                               </button>
-                              {deliverBlockReason && (
-                                <span className="text-[10px] text-amber-300 whitespace-normal text-right">
-                                  {deliverBlockReason}
-                                </span>
-                              )}
-                            </span>
-                            {o.isTest && o.status === 'pending_payment' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleSimulatedSlip(o, 'submit')}
-                                className="px-3 py-1 rounded-full bg-violet-500/20 text-violet-100 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                              >
-                                ส่งสลิปจำลอง
-                              </button>
-                            )}
-                            {o.isTest && o.status === 'pending_review' && String(o.slipRef || '').startsWith('TEST-SLIP-') && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleSimulatedSlip(o, 'approve')}
-                                  className="px-3 py-1 rounded-full bg-violet-400 text-zinc-950 text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                                >
-                                  อนุมัติสลิปจำลอง
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleSimulatedSlip(o, 'reject')}
-                                  className="px-3 py-1 rounded-full bg-white/[0.08] text-zinc-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                                >
-                                  ปฏิเสธสลิปจำลอง
-                                </button>
-                              </>
-                            )}
-                            {canRefund && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRefundTargetOrder(o);
-                                  setRefundReason('คืนเงินตามคำขอ');
-                                }}
-                                className="px-3 py-1 rounded-full bg-sky-500/20 text-sky-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>คืนเงินเข้ากระเป๋า</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={o.status === 'cancelled' || o.status === 'delivered'}
-                              title={
-                                o.status === 'cancelled'
-                                  ? 'ยกเลิกไปแล้ว'
-                                  : o.status === 'delivered'
-                                    ? 'ส่งมอบแล้ว ยกเลิกไม่ได้'
-                                    : undefined
-                              }
-                              onClick={() => handleOrderStatus(o, 'cancelled')}
-                              className={`px-3 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
-                                o.status === 'cancelled' || o.status === 'delivered'
-                                  ? 'bg-white/[0.06] text-zinc-500 cursor-not-allowed'
-                                  : 'bg-rose-500/20 text-rose-200 cursor-pointer'
-                              }`}
-                            >
-                              ยกเลิก
-                            </button>
+                            </div>
                           </td>
                         </tr>
                       );
