@@ -1,31 +1,57 @@
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocFromServer,
-  getDocs,
-  getFirestore,
-  limit,
-  orderBy,
-  query,
-  serverTimestamp,
-  setDoc
-} from 'firebase/firestore';
+// Firebase โหลดแยกเป็นชิ้นตอนใช้จริงเท่านั้น
+// เปิดหน้าร้าน/จัดเซิร์ฟ/แต่งการ์ดเฉย ๆ ไม่ต้องแบกโค้ด auth+firestore ทั้งก้อน
+// กดเชื่อมคลาวด์หรือบันทึกขึ้นคลาวด์เมื่อไหร่ ชิ้นที่ต้องใช้ถึงจะโหลดเข้ามา
+import type { User } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { bindCloudSessionToDiscord } from '../utils/cloudBinding';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-const googleProvider = new GoogleAuthProvider();
+export {
+  bindCloudSessionToDiscord,
+  getCloudBoundDiscordId,
+  isCloudSessionMatchingDiscord
+} from '../utils/cloudBinding';
+
+type FirebaseAppModule = typeof import('firebase/app');
+type FirebaseAuthModule = typeof import('firebase/auth');
+type FirestoreModule = typeof import('firebase/firestore');
+
+let appPromise: Promise<ReturnType<FirebaseAppModule['initializeApp']>> | null = null;
+let authPromise: Promise<{
+  authModule: FirebaseAuthModule;
+  auth: ReturnType<FirebaseAuthModule['getAuth']>;
+}> | null = null;
+let firestorePromise: Promise<{
+  firestore: FirestoreModule;
+  db: ReturnType<FirestoreModule['getFirestore']>;
+}> | null = null;
+
+// ผู้ใช้คลาวด์ล่าสุดที่รู้ ไว้แนบข้อมูลตอนรายงานข้อผิดพลาด
+let lastKnownUser: User | null = null;
+
+function loadApp() {
+  appPromise ??= import('firebase/app').then(({ initializeApp }) =>
+    initializeApp(firebaseConfig)
+  );
+  return appPromise;
+}
+
+function loadAuth() {
+  authPromise ??= Promise.all([loadApp(), import('firebase/auth')]).then(([app, authModule]) => ({
+    authModule,
+    auth: authModule.getAuth(app)
+  }));
+  return authPromise;
+}
+
+function loadFirestore() {
+  firestorePromise ??= Promise.all([loadApp(), import('firebase/firestore')]).then(
+    ([app, firestore]) => ({
+      firestore,
+      db: firestore.getFirestore(app, firebaseConfig.firestoreDatabaseId)
+    })
+  );
+  return firestorePromise;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -58,16 +84,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const user = lastKnownUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: user?.uid,
+      email: user?.email,
+      emailVerified: user?.emailVerified,
+      isAnonymous: user?.isAnonymous,
+      tenantId: user?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map(provider => ({
+        user?.providerData?.map(provider => ({
           providerId: provider.providerId,
           email: provider.email
         })) || []
@@ -78,17 +105,6 @@ export function handleFirestoreError(
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
-
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
-  }
-}
-void testConnection();
 
 function safeId(raw: string, fallback = 'item'): string {
   const clean = String(raw || '')
@@ -112,23 +128,49 @@ function safeOrderRef(raw: string): string {
     .slice(0, 32);
 }
 
-export {
-  bindCloudSessionToDiscord,
-  getCloudBoundDiscordId,
-  isCloudSessionMatchingDiscord
-} from '../utils/cloudBinding';
-import { bindCloudSessionToDiscord } from '../utils/cloudBinding';
-
 export function subscribeCloudAuth(
   cb: (state: { ready: boolean; user: User | null }) => void
 ): () => void {
-  return onAuthStateChanged(auth, user => {
-    cb({ ready: true, user });
+  let cancelled = false;
+  let unsub: (() => void) | null = null;
+  void loadAuth()
+    .then(({ authModule, auth }) => {
+      if (cancelled) return;
+      unsub = authModule.onAuthStateChanged(auth, user => {
+        lastKnownUser = user;
+        cb({ ready: true, user });
+      });
+    })
+    .catch(() => {
+      if (!cancelled) cb({ ready: true, user: null });
+    });
+  return () => {
+    cancelled = true;
+    unsub?.();
+  };
+}
+
+// ผู้ใช้คลาวด์ปัจจุบัน รอให้ Firebase กู้เซสชันเดิมเสร็จก่อนตอบ
+// อ่าน currentUser ทันทีตอนเพิ่งโหลดจะได้ค่าว่างทั้งที่เชื่อมไว้แล้ว
+export async function getCurrentCloudUser(): Promise<User | null> {
+  const { authModule, auth } = await loadAuth();
+  if (auth.currentUser) {
+    lastKnownUser = auth.currentUser;
+    return auth.currentUser;
+  }
+  return new Promise(resolve => {
+    const unsub = authModule.onAuthStateChanged(auth, user => {
+      unsub();
+      lastKnownUser = user;
+      resolve(user);
+    });
   });
 }
 
 export async function signInWithGoogleCloud(discordId?: string): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
+  const { authModule, auth } = await loadAuth();
+  const cred = await authModule.signInWithPopup(auth, new authModule.GoogleAuthProvider());
+  lastKnownUser = cred.user;
   if (cred.user?.uid && cred.user.emailVerified) {
     if (discordId) bindCloudSessionToDiscord(discordId);
     await syncUserProfile(cred.user, discordId);
@@ -138,7 +180,9 @@ export async function signInWithGoogleCloud(discordId?: string): Promise<User> {
 
 export async function signOutGoogleCloud(): Promise<void> {
   bindCloudSessionToDiscord('');
-  await signOut(auth);
+  lastKnownUser = null;
+  const { authModule, auth } = await loadAuth();
+  await authModule.signOut(auth);
 }
 
 export async function syncUserProfile(user: User, discordId?: string): Promise<void> {
@@ -150,15 +194,16 @@ export async function syncUserProfile(user: User, discordId?: string): Promise<v
   if (email.length < 3) return;
   const cleanDiscordId = String(discordId || '').replace(/[^0-9]/g, '').slice(0, 24);
   try {
-    await setDoc(
-      doc(db, 'users', uid),
+    const { firestore, db } = await loadFirestore();
+    await firestore.setDoc(
+      firestore.doc(db, 'users', uid),
       {
         ownerId: uid,
         displayName: displayName || 'Member',
         email,
         ...(cleanDiscordId ? { discordId: cleanDiscordId } : {}),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        createdAt: firestore.serverTimestamp(),
+        updatedAt: firestore.serverTimestamp()
       },
       { merge: true }
     );
@@ -199,7 +244,8 @@ export async function syncSavedOrderToCloud(
   const cleanDiscord = String(receipt.discordUserId || '').replace(/[^0-9]/g, '').slice(0, 24);
 
   try {
-    await setDoc(doc(db, 'users', uid, 'savedOrders', orderRef), {
+    const { firestore, db } = await loadFirestore();
+    await firestore.setDoc(firestore.doc(db, 'users', uid, 'savedOrders', orderRef), {
       ownerId: uid,
       orderRef,
       title: String(receipt.title || 'รายการสั่งซื้อ').trim().slice(0, 120) || 'รายการสั่งซื้อ',
@@ -208,8 +254,8 @@ export async function syncSavedOrderToCloud(
       status: allowedStatus,
       receiptSecret: cleanSecret,
       ...(cleanDiscord ? { discordUserId: cleanDiscord } : {}),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      createdAt: firestore.serverTimestamp(),
+      updatedAt: firestore.serverTimestamp()
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -218,11 +264,18 @@ export async function syncSavedOrderToCloud(
 
 export async function fetchCloudSavedOrders(uidInput: string): Promise<CloudSavedOrderReceipt[]> {
   const uid = safeId(uidInput);
-  if (!uid || !auth.currentUser?.uid) return [];
+  if (!uid) return [];
+  const { auth } = await loadAuth();
+  if (!auth.currentUser?.uid) return [];
   const path = `users/${uid}/savedOrders`;
   try {
-    const q = query(collection(db, 'users', uid, 'savedOrders'), orderBy('updatedAt', 'desc'), limit(40));
-    const snap = await getDocs(q);
+    const { firestore, db } = await loadFirestore();
+    const q = firestore.query(
+      firestore.collection(db, 'users', uid, 'savedOrders'),
+      firestore.orderBy('updatedAt', 'desc'),
+      firestore.limit(40)
+    );
+    const snap = await firestore.getDocs(q);
     return snap.docs.map(d => {
       const data = d.data();
       return {
@@ -269,7 +322,8 @@ export async function syncBlueprintToCloud(uidInput: string, bp: CloudBlueprint)
     perm: ['admin', 'staff', 'vip', 'member'].includes(r.perm) ? r.perm : 'member'
   }));
   try {
-    await setDoc(doc(db, 'users', uid, 'blueprints', bpId), {
+    const { firestore, db } = await loadFirestore();
+    await firestore.setDoc(firestore.doc(db, 'users', uid, 'blueprints', bpId), {
       ownerId: uid,
       name: String(bp.name || 'โครงสร้างเซิร์ฟ').trim().slice(0, 80) || 'โครงสร้างเซิร์ฟ',
       themeColor: safeHexColor(bp.themeColor, '#e12d84'),
@@ -277,8 +331,8 @@ export async function syncBlueprintToCloud(uidInput: string, bp: CloudBlueprint)
       rolesCount: cleanRoles.length,
       cats: cleanCats,
       roles: cleanRoles,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      createdAt: firestore.serverTimestamp(),
+      updatedAt: firestore.serverTimestamp()
     });
     return bpId;
   } catch (error) {
@@ -288,11 +342,18 @@ export async function syncBlueprintToCloud(uidInput: string, bp: CloudBlueprint)
 
 export async function fetchCloudBlueprints(uidInput: string): Promise<CloudBlueprint[]> {
   const uid = safeId(uidInput);
-  if (!uid || !auth.currentUser?.uid) return [];
+  if (!uid) return [];
+  const { auth } = await loadAuth();
+  if (!auth.currentUser?.uid) return [];
   const path = `users/${uid}/blueprints`;
   try {
-    const q = query(collection(db, 'users', uid, 'blueprints'), orderBy('updatedAt', 'desc'), limit(20));
-    const snap = await getDocs(q);
+    const { firestore, db } = await loadFirestore();
+    const q = firestore.query(
+      firestore.collection(db, 'users', uid, 'blueprints'),
+      firestore.orderBy('updatedAt', 'desc'),
+      firestore.limit(20)
+    );
+    const snap = await firestore.getDocs(q);
     return snap.docs.map(d => {
       const data = d.data();
       return {
@@ -315,7 +376,8 @@ export async function deleteCloudBlueprint(uidInput: string, bpId: string): Prom
   const id = safeId(bpId);
   const path = `users/${uid}/blueprints/${id}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'blueprints', id));
+    const { firestore, db } = await loadFirestore();
+    await firestore.deleteDoc(firestore.doc(db, 'users', uid, 'blueprints', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -336,14 +398,15 @@ export async function syncEmbedDraftToCloud(uidInput: string, draft: CloudEmbedD
   const cleanEmbeds = (Array.isArray(draft.embeds) ? draft.embeds : []).slice(0, 3);
   const cleanButtons = (Array.isArray(draft.buttons) ? draft.buttons : []).slice(0, 5);
   try {
-    await setDoc(doc(db, 'users', uid, 'embedDrafts', draftId), {
+    const { firestore, db } = await loadFirestore();
+    await firestore.setDoc(firestore.doc(db, 'users', uid, 'embedDrafts', draftId), {
       ownerId: uid,
       title: String(draft.title || 'ดราฟต์การ์ดประกาศ').trim().slice(0, 100) || 'ดราฟต์การ์ดประกาศ',
       accent: safeHexColor(draft.accent, '#e12d84'),
       embeds: cleanEmbeds,
       buttons: cleanButtons,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      createdAt: firestore.serverTimestamp(),
+      updatedAt: firestore.serverTimestamp()
     });
     return draftId;
   } catch (error) {
@@ -353,11 +416,18 @@ export async function syncEmbedDraftToCloud(uidInput: string, draft: CloudEmbedD
 
 export async function fetchCloudEmbedDrafts(uidInput: string): Promise<CloudEmbedDraft[]> {
   const uid = safeId(uidInput);
-  if (!uid || !auth.currentUser?.uid) return [];
+  if (!uid) return [];
+  const { auth } = await loadAuth();
+  if (!auth.currentUser?.uid) return [];
   const path = `users/${uid}/embedDrafts`;
   try {
-    const q = query(collection(db, 'users', uid, 'embedDrafts'), orderBy('updatedAt', 'desc'), limit(20));
-    const snap = await getDocs(q);
+    const { firestore, db } = await loadFirestore();
+    const q = firestore.query(
+      firestore.collection(db, 'users', uid, 'embedDrafts'),
+      firestore.orderBy('updatedAt', 'desc'),
+      firestore.limit(20)
+    );
+    const snap = await firestore.getDocs(q);
     return snap.docs.map(d => {
       const data = d.data();
       return {
@@ -378,7 +448,8 @@ export async function deleteCloudEmbedDraft(uidInput: string, draftId: string): 
   const id = safeId(draftId);
   const path = `users/${uid}/embedDrafts/${id}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'embedDrafts', id));
+    const { firestore, db } = await loadFirestore();
+    await firestore.deleteDoc(firestore.doc(db, 'users', uid, 'embedDrafts', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -400,15 +471,16 @@ export async function syncStoreReviewToCloud(
   if (!uid || orderRef.length < 4) return;
   const path = `storeReviews/${reviewId}`;
   try {
-    await setDoc(doc(db, 'storeReviews', reviewId), {
+    const { firestore, db } = await loadFirestore();
+    await firestore.setDoc(firestore.doc(db, 'storeReviews', reviewId), {
       ownerId: uid,
       orderRef,
       authorName: String(review.authorName || 'ผู้ซื้อยืนยันตัวตน').trim().slice(0, 60) || 'ผู้ซื้อยืนยันตัวตน',
       productTitle: String(review.productTitle || 'สินค้าในร้าน').trim().slice(0, 120) || 'สินค้าในร้าน',
       rating: Math.min(5, Math.max(1, Math.round(Number(review.rating) || 5))),
       comment: String(review.comment || '').trim().slice(0, 400),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      createdAt: firestore.serverTimestamp(),
+      updatedAt: firestore.serverTimestamp()
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

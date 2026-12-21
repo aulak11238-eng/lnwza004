@@ -66,6 +66,7 @@ import {
 } from '../utils/roleShopSetup';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
+import { SectionSkeleton } from '../components/LoadingSkeleton';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
 import {
   AdminConfirmModal,
@@ -269,7 +270,7 @@ const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
 };
 
 export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
-  const { auth, authChecked, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, refreshWallet, showToast } =
+  const { auth, authChecked, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, refreshWallet, applyWalletBalance, showToast } =
     useApp();
   const selectedGuild = auth?.managedGuilds?.find(g => g.id === selectedGuildId) || null;
 
@@ -291,6 +292,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [newRewardRoleId, setNewRewardRoleId] = useState('');
   const [rolePanelChannelId, setRolePanelChannelId] = useState('');
   const [savingGuild, setSavingGuild] = useState(false);
+  const [guildLoading, setGuildLoading] = useState(false);
+  const [guildLoadedOnce, setGuildLoadedOnce] = useState(false);
   const [uploadingWelcome, setUploadingWelcome] = useState(false);
 
   const [adminToken, setAdminToken] = useState<string>(() => {
@@ -465,6 +468,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const showOwnerTab = canSeeOwnerArea(auth, adminUnlocked);
   // เปิดลิงก์หลังบ้านตรง ๆ แต่ไม่มีสิทธิ์ ให้ตกไปแท็บเชิญบอท ไม่โชว์โครงหลังบ้าน
   const effectiveSubTab: AdminSubTab = subTab === 'owner' && !showOwnerTab ? 'invite' : subTab;
+  const guildFirstLoading = guildLoading && !guildLoadedOnce;
+  const guildEmptyTitle = (emptyTitle: string) =>
+    guildFirstLoading ? 'กำลังโหลดข้อมูลเซิร์ฟ…' : emptyTitle;
+  const ownerEmptyTitle = (emptyTitle: string) =>
+    ownerLoadedOnce ? emptyTitle : 'กำลังโหลดข้อมูลหลังบ้าน…';
 
   const hasPerm = useCallback(
     (perm: string) => Boolean(ownerAuthInfo.isOwner || ownerAuthInfo.permissions.includes(perm)),
@@ -489,10 +497,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   );
 
   const loadGuildData = useCallback(async () => {
-    if (!auth?.authenticated || !selectedGuildId) return;
+    if (!auth?.authenticated || !selectedGuildId) {
+      setGuildLoading(false);
+      return;
+    }
     // สลับเซิร์ฟเร็ว ๆ ผลโหลดของเซิร์ฟเก่าห้ามทับข้อมูลเซิร์ฟที่เลือกอยู่
     const seq = ++guildLoadSeqRef.current;
     const guildId = selectedGuildId;
+    setGuildLoading(true);
     try {
       const q = `guildId=${encodeURIComponent(guildId)}`;
       const [setRes, resRes, tktRes, permRes, ordRes, cpnRes, grRes, gaRes, xpRes, invRes, arRes] = await Promise.all([
@@ -566,7 +578,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           warnings: Array.isArray(permJson.warnings) ? permJson.warnings : []
         });
       }
-    } catch {}
+    } catch {
+    } finally {
+      if (seq === guildLoadSeqRef.current) {
+        setGuildLoading(false);
+        setGuildLoadedOnce(true);
+      }
+    }
   }, [auth?.authenticated, selectedGuildId]);
 
   const loadOwnerConsole = useCallback(async () => {
@@ -2249,6 +2267,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           const nextBalance = Number(data.balance ?? 0);
           const prevBalance = Number(data.previous ?? nextBalance - delta);
           setWalletAdjustResult({ label, previous: prevBalance, balance: nextBalance, delta });
+          if (cleanId === auth?.user?.id) applyWalletBalance(nextBalance);
           showToast(`ปรับยอดกระเป๋าเงินของ ${label} เป็น ฿${nextBalance.toLocaleString('th-TH')} แล้ว`, 'success');
           setWalletAdjustUserId('');
           setWalletAdjustUserLabel('');
@@ -2934,6 +2953,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               )}
             </div>
 
+            {guildFirstLoading && (
+              <SectionSkeleton label="กำลังโหลดห้อง ยศ ตั๋ว และตั้งค่าของเซิร์ฟนี้…" rows={3} />
+            )}
+            {guildLoading && guildLoadedOnce && (
+              <p className="text-[11px] text-zinc-400" role="status">
+                กำลังโหลดข้อมูลเซิร์ฟที่เลือกใหม่ ข้อมูลเดิมยังแสดงอยู่ระหว่างรอ
+              </p>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Identity + Wallet Phone */}
               <div id="admin-guild-identity" className="glass-panel rounded-[26px] p-4 sm:p-6 space-y-4 scroll-mt-32 min-w-0">
@@ -3040,7 +3068,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     ไม่แตะยศทีมงานหรือยศสิทธิ์ผู้ดูแล ตรวจราคาแล้วกดบันทึกการตั้งค่าเซิร์ฟนี้
                     จากนั้นส่งแผงขายยศเข้าห้องได้เลย
                   </p>
-                  {validateRoleShopDraft(settings.roleShopItems, resources.roles).length > 0 && (
+                  {!guildFirstLoading && validateRoleShopDraft(settings.roleShopItems, resources.roles).length > 0 && (
                     <div className="rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-3 py-2 text-[11px] leading-5 text-amber-200">
                       {validateRoleShopDraft(settings.roleShopItems, resources.roles).map(issue => (
                         <p key={issue}>{issue}</p>
@@ -3050,7 +3078,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                   {settings.roleShopItems.length === 0 && (
                     <AdminEmptyState
-                      title="ยังไม่มียศที่เปิดขาย"
+                      title={guildEmptyTitle('ยังไม่มียศที่เปิดขาย')}
                       description="กดตั้งยศขายให้เลยเพื่อร่างรายการจากยศในเซิร์ฟนี้ หรือกดเพิ่มยศที่ขายแล้วเลือกเอง จากนั้นตรวจราคาและกดบันทึกการตั้งค่าเซิร์ฟนี้"
                     />
                   )}
@@ -3336,7 +3364,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </p>
                   </div>
                   {tickets.length === 0 ? (
-                    <AdminEmptyState title="ยังไม่มีตั๋วช่วยเหลือในเซิร์ฟเวอร์นี้" description="เมื่อสมาชิกเปิดตั๋วช่วยเหลือ รายการและบันทึกแชทจะแสดงที่นี่" />
+                    <AdminEmptyState title={guildEmptyTitle('ยังไม่มีตั๋วช่วยเหลือในเซิร์ฟเวอร์นี้')} description="เมื่อสมาชิกเปิดตั๋วช่วยเหลือ รายการและบันทึกแชทจะแสดงที่นี่" />
                   ) : (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto">
                       {tickets.slice(0, 12).map(t => (
@@ -3704,7 +3732,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </div>
                   {(settings.leveling?.roleRewards || []).length === 0 ? (
                     <AdminEmptyState
-                      title="ยังไม่มีรางวัลยศตามเลเวล"
+                      title={guildEmptyTitle('ยังไม่มีรางวัลยศตามเลเวล')}
                       description="เลือกเลเวลและยศรางวัลด้านบน แล้วกดเพิ่มรางวัล จากนั้นบันทึกการตั้งค่าเซิร์ฟ"
                     />
                   ) : (
@@ -3789,7 +3817,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                   {guildBoardView === 'xp' ? (
                     guildXp.length === 0 ? (
-                      <AdminEmptyState title="ยังไม่มีสถิติ XP ในเซิร์ฟเวอร์นี้" description="เปิดระบบ XP และให้สมาชิกเริ่มแชท อันดับจะแสดงที่นี่" />
+                      <AdminEmptyState title={guildEmptyTitle('ยังไม่มีสถิติ XP ในเซิร์ฟเวอร์นี้')} description="เปิดระบบ XP และให้สมาชิกเริ่มแชท อันดับจะแสดงที่นี่" />
                     ) : (
                       <div className="space-y-1 max-h-36 overflow-y-auto">
                         {guildXp.slice(0, 8).map(u => (
@@ -3808,7 +3836,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       </div>
                     )
                   ) : guildInvites.length === 0 ? (
-                    <AdminEmptyState title="ยังไม่มีสถิติ Invite Tracker" description="เมื่อมีสมาชิกเชิญเพื่อนเข้าเซิร์ฟ อันดับผู้เชิญจะแสดงที่นี่" />
+                    <AdminEmptyState title={guildEmptyTitle('ยังไม่มีสถิติ Invite Tracker')} description="เมื่อมีสมาชิกเชิญเพื่อนเข้าเซิร์ฟ อันดับผู้เชิญจะแสดงที่นี่" />
                   ) : (
                     <div className="space-y-1 max-h-36 overflow-y-auto">
                       {guildInvites.slice(0, 8).map(inv => (
@@ -3855,7 +3883,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
 
               {guildOrders.length === 0 ? (
-                <AdminEmptyState title="ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้" description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟ ออเดอร์และสลิปจะแสดงที่นี่" />
+                <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้')} description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟ ออเดอร์และสลิปจะแสดงที่นี่" />
               ) : (
                 <div className="space-y-2.5">
                   {guildOrders.map(o => {
@@ -3983,7 +4011,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </button>
                 </div>
                 {guildCoupons.length === 0 ? (
-                  <AdminEmptyState title="ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้" description="สร้างโค้ดด้านบนเพื่อใช้กับลิงก์ร้านขายยศของเซิร์ฟนี้เท่านั้น" />
+                  <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้')} description="สร้างโค้ดด้านบนเพื่อใช้กับลิงก์ร้านขายยศของเซิร์ฟนี้เท่านั้น" />
                 ) : (
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {guildCoupons.map(c => (
@@ -4023,7 +4051,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </p>
                 </div>
                 {guildRoleGrants.length === 0 ? (
-                  <AdminEmptyState title="ยังไม่มียศแบบกำหนดเวลาที่มอบในเซิร์ฟนี้" description="เมื่อมอบยศแบบมีวันหมดอายุ รายการและวันถอดยศจะแสดงที่นี่" />
+                  <AdminEmptyState title={guildEmptyTitle('ยังไม่มียศแบบกำหนดเวลาที่มอบในเซิร์ฟนี้')} description="เมื่อมอบยศแบบมีวันหมดอายุ รายการและวันถอดยศจะแสดงที่นี่" />
                 ) : (
                   <div className="space-y-1.5 max-h-48 overflow-y-auto">
                     {guildRoleGrants.map(gr => (
@@ -4116,7 +4144,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                 <div className="lg:col-span-7 space-y-1.5 max-h-48 overflow-y-auto">
                   {guildAutoReplies.length === 0 ? (
-<AdminEmptyState title="ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้" description="เพิ่มคำทริกเกอร์ด้านซ้ายเพื่อให้บอทตอบกลับสมาชิกทันที" />
+<AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้')} description="เพิ่มคำทริกเกอร์ด้านซ้ายเพื่อให้บอทตอบกลับสมาชิกทันที" />
                   ) : (
                     guildAutoReplies.map(rule => (
                       <div
@@ -4194,10 +4222,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       ) : (
         <div className="space-y-6">
           {ownerLoading && !ownerLoadedOnce && (
-            <div className="glass-panel rounded-2xl px-5 py-3.5 text-xs text-zinc-200 flex items-center gap-2" role="status">
-              <RotateCw className="w-4 h-4 animate-spin text-pink-300 shrink-0" />
-              <span>กำลังโหลดข้อมูลหลังบ้าน (ออเดอร์ คูปอง สินค้า สถานะบอท) รอสักครู่ ตัวเลขจะขึ้นเมื่อข้อมูลมาถึง</span>
-            </div>
+            <SectionSkeleton
+              label="กำลังโหลดข้อมูลหลังบ้าน (ออเดอร์ คูปอง สินค้า สถานะบอท) ตัวเลขจะขึ้นเมื่อข้อมูลมาถึง"
+              rows={3}
+            />
           )}
           {/* แถบสถานะสิทธิ์ของผู้ใช้หลังบ้าน */}
           <div className="glass-panel rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -4340,7 +4368,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
               ) : (
                 <AdminEmptyState
-                  title="ยังไม่มีข้อมูลกราฟยอดขายรายวัน"
+                  title={ownerEmptyTitle('ยังไม่มีข้อมูลกราฟยอดขายรายวัน')}
                   description="เมื่อมีออเดอร์ที่ชำระแล้ว กราฟยอดขายย้อนหลัง 7 วันและยอดวันนี้จะแสดงที่นี่"
                 />
               )}
@@ -4413,7 +4441,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
               {pagedCustomers.length === 0 ? (
                 <AdminEmptyState
-                  title={customerRows.length === 0 ? 'ยังไม่มีลูกค้าจากออเดอร์' : 'ไม่พบลูกค้าที่ตรงกับตัวกรอง'}
+                  title={!ownerLoadedOnce ? 'กำลังโหลดรายชื่อลูกค้า…' : customerRows.length === 0 ? 'ยังไม่มีลูกค้าจากออเดอร์' : 'ไม่พบลูกค้าที่ตรงกับตัวกรอง'}
                   description={
                     customerRows.length === 0
                       ? 'เมื่อมีคำสั่งซื้อเข้ามา รายชื่อลูกค้าจะสรุปแสดงที่นี่อัตโนมัติ'
@@ -4577,7 +4605,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </div>
                   {aiQuotas.length === 0 ? (
                     <AdminEmptyState
-                      title="ยังไม่มีเซิร์ฟเวอร์ที่ตั้งโควตา AI"
+                      title={ownerEmptyTitle('ยังไม่มีเซิร์ฟเวอร์ที่ตั้งโควตา AI')}
                       description="เลือกเซิร์ฟเวอร์และแพ็กด้านบน แล้วกดอัปเกรดแพ็กเพื่อเริ่มใช้งาน"
                     />
                   ) : (
@@ -4989,7 +5017,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               {arcadeOverview.recentPlays.length === 0 ? (
                 <div className="pt-3 border-t border-white/[0.08]">
                   <AdminEmptyState
-                    title="ยังไม่มีบันทึกรอบเล่น Arcade"
+                    title={ownerEmptyTitle('ยังไม่มีบันทึกรอบเล่น Arcade')}
                     description="เมื่อผู้เล่นเริ่มเล่นมินิเกม รอบเล่นและรางวัลจะแสดงที่นี่"
                   />
                 </div>
@@ -5071,7 +5099,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </div>
                 {!arcadeOverview.bans || arcadeOverview.bans.length === 0 ? (
                   <AdminEmptyState
-                    title="ยังไม่มีบัญชีที่ถูกระงับสิทธิ์รับรางวัล"
+                    title={ownerEmptyTitle('ยังไม่มีบัญชีที่ถูกระงับสิทธิ์รับรางวัล')}
                     description="บัญชีที่ระงับสิทธิ์จากฟอร์มด้านบนจะแสดงที่นี่และปลดระงับได้"
                   />
                 ) : (
@@ -5794,7 +5822,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </h2>
               </div>
               {warrantyClaims.length === 0 ? (
-                <AdminEmptyState title="ยังไม่มีคำขอเคลมสินค้าในระบบ" description="เมื่อลูกค้าแจ้งเคลมประกัน คำขอและหลักฐานจะแสดงที่นี่" />
+                <AdminEmptyState title={ownerEmptyTitle('ยังไม่มีคำขอเคลมสินค้าในระบบ')} description="เมื่อลูกค้าแจ้งเคลมประกัน คำขอและหลักฐานจะแสดงที่นี่" />
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
                   {warrantyClaims.map(cl => (
@@ -6166,7 +6194,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                 {staffMembers.length === 0 ? (
                   <AdminEmptyState
-                    title="ยังไม่มีทีมงานหลังบ้าน"
+                    title={ownerEmptyTitle('ยังไม่มีทีมงานหลังบ้าน')}
                     description="ค้นหาบัญชี Discord ด้านบน เลือกบทบาทและสิทธิ์ แล้วกดบันทึกสิทธิ์ทีมงาน"
                   />
                 ) : (
@@ -6226,7 +6254,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </div>
                 </div>
                 {auditLogs.length === 0 ? (
-                  <AdminEmptyState title="ยังไม่มีประวัติการทำงาน" description="การกระทำของแอดมินและทีมงานจะถูกบันทึกและแสดงที่นี่" />
+                  <AdminEmptyState title={ownerEmptyTitle('ยังไม่มีประวัติการทำงาน')} description="การกระทำของแอดมินและทีมงานจะถูกบันทึกและแสดงที่นี่" />
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto">
                     {auditLogs.map(lg => (

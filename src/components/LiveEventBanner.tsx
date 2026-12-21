@@ -51,6 +51,19 @@ export function LiveEventBanner({ siteConfig }: LiveEventBannerProps) {
           <div className="text-xs sm:text-sm font-extrabold text-white truncate">
             {siteConfig.eventTitle}
           </div>
+          {code && siteConfig.eventCoupon && (
+            <div className="text-[11px] text-zinc-300">
+              {siteConfig.eventCoupon.discountType === 'percent'
+                ? `ลด ${siteConfig.eventCoupon.discountValue}%`
+                : `ลด ฿${siteConfig.eventCoupon.discountValue}`}
+              {siteConfig.eventCoupon.minSpend > 0
+                ? ` เมื่อสั่งขั้นต่ำ ฿${siteConfig.eventCoupon.minSpend}`
+                : ' ไม่มีขั้นต่ำ'}
+              {siteConfig.eventCoupon.discountType === 'percent' && siteConfig.eventCoupon.maxDiscount > 0
+                ? ` ลดสูงสุด ฿${siteConfig.eventCoupon.maxDiscount}`
+                : ''}
+            </div>
+          )}
           {countdown.text && (
             <div className="text-[11px] font-mono text-amber-300 font-bold tabular-nums">
               เหลือเวลาอีก {countdown.text}

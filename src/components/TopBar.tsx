@@ -61,7 +61,7 @@ export function TopBar() {
   return (
     <>
       {/* Top Translucent Glass Header */}
-      <header className="sticky top-0 z-40 px-3 lg:px-4 pt-2 lg:pt-3 pb-2 pointer-events-none bg-gradient-to-b from-black/80 via-black/45 to-transparent">
+      <header className="sticky top-0 z-40 px-3 lg:px-4 py-2 lg:py-2.5 mb-2 lg:mb-3 bg-[#040406]/85 backdrop-blur-xl border-b border-white/[0.07] shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
         {/* Desktop 3-Zone Detached Floating Header */}
         <div className="hidden lg:flex max-w-6xl mx-auto h-12 items-center justify-between gap-3 xl:gap-6">
           {/* Zone 1: Brand Glass Pill with White Kitten Avatar */}
@@ -240,7 +240,7 @@ export function TopBar() {
                   referrerPolicy="no-referrer"
                   className="w-6 h-6 rounded-full object-cover shrink-0"
                 />
-                <span className="text-[10px] font-mono tabular-nums font-bold text-emerald-300">
+                <span className="text-[10px] font-mono tabular-nums font-bold text-emerald-300 max-w-[76px] truncate">
                   ฿{formatBaht(walletBalance)}
                 </span>
               </button>
@@ -455,7 +455,7 @@ export function TopBar() {
             className="dock-pill"
           >
             <Store className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {!cartDrawerOpen && route === 'store' && <span className="text-[11px] font-extrabold">ร้านค้า</span>}
+            <span className="dock-label">ร้านค้า</span>
           </button>
 
           <button
@@ -466,7 +466,7 @@ export function TopBar() {
             className={`dock-pill ${route !== 'ai' ? '!border-pink-400/50 text-pink-200' : ''}`}
           >
             <Bot className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {!cartDrawerOpen && route === 'ai' && <span className="text-[11px] font-extrabold">AI</span>}
+            <span className="dock-label">AI</span>
           </button>
 
           <button
@@ -477,7 +477,7 @@ export function TopBar() {
             className="dock-pill"
           >
             <LayoutGrid className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {!cartDrawerOpen && route === 'builder' && <span className="text-[11px] font-extrabold">จัดเซิร์ฟ</span>}
+            <span className="dock-label">จัดเซิร์ฟ</span>
           </button>
 
           <button
@@ -488,7 +488,7 @@ export function TopBar() {
             className="dock-pill"
           >
             <Sparkles className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {!cartDrawerOpen && route === 'studio' && <span className="text-[11px] font-extrabold">การ์ด</span>}
+            <span className="dock-label">การ์ด</span>
           </button>
 
           <button
@@ -499,7 +499,7 @@ export function TopBar() {
             className="dock-pill"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {cartDrawerOpen && <span className="text-[11px] font-extrabold">ตะกร้า</span>}
+            <span className="dock-label">ตะกร้า</span>
             {cartCount > 0 && (
               <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">
                 {cartCount}
@@ -515,9 +515,7 @@ export function TopBar() {
             className="dock-pill"
           >
             <Sliders className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            {!cartDrawerOpen && (route === 'bot' || route === 'invite' || route === 'admin') && (
-              <span className="text-[11px] font-extrabold">บอท</span>
-            )}
+            <span className="dock-label">บอท</span>
           </button>
         </div>
       </nav>

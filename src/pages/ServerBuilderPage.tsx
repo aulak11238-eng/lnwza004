@@ -8,7 +8,6 @@ import {
   Trash2,
   RefreshCw,
   CheckCircle2,
-  AlertTriangle,
   Hash,
   Volume2,
   Lock,
@@ -51,6 +50,7 @@ import {
 } from '../lib/firebase';
 import type { User } from 'firebase/auth';
 import type { Blueprint, CommunityTemplate } from '../types';
+import { normalizeHealthIssues, type HealthIssueCard } from '../utils/healthIssues';
 
 const BUILDER_DRAFT_KEY = 'meovv_builder_draft_v1';
 const BUILDER_PRESETS_KEY = 'meovv_builder_presets_v1';
@@ -90,11 +90,61 @@ const PRESET_CATEGORIES: { id: 'all' | 'shop' | 'community' | 'gaming' | 'work';
 interface HealthResult {
   score: number;
   grade: string;
-  issues: string[];
+  issues: HealthIssueCard[];
+}
+
+const HEALTH_LEVEL_STYLE: Record<HealthIssueCard['level'], string> = {
+  critical: 'bg-rose-500/15 border-rose-400/40 text-rose-200',
+  warn: 'bg-amber-500/15 border-amber-400/40 text-amber-200',
+  tip: 'bg-sky-500/15 border-sky-400/40 text-sky-200'
+};
+
+// การ์ดผลตรวจสุขภาพ: อ่านรู้เรื่องทีละเรื่อง มีวิธีแก้และปุ่มพาไปแก้
+function HealthIssueCards({
+  issues,
+  onAction
+}: {
+  issues: HealthIssueCard[];
+  onAction: (action: string) => void;
+}) {
+  return (
+    <ul className="space-y-2">
+      {issues.map(issue => (
+        <li
+          key={issue.key}
+          className="rounded-2xl bg-white/[0.04] border border-white/10 px-3.5 py-3 space-y-1.5"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${HEALTH_LEVEL_STYLE[issue.level]}`}
+            >
+              {issue.levelLabel}
+            </span>
+            <span className="text-xs font-bold text-white">{issue.title}</span>
+          </div>
+          {issue.detail && <p className="text-[11px] leading-relaxed text-zinc-400">{issue.detail}</p>}
+          {issue.fix && (
+            <p className="text-[11px] leading-relaxed text-zinc-300">
+              <span className="font-semibold text-zinc-100">วิธีแก้:</span> {issue.fix}
+            </p>
+          )}
+          {issue.action && issue.actionLabel && (
+            <button
+              type="button"
+              onClick={() => onAction(issue.action as string)}
+              className="btn-glass px-3 py-1.5 rounded-full text-[11px] font-bold cursor-pointer"
+            >
+              {issue.actionLabel}
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function ServerBuilderPage() {
-  const { auth, navigate, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
+  const { auth, authChecked, navigate, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
 
   const [activePreset, setActivePreset] = useState(CURATED_SERVER_BLUEPRINTS[0].id);
   const [presetCategory, setPresetCategory] = useState<'all' | 'shop' | 'community' | 'gaming' | 'work'>('all');
@@ -128,7 +178,8 @@ export function ServerBuilderPage() {
   const [guildAudit, setGuildAudit] = useState<{
     guildName: string;
     healthScore: number;
-    issues: string[];
+    grade: string;
+    issues: HealthIssueCard[];
   } | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [deployStatus, setDeployStatus] = useState<string>('');
@@ -251,6 +302,10 @@ export function ServerBuilderPage() {
 
   useEffect(() => {
     const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    if (!getCloudBoundDiscordId()) {
+      setCloudUser(null);
+      return;
+    }
     const unsub = subscribeCloudAuth(st => {
       if (!st.user) {
         setCloudUser(null);
@@ -376,13 +431,7 @@ export function ServerBuilderPage() {
           setBpHealth({
             score: Number(d.health.score ?? 0),
             grade: String(d.health.grade || 'A'),
-            issues: Array.isArray(d.health.issues)
-              ? d.health.issues
-                  .map((x: { title?: string; detail?: string }) =>
-                    x.title ? `${x.title}${x.detail ? ` — ${x.detail}` : ''}` : ''
-                  )
-                  .filter(Boolean)
-              : []
+            issues: normalizeHealthIssues(d.health.issues)
           });
         }
       })
@@ -498,14 +547,13 @@ export function ServerBuilderPage() {
         showToast(data?.error || 'ตรวจสุขภาพเซิร์ฟไม่สำเร็จ (ตรวจสอบว่าบอทอยู่ในเซิร์ฟแล้ว)', 'warn');
         return;
       }
-      const issues = [
-        ...(data.health?.issues || []),
-        ...(data.security?.risks || []).map((r: { message?: string }) => r.message || '')
-      ].filter(Boolean);
+      // ผลตรวจมาเป็นก้อนข้อมูล ต้องแปลงเป็นการ์ดข้อความก่อนเสมอ
+      // เดิมวางลงหน้าจอตรง ๆ เว็บเลยพังทั้งหน้า
       setGuildAudit({
         guildName: data.guildName || 'Discord Server',
         healthScore: Number(data.health?.score || 0),
-        issues
+        grade: String(data.health?.grade || ''),
+        issues: normalizeHealthIssues(data.health?.issues, data.security?.risks, data.security?.items)
       });
       showToast('ตรวจสุขภาพเซิร์ฟเวอร์เรียบร้อย', 'success');
     } catch {
@@ -513,6 +561,21 @@ export function ServerBuilderPage() {
     } finally {
       setAuditing(false);
     }
+  };
+
+  const handleHealthAction = (action: string) => {
+    if (action === 'card-rules') {
+      navigate('studio');
+      return;
+    }
+    if (action === 'organize' || action === 'decorate' || action === 'topics') {
+      document
+        .getElementById('builder-decor')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast('จัดหมวดหมู่ ชื่อห้อง และคำอธิบายจากส่วนตกแต่งกับโครงห้องด้านบน แล้วกดสร้างเข้าเซิร์ฟอีกครั้ง', 'info');
+      return;
+    }
+    navigate('bot');
   };
 
   const captureGuildSnapshot = async (guildId: string, loadIntoEditor: boolean): Promise<boolean> => {
@@ -811,7 +874,7 @@ export function ServerBuilderPage() {
           </div>
 
           {/* Aesthetic Server Framing & Typography Decorator Bar */}
-          <div className="rounded-2xl bg-white/[0.035] border border-white/10 p-3.5 sm:p-4 space-y-3">
+          <div id="builder-decor" className="rounded-2xl bg-white/[0.035] border border-white/10 p-3.5 sm:p-4 space-y-3 scroll-mt-24">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Palette className="w-3.5 h-3.5 text-rose-300" />
@@ -1417,9 +1480,12 @@ export function ServerBuilderPage() {
                 <select
                   value={selectedGuildId}
                   onChange={e => setSelectedGuildId(e.target.value)}
-                  className="glass-input w-full rounded-full px-4 py-2.5 text-xs font-semibold"
+                  disabled={!authChecked}
+                  className="glass-input w-full rounded-full px-4 py-2.5 text-xs font-semibold disabled:opacity-60"
                 >
-                  {managedGuilds.length === 0 ? (
+                  {!authChecked ? (
+                    <option value="">กำลังโหลดเซิร์ฟเวอร์ของคุณ…</option>
+                  ) : managedGuilds.length === 0 ? (
                     <option value="">ไม่พบเซิร์ฟเวอร์ที่คุณมีสิทธิ์จัดการ</option>
                   ) : (
                     managedGuilds.map(g => (
@@ -1611,22 +1677,20 @@ export function ServerBuilderPage() {
               </div>
             )}
             {bpHealth && bpHealth.issues.length > 0 && (
-              <ul className="space-y-1.5 text-xs text-zinc-300">
-                {bpHealth.issues.slice(0, 4).map((it, idx) => (
-                  <li key={idx} className="flex items-start gap-2">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-                    <span>{it}</span>
-                  </li>
-                ))}
-              </ul>
+              <HealthIssueCards issues={bpHealth.issues} onAction={handleHealthAction} />
             )}
 
             {guildAudit && (
               <div className="pt-3 border-t border-white/[0.08] space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-white font-semibold">{guildAudit.guildName}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-white font-semibold">
+                    ผลตรวจ {guildAudit.guildName}
+                    {guildAudit.issues.length > 0 && (
+                      <span className="text-zinc-400 font-normal"> · เจอ {guildAudit.issues.length} จุด</span>
+                    )}
+                  </span>
                   <span className="font-mono tabular-nums text-emerald-300 font-bold">
-                    {guildAudit.healthScore}/100
+                    {guildAudit.healthScore}/100{guildAudit.grade ? ` · เกรด ${guildAudit.grade}` : ''}
                   </span>
                 </div>
                 {guildAudit.issues.length === 0 ? (
@@ -1635,11 +1699,7 @@ export function ServerBuilderPage() {
                     <span>ตั้งค่าความปลอดภัยและโครงสร้างเรียบร้อย</span>
                   </div>
                 ) : (
-                  <ul className="space-y-1 text-xs text-zinc-300">
-                    {guildAudit.issues.slice(0, 4).map((msg, i) => (
-                      <li key={i}>• {msg}</li>
-                    ))}
-                  </ul>
+                  <HealthIssueCards issues={guildAudit.issues} onAction={handleHealthAction} />
                 )}
               </div>
             )}

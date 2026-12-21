@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const {
     ActionRowBuilder,
     StringSelectMenuBuilder,
@@ -40,34 +41,22 @@ function maskPhone(phone) {
     return `${d.slice(0, 3)}-xxx-${d.slice(6)}`;
 }
 
-function guildBalKey(guildId, userId) {
-    return `${guildId}:${userId}`;
-}
-
 function money(n) {
     return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+// ยอดกระเป๋ายศอยู่ใน SQLite (lib/guildWalletLedger.cjs) ปรับยอดพร้อมประวัติ
+// ในธุรกรรมเดียว guild_balances.json เป็นแค่สำเนาอ่านอย่างเดียว
 function getGuildBalance(guildId, userId) {
-    const data = store.read('guild_balances');
-    return money(data[guildBalKey(guildId, userId)] || 0);
+    return money(store.GetGuildBalance(guildId, userId));
 }
 
-function addGuildBalance(guildId, userId, amount) {
-    const value = money(amount);
-    if (!(value > 0)) throw new Error('จำนวนเงินไม่ถูกต้อง');
-    const key = guildBalKey(guildId, userId);
-    const next = money(getGuildBalance(guildId, userId) + value);
-    store.set('guild_balances', key, next);
-    return next;
+function addGuildBalance(guildId, userId, amount, meta = {}) {
+    return store.AddGuildBalance(guildId, userId, amount, meta);
 }
 
-function deductGuildBalance(guildId, userId, amount) {
-    const value = money(amount);
-    const current = getGuildBalance(guildId, userId);
-    if (!(value > 0) || current < value) return false;
-    store.set('guild_balances', guildBalKey(guildId, userId), money(current - value));
-    return true;
+function deductGuildBalance(guildId, userId, amount, meta = {}) {
+    return store.DeductGuildBalance(guildId, userId, amount, meta);
 }
 
 function extractVoucherCode(text) {
@@ -182,7 +171,10 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
     if (!code) {
         return { ok: false, error: '❌ ลิงก์ซองอั่งเปาไม่ถูกต้อง (ต้องเป็น https://gift.truemoney.com/campaign/?v=...)' };
     }
-    if (redeeming.has(code) || store.read('topups')[code]) {
+    // คีย์กันเติมซ้ำใช้แฮชของรหัสซอง ไม่เก็บรหัสซองจริงลงประวัติเงิน
+    // เช็กก่อนเรียกผู้ให้บริการ ซองที่เคยเข้าเงินแล้วจะไม่ถูกส่งไปรับซ้ำ
+    const topupKey = `guild-topup:${crypto.createHash('sha256').update(code).digest('hex')}`;
+    if (redeeming.has(code) || store.read('topups')[code] || store.FindGuildWalletTx(topupKey)) {
         return { ok: false, error: '❌ ซองอั่งเปานี้ถูกใช้งานแล้วหรือกำลังตรวจสอบอยู่' };
     }
 
@@ -193,7 +185,17 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
         if (res?.ok !== 'success' || !(amount > 0)) {
             return { ok: false, error: `❌ ${res?.mes_err || 'รับซองอั่งเปาไม่สำเร็จ'}` };
         }
-        const balance = addGuildBalance(guildId, user.id, amount);
+        // เข้าเงินพร้อมประวัติในธุรกรรมเดียว คีย์เดิมซ้ำ = ไม่เข้าเงินรอบสอง
+        // แม้เครื่องพังหลังเข้าเงินแต่ก่อนบันทึก topups ด้านล่าง
+        const credited = addGuildBalance(guildId, user.id, amount, {
+            kind: 'guild_topup',
+            note: 'เติมเงินด้วยซองอั่งเปา TrueMoney เข้ากระเป๋ายศ',
+            idempotencyKey: topupKey
+        });
+        if (credited.duplicate) {
+            return { ok: false, error: '❌ ซองอั่งเปานี้ถูกใช้งานแล้วหรือกำลังตรวจสอบอยู่' };
+        }
+        const balance = credited.balance;
         store.set('topups', code, {
             source: 'guild_roleshop',
             guildId,
@@ -240,18 +242,29 @@ async function grantGuildRoleOrder(interaction, item, settings) {
     }
 
     const bal = getGuildBalance(guild.id, interaction.user.id);
-    if (!deductGuildBalance(guild.id, interaction.user.id, item.price)) {
+    const ref = 'ROLE-' + Date.now().toString(36).toUpperCase() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const deducted = deductGuildBalance(guild.id, interaction.user.id, item.price, {
+        kind: 'guild_role_buy',
+        ref,
+        note: `ซื้อยศ ${item.title}`,
+        idempotencyKey: `guild-role-buy:${ref}`
+    });
+    if (!deducted) {
         return { ok: false, error: `❌ ยอดเงินในเซิร์ฟนี้ไม่พอ (ราคา **${item.price}฿** / คงเหลือ **${bal.toFixed(2)}฿**)\nกดปุ่ม **🧧 เติมซองอั่งเปา** แล้วลองใหม่อีกครั้ง` };
     }
 
     try {
         await member.roles.add(role, `meovv Role Shop (${item.title})`);
     } catch (err) {
-        addGuildBalance(guild.id, interaction.user.id, item.price);
+        // คืนเงินผูกเลขอ้างอิงเดิม คีย์กันซ้ำทำให้คืนซ้ำสองรอบไม่ได้
+        addGuildBalance(guild.id, interaction.user.id, item.price, {
+            kind: 'guild_role_refund',
+            ref,
+            note: `คืนเงินซื้อยศ ${item.title} มอบยศไม่สำเร็จ`,
+            idempotencyKey: `guild-role-refund:${ref}`
+        });
         return { ok: false, error: `❌ มอบยศไม่สำเร็จ (คืนเงินเข้ากระเป๋าเซิร์ฟให้แล้ว): ${err.message}` };
     }
-
-    const ref = 'ROLE-' + Date.now().toString(36).toUpperCase();
     const remain = getGuildBalance(guild.id, interaction.user.id);
     if (settings.paymentLogChannelId) {
         await send(interaction.client, settings.paymentLogChannelId, {

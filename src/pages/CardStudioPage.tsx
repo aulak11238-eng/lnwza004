@@ -214,7 +214,7 @@ function loadInitialDraft(): CardDraft {
 }
 
 export function CardStudioPage() {
-  const { auth, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
+  const { auth, authChecked, selectedGuildId, setSelectedGuildId, openAuthModal, showToast } = useApp();
   const [confirmRequest, setConfirmRequest] = useState<AdminConfirmRequest | null>(null);
 
   const initial = loadInitialDraft();
@@ -241,6 +241,8 @@ export function CardStudioPage() {
 
   const [gifs, setGifs] = useState<GifAsset[]>([]);
   const [channels, setChannels] = useState<{ id: string; name: string }[]>([]);
+  const [channelsLoading, setChannelsLoading] = useState(false);
+  const [channelsLoaded, setChannelsLoaded] = useState(false);
   const [guildRoles, setGuildRoles] = useState<
     { id: string; name: string; dangerous?: boolean; dangerousPermissions?: string[] }[]
   >([]);
@@ -271,6 +273,10 @@ export function CardStudioPage() {
 
   useEffect(() => {
     const activeDiscordId = auth?.authenticated && auth?.user?.id ? String(auth.user.id) : '';
+    if (!getCloudBoundDiscordId()) {
+      setCloudUser(null);
+      return;
+    }
     const unsub = subscribeCloudAuth(st => {
       if (!st.user) {
         setCloudUser(null);
@@ -345,22 +351,41 @@ export function CardStudioPage() {
     if (!auth?.authenticated || !selectedGuildId) {
       setChannels([]);
       setGuildRoles([]);
+      setChannelsLoading(false);
+      setChannelsLoaded(false);
       return;
     }
     let active = true;
+    setChannelsLoading(true);
     fetch(`/api/bot/guild-resources?guildId=${encodeURIComponent(selectedGuildId)}`, {
       credentials: 'include'
     })
       .then(r => r.json())
       .then(d => {
-        if (!active || !d?.ok) return;
+        if (!active) return;
+        if (!d?.ok) {
+          setChannels([]);
+          setGuildRoles([]);
+          return;
+        }
         const chs = Array.isArray(d.textChannels) ? d.textChannels : [];
         const rls = Array.isArray(d.roles) ? d.roles : [];
         setChannels(chs);
         setGuildRoles(rls);
         setTargetChannelId(prev => (prev && chs.some((c: { id: string }) => c.id === prev) ? prev : chs[0]?.id || ''));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) {
+          setChannels([]);
+          setGuildRoles([]);
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setChannelsLoading(false);
+          setChannelsLoaded(true);
+        }
+      });
     return () => {
       active = false;
     };
@@ -1222,8 +1247,10 @@ export function CardStudioPage() {
                   <select
                     value={selectedGuildId}
                     onChange={e => setSelectedGuildId(e.target.value)}
-                    className="glass-input rounded-full px-4 py-2 text-xs"
+                    disabled={!authChecked}
+                    className="glass-input rounded-full px-4 py-2 text-xs disabled:opacity-60"
                   >
+                    {!authChecked && <option value="">กำลังโหลดเซิร์ฟเวอร์ของคุณ…</option>}
                     {(auth.managedGuilds || []).map(g => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -1237,9 +1264,13 @@ export function CardStudioPage() {
                       const ch = channels.find(c => c.id === e.target.value);
                       if (ch) setChannelName(ch.name);
                     }}
-                    className="glass-input rounded-full px-4 py-2 text-xs"
+                    disabled={channelsLoading}
+                    aria-busy={channelsLoading}
+                    className="glass-input rounded-full px-4 py-2 text-xs disabled:opacity-60"
                   >
-                    {channels.length === 0 ? (
+                    {channelsLoading || (!channelsLoaded && selectedGuildId) ? (
+                      <option value="">กำลังโหลดห้องแชท…</option>
+                    ) : channels.length === 0 ? (
                       <option value="">ไม่พบห้องแชท (เช็กสิทธิ์บอท)</option>
                     ) : (
                       channels.map(c => (

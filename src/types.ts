@@ -590,10 +590,21 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+export interface AdvertisedCouponTerms {
+  code: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minSpend: number;
+  maxDiscount: number;
+  expiresAt: string;
+}
+
 export interface SiteConfig {
   announcement: string;
   announcementUrl: string;
   promoCouponCode: string;
+  promoCoupon?: AdvertisedCouponTerms | null;
+  eventCoupon?: AdvertisedCouponTerms | null;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   showDecos?: boolean;

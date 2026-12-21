@@ -121,7 +121,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onClose,
   onOpenPolicy
 }) => {
-  const { navigate, auth, showToast } = useApp();
+  const { navigate, auth, showToast, refreshWallet, refreshSavedCoupons } = useApp();
   const { lang, toggleLang, t } = useLang();
 
   const [mode, setMode] = useState<'nav' | 'timeline' | 'xp'>(initialMode);
@@ -224,6 +224,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       setLastCode(data.code);
       showToast(t(`แลกคูปอง ${data.code} สำเร็จ!`, `Redeemed coupon ${data.code}!`), 'success');
       void loadXp();
+      void refreshWallet();
+      void refreshSavedCoupons();
     } catch {
       showToast(t('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'Connection failed'), 'error');
     } finally {

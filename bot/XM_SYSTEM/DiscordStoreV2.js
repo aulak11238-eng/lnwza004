@@ -144,6 +144,17 @@ function catalogProducts(libs) {
     return libs.v2.sellableProducts(libs.store.listPublicStock());
 }
 
+// ข้อความออเดอร์ทดสอบในห้องต้องตรงสถานะทุกขั้น ใช้ตัวซิงก์เดียวกับ
+// แผงโหมดทดสอบ แก้ข้อความเดิมเสมอ ไม่โพสต์ใบใหม่ทับ
+async function syncTestOrderMessage(interaction, order) {
+    try {
+        const TestMode = require('./TestMode');
+        const testLibs = await TestMode.loadLibs();
+        if (!testLibs) return;
+        await TestMode.syncPublicTestOrderMessage(testLibs, interaction, order, interaction.channel);
+    } catch {}
+}
+
 function guildTestModeOn(libs, guildId) {
     if (!guildId) return false;
     try {
@@ -545,6 +556,7 @@ async function Handle(interaction) {
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok) return replyError(interaction, out.reason);
+                await syncTestOrderMessage(interaction, out.order);
                 return interaction.reply(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
                     note: '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
@@ -693,6 +705,7 @@ async function Handle(interaction) {
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok) return replyError(interaction, out.reason);
+                await syncTestOrderMessage(interaction, out.order);
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
                     note: 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
@@ -702,6 +715,22 @@ async function Handle(interaction) {
             }
             case 'test_slip':
                 return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
+            case 'test_cancel': {
+                const manager = (interaction.guild && interaction.guild.ownerId === userId)
+                    || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+                const out = libs.testStore.cancelTestOrder({
+                    ref: arg, actorId: userId, isManager: Boolean(manager),
+                    testModeOn: guildTestModeOn(libs, guildId)
+                });
+                if (!out.ok) return replyError(interaction, out.reason);
+                await syncTestOrderMessage(interaction, out.order);
+                return interaction.update(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    note: '🚫 ยกเลิกออเดอร์ทดสอบแล้ว'
+                })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
+                    order: out.order, ownerId: userId, accentColor: accentColor()
+                })));
+            }
             case 'test_approve':
             case 'test_reject': {
                 const manager = (interaction.guild && interaction.guild.ownerId === userId)
@@ -712,6 +741,7 @@ async function Handle(interaction) {
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok) return replyError(interaction, out.reason);
+                await syncTestOrderMessage(interaction, out.order);
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
                     note: action === 'test_approve'

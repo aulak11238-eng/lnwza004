@@ -13,8 +13,16 @@ import { getAiConfig, callDeepSeek, fallbackChatReply, fallbackBlueprint, ensure
 import { redeemTrueMoneyVoucher } from './lib/voucher.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { buildPromptPayPayload, verifySlipViaApi } from './lib/payments.js';
+import {
+  PAYOUT_NOT_CONFIGURED_CODE,
+  payoutNotConfiguredMessage,
+  promptPayNotConfiguredResponse,
+  publicReceiverPhoneInfo,
+  resolveOrderReceiverPhone
+} from './lib/paymentTarget.js';
 import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure } from './lib/analyze.js';
 import { hasBannerStyle, renderBannerPng } from './lib/banners.js';
+import { normalizeStudioImageUrl, shouldRefreshRoleShopPanel } from './lib/discordSync.js';
 import { applySecurityHeaders, computeBlueprintDiff, isTrustedCookieMutation, isValidDiscordId } from './lib/security.js';
 import { createAdminUpgradeManager } from './lib/adminUpgrade.js';
 import { API_VERSION, APP_VERSION, SCHEMA_VERSION, getSystemVersionInfo } from './lib/version.js';
@@ -67,18 +75,28 @@ import {
   sniffStoredImageType,
   verifySlipViewToken
 } from './lib/slipStorage.js';
+import {
+  canViewClaimProof,
+  claimProofMimeForFilename,
+  migrateLegacyClaimProofs,
+  moveLegacyClaimProofToPrivate,
+  parseClaimProofUrl,
+  privateClaimProofUrl,
+  resolvePrivateClaimProofPath,
+  savePrivateClaimProof,
+  signedPrivateClaimProofUrl,
+  verifyClaimProofViewToken
+} from './lib/claimProofStorage.js';
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
 import { createCatCardStore } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
   LOW_STOCK_THRESHOLD,
   actorAuditIdentity,
-  maskReceiverPhone,
   maskStockKey,
   maskStockProduct,
   maskStockProducts,
   normalizeAiQuotaRow,
-  receiverPhoneForViewer,
   sessionFingerprint,
   summarizeAiQuotas,
   validateQuotaReset,
@@ -241,11 +259,8 @@ function isShopOwner(req) {
   return Boolean(actor.authenticated && actor.isOwner);
 }
 
-// เบอร์รับเงินบน API สาธารณะและฝั่งลูกค้า: ปิดบังเสมอ ไม่ว่าใครล็อกอินอยู่
-// เบอร์เต็มเห็นเฉพาะในหน้าแอดมินที่ปลดล็อกสิทธิ์เจ้าของร้านแล้วเท่านั้น
-function walletPhoneForViewer(req, phone) {
-  return receiverPhoneForViewer(phone, { isOwner: false });
-}
+// เบอร์รับเงินบน API สาธารณะและฝั่งลูกค้า: ใช้ publicReceiverPhoneInfo ปิดบังเสมอ
+// ไม่ว่าใครล็อกอินอยู่ เบอร์เต็มเห็นเฉพาะหน้าแอดมินเจ้าของร้าน/แอดมินเซิร์ฟเท่านั้น
 
 // เช็กออเดอร์รหัสสั้น: rate limit + ต้องมี receipt secret (หรือเจ้าของออเดอร์/
 // เจ้าของร้านที่ล็อกอินตรง) ไม่หลุดข้อมูลลูกค้า และไม่บอกว่าออเดอร์มีอยู่จริงไหม
@@ -779,8 +794,12 @@ const UPLOADS_TRASH_DIR = path.join(BOT_DATA_DIR, 'upload-trash');
 // (บอท Discord เขียนลงโฟลเดอร์เดียวกันนี้ ดู bot/XM_SYSTEM/DiscordStoreV2.js)
 const PRIVATE_SLIPS_DIR = process.env.MEOVV_PRIVATE_SLIPS_DIR
   || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-slips');
+// รูปหลักฐานเคลมประกันอยู่นอก public เช่นกัน เสิร์ฟผ่าน /api/private/claim-proofs
+const PRIVATE_CLAIM_PROOFS_DIR = process.env.MEOVV_PRIVATE_CLAIM_PROOFS_DIR
+  || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-claim-proofs');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_SLIPS_DIR, { recursive: true });
+fs.mkdirSync(PRIVATE_CLAIM_PROOFS_DIR, { recursive: true });
 // กุญแจเซ็นลิงก์ดูสลิปอายุสั้นให้หน้าแอดมิน (<img> ส่ง Bearer ไม่ได้)
 // ไม่มี SESSION_SECRET ก็สุ่มใหม่ทุกครั้งที่บูต ลิงก์เก่าหมดอายุไปเอง
 const SLIP_VIEW_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -806,6 +825,51 @@ try {
 } catch (err) {
   console.error(`[SlipStorage] ย้ายสลิปเดิมไม่สำเร็จ: ${err.message}`);
 }
+
+// ย้ายรูปหลักฐานเคลมเดิมที่เคยอยู่โฟลเดอร์สาธารณะเข้า private ตอนบูต ทำซ้ำได้ปลอดภัย
+// คัดลอก+ตรวจ hash ก่อนลบตัวสาธารณะ ไฟล์หาย/ย้ายไม่ได้ไม่แตะแถวคำขอเคลม
+try {
+  const proofRows = store.db.prepare(
+    "SELECT DISTINCT proof_url AS url FROM warranty_claims WHERE proof_url LIKE '/uploads/%'"
+  ).all();
+  const migratedProofs = migrateLegacyClaimProofs({
+    publicDir: UPLOADS_DIR,
+    privateDir: PRIVATE_CLAIM_PROOFS_DIR,
+    referencedUrls: proofRows.map(r => r.url),
+    updateReference: (oldUrl, newUrl) => {
+      store.db.prepare('UPDATE warranty_claims SET proof_url = ? WHERE proof_url = ?').run(newUrl, oldUrl);
+    }
+  });
+  if (migratedProofs.moved || migratedProofs.missing.length || migratedProofs.failed.length) {
+    console.log(`[ClaimProofStorage] ย้ายรูปหลักฐานเคลมเดิมเข้า private ${migratedProofs.moved} ไฟล์ หาย ${migratedProofs.missing.length} ย้ายไม่ได้ ${migratedProofs.failed.length}`);
+  }
+} catch (err) {
+  console.error(`[ClaimProofStorage] ย้ายรูปหลักฐานเคลมเดิมไม่สำเร็จ: ${err.message}`);
+}
+
+// ตัวตามเก็บออเดอร์ที่หักกระเป๋าแล้วแต่ปิดไม่จบ (เครื่องพังกลางทางรุ่นก่อน)
+// ปิดออเดอร์ให้เองโดยไม่หักซ้ำ บันทึก audit ให้แอดมินเห็นทุกใบที่เก็บกวาด
+function runWalletOrderReconciler(source) {
+  try {
+    const out = store.reconcileWalletOrders();
+    for (const item of out.closed) {
+      auditEvent(
+        { actorId: '', actorTag: 'System', role: 'system' },
+        'wallet_order_reconciled', 'order', item.ref,
+        `ตัวตามเก็บ (${source}) ปิดออเดอร์ ${item.ref} ที่หักกระเป๋า ฿${item.amount} แล้วแต่ค้างอยู่ ให้เป็น ${item.status} โดยไม่หักซ้ำ`
+      );
+      console.log(`[WalletReconciler] ปิดออเดอร์ค้าง ${item.ref} เป็น ${item.status} (หักไปแล้ว ฿${item.amount} ไม่หักซ้ำ)`);
+    }
+    for (const item of out.flagged) {
+      console.error(`[WalletReconciler] ออเดอร์ ${item.ref} หักกระเป๋าแล้วแต่ปิดเองไม่ได้: ${item.reason}`);
+    }
+    return out;
+  } catch (err) {
+    console.error(`[WalletReconciler] เก็บกวาดออเดอร์ค้างไม่สำเร็จ: ${err.message}`);
+    return null;
+  }
+}
+runWalletOrderReconciler('ตอนบูตเซิร์ฟเวอร์');
 
 // เสิร์ฟรูปสลิปเฉพาะแอดมินสิทธิ์ orders / เจ้าของออเดอร์ / ผู้รับของขวัญ /
 // คนมีรหัสลับใบเสร็จ ตรวจสิทธิ์ทุกครั้ง แขกและคนอื่นเปิดไม่ได้แม้รู้ชื่อไฟล์
@@ -834,6 +898,44 @@ app.get('/api/private/slips/:filename', (req, res) => {
   const fp = resolvePrivateSlipPath(PRIVATE_SLIPS_DIR, filename);
   if (!fp) return res.status(404).json({ ok: false, error: 'ไม่พบรูปสลิปนี้' });
   res.setHeader('Content-Type', slipMimeForFilename(filename));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  return res.sendFile(fp);
+});
+
+// เสิร์ฟรูปหลักฐานเคลมเฉพาะแอดมินสิทธิ์ claims / เจ้าของเคลม / เจ้าของออเดอร์ /
+// คนมีรหัสลับใบเสร็จ / ลิงก์เซ็นชื่อหมดอายุสั้น ตรวจสิทธิ์ทุกครั้ง
+// แขกและคนอื่นเปิดไม่ได้แม้รู้ชื่อไฟล์
+app.get('/api/private/claim-proofs/:filename', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  const filename = String(req.params.filename || '');
+  const actor = auth.getActorInfo(req);
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  let claim = null;
+  let order = null;
+  try {
+    const row = store.db.prepare(
+      'SELECT id, order_ref, discord_user_id FROM warranty_claims WHERE proof_url IN (?, ?) ORDER BY id DESC LIMIT 1'
+    ).get(privateClaimProofUrl(filename), `/uploads/${filename}`);
+    if (row) {
+      claim = { id: row.id, orderRef: row.order_ref, discordUserId: row.discord_user_id };
+      if (row.order_ref) order = store.getOrderRaw(row.order_ref);
+    }
+  } catch { claim = null; order = null; }
+  const gate = canViewClaimProof({
+    actor,
+    sessionUserId: session?.user?.id || '',
+    claim,
+    order,
+    receiptSecret: req.get('x-order-secret') || '',
+    signedLinkValid: verifyClaimProofViewToken(filename, req.query?.t, SLIP_VIEW_SECRET)
+  });
+  if (!gate.ok) {
+    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'กรุณาเข้าสู่ระบบก่อนดูรูปหลักฐานเคลม' : 'ไม่มีสิทธิ์ดูรูปหลักฐานเคลมนี้' });
+  }
+  const fp = resolvePrivateClaimProofPath(PRIVATE_CLAIM_PROOFS_DIR, filename);
+  if (!fp) return res.status(404).json({ ok: false, error: 'ไม่พบรูปหลักฐานเคลมนี้' });
+  res.setHeader('Content-Type', claimProofMimeForFilename(filename));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   return res.sendFile(fp);
@@ -1243,7 +1345,7 @@ app.get('/api/invite-config', (req, res) => {
     color: cfg.Color,
     homeImage,
     profitPercent: cfg.ProfitPercent,
-    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
+    ...publicReceiverPhoneInfo(cfg.WalletPhone),
     commands: ['/meovv', '/stock', '/role_shop', '/setup_shop', '/ticket', '/ai', '/add_point', '/check'],
     inviteUrl: buildDirectBotInviteUrl(clientId),
     gifs
@@ -1254,7 +1356,7 @@ app.get('/api/stock', (req, res) => {
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   res.json({
     ok: true,
-    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
+    ...publicReceiverPhoneInfo(cfg.WalletPhone),
     products: store.listPublicStock(),
     stats: store.getPublicStoreStats()
   });
@@ -1296,6 +1398,15 @@ app.post('/api/upload-image', aiLimiter, express.json({ limit: '5mb' }), (req, r
       return res.status(400).json({ ok: false, error: err.message });
     }
   }
+  // รูปหลักฐานเคลมประกันเก็บ private ทันทีเช่นกัน ไม่ผ่านโฟลเดอร์สาธารณะ
+  if (String(req.body?.purpose || '') === 'claim') {
+    try {
+      const saved = savePrivateClaimProof({ privateDir: PRIVATE_CLAIM_PROOFS_DIR, buffer: buf, declaredExt: ext });
+      return res.json({ ok: true, url: saved.url, sizeBytes: saved.sizeBytes });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: err.message });
+    }
+  }
   const filename = `meovv_${Date.now()}_${crypto.randomBytes(16).toString('hex')}.${ext}`;
   const outPath = path.join(UPLOADS_DIR, filename);
   fs.writeFileSync(outPath, buf, { flag: 'wx' });
@@ -1331,8 +1442,7 @@ app.get('/api/public/guild-shop/:guildId', async (req, res) => {
     guildName,
     iconUrl,
     embedColor: gs.embedColor || '#e12d84',
-    walletPhone: walletPhoneForViewer(req, gs.walletPhone || ''),
-    payoutConfigured: Boolean(gs.walletPhone),
+    ...publicReceiverPhoneInfo(gs.walletPhone || '', { guild: true }),
     roleShopItems: Array.isArray(gs.roleShopItems) ? gs.roleShopItems : []
   });
 });
@@ -1378,11 +1488,11 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
         status: order.status,
         createdAt: order.createdAt
       },
-      walletPhone: walletPhoneForViewer(req, gs.walletPhone || ''),
-      payoutConfigured: Boolean(gs.walletPhone)
+      ...publicReceiverPhoneInfo(gs.walletPhone || '', { guild: true })
     });
   } catch (err) {
-    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400).json({ ok: false, error: err.message });
+    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400)
+      .json({ ok: false, error: err.message, code: err.code || '' });
   }
 });
 
@@ -1419,14 +1529,14 @@ app.get('/api/store/wallet', (req, res) => {
   const session = getDiscordSession(sid);
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   if (!session?.user?.id) {
-    return res.json({ ok: true, authenticated: false, balance: 0, walletPhone: walletPhoneForViewer(req, cfg.WalletPhone), transactions: [] });
+    return res.json({ ok: true, authenticated: false, balance: 0, ...publicReceiverPhoneInfo(cfg.WalletPhone), transactions: [] });
   }
   res.json({
     ok: true,
     authenticated: true,
     discordUserId: session.user.id,
     balance: store.getUserBalance(session.user.id),
-    walletPhone: walletPhoneForViewer(req, cfg.WalletPhone),
+    ...publicReceiverPhoneInfo(cfg.WalletPhone),
     transactions: store.listWalletTransactions(session.user.id, 30)
   });
 });
@@ -1443,6 +1553,13 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   const banMsg = assertNotStoreBanned(session.user.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
+  if (!/^0\d{9}$/.test(String(cfg.WalletPhone || '')) || cfg.WalletPhone === '0800000000') {
+    return res.status(400).json({
+      ok: false,
+      code: PAYOUT_NOT_CONFIGURED_CODE,
+      error: 'ร้านยังไม่ได้ตั้งเบอร์มือถือ TrueMoney Wallet จึงยังเติมเงินด้วยซองอั่งเปาไม่ได้ตอนนี้ ซองของคุณยังไม่ถูกใช้'
+    });
+  }
   const redeemed = await redeemTrueMoneyVoucher(
     BOT_DATA_DIR,
     req.body?.voucherUrl,
@@ -1470,17 +1587,16 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   }
 });
 
+// ปลายทางเงินของออเดอร์ตัดสินที่เซิร์ฟเวอร์ ออเดอร์ยศใช้เบอร์เซิร์ฟของตัวเองเท่านั้น
+// เซิร์ฟไม่ตั้งเบอร์ = คืน '' ให้ชั้นจ่ายเงินบล็อกทันที ไม่หยิบเบอร์ร้านหลักมาแทน
 function resolveOrderWalletPhone(order) {
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
-  if (order?.source === 'guild_role') {
-    const guildId = String(order.items?.[0]?.guildId || '').trim();
-    if (/^\d{15,22}$/.test(guildId)) {
-      const gs = store.getGuildSettings(guildId);
-      return gs.walletPhone || '';
-    }
-    return '';
-  }
-  return cfg.WalletPhone;
+  const guildId = String(order?.guildId || order?.items?.[0]?.guildId || '').trim();
+  const gs = /^\d{15,22}$/.test(guildId) ? store.getGuildSettings(guildId) : null;
+  return resolveOrderReceiverPhone(order, {
+    guildWalletPhone: gs?.walletPhone || '',
+    mainWalletPhone: cfg.WalletPhone
+  });
 }
 
 app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
@@ -1490,8 +1606,9 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
   const order = guardOrderLookup(req, res, req.params.ref, secret, session?.user?.id || '');
   if (!order) return;
   const targetPhone = resolveOrderWalletPhone(order);
-  if (!targetPhone || targetPhone === '0800000000') {
-    return res.json({ ok: true, ref: order.ref, configured: false, walletPhone: '', walletPhoneMasked: '', error: 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้' });
+  if (!targetPhone) {
+    // ตอบทันทีว่ายังไม่ตั้งเบอร์ หน้าเว็บหยุดตัวหมุนแล้วโชว์ทางเลือก ไม่ค้างที่กำลังสร้าง QR
+    return res.json(promptPayNotConfiguredResponse(order));
   }
   const remaining = Math.max(1, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
   try {
@@ -1507,9 +1624,8 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
       ref: order.ref,
       amount: remaining,
       checkoutSession: checkout.ok ? checkout.session : null,
-      walletPhone: walletPhoneForViewer(req, targetPhone),
-      walletPhoneMasked: maskReceiverPhone(targetPhone),
-      configured: targetPhone !== '0800000000',
+      ...publicReceiverPhoneInfo(targetPhone, { guild: order.source === 'guild_role' }),
+      configured: true,
       payload,
       qrDataUrl
     });
@@ -1726,12 +1842,23 @@ app.post('/api/store/warranty-claims', voucherLimiter, (req, res) => {
   const banMsg = assertNotStoreBanned(session?.user?.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
   try {
+    // หลักฐานที่ยังเป็น URL โฟลเดอร์สาธารณะ (หน้าเว็บรุ่นเก่า) ย้ายเข้า private ก่อนผูกเคลม
+    let proofUrl = String(req.body?.proofUrl || '');
+    const parsedProof = parseClaimProofUrl(proofUrl);
+    if (parsedProof?.kind === 'legacy') {
+      const moved = moveLegacyClaimProofToPrivate({
+        publicDir: UPLOADS_DIR,
+        privateDir: PRIVATE_CLAIM_PROOFS_DIR,
+        filename: parsedProof.filename
+      });
+      if (moved.ok) proofUrl = moved.url;
+    }
     const claim = store.submitWarrantyClaim({
       orderRef: req.body?.orderRef,
       receiptSecret: req.body?.receiptSecret,
       discordUserId: session?.user?.id || '',
       reason: req.body?.reason,
-      proofUrl: req.body?.proofUrl
+      proofUrl
     });
     bot.notifyWarrantyClaim(claim);
     res.status(201).json({ ok: true, claim });
@@ -1808,7 +1935,8 @@ app.post('/api/templates/:id/use', aiLimiter, (req, res) => {
 });
 
 app.get('/api/store/site-config', (_req, res) => {
-  res.json({ ok: true, config: store.getSiteConfig() });
+  // สาธารณะเห็นเฉพาะโค้ดโปรโมชั่นที่ใช้ได้จริงตอนนี้ โค้ดหมดสิทธิ์แบนเนอร์ต้องไม่โฆษณาต่อ
+  res.json({ ok: true, config: store.getSiteConfig({ public: true }) });
 });
 
 app.get('/api/store/checkin', (req, res) => {
@@ -2012,10 +2140,11 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
         status: order.status,
         createdAt: order.createdAt
       },
-      walletPhone: walletPhoneForViewer(req, cfg.WalletPhone)
+      ...publicReceiverPhoneInfo(cfg.WalletPhone)
     });
   } catch (err) {
-    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400).json({ ok: false, error: err.message });
+    res.status(err.code === 'IDEMPOTENCY_CONFLICT' ? 409 : 400)
+      .json({ ok: false, error: err.message, code: err.code || '' });
   }
 });
 
@@ -2215,6 +2344,16 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
   const targetPhone = resolveOrderWalletPhone(check.order);
+  if (!/^0\d{9}$/.test(targetPhone)) {
+    // ยังไม่ตั้งเบอร์ (หรือตั้งเป็นเลขพร้อมเพย์บัตรอย่างเดียว) ห้ามแตะซองลูกค้าเลย
+    return res.status(400).json({
+      ok: false,
+      code: PAYOUT_NOT_CONFIGURED_CODE,
+      error: check.order.source === 'guild_role'
+        ? payoutNotConfiguredMessage(check.order)
+        : 'ร้านยังไม่ได้ตั้งเบอร์มือถือ TrueMoney Wallet จึงยังรับซองอั่งเปาไม่ได้ตอนนี้ ซองของคุณยังไม่ถูกใช้'
+    });
+  }
   const redeemed = await redeemTrueMoneyVoucher(
     BOT_DATA_DIR,
     req.body?.voucherUrl,
@@ -2344,6 +2483,14 @@ app.post('/api/store/orders/:ref/pay-slip', voucherLimiter, async (req, res) => 
     const banMsg = assertNotStoreBanned(session?.user?.id) || assertNotStoreBanned(check.order?.discordUserId);
     if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
+    if (!resolveOrderWalletPhone(check.order)) {
+      // ไม่มีบัญชีปลายทางให้เทียบ ห้ามรับสลิปเข้าตรวจและห้ามเผาสลิปใบนี้
+      return res.status(400).json({
+        ok: false,
+        code: PAYOUT_NOT_CONFIGURED_CODE,
+        error: payoutNotConfiguredMessage(check.order)
+      });
+    }
     const rawQr = String(req.body?.rawQr || '').trim();
     // ผูกสลิปกับออเดอร์เมื่อไหร่ ไฟล์ต้องอยู่ private เสมอ: อัปโหลดแบบเดิมที่
     // ค้างในโฟลเดอร์สาธารณะย้ายเข้าตอนนี้เลย ชื่อไฟล์ที่ไม่มีอยู่จริงไม่เก็บ
@@ -3570,7 +3717,14 @@ app.post('/api/bot/guild-settings', async (req, res) => {
     if (req.body?.botNickname !== undefined || req.body?.botRoleColor !== undefined) {
       brandingResult = await bot.applyGuildBranding(guildId, settings);
     }
-    res.json({ ok: true, settings, brandingResult });
+    // แผงร้านใน Discord ต้องตรงยศชุดใหม่ทันที ไม่รอแอดมินกดส่งแผงเอง
+    // รีเฟรชไม่สำเร็จ (บอทออฟไลน์/ยังไม่มีแผงเดิม) ไม่ทำให้การบันทึกพัง
+    let roleShopPanelRefresh = null;
+    if (shouldRefreshRoleShopPanel(req.body || {})) {
+      roleShopPanelRefresh = await bot.refreshRoleShopPanel(guildId, settings)
+        .catch(err => ({ ok: false, refreshed: false, error: err.message }));
+    }
+    res.json({ ok: true, settings, brandingResult, roleShopPanelRefresh });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -3814,7 +3968,7 @@ app.post('/api/bot/scheduled-embeds', async (req, res) => {
     const rawEmbeds = Array.isArray(req.body?.embeds) ? req.body.embeds : [];
     const normalizedEmbeds = rawEmbeds.map(em => {
       const rawImg = String(em?.imageUrl || '').trim();
-      const imageUrl = rawImg.startsWith('/') && publicOrigin ? `${publicOrigin}${rawImg}` : rawImg;
+      const imageUrl = normalizeStudioImageUrl(rawImg, publicOrigin);
       return { ...em, imageUrl };
     });
     const sid = req.cookies?.[SESSION_COOKIE_NAME];
@@ -4539,6 +4693,8 @@ app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (re
 app.get('/api/admin/warranty-claims', auth.requirePermission('claims'), (_req, res) => {
   const claims = store.listWarrantyClaims({ all: true }).map(c => ({
     ...c,
+    // หลักฐานเคลมเปิดผ่านลิงก์เซ็นชื่อหมดอายุสั้น หน้าแอดมิน <img> ส่ง Bearer ไม่ได้
+    proofUrl: signedPrivateClaimProofUrl(c.proofUrl, SLIP_VIEW_SECRET),
     replacementKey: c.replacementKey ? maskStockKey(c.replacementKey) : c.replacementKey
   }));
   res.json({ ok: true, claims });
@@ -4611,7 +4767,7 @@ app.post('/api/bot/send-embed', async (req, res) => {
   const publicOrigin = resolveAppUrlForRequest(req);
   const normalizedEmbeds = embeds.map(em => {
     const rawImg = String(em?.imageUrl || '').trim();
-    const imageUrl = rawImg.startsWith('/') && publicOrigin ? `${publicOrigin}${rawImg}` : rawImg;
+    const imageUrl = normalizeStudioImageUrl(rawImg, publicOrigin);
     return { ...em, imageUrl };
   });
   const editMessageId = String(req.body?.editMessageId || '').replace(/[^0-9]/g, '');
@@ -4621,7 +4777,9 @@ app.post('/api/bot/send-embed', async (req, res) => {
     ok: true,
     channelName: result.channelName || '',
     messageId: result.messageId || '',
-    edited: Boolean(result.edited)
+    edited: Boolean(result.edited),
+    imageAttached: Boolean(result.imageAttached),
+    imageFallbackTh: result.imageFallbackTh || ''
   });
 });
 
@@ -4644,7 +4802,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
     const rawColor = String(em?.color || '#e12d84').replace(/^#/, '');
     const parsedColor = /^[0-9a-fA-F]{6}$/.test(rawColor) ? parseInt(rawColor, 16) : 0xe12d84;
     const rawImg = String(em?.imageUrl || '').trim();
-    const imageUrl = rawImg.startsWith('/') && publicOrigin ? `${publicOrigin}${rawImg}` : rawImg;
+    const imageUrl = normalizeStudioImageUrl(rawImg, publicOrigin);
     const payload = {
       title: String(em?.title || '').slice(0, 256) || undefined,
       description: String(em?.description || '').slice(0, 4096) || undefined,
@@ -4900,6 +5058,8 @@ async function startServer() {
             } catch {}
           }
         }
+        // ตัวตามเก็บออเดอร์หักกระเป๋าแล้วแต่ปิดไม่จบ ปิดให้เองโดยไม่หักซ้ำ
+        runWalletOrderReconciler('รอบตรวจประจำ');
         // คิวหลังจ่ายลองซ้ำเอง: ห้องส่งมอบ ส่งคีย์ ให้ยศ แจ้งลูกค้า ชิ้นพังไม่ทำชิ้นเสร็จซ้ำ
         await postPayQueue.runDue(async job => {
           const order = store.readWebOrders().find(o => o.ref === job.orderRef);

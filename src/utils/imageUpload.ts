@@ -1,6 +1,6 @@
 export async function uploadImageFile(
   file: File,
-  purpose?: 'slip'
+  purpose?: 'slip' | 'claim'
 ): Promise<{ ok: boolean; url?: string; error?: string }> {
   if (!file) return { ok: false, error: 'ไม่ได้เลือกไฟล์รูป' };
   if (file.size > 3 * 1024 * 1024) {

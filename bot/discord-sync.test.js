@@ -1,0 +1,180 @@
+// เทสต์จำลอง Discord สำหรับสายซิงก์: ข้อความออเดอร์ทดสอบในห้องสาธารณะ
+// ต้องแก้เดิมทุกขั้น ปุ่มบนแผงสาธารณะต้องไม่แก้ทับแผง และแผงโหมดทดสอบ
+// ต้องอัปเดตตัวเลขทันทีหลังส่งฟอร์ม ไม่ค้างเก่าจนกดกลับ
+// ข้อมูลลงโฟลเดอร์ชั่วคราว ไม่ต่อ Discord จริง ไม่ใช้ token จริง
+// รัน: node --test bot/discord-sync.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'meovv-discord-sync-'));
+process.env.MEOVV_XM_DATA_DIR = TMP;
+
+const originalLoad = Module._load;
+Module._load = function (request, ...rest) {
+    if (request.endsWith('config.json')) {
+        return { Color: '#e12d84', Channel_Order_Admin: '' };
+    }
+    return originalLoad.call(this, request, ...rest);
+};
+
+const TestMode = require('./XM_SYSTEM/TestMode');
+const { MessageFlags, PermissionFlagsBits } = require('discord.js');
+
+const GUILD = '111111111111111111';
+const BUYER = '333333333333333333';
+const ADMIN = '444444444444444444';
+const CHANNEL_ID = '555555555555555555';
+let messageSeq = 0;
+
+// ห้องสาธารณะปลอม เก็บข้อความที่บอทโพสต์และแก้ไว้ตรวจ
+function fakeChannel() {
+    const messages = new Map();
+    const channel = {
+        id: CHANNEL_ID,
+        guildId: GUILD,
+        name: '🛍️・หน้าร้าน',
+        sent: [],
+        isTextBased: () => true,
+        messages: {
+            fetch: async id => messages.get(String(id)) || null
+        },
+        send: async payload => {
+            const message = {
+                id: String(700000000000000000n + BigInt(++messageSeq)),
+                payload,
+                edits: [],
+                edit: async next => {
+                    message.payload = next;
+                    message.edits.push(next);
+                    return message;
+                }
+            };
+            messages.set(message.id, message);
+            channel.sent.push(message);
+            return message;
+        }
+    };
+    return channel;
+}
+
+function fakeInteraction({ customId = '', userId = BUYER, channel, message = null, fields = {}, modal = false }) {
+    const calls = { reply: [], update: [], showModal: [] };
+    const interaction = {
+        guildId: GUILD,
+        channel,
+        message,
+        customId,
+        user: { id: userId, username: userId === ADMIN ? 'admin' : 'buyer', bot: false },
+        guild: {
+            id: GUILD,
+            ownerId: ADMIN,
+            members: {
+                fetch: async id => ({ user: { id: String(id), username: 'member', bot: false } })
+            }
+        },
+        memberPermissions: {
+            has: perm => userId === ADMIN && perm === PermissionFlagsBits.Administrator
+        },
+        fields: { getTextInputValue: name => fields[name] || '' },
+        isChatInputCommand: () => false,
+        isButton: () => !modal,
+        isModalSubmit: () => modal,
+        isUserSelectMenu: () => false,
+        reply: async payload => { calls.reply.push(payload); return payload; },
+        update: async payload => { calls.update.push(payload); return payload; },
+        showModal: async payload => { calls.showModal.push(payload); return payload; },
+        client: { channels: { fetch: async () => channel } }
+    };
+    return { interaction, calls };
+}
+
+const payloadText = payload => JSON.stringify(payload, (key, value) =>
+    (value && typeof value.toJSON === 'function' ? value.toJSON() : value));
+
+test('ออเดอร์ทดสอบจากปุ่มแผงสาธารณะ: ไม่ทับแผง ข้อความห้องแก้เดิมทุกขั้นจนอนุมัติ', async () => {
+    const libs = await TestMode.loadLibs();
+    assert.ok(libs, 'โหลดระบบโหมดทดสอบต้องสำเร็จ');
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const channel = fakeChannel();
+    const publicPanel = { id: '800000000000000001', flags: 0 };
+
+    // กดสร้างออเดอร์จากปุ่มบนแผงสาธารณะ
+    const created = fakeInteraction({
+        customId: 'meovv_test_order', userId: BUYER, channel, message: publicPanel
+    });
+    await TestMode.Handle(created.interaction);
+    assert.equal(created.calls.update.length, 0, 'ห้ามแก้ทับแผงสาธารณะเดิม');
+    assert.equal(created.calls.reply.length, 1);
+    assert.equal(channel.sent.length, 1, 'ต้องมีข้อความออเดอร์ในห้องหนึ่งใบ');
+    const publicMessage = channel.sent[0];
+    assert.match(publicMessage.payload.content, /รอส่งสลิปจำลอง/);
+    const ref = publicMessage.payload.content.match(/TEST-[A-Z0-9]+/)[0];
+
+    // ส่งสลิปจำลองผ่านฟอร์มที่เปิดจากข้อความสาธารณะ
+    const slip = fakeInteraction({
+        customId: `meovv_test_slip_modal:${ref}`, userId: BUYER, channel,
+        message: publicPanel, modal: true, fields: { note: 'โอนจำลองแล้ว' }
+    });
+    await TestMode.Handle(slip.interaction);
+    assert.equal(channel.sent.length, 1, 'ส่งสลิปแล้วห้ามโพสต์ใบใหม่');
+    assert.equal(publicMessage.edits.length, 1);
+    assert.match(publicMessage.payload.content, /ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน/);
+    assert.ok(!publicMessage.payload.content.includes('โอนจำลองแล้ว'), 'ข้อความสลิปต้องไม่โชว์ห้องสาธารณะ');
+
+    // แอดมินกดอนุมัติจากปุ่มบนข้อความสาธารณะ
+    const approve = fakeInteraction({
+        customId: `meovv_test_decide:${ref}:approve`, userId: ADMIN, channel,
+        message: { id: publicMessage.id, flags: 0 }
+    });
+    await TestMode.Handle(approve.interaction);
+    assert.equal(approve.calls.update.length, 0, 'ห้ามแก้ทับข้อความสาธารณะด้วยแผงส่วนตัว');
+    assert.equal(channel.sent.length, 1, 'อนุมัติแล้วห้ามโพสต์ใบใหม่');
+    assert.equal(publicMessage.edits.length, 2);
+    assert.match(publicMessage.payload.content, /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/);
+    assert.ok(!publicMessage.payload.content.includes('รอส่งสลิปจำลอง'), 'สถานะเก่าต้องไม่ค้างในห้อง');
+    assert.deepEqual(publicMessage.payload.components, [], 'ตัดสินแล้วปุ่มต้องหาย ไม่เหลือปุ่มกดซ้ำ');
+});
+
+test('ยกเลิกออเดอร์ทดสอบแก้ข้อความสาธารณะเดิมเป็นสถานะยกเลิก', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const channel = fakeChannel();
+    const created = fakeInteraction({
+        customId: 'meovv_test_order', userId: BUYER, channel,
+        message: { id: '800000000000000002', flags: 0 }
+    });
+    await TestMode.Handle(created.interaction);
+    const publicMessage = channel.sent[0];
+    const ref = publicMessage.payload.content.match(/TEST-[A-Z0-9]+/)[0];
+
+    const cancel = fakeInteraction({
+        customId: `meovv_test_cancel:${ref}`, userId: BUYER, channel,
+        message: { id: publicMessage.id, flags: 0 }
+    });
+    await TestMode.Handle(cancel.interaction);
+    assert.equal(channel.sent.length, 1);
+    assert.match(publicMessage.payload.content, /ยกเลิกแล้ว \(ทดสอบ\)/);
+    assert.deepEqual(publicMessage.payload.components, []);
+});
+
+test('เติมเหรียญผ่านฟอร์มแล้วแผงโหมดทดสอบเดิมอัปเดตตัวเลขทันที ไม่ค้างเก่า', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const channel = fakeChannel();
+    const before = libs.testStore.getTestBalance(GUILD, ADMIN);
+    const grant = fakeInteraction({
+        customId: `meovv_test_grant_modal:${ADMIN}`, userId: ADMIN, channel,
+        message: { id: '800000000000000003', flags: MessageFlags.Ephemeral },
+        modal: true, fields: { amount: '250' }
+    });
+    await TestMode.Handle(grant.interaction);
+    assert.equal(grant.calls.reply.length, 0, 'ต้องแก้แผงเดิม ไม่ตอบใบใหม่ทิ้งแผงเก่าไว้');
+    assert.equal(grant.calls.update.length, 1);
+    const text = payloadText(grant.calls.update[0]);
+    assert.ok(text.includes(`เหรียญทดสอบของคุณในเซิร์ฟนี้: **${before + 250}**`),
+        'แผงเดิมต้องโชว์ยอดใหม่ทันที');
+});

@@ -31,7 +31,7 @@ function syncOrderToCloudIfBound(
   if (!order.receiptSecret || !isCloudSessionMatchingDiscord(discordId)) return;
   void import('../lib/firebase')
     .then(async cloud => {
-      const fbUser = cloud.auth.currentUser;
+      const fbUser = await cloud.getCurrentCloudUser();
       if (!fbUser?.uid || !fbUser.emailVerified) return;
       await cloud.syncSavedOrderToCloud(fbUser.uid, {
         orderRef: order.ref,
@@ -52,6 +52,7 @@ interface CheckoutModalProps {
   couponCode: string;
   guildShopId?: string;
   guildWalletPhone?: string;
+  guildPayoutConfigured?: boolean;
   onClose: () => void;
   onSuccessClearCart?: () => void;
 }
@@ -87,6 +88,7 @@ export function CheckoutModal({
   couponCode,
   guildShopId,
   guildWalletPhone,
+  guildPayoutConfigured,
   onClose,
   onSuccessClearCart
 }: CheckoutModalProps) {
@@ -100,7 +102,10 @@ export function CheckoutModal({
     showToast
   } = useApp();
 
-  const activePhone = guildWalletPhone || storeWalletPhone;
+  // ออเดอร์ร้านยศโชว์เฉพาะเบอร์ของเซิร์ฟนั้น (แบบปิดบางส่วน) ไม่มีเบอร์ก็โชว์ว่าไม่มี
+  // ห้ามหยิบเบอร์ร้านหลักมาโชว์แทนเด็ดขาด ลูกค้าจะโอนเข้าผิดบัญชี
+  const activePhone = guildShopId ? (guildWalletPhone || '') : storeWalletPhone;
+  const guildPayoutMissing = Boolean(guildShopId) && guildPayoutConfigured === false;
 
   const [contact, setContact] = useState('');
   const [note, setNote] = useState('');
@@ -131,6 +136,10 @@ export function CheckoutModal({
   const [slipNoQrFallback, setSlipNoQrFallback] = useState(false);
   const [scanningSlip, setScanningSlip] = useState(false);
   const [promptPayQr, setPromptPayQr] = useState('');
+  // สถานะ QR ต้องจบเสมอ: โหลดอยู่ / พร้อมสแกน / ร้านยังไม่ตั้งเบอร์ / โหลดไม่สำเร็จ
+  // ห้ามค้างที่ "กำลังสร้าง QR" เมื่อเซิร์ฟเวอร์ตอบแล้วว่ายังไม่ตั้งเบอร์รับเงิน
+  const [promptPayState, setPromptPayState] = useState<'idle' | 'loading' | 'ready' | 'unconfigured' | 'error'>('idle');
+  const [promptPayMessage, setPromptPayMessage] = useState('');
   const [paying, setPaying] = useState(false);
   const [deliveredMsg, setDeliveredMsg] = useState('');
 
@@ -198,6 +207,8 @@ export function CheckoutModal({
       setSlipProofUrl('');
       setSlipNoQrFallback(false);
       setPromptPayQr('');
+      setPromptPayState('idle');
+      setPromptPayMessage('');
       setDeliveredMsg('');
       const draft = loadCheckoutDraft();
       setNote(draft.note || '');
@@ -332,6 +343,10 @@ export function CheckoutModal({
 
   const createOrder = async () => {
     if (!items.length) return;
+    if (guildPayoutMissing) {
+      showToast('เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังสร้างออเดอร์ร้านยศไม่ได้ แอดมินเซิร์ฟตั้งเบอร์ก่อนแล้วค่อยเปิดขาย', 'warn');
+      return;
+    }
     if (!contact.trim()) {
       showToast('กรุณาระบุชื่อ Discord หรือช่องทางติดต่อก่อนสร้างออเดอร์', 'warn');
       return;
@@ -439,19 +454,29 @@ export function CheckoutModal({
   };
 
   const loadPromptPay = async (ref: string, secret?: string) => {
+    setPromptPayState('loading');
+    setPromptPayMessage('');
     try {
       const qs = secret ? `?secret=${encodeURIComponent(secret)}` : '';
       const res = await fetch(`/api/store/orders/${encodeURIComponent(ref)}/promptpay${qs}`, {
         credentials: 'include'
       });
-      const data = await res.json();
-      if (res.ok && data.qrDataUrl) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.qrDataUrl) {
         setPromptPayQr(data.qrDataUrl);
+        setPromptPayState('ready');
+      } else if (data?.configured === false || data?.code === 'PAYOUT_NOT_CONFIGURED') {
+        // เซิร์ฟเวอร์ตอบทันทีว่ายังไม่ตั้งเบอร์ หยุดตัวหมุนแล้วบอกทางเลือกแทน
+        setPromptPayQr('');
+        setPromptPayState('unconfigured');
+        setPromptPayMessage(data?.error || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้');
       } else {
-        showToast(data?.error || 'สร้างคิวอาร์ไม่สำเร็จ', 'warn');
+        setPromptPayState('error');
+        setPromptPayMessage(data?.error || 'สร้างคิวอาร์ไม่สำเร็จ ลองกดโหลดใหม่อีกครั้ง');
       }
     } catch {
-      showToast('โหลดคิวอาร์ PromptPay ไม่สำเร็จ', 'error');
+      setPromptPayState('error');
+      setPromptPayMessage('โหลดคิวอาร์ PromptPay ไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่');
     }
   };
 
@@ -471,6 +496,7 @@ export function CheckoutModal({
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
+      await refreshWallet();
       showToast(`รับยอดเรียบร้อย (฿${data.amountReceived})`, 'success');
     } catch {
       showToast('ตรวจสอบซองไม่สำเร็จ', 'error');
@@ -497,6 +523,7 @@ export function CheckoutModal({
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
+      await refreshWallet();
       if (data.pendingReview) {
         showToast('รับสลิปเรียบร้อย รอแอดมินตรวจสอบยอดก่อนส่งมอบ', 'info');
       } else {
@@ -639,7 +666,9 @@ export function CheckoutModal({
             </h2>
             <p className="text-xs text-zinc-400">
               {order
-                ? `บัญชีรับชำระ ${formatPhoneDisplay(activePhone)}`
+                ? (activePhone
+                  ? `บัญชีรับชำระ ${formatPhoneDisplay(activePhone)} (ปิดบางส่วนไว้)`
+                  : 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน')
                 : 'ตรวจรายการก่อน แล้วค่อยเลือกวิธีจ่ายในขั้นถัดไป'}
             </p>
           </div>
@@ -947,17 +976,30 @@ export function CheckoutModal({
               <p className="text-zinc-500">กดปุ่มด้านล่างคือสร้างออเดอร์ก่อน ยังไม่ถูกหักเงินจนกว่าจะจ่ายจริงในขั้นถัดไป · ข้อมูลที่กรอกบันทึกในเครื่องนี้อัตโนมัติ ปิดแล้วกลับมากรอกต่อได้</p>
             </div>
 
+            {guildPayoutMissing && (
+              <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-3 text-xs text-amber-100 leading-relaxed">
+                <p className="font-bold text-amber-50">ร้านยศนี้ยังไม่เปิดขาย</p>
+                <p>เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้เท่านั้น ระบบจะไม่ส่งไปบัญชีร้านหลักแทน</p>
+                <a href="/admin" className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer inline-flex items-center">
+                  แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน
+                </a>
+                <p className="text-amber-200/80">ถ้าคุณเป็นลูกค้า แจ้งแอดมินเซิร์ฟเวอร์ให้ตั้งเบอร์ก่อน แล้วค่อยกลับมาซื้อ</p>
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={creating}
+              disabled={creating || guildPayoutMissing}
               onClick={createOrder}
               className="btn-glow-white w-full py-3 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {creating && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
-                {hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
-                  ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
-                  : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
+                {guildPayoutMissing
+                  ? 'ยังสร้างออเดอร์ไม่ได้ รอแอดมินเซิร์ฟตั้งเบอร์รับเงิน'
+                  : hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
+                    ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
+                    : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
               </span>
             </button>
           </div>
@@ -1100,7 +1142,9 @@ export function CheckoutModal({
                 data-active={payTab === 'promptpay'}
                 onClick={() => {
                   setPayTab('promptpay');
-                  if (!promptPayQr) loadPromptPay(order.ref, order.receiptSecret);
+                  if (promptPayState !== 'ready' && promptPayState !== 'loading') {
+                    loadPromptPay(order.ref, order.receiptSecret);
+                  }
                 }}
                 className="tactile-btn w-full py-2 px-2 text-xs font-bold"
               >
@@ -1125,8 +1169,15 @@ export function CheckoutModal({
 
             {payTab === 'voucher' && (
               <div className="space-y-3">
+                {!activePhone && (
+                  <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 text-xs text-amber-100 leading-relaxed">
+                    {guildShopId
+                      ? 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง จึงยังรับซองอั่งเปาไม่ได้ อย่าส่งซองไปบัญชีอื่น แจ้งแอดมินเซิร์ฟให้ตั้งเบอร์ก่อน'
+                      : 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน จึงยังรับซองอั่งเปาไม่ได้ตอนนี้ จ่ายด้วยยอดกระเป๋าในเว็บแทนได้เลย'}
+                  </div>
+                )}
                 <label className="block text-xs text-zinc-300">
-                  วางลิงก์ซองอั่งเปา TrueMoney (ส่งเข้าเบอร์ {formatPhoneDisplay(activePhone)})
+                  วางลิงก์ซองอั่งเปา TrueMoney{activePhone ? ` (ส่งเข้าเบอร์ ${formatPhoneDisplay(activePhone)} ปิดบางส่วนไว้)` : ''}
                 </label>
                 <input
                   type="url"
@@ -1137,7 +1188,7 @@ export function CheckoutModal({
                 />
                 <button
                   type="button"
-                  disabled={paying || !voucherUrl.trim()}
+                  disabled={paying || !voucherUrl.trim() || !activePhone}
                   onClick={submitVoucher}
                   className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
@@ -1148,17 +1199,63 @@ export function CheckoutModal({
 
             {payTab === 'promptpay' && (
               <div className="space-y-3">
-                {promptPayQr ? (
+                {promptPayState === 'ready' && promptPayQr ? (
                   <div className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                     <img src={promptPayQr} alt="PromptPay QR" className="w-36 h-36 rounded-xl bg-white p-1.5" />
                     <span className="text-[11px] text-zinc-300">
-                      สแกนจ่ายเข้าเบอร์ {formatPhoneDisplay(activePhone)} แล้วอัปโหลดรูปสลิปด้านล่าง
+                      สแกนจ่ายเข้าเบอร์ {formatPhoneDisplay(activePhone)} (ปิดบางส่วนไว้) แล้วอัปโหลดรูปสลิปด้านล่าง
                     </span>
+                  </div>
+                ) : promptPayState === 'unconfigured' ? (
+                  <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-3 text-xs text-amber-100 leading-relaxed">
+                    <p className="font-bold text-amber-50">ยังจ่ายผ่านพร้อมเพย์ไม่ได้</p>
+                    <p>{promptPayMessage || 'ร้านนี้ยังไม่ได้ตั้งเบอร์รับเงิน จึงยังจ่ายผ่านพร้อมเพย์ไม่ได้'}</p>
+                    <p>อย่าโอนไปบัญชีอื่นแทน เงินจะเข้าผิดบัญชีและระบบยืนยันให้ไม่ได้</p>
+                    <div className="flex flex-wrap gap-2">
+                      {!guildShopId && (
+                        <button
+                          type="button"
+                          onClick={() => setPayTab('wallet')}
+                          className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer"
+                        >
+                          จ่ายด้วยยอดกระเป๋าแทน
+                        </button>
+                      )}
+                      <a
+                        href="/admin"
+                        className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer inline-flex items-center"
+                      >
+                        {guildShopId ? 'แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน' : 'แอดมินร้านไปตั้งเบอร์รับเงิน'}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => loadPromptPay(order.ref, order.receiptSecret)}
+                        className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+                      >
+                        ตั้งเบอร์แล้ว โหลด QR ใหม่
+                      </button>
+                    </div>
+                    {guildShopId && (
+                      <p className="text-amber-200/80">ถ้าคุณเป็นลูกค้า แจ้งแอดมินเซิร์ฟเวอร์ให้ตั้งเบอร์รับเงินก่อน แล้วกลับมาจ่ายออเดอร์ใบเดิมได้เลย</p>
+                    )}
+                  </div>
+                ) : promptPayState === 'error' ? (
+                  <div className="rounded-2xl border border-rose-400/35 bg-rose-500/12 p-4 space-y-3 text-xs text-rose-100 leading-relaxed">
+                    <p>{promptPayMessage || 'โหลดคิวอาร์ PromptPay ไม่สำเร็จ'}</p>
+                    <button
+                      type="button"
+                      onClick={() => loadPromptPay(order.ref, order.receiptSecret)}
+                      className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer"
+                    >
+                      ลองโหลด QR อีกครั้ง
+                    </button>
                   </div>
                 ) : (
                   <div className="text-center py-4 text-xs text-zinc-400">กำลังสร้าง QR PromptPay...</div>
                 )}
 
+                {promptPayState !== 'unconfigured' && (
+                <>
                 <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border border-dashed border-white/25 bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition-colors">
                   <input
                     type="file"
@@ -1215,6 +1312,8 @@ export function CheckoutModal({
                     </button>
                   </div>
                 </details>
+                </>
+                )}
               </div>
             )}
 

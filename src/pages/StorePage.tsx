@@ -3,7 +3,6 @@ import {
   Search,
   Heart,
   ShoppingBag,
-  Copy,
   Wallet,
   HelpCircle,
   X,
@@ -206,6 +205,7 @@ export function StorePage() {
     walletPhone: ctxWalletPhone,
     walletTransactions,
     refreshWallet,
+    applyWalletBalance,
     openAuthModal,
     setCartDrawerOpen,
     pendingCartCheckout,
@@ -305,7 +305,8 @@ export function StorePage() {
       const data = await res.json();
       if (data?.ok) {
         setProducts(Array.isArray(data.products) ? data.products : []);
-        if (data.walletPhone) setStorePhone(String(data.walletPhone));
+        // ร้านถอดเบอร์ออกต้องล้างเบอร์เก่าบนจอด้วย ไม่ค้างเบอร์เดิมให้โอนผิดบัญชี
+        setStorePhone(data.walletPhone ? String(data.walletPhone) : '');
         if (data.stats) {
           setStats({
             completedOrders: Number(data.stats.completedOrders || 0),
@@ -790,7 +791,7 @@ export function StorePage() {
   const handleUploadClaimProof = async (file: File | null) => {
     if (!file) return;
     setClaimUploading(true);
-    const out = await uploadImageFile(file);
+    const out = await uploadImageFile(file, 'claim');
     setClaimUploading(false);
     if (!out.ok || !out.url) {
       showToast(out.error || 'อัปโหลดรูปไม่สำเร็จ', 'error');
@@ -832,15 +833,6 @@ export function StorePage() {
       showToast('ส่งคำขอเคลมไม่สำเร็จ', 'error');
     } finally {
       setClaimSubmitting(false);
-    }
-  };
-
-  const handleCopyPhone = async () => {
-    try {
-      await navigator.clipboard.writeText(storePhone);
-      showToast(`คัดลอกเบอร์ ${formatPhoneDisplay(storePhone)} แล้ว`, 'success');
-    } catch {
-      showToast('คัดลอกไม่สำเร็จ', 'warn');
     }
   };
 
@@ -913,6 +905,8 @@ export function StorePage() {
         return;
       }
       setCheckinStatus(data as CheckinStatus);
+      // ยอดบนแถบเมนูเปลี่ยนทันทีตามยอดจริงที่เซิร์ฟเวอร์ส่งกลับมา
+      applyWalletBalance(data.balance);
       await refreshWallet();
       showToast(
         `เช็คอินวันที่ ${data.streak} สำเร็จ! รับโบนัส +฿${data.rewardAmount} เข้ากระเป๋าแล้ว`,
@@ -1017,6 +1011,19 @@ export function StorePage() {
               >
                 โค้ด {siteConfig.promoCouponCode}
               </button>
+            )}
+            {siteConfig.promoCouponCode && siteConfig.promoCoupon && (
+              <span className="text-[11px] text-zinc-300 shrink-0">
+                {siteConfig.promoCoupon.discountType === 'percent'
+                  ? `ลด ${siteConfig.promoCoupon.discountValue}%`
+                  : `ลด ฿${formatBaht(siteConfig.promoCoupon.discountValue)}`}
+                {siteConfig.promoCoupon.minSpend > 0
+                  ? ` เมื่อสั่งขั้นต่ำ ฿${formatBaht(siteConfig.promoCoupon.minSpend)}`
+                  : ' ไม่มีขั้นต่ำ'}
+                {siteConfig.promoCoupon.discountType === 'percent' && siteConfig.promoCoupon.maxDiscount > 0
+                  ? ` ลดสูงสุด ฿${formatBaht(siteConfig.promoCoupon.maxDiscount)}`
+                  : ''}
+              </span>
             )}
           </div>
           <button
@@ -1204,14 +1211,13 @@ export function StorePage() {
             {auth?.authenticated ? (
               <>
                 {storePhone && (
-                  <button
-                    type="button"
-                    onClick={handleCopyPhone}
-                    className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2 cursor-pointer"
+                  <span
+                    className="btn-glass px-3.5 py-1.5 rounded-full text-xs inline-flex items-center gap-2"
+                    title="เบอร์รับเงินปิดบางส่วนไว้ จ่ายผ่าน QR ในหน้าชำระเงินเท่านั้น"
                   >
+                    <span className="text-zinc-400">เบอร์รับเงิน</span>
                     <span className="font-mono tabular-nums font-bold text-white">{formatPhoneDisplay(storePhone)}</span>
-                    <Copy className="w-3.5 h-3.5 text-zinc-400" />
-                  </button>
+                  </span>
                 )}
                 <button
                   type="button"
@@ -3071,19 +3077,13 @@ export function StorePage() {
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
                 <div className="font-bold text-white">2. เช็กเบอร์รับชำระทางการ</div>
-                {auth?.authenticated && storePhone ? (
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                {storePhone ? (
+                  <div className="space-y-1 pt-1">
                     <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
-                    <button
-                      type="button"
-                      onClick={handleCopyPhone}
-                      className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
-                    >
-                      คัดลอกเบอร์
-                    </button>
+                    <p>เบอร์นี้ปิดบางส่วนไว้เพื่อความปลอดภัย ใช้เทียบเลขท้ายตอนสแกน QR ในหน้าชำระเงินเท่านั้น อย่าโอนตามเลขที่เห็นตรงนี้</p>
                   </div>
                 ) : (
-                  <p>เบอร์รับชำระทางการจะแสดงในหน้าชำระเงินหลังสร้างออเดอร์เท่านั้น โอนเข้าบัญชีอื่นนอกเหนือจากที่แสดงในหน้านั้นไม่ได้</p>
+                  <p>ร้านยังไม่ได้ตั้งเบอร์รับเงิน หรือเบอร์รับชำระทางการจะแสดงแบบปิดบางส่วนในหน้าชำระเงินหลังสร้างออเดอร์เท่านั้น โอนเข้าบัญชีอื่นนอกเหนือจาก QR ในหน้านั้นไม่ได้</p>
                 )}
               </div>
             </div>

@@ -20,6 +20,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-top: 5.5rem;
+}
+
 html,
 body {
   margin: 0;
@@ -208,13 +212,14 @@ body {
 
   /* แถบเมนูล่างบนมือถือ แบบกระจกโปร่ง */
   .glass-dock {
-    display: inline-flex;
-    align-items: center;
+    display: flex;
+    align-items: stretch;
     justify-content: center;
-    gap: 5px;
+    gap: 4px;
     padding: 5px;
-    max-width: calc(100vw - 1.5rem);
-    border-radius: 9999px;
+    width: 100%;
+    max-width: 28rem;
+    border-radius: 24px;
     background: rgba(18, 18, 24, 0.92);
     backdrop-filter: blur(28px) saturate(185%);
     -webkit-backdrop-filter: blur(28px) saturate(185%);
@@ -227,13 +232,15 @@ body {
   .dock-pill {
     position: relative;
     display: inline-flex;
+    flex: 1 1 0;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    height: 40px;
-    min-width: 40px;
-    padding: 0 10px;
-    border-radius: 9999px;
+    gap: 2px;
+    height: 48px;
+    min-width: 0;
+    padding: 4px 2px;
+    border-radius: 18px;
     color: #d4d4d8;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -247,40 +254,41 @@ body {
       box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  /* ตัวที่เลือกอยู่เปลี่ยนแค่สี ไม่ขยายขนาด ช่องอื่นจะได้ไม่ถูกบีบจนป้ายหาย */
   .dock-pill[data-active="true"] {
-    padding-left: 14px;
-    padding-right: 14px;
     background: rgba(255, 255, 255, 0.96);
     color: #09090b;
     border-color: #ffffff;
-    transform: scale(1.04);
     box-shadow: 0 0 24px rgba(255, 255, 255, 0.32), 0 8px 20px rgba(0, 0, 0, 0.35);
   }
 
-  .glass-dock:has(.dock-pill:active) .dock-pill:not(:active) {
-    transform: scale(0.9);
-    opacity: 0.68;
+  .dock-label {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 
   .dock-pill:active {
-    transform: scale(1.1) !important;
+    transform: scale(0.96);
   }
 
-  /* จอแคบมาก เมนูล่างต้องหดตาม ไม่ล้นขอบจอ */
+  /* จอแคบมาก ป้ายยังต้องอ่านออก ลดช่องไฟแทนการตัดตัวหนังสือ */
   @media (max-width: 380px) {
     .glass-dock {
-      gap: 3px;
+      gap: 2px;
       padding: 4px;
     }
     .dock-pill {
-      min-width: 36px;
-      height: 38px;
-      padding: 0 7px;
-      gap: 4px;
+      height: 46px;
+      padding: 3px 1px;
+      border-radius: 15px;
     }
-    .dock-pill[data-active="true"] {
-      padding-left: 10px;
-      padding-right: 10px;
+    .dock-label {
+      font-size: 9.5px;
     }
   }
 }

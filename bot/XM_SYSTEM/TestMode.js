@@ -22,15 +22,17 @@ let libsError = null;
 function loadLibs() {
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [testMode, storeLib, catCards] = await Promise.all([
+            const [testMode, storeLib, catCards, discordSync] = await Promise.all([
                 import('../../lib/testMode.js'),
                 import('../../lib/store.js'),
-                import('../../lib/catCards.js')
+                import('../../lib/catCards.js'),
+                import('../../lib/discordSync.js')
             ]);
             // ปกติข้อมูลอยู่ bot/XM_DATA ตรงกับเว็บ/โฮสต์ เทสต์จำลองชี้โฟลเดอร์ชั่วคราวแทน
             const botDir = process.env.MEOVV_XM_DATA_DIR ? path.join(DATA_DIR, 'bot') : BOT_DIR;
             return {
                 testMode,
+                discordSync,
                 catCards,
                 store: storeLib.createStoreManager(ROOT_DIR, botDir),
                 testStore: testMode.createTestModeStore({ dbPath: path.join(DATA_DIR, 'cat_cards.db') })
@@ -68,6 +70,8 @@ const commands = [
         .addSubcommand(s => s.setName('approve').setDescription('อนุมัติสลิปทดสอบ (แอดมิน ไม่มอบยศ/ของจริง)')
             .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
         .addSubcommand(s => s.setName('reject').setDescription('ปฏิเสธสลิปทดสอบ (แอดมิน)')
+            .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
+        .addSubcommand(s => s.setName('cancel').setDescription('ยกเลิกออเดอร์ทดสอบของตัวเอง')
             .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์ทดสอบ').setRequired(true)))
 ];
 
@@ -146,25 +150,37 @@ function notePayload(title, body, extraRows = []) {
     };
 }
 
-function orderPayload(order, note = '') {
-    const statusText = {
-        awaiting_slip: '⏳ รอส่งสลิปจำลอง',
-        slip_submitted: '🧾 ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน',
-        approved_test: '✅ อนุมัติแล้ว (ทดสอบ ไม่มอบยศ/ของจริง)',
-        rejected_test: '✖️ ปฏิเสธแล้ว (ทดสอบ)'
-    }[order.status] || order.status;
-    const rows = [];
-    if (order.status === 'awaiting_slip') {
-        rows.push(new ActionRowBuilder().addComponents(
-            btn(`meovv_test_slip:${order.ref}`, '🧾 ส่งสลิปจำลอง', ButtonStyle.Primary)
-        ));
+function orderActionRow(order, sync) {
+    const actions = sync?.testOrderActions
+        ? sync.testOrderActions(order.status)
+        : (order.status === 'awaiting_slip' ? ['slip', 'cancel']
+            : order.status === 'slip_submitted' ? ['approve', 'reject', 'cancel'] : []);
+    const buttons = [];
+    if (actions.includes('slip')) {
+        buttons.push(btn(`meovv_test_slip:${order.ref}`, '🧾 ส่งสลิปจำลอง', ButtonStyle.Primary));
     }
-    if (order.status === 'slip_submitted') {
-        rows.push(new ActionRowBuilder().addComponents(
-            btn(`meovv_test_decide:${order.ref}:approve`, '✅ อนุมัติ (แอดมิน)', ButtonStyle.Success),
-            btn(`meovv_test_decide:${order.ref}:reject`, '✖️ ปฏิเสธ (แอดมิน)', ButtonStyle.Danger)
-        ));
+    if (actions.includes('approve')) {
+        buttons.push(btn(`meovv_test_decide:${order.ref}:approve`, '✅ อนุมัติ (แอดมิน)', ButtonStyle.Success));
     }
+    if (actions.includes('reject')) {
+        buttons.push(btn(`meovv_test_decide:${order.ref}:reject`, '✖️ ปฏิเสธ (แอดมิน)', ButtonStyle.Danger));
+    }
+    if (actions.includes('cancel')) {
+        buttons.push(btn(`meovv_test_cancel:${order.ref}`, '🚫 ยกเลิกออเดอร์ทดสอบ', ButtonStyle.Secondary));
+    }
+    return buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : [];
+}
+
+function orderPayload(order, note = '', sync = null) {
+    const statusText = sync?.testOrderStatusLabel
+        ? sync.testOrderStatusLabel(order.status)
+        : ({
+            awaiting_slip: '⏳ รอส่งสลิปจำลอง',
+            slip_submitted: '🧾 ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน',
+            approved_test: '✅ อนุมัติแล้ว (ทดสอบ ไม่มอบยศ/ของจริง)',
+            rejected_test: '✖️ ปฏิเสธแล้ว (ทดสอบ)',
+            cancelled_test: '🚫 ยกเลิกแล้ว (ทดสอบ)'
+        }[order.status] || 'กำลังดำเนินการ (ทดสอบ)');
     return notePayload(
         `🧪 ออเดอร์ทดสอบ \`${order.ref}\``,
         [
@@ -174,8 +190,68 @@ function orderPayload(order, note = '') {
             order.slipNote ? `สลิปจำลอง: ${order.slipNote}` : '',
             '-# ไม่โอนเงินจริง ไม่ตัดสต็อก อนุมัติแล้วก็ไม่ส่งของ/ไม่ให้ยศ'
         ].filter(Boolean).join('\n'),
-        rows
+        orderActionRow(order, sync)
     );
+}
+
+// ข้อความออเดอร์ทดสอบในห้องสาธารณะ: ใบเดียวประจำออเดอร์ แก้ข้อความเดิม
+// ทุกขั้น (สร้าง/ส่งสลิป/อนุมัติ/ปฏิเสธ/ยกเลิก) สถานะเก่าจะได้ไม่ค้างในห้อง
+function publicOrderPayload(libs, order) {
+    const sync = libs?.discordSync;
+    const content = sync?.buildPublicTestOrderText
+        ? sync.buildPublicTestOrderText(order)
+        : `🧪 ออเดอร์ทดสอบ \`${order.ref}\` · ${order.itemTitle}`;
+    return {
+        content,
+        components: orderActionRow(order, sync),
+        allowedMentions: /^\d{15,22}$/.test(String(order.buyerId || ''))
+            ? { users: [String(order.buyerId)] }
+            : { parse: [] }
+    };
+}
+
+async function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = null) {
+    try {
+        if (!libs || !order?.ref) return { ok: false };
+        const client = interaction?.client || interaction;
+        const sync = libs.discordSync;
+        const plan = sync?.planPublicTestOrderSync
+            ? sync.planPublicTestOrderSync({ order })
+            : { action: order.publicMessageId ? 'edit' : 'create', channelId: order.publicChannelId || '', messageId: order.publicMessageId || '' };
+        let channel = null;
+        if (plan.channelId && client?.channels?.fetch) {
+            channel = await client.channels.fetch(plan.channelId).catch(() => null);
+        }
+        if (!channel) channel = fallbackChannel || interaction?.channel || null;
+        if (!channel?.isTextBased?.() || !channel.guildId) return { ok: false };
+        if (order.guildId && String(channel.guildId) !== String(order.guildId)) return { ok: false };
+        const payload = publicOrderPayload(libs, order);
+        if (plan.action === 'edit' && plan.messageId && channel.messages?.fetch) {
+            const existing = await channel.messages.fetch(plan.messageId).catch(() => null);
+            if (existing) {
+                await existing.edit(payload);
+                return { ok: true, edited: true, channelId: channel.id, messageId: existing.id };
+            }
+            // ข้อความเดิมหายไปจริง ๆ ค่อยโพสต์ใบใหม่แทน แล้วจำเลขใหม่ไว้
+        }
+        const sent = await channel.send(payload);
+        if (sent?.id) {
+            libs.testStore.setTestOrderPublicMessage(order.ref, channel.id, sent.id);
+        }
+        return { ok: true, edited: false, channelId: channel.id, messageId: sent?.id || '' };
+    } catch (err) {
+        console.error(`[TestMode] อัปเดตข้อความออเดอร์ทดสอบในห้องไม่สำเร็จ: ${err.message}`);
+        return { ok: false };
+    }
+}
+
+// ข้อความที่กดปุ่มมาเป็นข้อความสาธารณะหรือข้อความส่วนตัว
+// ปุ่มบนแผงสาธารณะห้ามแก้ทับแผงเดิม ต้องตอบแบบส่วนตัวแยกต่างหาก
+function isEphemeralMessage(message) {
+    if (!message) return false;
+    const flags = message.flags;
+    if (typeof flags?.has === 'function') return flags.has(MessageFlags.Ephemeral);
+    return Boolean(Number(flags) & MessageFlags.Ephemeral);
 }
 
 // สร้างออเดอร์ทดสอบจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าทดสอบทั่วไป)
@@ -219,7 +295,7 @@ async function handleAction(interaction, libs, action, arg = '') {
     const settings = libs.store.getGuildSettings(guildId);
     const on = libs.testMode.isTestModeOn(settings);
     const manager = isGuildManager(interaction);
-    const reply = payload => (interaction.isButton?.() && interaction.message
+    const reply = payload => (interaction.isButton?.() && isEphemeralMessage(interaction.message)
         ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
         : interaction.reply({ ...payload, ...EPHEMERAL }));
 
@@ -254,7 +330,8 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'order': {
             const out = createTestOrderFor(libs, interaction);
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
-            return reply(orderPayload(out.order, 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'));
+            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
+            return reply(orderPayload(out.order, 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป', libs.discordSync));
         }
         case 'grant_modal': {
             if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
@@ -285,10 +362,20 @@ async function handleAction(interaction, libs, action, arg = '') {
                 ref, approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
             });
             if (!out.ok) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
             return reply(orderPayload(out.order,
                 decision === 'approve'
                     ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริงตามกติกาโหมดทดสอบ'
-                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น'));
+                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น',
+                libs.discordSync));
+        }
+        case 'cancel': {
+            const out = libs.testStore.cancelTestOrder({
+                ref: arg, actorId: interaction.user.id, isManager: manager, testModeOn: on
+            });
+            if (!out.ok) return reply(notePayload('🧪 ยกเลิกออเดอร์ทดสอบ', `❌ ${out.reason}`));
+            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
+            return reply(orderPayload(out.order, '🚫 ยกเลิกออเดอร์ทดสอบแล้ว ไม่มีการโอนเงินหรือมอบอะไรทั้งสิ้น', libs.discordSync));
         }
         default:
             return undefined;
@@ -336,13 +423,18 @@ async function Handle(interaction) {
             if (customId.startsWith('meovv_test_decide:')) {
                 return handleAction(interaction, libs, 'decide', customId.slice('meovv_test_decide:'.length));
             }
+            if (customId.startsWith('meovv_test_cancel:')) {
+                return handleAction(interaction, libs, 'cancel', customId.slice('meovv_test_cancel:'.length));
+            }
             return undefined;
         }
 
         if (isModal) {
             const settings = libs.store.getGuildSettings(interaction.guildId);
             const on = libs.testMode.isTestModeOn(settings);
-            const reply = payload => interaction.reply({ ...payload, ...EPHEMERAL });
+            const reply = payload => (isEphemeralMessage(interaction.message) && typeof interaction.update === 'function'
+                ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
+                : interaction.reply({ ...payload, ...EPHEMERAL }));
             if (customId.startsWith('meovv_test_grant_modal')) {
                 if (!isGuildManager(interaction)) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
                 const targetId = String(customId.split(':')[1] || '');
@@ -367,7 +459,8 @@ async function Handle(interaction) {
                     slipNote: interaction.fields.getTextInputValue('note'), testModeOn: on
                 });
                 if (!out.ok) return reply(notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`));
-                return reply(orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'));
+                await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
+                return reply(orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย', libs.discordSync));
             }
             if (customId.startsWith('meovv_test_decide_modal:')) {
                 if (!isGuildManager(interaction)) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
@@ -377,10 +470,12 @@ async function Handle(interaction) {
                     approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
                 });
                 if (!out.ok) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
+                await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
                 return reply(orderPayload(out.order,
                     decision === 'approve'
                         ? '✅ อนุมัติสลิปทดสอบแล้ว — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'));
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว',
+                    libs.discordSync));
             }
             return undefined;
         }
@@ -419,14 +514,19 @@ async function Handle(interaction) {
                 slipNote: interaction.options.getString('ข้อความสลิป') || '',
                 testModeOn: on
             });
+            if (out.ok) await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
             return interaction.reply({
-                ...(out.ok ? orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว') : notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`)),
+                ...(out.ok ? orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว', libs.discordSync) : notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`)),
                 ...EPHEMERAL
             });
         }
         if (sub === 'approve' || sub === 'reject') {
             return handleAction(interaction, libs, 'decide',
                 `${interaction.options.getString('เลขออเดอร์', true)}:${sub}`);
+        }
+        if (sub === 'cancel') {
+            return handleAction(interaction, libs, 'cancel',
+                interaction.options.getString('เลขออเดอร์', true));
         }
         return undefined;
     } catch (err) {
@@ -441,4 +541,4 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands, panelPayload, loadLibs, getSharedStoreManager, isGuildManager };
+module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager };

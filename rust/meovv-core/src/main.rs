@@ -320,6 +320,25 @@ mod http {
         v.get(key).and_then(Value::as_i64)
     }
 
+    fn coupon_case(input: &Value) -> Option<meovv_core::commerce_shadow::CouponCase> {
+        input.get("coupon").filter(|c| !c.is_null()).map(|c| {
+            meovv_core::commerce_shadow::CouponCase {
+                percent_x100: v_opt_i64(c, "percent_x100"),
+                fixed_satang: v_opt_i64(c, "fixed_satang"),
+                min_spend_satang: v_i64(c, "min_spend_satang"),
+                max_discount_satang: v_i64(c, "max_discount_satang"),
+                max_uses: v_i64(c, "max_uses"),
+                used_count: v_i64(c, "used_count"),
+                reserved_count: v_i64(c, "reserved_count"),
+                used_count_after: v_opt_i64(c, "used_count_after"),
+                active: v_bool(c, "active"),
+                expires_at_ms: v_opt_i64(c, "expires_at_ms"),
+                coupon_guild_id: v_str(c, "coupon_guild_id"),
+                target_guild_id: v_str(c, "target_guild_id"),
+            }
+        })
+    }
+
     fn commerce_verdict(domain: &str, input: &Value) -> Option<meovv_core::commerce_shadow::Verdict> {
         use meovv_core::commerce_shadow as cs;
         let verdict = match domain {
@@ -356,19 +375,7 @@ mod http {
                 v_i64(input, "price_satang"),
             ),
             "coupon_claim" => {
-                let coupon = input.get("coupon").filter(|c| !c.is_null()).map(|c| cs::CouponCase {
-                    percent_x100: v_opt_i64(c, "percent_x100"),
-                    fixed_satang: v_opt_i64(c, "fixed_satang"),
-                    min_spend_satang: v_i64(c, "min_spend_satang"),
-                    max_discount_satang: v_i64(c, "max_discount_satang"),
-                    max_uses: v_i64(c, "max_uses"),
-                    used_count: v_i64(c, "used_count"),
-                    used_count_after: v_opt_i64(c, "used_count_after"),
-                    active: v_bool(c, "active"),
-                    expires_at_ms: v_opt_i64(c, "expires_at_ms"),
-                    coupon_guild_id: v_str(c, "coupon_guild_id"),
-                    target_guild_id: v_str(c, "target_guild_id"),
-                });
+                let coupon = coupon_case(input);
                 cs::coupon_claim(v_i64(input, "price_satang"), coupon.as_ref(), v_i64(input, "now_ms"))
             }
             "stock_check" | "stock_delivery" => {
@@ -383,6 +390,7 @@ mod http {
                                 exists: l.get("exists").and_then(Value::as_bool).unwrap_or(true),
                                 unlimited: v_bool(l, "unlimited"),
                                 available: v_i64(l, "available"),
+                                reserved: v_i64(l, "reserved"),
                             })
                             .collect()
                     })
@@ -416,6 +424,114 @@ mod http {
                     &items,
                 )
             }
+            "wallet_ledger_delta" => cs::wallet_ledger_delta(
+                &v_str(input, "user_id"),
+                v_i64(input, "balance_satang"),
+                v_i64(input, "delta_satang"),
+                v_bool(input, "existing_same_user"),
+                v_opt_i64(input, "existing_delta_satang"),
+                v_i64(input, "existing_balance_after_satang"),
+            ),
+            "wallet_reconciliation" => cs::wallet_reconciliation(
+                v_i64(input, "balance_satang"),
+                v_i64(input, "ledger_total_satang"),
+            ),
+            "coupon_reservation" => cs::coupon_reservation(
+                &v_str(input, "action"),
+                &v_str(input, "row_status"),
+                &v_str(input, "row_code"),
+                v_i64(input, "used_count"),
+                v_bool(input, "legacy_restore"),
+                &v_str(input, "order_coupon_code"),
+            ),
+            "order_create_idempotency" => cs::order_create_idempotency(
+                &v_str(input, "key"),
+                input.get("existing_fingerprint_match").and_then(Value::as_bool),
+                v_bool(input, "existing_order_found"),
+            ),
+            "guild_role_order" => {
+                let coupon = coupon_case(input);
+                cs::guild_role_order(
+                    &v_str(input, "guild_id"),
+                    &v_str(input, "role_id"),
+                    v_bool(input, "contact_present"),
+                    &v_str(input, "discord_user_id"),
+                    v_bool(input, "role_item_exists"),
+                    v_i64(input, "price_satang"),
+                    v_i64(input, "duration_days"),
+                    coupon.as_ref(),
+                    v_i64(input, "now_ms"),
+                    v_bool(input, "guild_test_mode"),
+                )
+            }
+            "role_grant_create" => cs::role_grant_create(
+                &v_str(input, "guild_id"),
+                &v_str(input, "user_id"),
+                &v_str(input, "role_id"),
+                v_i64(input, "duration_days"),
+                v_i64(input, "now_ms"),
+            ),
+            "role_grant_due" => cs::role_grant_due(
+                v_i64(input, "now_ms"),
+                v_opt_i64(input, "expires_at_ms"),
+                v_bool(input, "revoked"),
+                v_i64(input, "reminder_days"),
+                v_bool(input, "reminder_sent"),
+            ),
+            "price_discount_choice" => {
+                let prices: Vec<i64> = input
+                    .get("item_prices_satang")
+                    .and_then(Value::as_array)
+                    .map(|arr| arr.iter().filter_map(Value::as_i64).collect())
+                    .unwrap_or_default();
+                cs::price_discount_choice(
+                    v_i64(input, "price_satang"),
+                    &prices,
+                    v_i64(input, "total_spent_satang"),
+                    v_bool(input, "verified_discord"),
+                    v_bool(input, "has_real_coupon"),
+                )
+            }
+            "service_deposit" => cs::service_deposit(
+                v_i64(input, "total_satang"),
+                v_bool(input, "deposit_50"),
+            ),
+            "order_expire_gate" => cs::order_expire_gate(
+                &v_str(input, "order_status"),
+                v_i64(input, "paid_satang"),
+                v_bool(input, "has_slip_ref"),
+                v_bool(input, "has_slip_image"),
+                v_i64(input, "created_at_ms"),
+                v_i64(input, "now_ms"),
+                v_i64(input, "ttl_ms"),
+            ),
+            "card_pack_gate" => cs::card_pack_gate(
+                v_i64(input, "coins"),
+                v_i64(input, "pity"),
+                &v_str(input, "pull_id"),
+                v_bool(input, "already_recorded"),
+            ),
+            "guild_wallet_delta" => cs::guild_wallet_delta(
+                &v_str(input, "guild_id"),
+                &v_str(input, "user_id"),
+                v_i64(input, "balance_satang"),
+                v_i64(input, "delta_satang"),
+                v_bool(input, "existing_same_guild"),
+                v_bool(input, "existing_same_user"),
+                v_opt_i64(input, "existing_delta_satang"),
+                v_i64(input, "existing_balance_after_satang"),
+            ),
+            "guild_wallet_set_balance" => cs::guild_wallet_set_balance(
+                &v_str(input, "guild_id"),
+                &v_str(input, "user_id"),
+                v_i64(input, "balance_satang"),
+                v_i64(input, "target_satang"),
+            ),
+            "payment_target" => cs::payment_target(
+                &v_str(input, "order_source"),
+                v_bool(input, "guild_phone_valid"),
+                v_bool(input, "main_phone_valid"),
+            ),
             _ => return None,
         };
         Some(verdict)
@@ -887,10 +1003,24 @@ mod http {
                         "input": {
                             "price_satang": 20000, "now_ms": 0,
                             "coupon": {"percent_x100": 1250, "min_spend_satang": 10000,
-                                       "max_uses": 10, "used_count": 3, "active": true}
+                                       "max_uses": 10, "used_count": 3, "reserved_count": 2,
+                                       "active": true}
                         },
                         // Node รายงานส่วนลดผิดไป 1 สตางค์ ต้องจับได้
                         "observed": {"ok": true, "amount_satang": 2501, "secondary_satang": 17500}
+                    },
+                    {
+                        "domain": "coupon_reservation",
+                        "input": {"action": "burn", "row_status": "reserved",
+                                  "row_code": "SAVE10", "used_count": 3,
+                                  "order_coupon_code": "SAVE10"},
+                        "observed": {"ok": true, "amount_satang": 4, "status": "burned"}
+                    },
+                    {
+                        "domain": "card_pack_gate",
+                        "input": {"coins": 180, "pity": 27, "pull_id": "test-pull-0001"},
+                        "observed": {"ok": true, "amount_satang": 60,
+                                     "secondary_satang": 120, "status": "rare_plus_guaranteed"}
                     },
                     {"domain": "ไม่รู้จัก", "input": {}, "observed": {"ok": true}}
                 ]
@@ -901,12 +1031,16 @@ mod http {
             let (status, body) = call(&app, "POST", "/v1/shadow/commerce", Some(TEST_TOKEN), Some(payload)).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(body["decidesMoney"], json!(false));
-            assert_eq!(body["matched"], json!(1));
+            assert_eq!(body["matched"], json!(3));
             assert_eq!(body["mismatched"], json!(2));
             assert_eq!(body["results"][0]["clean"], json!(true));
             assert_eq!(body["results"][1]["diffs"][0]["field"], json!("amount_satang"));
+            // รุ่น 2.20 จองคูปองก่อน เผาตอนจ่าย ธงเผาตั้งแต่สร้างต้องไม่โผล่
+            // เหลือธงว่ามีสิทธิ์ถูกออเดอร์รอจ่ายจองค้างอยู่แทน
             assert_eq!(body["results"][1]["rust"]["riskFlags"][0],
-                json!("coupon_use_consumed_at_order_creation_before_payment"));
+                json!("coupon_rights_held_by_unpaid_reservations"));
+            assert_eq!(body["results"][2]["clean"], json!(true));
+            assert_eq!(body["results"][3]["clean"], json!(true));
         }
 
         #[tokio::test]

@@ -7,6 +7,10 @@ fs.mkdirSync(DIR, { recursive: true });
 
 const file = name => path.join(DIR, `${name}.json`);
 const read = name => {
+    // ยอดกระเป๋ายศอ่านจาก SQLite เสมอ ไฟล์ guild_balances.json เป็นแค่สำเนา
+    if (name === 'guild_balances') {
+        try { return getGuildWallet().listBalances(); } catch { return {}; }
+    }
     try {
         if (!fs.existsSync(file(name))) return {};
         const parsed = JSON.parse(fs.readFileSync(file(name), 'utf8'));
@@ -32,6 +36,25 @@ function set(name, key, value) {
             }
             return;
         }
+    }
+    // ตั้งยอดกระเป๋ายศตรง ๆ ต้องเข้า SQLite พร้อมประวัติ ไม่เขียนไฟล์ทับยอดจริง
+    if (name === 'guild_balances') {
+        const [guildId, userId, ...rest] = String(key || '').trim().split(':');
+        if (!rest.length && /^\d{15,22}$/.test(guildId || '') && /^\d{15,22}$/.test(userId || '')) {
+            const target = value === undefined ? 0 : money(value);
+            if (target >= 0) {
+                getGuildWallet().setBalance({
+                    guildId,
+                    userId,
+                    targetSatang: Math.round(target * 100),
+                    kind: 'guild_set_balance',
+                    note: 'ตั้งยอดกระเป๋ายศโดยตรงผ่าน XM_Store'
+                });
+                return;
+            }
+        }
+        // คีย์/ยอดกระเป๋ายศรูปแบบผิด ไม่เขียนลงไฟล์สำเนาให้ยอดจริงเพี้ยน
+        return;
     }
     const data = read(name);
     if (value === undefined) delete data[key];
@@ -113,4 +136,58 @@ function RecordWalletTx({ userId, kind = 'topup', amount = 0, balanceAfter = 0, 
     }
 }
 
-module.exports = { read, set, GetBalance, AddBalance, DeductBalance, RecordWalletTx };
+// กระเป๋ายศประจำเซิร์ฟใช้แกน lib/guildWalletLedger.cjs แบบเดียวกับกระเป๋าหลัก:
+// ยอดสตางค์อยู่ใน SQLite ปรับยอดพร้อมประวัติในธุรกรรมเดียว มีคีย์กันเติมซ้ำ
+// guild_balances.json เป็นแค่สำเนาอ่านอย่างเดียวสำหรับโค้ดเก่า/ถอยรุ่น
+// ใช้ฐาน meovv.db เดียวกับเว็บและกระเป๋าหลัก แต่คนละการเชื่อมต่อ
+let guildWalletLedger = null;
+function getGuildWallet() {
+    if (guildWalletLedger) return guildWalletLedger;
+    const { DatabaseSync } = require('node:sqlite');
+    const { createGuildWalletLedger } = require('../../lib/guildWalletLedger.cjs');
+    const db = new DatabaseSync(path.join(DIR, 'meovv.db'));
+    guildWalletLedger = createGuildWalletLedger({ db, dataDir: DIR });
+    return guildWalletLedger;
+}
+
+const GetGuildBalance = (guildId, userId) => money(getGuildWallet().getBalance(guildId, userId));
+function AddGuildBalance(guildId, userId, amount, meta = {}) {
+    const value = money(amount);
+    if (!(value > 0)) throw new Error('จำนวนเงินไม่ถูกต้อง');
+    const out = getGuildWallet().applyDelta({
+        guildId: String(guildId || '').trim(),
+        userId: String(userId || '').trim(),
+        deltaSatang: Math.round(value * 100),
+        kind: meta.kind || 'guild_credit',
+        ref: meta.ref || '',
+        note: meta.note || '',
+        idempotencyKey: meta.idempotencyKey || ''
+    });
+    return { balance: out.balance, duplicate: out.duplicate, txId: out.txId };
+}
+function DeductGuildBalance(guildId, userId, amount, meta = {}) {
+    const value = money(amount);
+    if (!(value > 0)) return false;
+    try {
+        const out = getGuildWallet().applyDelta({
+            guildId: String(guildId || '').trim(),
+            userId: String(userId || '').trim(),
+            deltaSatang: -Math.round(value * 100),
+            kind: meta.kind || 'guild_debit',
+            ref: meta.ref || '',
+            note: meta.note || '',
+            idempotencyKey: meta.idempotencyKey || ''
+        });
+        return { balance: out.balance, duplicate: out.duplicate, txId: out.txId };
+    } catch (err) {
+        if (err.code === 'INSUFFICIENT_BALANCE') return false;
+        throw err;
+    }
+}
+// เช็กว่ารายการเงินกระเป๋ายศคีย์นี้เคยบันทึกแล้วหรือยัง (กันเติมซองซ้ำก่อนเรียกผู้ให้บริการ)
+const FindGuildWalletTx = idempotencyKey => getGuildWallet().findByIdempotencyKey(idempotencyKey);
+
+module.exports = {
+    read, set, GetBalance, AddBalance, DeductBalance, RecordWalletTx,
+    GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx
+};

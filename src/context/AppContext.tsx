@@ -3,6 +3,7 @@ import type { AppRoute, AuthStatus, CartItem, SavedCouponItem, StockProduct, Toa
 import { getCloudBoundDiscordId } from '../utils/cloudBinding';
 import { clearRecentOrderRefs } from '../utils/recentOrders';
 import { isSingleUnitProduct, maxQtyForProduct } from '../utils/cartRules';
+import { createWalletRefresher, WALLET_CHANGED_EVENT } from '../utils/walletSync';
 
 const LAST_DISCORD_UID_KEY = 'meovv_last_discord_uid';
 const ACCOUNT_LOCAL_KEYS = [
@@ -68,6 +69,8 @@ interface AppContextValue {
   walletPhone: string;
   walletTransactions: WalletTransaction[];
   refreshWallet: () => Promise<void>;
+  /** ยอดคงเหลือที่เซิร์ฟเวอร์ส่งกลับมากับผลธุรกรรม ใช้โชว์ทันทีไม่ต้องรอโหลดใหม่ */
+  applyWalletBalance: (balance: unknown) => void;
   toasts: ToastItem[];
   showToast: (message: string, tone?: ToastItem['tone']) => void;
 }
@@ -148,9 +151,15 @@ function routeToPath(route: AppRoute, guildShopId = '', publicShopSlug = ''): st
 }
 
 export function formatPhoneDisplay(raw: string): string {
-  const d = String(raw || '').replace(/[^0-9]/g, '');
-  if (d.length === 10) return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}`;
-  return d;
+  const text = String(raw || '').trim();
+  // เบอร์จาก API สาธารณะปิดบางส่วนมาแล้ว (เช่น 096•••4567) ต้องโชว์แบบปิดบังตามเดิม
+  // ห้ามตัดเครื่องหมายปิดบังออกจนเหลือเลขไม่ครบ ลูกค้าจะเข้าใจว่าเป็นเบอร์ที่โอนได้
+  if (/[•*xX]/.test(text)) return text;
+  const d = text.replace(/[^0-9]/g, '');
+  // เบอร์เต็มที่หลุดมาถึงหน้านี้ก็ปิดบังก่อนโชว์เสมอ หน้าเว็บลูกค้าไม่มีที่โชว์เบอร์เต็ม
+  if (d.length === 10) return `${d.slice(0, 3)}•••${d.slice(6)}`;
+  if (d.length === 13) return `${d.slice(0, 3)}••••••${d.slice(9)}`;
+  return d ? '•••' : '';
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -268,18 +277,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const refreshWallet = useCallback(async () => {
-    try {
-      const res = await fetch('/api/store/wallet', { credentials: 'include', cache: 'no-store' });
-      const data = await res.json();
-      if (data?.ok) {
-        setWalletBalance(Number(data.balance || 0));
-        if (data.walletPhone) setWalletPhone(String(data.walletPhone));
-        setWalletTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+  // โหลดยอดใหม่ทุกธุรกรรมและตอนกลับมาโฟกัสหน้า
+  // ผลของคำขอล่าสุดเท่านั้นที่เขียนลงจอ คำขอเก่าที่ตอบช้ากว่าจะไม่ทับยอดใหม่
+  const walletRefresherRef = useRef<(() => Promise<number | null>) | null>(null);
+  if (!walletRefresherRef.current) {
+    walletRefresherRef.current = createWalletRefresher(
+      async () => {
+        const res = await fetch('/api/store/wallet', { credentials: 'include', cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!data?.ok) return null;
+        return {
+          balance: Number(data.balance || 0),
+          walletPhone: data.walletPhone ? String(data.walletPhone) : '',
+          transactions: Array.isArray(data.transactions) ? data.transactions : []
+        };
+      },
+      snapshot => {
+        setWalletBalance(snapshot.balance);
+        // ร้านถอดเบอร์ออกต้องล้างเบอร์เก่าบนจอด้วย ไม่ค้างเบอร์เดิมให้โอนผิดบัญชี
+        setWalletPhone(snapshot.walletPhone || '');
+        setWalletTransactions((snapshot.transactions || []) as WalletTransaction[]);
       }
-    } catch {
-      // ignore transient network errors
-    }
+    );
+  }
+  const refreshWallet = useCallback(async () => {
+    await walletRefresherRef.current?.();
+  }, []);
+
+  const applyWalletBalance = useCallback((balance: unknown) => {
+    const value = Number(balance);
+    if (Number.isFinite(value)) setWalletBalance(value);
   }, []);
 
   const clearAccountLocalState = useCallback(async () => {
@@ -407,11 +434,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         void refreshWallet();
       }
     };
+    const onWalletChanged = () => {
+      void refreshWallet();
+    };
     window.addEventListener('focus', syncWhenVisible);
+    window.addEventListener(WALLET_CHANGED_EVENT, onWalletChanged);
     document.addEventListener('visibilitychange', syncWhenVisible);
     const intervalId = window.setInterval(syncWhenVisible, 15000);
     return () => {
       window.removeEventListener('focus', syncWhenVisible);
+      window.removeEventListener(WALLET_CHANGED_EVENT, onWalletChanged);
       document.removeEventListener('visibilitychange', syncWhenVisible);
       window.clearInterval(intervalId);
     };
@@ -854,6 +886,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         walletPhone,
         walletTransactions,
         refreshWallet,
+        applyWalletBalance,
         toasts,
         showToast
       }}

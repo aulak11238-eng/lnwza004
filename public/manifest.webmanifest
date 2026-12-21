@@ -1,7 +1,7 @@
 {
   "name": "meovv Discord Studio",
   "short_name": "meovv Studio",
-  "version": "2.20.0",
+  "version": "2.21.0",
   "description": "จัดเซิร์ฟเวอร์ Discord ทำการ์ดประกาศ เปิดร้านขายของในเซิร์ฟ และดูออเดอร์",
   "start_url": "/",
   "display": "standalone",
