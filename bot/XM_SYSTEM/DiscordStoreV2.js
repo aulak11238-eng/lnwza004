@@ -22,15 +22,18 @@ const config = require('../config.json');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
-const BOT_DATA_DIR = path.join(BOT_DIR, 'XM_DATA');
+const BOT_DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(BOT_DIR, 'XM_DATA');
 const LEDGER_DB_PATH = path.join(BOT_DATA_DIR, 'discord_store_v2.db');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
+const DISABLED_MESSAGE = '🛍️ ร้านค้าในแชทปิดชั่วคราว (โหลดระบบร้านไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
 
 // โหลด lib (ESM) แบบเดียวกับ CatCards / bot/index.js
 let libsPromise = null;
 let libsError = null;
+let libsRetryAt = 0;
 function loadLibs() {
+    // โหลดพลาดชั่วคราวห้ามปิดร้านถาวร รอสิบห้าวินาทีแล้วลองใหม่เอง
+    if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
             const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib] = await Promise.all([
@@ -75,7 +78,9 @@ function loadLibs() {
             };
         })().catch(err => {
             libsError = err;
-            console.error(`[DiscordStoreV2] ❌ ปิดร้านค้าในแชทชั่วคราว: โหลดระบบร้านไม่สำเร็จ — ${err.message}`);
+            libsPromise = null;
+            libsRetryAt = Date.now() + 15000;
+            console.error(`[DiscordStoreV2] ❌ ปิดร้านค้าในแชทชั่วคราว จะลองโหลดใหม่เองใน 15 วินาที: ${err.message}`);
             return null;
         });
     }
@@ -702,13 +707,16 @@ async function Handle(interaction) {
                     itemTitle: product ? `${product.title} (ทดสอบ)` : 'สินค้าทดสอบ',
                     roleId: product?.roleId || '',
                     price: product?.price || 0,
-                    testModeOn: guildTestModeOn(libs, guildId)
+                    testModeOn: guildTestModeOn(libs, guildId),
+                    idempotencyKey: interaction.id ? `interaction:${interaction.id}` : ''
                 });
                 if (!out.ok) return replyError(interaction, out.reason);
                 await syncTestOrderMessage(interaction, out.order);
                 return interaction.update(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
+                    note: out.duplicate
+                        ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มส่งสลิปจำลองต่อได้เลย'
+                        : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
                     order: out.order, ownerId: userId, accentColor: accentColor()
                 })));

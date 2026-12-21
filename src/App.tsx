@@ -1,24 +1,52 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { LangProvider, useLang } from './context/LangContext';
 import { TopBar } from './components/TopBar';
 import { ToastViewport } from './components/ToastViewport';
 import type { PolicyTab } from './components/PolicyModal';
+import { isChunkLoadError, reloadOnceForStaleChunk } from './components/ErrorBoundary';
 // ทุกหน้าและโมดัลโหลดแยก chunk ตอนเปิดใช้จริง
 // เข้าลิงก์ AI/แอดมินตรง ๆ จะไม่ต้องโหลดโค้ดหน้าร้าน และกลับกัน
-const StorePage = lazy(() => import('./pages/StorePage').then(m => ({ default: m.StorePage })));
-const AuthModal = lazy(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
-const CartDrawer = lazy(() => import('./components/CartDrawer').then(m => ({ default: m.CartDrawer })));
-const PolicyModal = lazy(() => import('./components/PolicyModal').then(m => ({ default: m.PolicyModal })));
-const CommandPalette = lazy(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
-const ServerBuilderPage = lazy(() => import('./pages/ServerBuilderPage').then(m => ({ default: m.ServerBuilderPage })));
-const CardStudioPage = lazy(() => import('./pages/CardStudioPage').then(m => ({ default: m.CardStudioPage })));
-const BotAdminPage = lazy(() => import('./pages/BotAdminPage').then(m => ({ default: m.BotAdminPage })));
-const GuildShopPage = lazy(() => import('./pages/GuildShopPage').then(m => ({ default: m.GuildShopPage })));
-const AiPage = lazy(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
-const PublicShopPage = lazy(() => import('./pages/PublicShopPage').then(m => ({ default: m.PublicShopPage })));
-const StatusPage = lazy(() => import('./pages/StatusPage').then(m => ({ default: m.StatusPage })));
-const CatActivityPage = lazy(() => import('./pages/CatActivityPage').then(m => ({ default: m.CatActivityPage })));
+// โหลด chunk พลาดครั้งแรกมีสองสาเหตุหลัก: เน็ตสะดุดชั่วคราว กับเว็บเพิ่ง
+// เผยแพร่รุ่นใหม่แล้ว chunk ชื่อเก่าหายไป อย่างแรกให้ลองโหลดซ้ำสั้น ๆ
+// อย่างหลังต้องโหลดหน้าใหม่หนึ่งครั้งเพื่อรับไฟล์รุ่นล่าสุด ไม่งั้นหน้า
+// อย่าง /status จะพังครั้งแรกทุกครั้งหลังอัปเดตเว็บ
+function lazyWithRetry<T extends ComponentType<any>>(
+  load: () => Promise<{ default: T }>
+): LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await load();
+    } catch (firstError) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      try {
+        return await load();
+      } catch (secondError) {
+        if (isChunkLoadError(secondError) || isChunkLoadError(firstError)) {
+          // สั่งโหลดหน้าใหม่แล้ว รอหน้าใหม่มาแทน ไม่โยนจอพังให้ผู้ใช้เห็นก่อน
+          if (reloadOnceForStaleChunk()) {
+            return new Promise<{ default: T }>(() => {});
+          }
+        }
+        throw secondError;
+      }
+    }
+  });
+}
+
+const StorePage = lazyWithRetry(() => import('./pages/StorePage').then(m => ({ default: m.StorePage })));
+const AuthModal = lazyWithRetry(() => import('./components/AuthModal').then(m => ({ default: m.AuthModal })));
+const CartDrawer = lazyWithRetry(() => import('./components/CartDrawer').then(m => ({ default: m.CartDrawer })));
+const PolicyModal = lazyWithRetry(() => import('./components/PolicyModal').then(m => ({ default: m.PolicyModal })));
+const CommandPalette = lazyWithRetry(() => import('./components/CommandPalette').then(m => ({ default: m.CommandPalette })));
+const ServerBuilderPage = lazyWithRetry(() => import('./pages/ServerBuilderPage').then(m => ({ default: m.ServerBuilderPage })));
+const CardStudioPage = lazyWithRetry(() => import('./pages/CardStudioPage').then(m => ({ default: m.CardStudioPage })));
+const BotAdminPage = lazyWithRetry(() => import('./pages/BotAdminPage').then(m => ({ default: m.BotAdminPage })));
+const GuildShopPage = lazyWithRetry(() => import('./pages/GuildShopPage').then(m => ({ default: m.GuildShopPage })));
+const AiPage = lazyWithRetry(() => import('./pages/AiPage').then(m => ({ default: m.AiPage })));
+const PublicShopPage = lazyWithRetry(() => import('./pages/PublicShopPage').then(m => ({ default: m.PublicShopPage })));
+const StatusPage = lazyWithRetry(() => import('./pages/StatusPage').then(m => ({ default: m.StatusPage })));
+const CatActivityPage = lazyWithRetry(() => import('./pages/CatActivityPage').then(m => ({ default: m.CatActivityPage })));
 
 function PageLoading() {
   return (

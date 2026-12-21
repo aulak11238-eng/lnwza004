@@ -37,12 +37,19 @@ const { GetApiBalance } = require('./XM_API/XM_Balance');
 // Discord user id เดียวกับเว็บ ตัวเลือก persona/model ด้านล่างต้องตรงกับ
 // MEOVV_AI_PERSONAS / MEOVV_AI_MODELS ใน lib/meovvAi.js (มีเทสต์คุมไว้)
 
-const BLUEPRINT_PATH = path.join(__dirname, 'XM_DATA', 'blueprint.json');
-const GUILD_SETTINGS_PATH = path.join(__dirname, 'XM_DATA', 'guild_settings.json');
+// โฟลเดอร์ข้อมูลเดียวกับระบบอื่นทั้งหมด ถ้าโฮสต์ชี้ไปดิสก์ถาวร
+// ค่าตั้งเซิร์ฟเวอร์ต้องอยู่ที่นั่นด้วย ไม่ใช่แยกไปโฟลเดอร์ชั่วคราว
+const XM_DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, 'XM_DATA');
+const BLUEPRINT_PATH = path.join(XM_DATA_DIR, 'blueprint.json');
+const GUILD_SETTINGS_PATH = path.join(XM_DATA_DIR, 'guild_settings.json');
 const pendingHostRpc = new Map();
 const autoModSpamTracker = new Map();
 const autoReplyCooldown = new Map();
 const guildInvitesCache = new Map();
+// กันการ์ดต้อนรับซ้ำเมื่อเหตุการณ์สมาชิกเข้าเซิร์ฟเวอร์ถูกส่งซ้ำ
+// คีย์ผูกเวลาเข้าจริง สมาชิกออกแล้วเข้าใหม่ภายหลังยังได้การ์ดใบใหม่
+const recentWelcomeCards = new Map();
+const recentWelcomeTests = new Map();
 
 let automodApi = null;
 let engagementApi = null;
@@ -391,27 +398,38 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     return { file: null, imageRef: '', fallbackTh };
 }
 
+// ปักหมุดแผงประจำห้องให้สมาชิกหาเจอเสมอ ปักไม่ได้ (ไม่มีสิทธิ์จัดการ
+// ข้อความ หรือหมุดเต็ม 50 อัน) ไม่ทำให้การวางแผงพัง แผงยังใช้ได้ตามเดิม
+async function pinPanelMessage(message) {
+    if (!message || message.pinned || typeof message.pin !== 'function') {
+        return Boolean(message?.pinned);
+    }
+    return message.pin('meovv แผงประจำห้อง').then(() => true).catch(() => false);
+}
+
 // วางแผงแบบไม่ซ้อน: เจอแผงเดิมของบอทแก้ข้อความเดิมให้เป็นปัจจุบัน
 // และลบแผงซ้ำที่เป็นของบอทเองทิ้ง ไม่แตะข้อความของคนอื่นเด็ดขาด
-async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, { createIfMissing = true } = {}) {
-    if (!channel?.isTextBased?.()) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: false, found: false };
+async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, { createIfMissing = true, pin = false } = {}) {
+    if (!channel?.isTextBased?.()) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: false, found: false, pinned: false };
     const existing = await scanPanelMessages(channel, botUserId, markers);
     if (existing?.length) {
         const [keeper, ...duplicates] = existing;
         const edited = await keeper.edit(payload).then(() => true).catch(() => false);
-        if (!edited) return { posted: false, updated: false, removedDuplicates: 0, messageId: keeper.id, scanKnown: true, found: true };
+        if (!edited) return { posted: false, updated: false, removedDuplicates: 0, messageId: keeper.id, scanKnown: true, found: true, pinned: Boolean(keeper.pinned) };
         let removedDuplicates = 0;
         for (const duplicate of duplicates) {
             const deleted = await duplicate.delete().then(() => true).catch(() => false);
             if (deleted) removedDuplicates++;
         }
-        return { posted: false, updated: true, removedDuplicates, messageId: keeper.id, scanKnown: true, found: true };
+        const pinned = pin ? await pinPanelMessage(keeper) : Boolean(keeper.pinned);
+        return { posted: false, updated: true, removedDuplicates, messageId: keeper.id, scanKnown: true, found: true, pinned };
     }
     // โหมดรีเฟรชอย่างเดียว: ไม่มีแผงเดิมก็ไม่สร้างแผงใหม่ซ้ำให้รกห้อง
     // scanKnown=false คืออ่านประวัติไม่ได้ ห้ามสรุปว่าแผงหายไปแล้ว
-    if (!createIfMissing) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: existing !== null, found: false };
+    if (!createIfMissing) return { posted: false, updated: false, removedDuplicates: 0, messageId: '', scanKnown: existing !== null, found: false, pinned: false };
     const sent = await channel.send(payload);
-    return { posted: true, updated: false, removedDuplicates: 0, messageId: sent?.id || '', scanKnown: existing !== null, found: false };
+    const pinned = pin ? await pinPanelMessage(sent) : false;
+    return { posted: true, updated: false, removedDuplicates: 0, messageId: sent?.id || '', scanKnown: existing !== null, found: false, pinned };
 }
 
 // ---------- แท็กดิบ <@ตัวเลข> ในข้อความห้องการ์ด ----------
@@ -582,7 +600,7 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                     components: [new ActionRowBuilder().addComponents(
                         new ButtonBuilder().setCustomId('meovv_welcome_info').setLabel('วิธีเริ่มต้น').setEmoji('👋').setStyle(ButtonStyle.Primary)
                     )]
-                }).catch(() => null);
+                }, { pin: true }).catch(() => null);
             }
         }
     }
@@ -1136,9 +1154,17 @@ function buildClient(withMembersIntent = true) {
 
             // ไม่แจกยศสมาชิกตอนเข้าเซิร์ฟเวอร์ สมาชิกต้องกดปุ่มยืนยันตัวตนเองก่อน
             if (settings.welcomeEnabled && settings.welcomeChannelId) {
-                const ch = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
-                if (ch && ch.isTextBased()) {
-                    await ch.send(buildWelcomePayload(member.user, member.guild, settings)).catch(() => null);
+                const welcomeKey = `${member.guild.id}:${member.id}:${member.joinedTimestamp || ''}`;
+                const now = Date.now();
+                for (const [key, at] of recentWelcomeCards) {
+                    if (now - at > 10 * 60 * 1000) recentWelcomeCards.delete(key);
+                }
+                if (!recentWelcomeCards.has(welcomeKey)) {
+                    recentWelcomeCards.set(welcomeKey, now);
+                    const ch = await member.guild.channels.fetch(settings.welcomeChannelId).catch(() => null);
+                    if (ch && ch.isTextBased()) {
+                        await ch.send(buildWelcomePayload(member.user, member.guild, settings)).catch(() => null);
+                    }
                 }
             }
         } catch {}
@@ -1440,7 +1466,8 @@ function buildClient(withMembersIntent = true) {
                 ? await guild.channels.fetch(logId).catch(() => null)
                 : (await ensureAdminAlertChannel(guild, { reason: 'admin-action' }).catch(() => null))?.channel;
             if (ch?.isTextBased()) {
-                await ch.send({ content: `🧾 **บันทึกแอดมิน** <@${actor.id}> ${text}`, allowedMentions: { parse: [] } }).catch(() => null);
+                const who = actor?.id ? `<@${actor.id}> ` : '';
+                await ch.send({ content: `🧾 **บันทึกแอดมิน** ${who}${text}`, allowedMentions: { parse: [] } }).catch(() => null);
             }
         } catch {}
     }
@@ -1482,17 +1509,23 @@ function buildClient(withMembersIntent = true) {
             || member.permissions.has(PermissionFlagsBits.ManageGuild)));
     }
 
-    async function buildCleanupSnapshot(guild) {
+    async function buildCleanupSnapshot(guild, { countMembers = true } = {}) {
         const [chCol, roleCol] = await Promise.all([
             guild.channels.fetch().catch(() => guild.channels.cache),
             guild.roles.fetch().catch(() => guild.roles.cache)
         ]);
         // นับคนถือยศให้ตรงก่อนบอกผลกระทบ นับไม่ได้ให้บอกว่าไม่รู้จำนวน
-        let membersKnown = guild.members.cache.size >= (guild.memberCount || 0);
-        if (!membersKnown) {
-            membersKnown = await guild.members.fetch()
-                .then(col => col.size >= (guild.memberCount || 0))
-                .catch(() => false);
+        // งานที่ไม่ต้องรู้จำนวนคน (สร้างของทดสอบ เปิดแผง) ข้ามขั้นนี้เลย
+        // ดึงสมาชิกทั้งเซิร์ฟเวอร์ทุกครั้งคือสาเหตุที่กดแล้วค้างจนหมดเวลา
+        let membersKnown = countMembers
+            && guild.members.cache.size >= (guild.memberCount || 0);
+        if (countMembers && !membersKnown) {
+            membersKnown = await Promise.race([
+                guild.members.fetch()
+                    .then(col => col.size >= (guild.memberCount || 0))
+                    .catch(() => false),
+                new Promise(resolve => setTimeout(() => resolve(false), 8000))
+            ]);
         }
         const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
         const roleIds = new Set([...roleCol.values()].filter(Boolean).map(r => r.id));
@@ -1558,23 +1591,25 @@ function buildClient(withMembersIntent = true) {
         await channel.delete(reason);
     }
 
-    // บันทึกสองที่: audit log บนเว็บกับห้องบันทึกแอดมินในเซิร์ฟ
-    async function auditCleanupFromBot(guild, actor, entry) {
-        await callHostRpc('guild_cleanup_audit_ipc', {
-            guildId: guild.id,
-            actorId: actor?.id || '',
-            actorTag: actor?.tag || '',
-            action: entry.action,
-            summary: entry.summary
-        }, 5000).catch(() => null);
-        if (actor?.id) {
-            await logAdminAction(guild, { id: actor.id }, entry.summary).catch(() => null);
+    // บันทึกสองที่: audit log บนเว็บกับห้องแจ้งเตือนแอดมินในเซิร์ฟ
+    // ลบจากเว็บ เว็บบันทึก audit เองแล้ว บอทส่งเข้าห้องแจ้งเตือนอย่างเดียว
+    // จะได้ไม่บันทึกซ้ำสองแถว แต่ทีมงานใน Discord เห็นทุกครั้งที่ลบ
+    async function auditCleanupFromBot(guild, actor, entry, { alertOnly = false } = {}) {
+        if (!alertOnly) {
+            await callHostRpc('guild_cleanup_audit_ipc', {
+                guildId: guild.id,
+                actorId: actor?.id || '',
+                actorTag: actor?.tag || '',
+                action: entry.action,
+                summary: entry.summary
+            }, 5000).catch(() => null);
         }
+        await logAdminAction(guild, actor?.id ? { id: actor.id } : null, entry.summary).catch(() => null);
     }
 
     // ลบจากเว็บ (เว็บตรวจ preview/ยืนยันมาแล้ว) หรือย้อนกลับของที่สร้าง
     // บอทยังตรวจสิทธิ์คนสั่ง สิทธิ์บอท และของห้ามลบจากสภาพล่าสุดเอง
-    async function runCleanupDelete(guild, items, actor, { auditHere = false } = {}) {
+    async function runCleanupDelete(guild, items, actor, { auditHere = false, alertOnly = false } = {}) {
         const api = await cleanupApi();
         if (!api) return { ok: false, error: 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง' };
         const snapshot = await buildCleanupSnapshot(guild);
@@ -1593,14 +1628,28 @@ function buildClient(withMembersIntent = true) {
                 confirmMembers: true
             },
             deleteItem: item => deleteCleanupItemInGuild(guild, item, actor?.tag),
-            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry) : null
+            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry, { alertOnly }) : null
         });
     }
 
-    async function createTestResourceInGuild(guild, kind, actor, { auditHere = false } = {}) {
+    // สร้างห้อง/ยศทดสอบเรียงคิวต่อเซิร์ฟเวอร์และชนิด กดพร้อมกันจากเว็บ
+    // กับปุ่มใน Discord ก็สร้างได้ชิ้นเดียว อีกทางใช้ของเดิมที่เพิ่งสร้าง
+    const testResourceLocks = new Map();
+    function createTestResourceInGuild(guild, kind, actor, options = {}) {
+        const lockKey = `${guild?.id || ''}:${kind === 'role' ? 'role' : 'channel'}`;
+        const previous = testResourceLocks.get(lockKey) || Promise.resolve();
+        const run = previous.catch(() => null)
+            .then(() => createTestResourceInGuildInner(guild, kind, actor, options));
+        testResourceLocks.set(lockKey, run);
+        run.finally(() => {
+            if (testResourceLocks.get(lockKey) === run) testResourceLocks.delete(lockKey);
+        }).catch(() => null);
+        return run;
+    }
+    async function createTestResourceInGuildInner(guild, kind, actor, { auditHere = false, alertOnly = false } = {}) {
         const api = await cleanupApi();
         if (!api) return { ok: false, error: 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง' };
-        const snapshot = await buildCleanupSnapshot(guild);
+        const snapshot = await buildCleanupSnapshot(guild, { countMembers: false });
         return api.ensureTestResource({
             snapshot,
             kind,
@@ -1618,14 +1667,14 @@ function buildClient(withMembersIntent = true) {
                 });
                 return { id: channel.id, name: channel.name };
             },
-            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry) : null
+            audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry, { alertOnly }) : null
         });
     }
 
     async function cleanupPanelPayload(interaction) {
         const api = await cleanupApi();
         const guild = interaction.guild;
-        const snapshot = await buildCleanupSnapshot(guild);
+        const snapshot = await buildCleanupSnapshot(guild, { countMembers: false });
         const testRoom = api?.findTestResource(snapshot, 'channel');
         const testRole = api?.findTestResource(snapshot, 'role');
         const roomCount = snapshot.channels.filter(c => c.type !== ChannelType.GuildCategory).length;
@@ -1782,7 +1831,7 @@ function buildClient(withMembersIntent = true) {
 
         if (parsed.action === 'test_delete_channel' || parsed.action === 'test_delete_role') {
             const kind = parsed.action.endsWith('role') ? 'role' : 'channel';
-            const snapshot = await buildCleanupSnapshot(guild);
+            const snapshot = await buildCleanupSnapshot(guild, { countMembers: false });
             const found = api.findTestResource(snapshot, kind);
             if (!found) {
                 const payload = await cleanupPanelPayload(interaction);
@@ -2132,8 +2181,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
 // วางแผงแบบไม่ซ้อน: เจอแผงเดิมของบอทแก้ข้อความเดิมให้เป็นปัจจุบันเสมอ
     // และลบแผงซ้ำของบอทเองทิ้ง คืน true เมื่อโพสต์ใหม่จริง
-    async function postPanelIfMissing(channel, marker, payload) {
-        const result = await postOrUpdatePanelMessage(channel, client.user.id, marker, payload);
+    async function postPanelIfMissing(channel, marker, payload, opts = {}) {
+        const result = await postOrUpdatePanelMessage(channel, client.user.id, marker, payload, opts);
         return result.posted;
     }
 
@@ -2176,11 +2225,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 items, hasPhone, testMode: settings.testMode === true
             });
         }
+        // แผงร้านหลักปักหมุดไว้เสมอ สมาชิกเลื่อนหาเจอแม้ห้องคุยกันเยอะ
         const result = await postOrUpdatePanelMessage(
             channel, client.user.id,
             ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'],
             payload,
-            opts
+            { ...opts, pin: true }
         );
         // บันทึกทุกห้องที่แผงไปอยู่จริง ส่วนแผงที่แอดมินลบไปเองแล้ว
         // (สแกนครบและไม่เจอ) ถอดออกจากทะเบียน จะได้ไม่สร้างกลับเองตอนซิงก์
@@ -2335,8 +2385,56 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return run;
     }
 
+    // หมวดหมู่ประจำห้องระบบ: ใช้หมวดเดิมก่อนเสมอ สร้างใหม่เฉพาะเมื่อไม่มี
+    // สิทธิ์หมวดตรงกับห้องข้างใน ห้องเดิมที่มีหมวดอยู่แล้วไม่ถูกย้าย
+    const setupCategoryLocks = new Map();
+    function ensureSetupCategory(guild, categoryDef, memberRole, staffRole) {
+        const lockKey = `${guild?.id || ''}:${categoryDef?.id || ''}`;
+        const previous = setupCategoryLocks.get(lockKey) || Promise.resolve();
+        const run = previous.catch(() => null)
+            .then(() => ensureSetupCategoryInner(guild, categoryDef, memberRole, staffRole));
+        setupCategoryLocks.set(lockKey, run);
+        run.finally(() => {
+            if (setupCategoryLocks.get(lockKey) === run) setupCategoryLocks.delete(lockKey);
+        }).catch(() => null);
+        return run;
+    }
+    async function ensureSetupCategoryInner(guild, categoryDef, memberRole, staffRole) {
+        if (!guild || !categoryDef) return null;
+        const storedId = loadBotLocalSettings(guild.id).setupCategoryIds?.[categoryDef.id];
+        let category = storedId ? guild.channels.cache.get(storedId) : null;
+        if (!category || category.type !== ChannelType.GuildCategory) {
+            category = guild.channels.cache.find(c =>
+                c.type === ChannelType.GuildCategory && c.name === categoryDef.name) || null;
+        }
+        if (!category) {
+            const overwrites = categoryDef.visibility === 'staff'
+                ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                    ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : [])]
+                : categoryDef.visibility === 'member'
+                    ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                        ...(memberRole ? [{ id: memberRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
+                        ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : [])]
+                    : [];
+            category = await guild.channels.create({
+                name: categoryDef.name,
+                type: ChannelType.GuildCategory,
+                permissionOverwrites: overwrites,
+                reason: 'meovv หมวดหมู่ห้องตั้งค่าอัตโนมัติ'
+            }).catch(() => null);
+            if (!category) return null;
+        }
+        saveBotLocalSettings(guild.id, {
+            setupCategoryIds: {
+                ...loadBotLocalSettings(guild.id).setupCategoryIds,
+                [categoryDef.id]: category.id
+            }
+        });
+        return category;
+    }
+
     async function ensureSetupRoomInner(guild, { key, name, visibility, topic, type = 'text' }, memberRole, staffRole) {
-        await Promise.all([onboardingReady, discordSyncReady]);
+        await Promise.all([onboardingReady, discordSyncReady, autoSetupReady]);
         const wantType = type === 'voice' ? ChannelType.GuildVoice : ChannelType.GuildText;
         const storedIds = loadBotLocalSettings(guild.id).setupRoomIds || {};
         const standard = discordSyncApi?.SETUP_ROOM_STANDARD?.[key] || null;
@@ -2383,6 +2481,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             });
         }
         const cleanTopic = type === 'voice' ? '' : cleanRoomTopic(topic || '');
+        const categoryDef = autoSetupApi?.categoryForRoomKey?.(key) || null;
+        const category = categoryDef
+            ? await ensureSetupCategory(guild, categoryDef, memberRole, staffRole).catch(() => null)
+            : null;
         if (!room) {
             const overwrites = visibility === 'staff'
                 ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, { id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages] }]
@@ -2392,6 +2494,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             room = await guild.channels.create({
                 name, type: wantType,
                 ...(cleanTopic ? { topic: cleanTopic } : {}),
+                ...(category ? { parent: category.id } : {}),
                 permissionOverwrites: overwrites, reason: 'meovv ตั้งค่าอัตโนมัติ'
             });
         } else if (cleanTopic && room.setTopic) {
@@ -2403,6 +2506,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const nextTopic = cleanRoomTopic(room.topic || '', cleanTopic);
             if ((proven || !String(room.topic || '').trim()) && nextTopic !== String(room.topic || '')) {
                 await room.setTopic(nextTopic, 'meovv หัวข้อห้องภาษาไทย').catch(() => null);
+            }
+            // ห้องระบบเดิมที่ยังลอยไม่มีหมวด ย้ายเข้าหมวดประจำให้
+            // ห้องที่มีหมวดอยู่แล้วหรือพิสูจน์ไม่ได้ว่าเป็นห้องระบบ ไม่แตะ
+            if (category && proven && !room.parentId && room.setParent) {
+                await room.setParent(category.id, { lockPermissions: false, reason: 'meovv จัดห้องระบบเข้าหมวดหมู่' })
+                    .catch(() => null);
             }
         }
         saveBotLocalSettings(guild.id, {
@@ -2516,7 +2625,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     .setTitle(welcomeText.title)
                     .setDescription(welcomeText.description)],
                 components: [new ActionRowBuilder().addComponents(...welcomeButtons)]
-            });
+            }, { pin: true });
             if (postedWelcome) createdCount++;
         }
         await postPanelIfMissing(rooms.verify, 'meovv_verify', {
@@ -3730,8 +3839,18 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
     }
 
+    // interaction เดียวกันถูกส่งซ้ำ (เชื่อมต่อซ้ำ/บอทรับสองทาง) ทำครั้งเดียวพอ
+    const seenInteractionIds = new Map();
     client.on('interactionCreate', async interaction => {
         try {
+            if (interaction.id) {
+                const now = Date.now();
+                for (const [id, at] of seenInteractionIds) {
+                    if (now - at > 10 * 60 * 1000) seenInteractionIds.delete(id);
+                }
+                if (seenInteractionIds.has(interaction.id)) return;
+                seenInteractionIds.set(interaction.id, now);
+            }
             const customId = String(interaction.customId || '');
             const isCardInteraction = String(interaction.commandName || '').startsWith('cat_')
                 || customId.startsWith('cc_');
@@ -3755,7 +3874,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const handlers = [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, TestMode.Handle, CatActivity.Handle]
                 // ปุ่มส่งแผงร้านยศจัดการใน StudioActions แล้ว ไม่ให้ชั้นร้านยศเดิมวางซ้ำ/ทับข้อความสถานะว่าง
                 .filter(handle => !(customId === 'meovv_setup_send_panel' && handle === RoleShop.Handle));
-            for (const handle of handlers) await handle(interaction);
+            for (const handle of handlers) {
+                await handle(interaction);
+                // ตัวที่รับงานตอบไปแล้วหยุดเลย ไม่ให้ตัวถัดไปทำซ้ำอีกชั้น
+                if (interaction.replied || interaction.deferred) break;
+            }
         } catch (error) {
             console.error('Interaction', error);
             const payload = { content: '```❌ เกิดข้อผิดพลาด กรุณาลองใหม่```', flags: MessageFlags.Ephemeral };
@@ -3815,7 +3938,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
-                const [chCol, roleCol] = await Promise.all([guild.channels.fetch(), guild.roles.fetch()]);
+                const [chCol, roleCol] = await Promise.all([
+                    guild.channels.fetch().catch(() => guild.channels.cache),
+                    guild.roles.fetch().catch(() => guild.roles.cache)
+                ]);
                 const categories = [];
                 const textChannels = [];
                 const voiceChannels = [];
@@ -3858,6 +3984,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     ? discordSyncApi.labelDuplicateRoles(roles) : roles;
                 return replyRpc(true, {
                     guildName: guild.name,
+                    fetchedAt: new Date().toISOString(),
                     categories: labeled.slice(0, categories.length),
                     textChannels: labeled.slice(categories.length, categories.length + textChannels.length),
                     voiceChannels: labeled.slice(categories.length + textChannels.length),
@@ -3872,7 +3999,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch({ guild: msg.guildId, withCounts: true }).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
-                const [chCol, roleCol] = await Promise.all([guild.channels.fetch(), guild.roles.fetch()]);
+                const [chCol, roleCol] = await Promise.all([
+                    guild.channels.fetch().catch(() => guild.channels.cache),
+                    guild.roles.fetch().catch(() => guild.roles.cache)
+                ]);
                 await discordSyncReady;
                 const rawChannels = [...chCol.values()]
                     .filter(Boolean)
@@ -3927,7 +4057,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
-                const [chCol, roleCol] = await Promise.all([guild.channels.fetch(), guild.roles.fetch()]);
+                const [chCol, roleCol] = await Promise.all([
+                    guild.channels.fetch().catch(() => guild.channels.cache),
+                    guild.roles.fetch().catch(() => guild.roles.cache)
+                ]);
                 const allCh = [...chCol.values()].filter(Boolean).sort((a, b) => a.rawPosition - b.rawPosition);
                 const catMap = new Map();
                 const uncategorized = [];
@@ -4016,7 +4149,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     return replyRpc(false, {}, 'คนสั่งลบไม่ได้ดูแลเซิร์ฟเวอร์นี้จริง ลบให้ไม่ได้');
                 }
                 const actor = { id: String(msg.actorId), tag: String(msg.actorTag || '') };
-                const result = await runCleanupDelete(guild, msg.items, actor);
+                // ลบจากเว็บต้องมีบันทึกในห้องแจ้งเตือนด้วย ไม่ใช่รู้แค่บนเว็บ
+                const result = await runCleanupDelete(guild, msg.items, actor, { auditHere: true, alertOnly: true });
                 if (!result.ok) return replyRpc(false, {}, result.error || 'ลบไม่สำเร็จ');
                 return replyRpc(true, result);
             } catch (err) {
@@ -4035,12 +4169,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!api) return replyRpc(false, {}, 'ระบบลบห้อง/ยศยังโหลดไม่เสร็จ ลองอีกครั้ง');
                 const kind = msg.kind === 'role' ? 'role' : 'channel';
                 if (msg.action === 'status') {
-                    const snapshot = await buildCleanupSnapshot(guild);
+                    const snapshot = await buildCleanupSnapshot(guild, { countMembers: false });
                     const resource = api.findTestResource(snapshot, kind);
                     return replyRpc(true, { exists: Boolean(resource), resource });
                 }
                 const actor = { id: String(msg.actorId), tag: String(msg.actorTag || '') };
-                const out = await createTestResourceInGuild(guild, kind, actor);
+                const out = await createTestResourceInGuild(guild, kind, actor, { auditHere: true, alertOnly: true });
                 if (!out.ok) return replyRpc(false, {}, out.error || 'สร้างของทดสอบไม่สำเร็จ');
                 return replyRpc(true, out);
             } catch (err) {
@@ -4059,7 +4193,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 // แผงลบห้อง/ยศ ของห้ามลบถูกข้าม ห้องสุดท้ายไม่ถูกลบ
                 // ของหายไปแล้วตอบว่าหายไปแล้ว กดซ้ำไม่พัง
                 if (mode === 'delete') {
-                    const result = await runCleanupDelete(guild, items, null);
+                    const result = await runCleanupDelete(guild, items, null, { auditHere: true, alertOnly: true });
                     if (!result.ok) return replyRpc(false, {}, result.error || 'ลบไม่สำเร็จ');
                     return replyRpc(true, { mode, archived: [], ...result });
                 }
@@ -4132,6 +4266,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     });
                 }
 
+                if (archived.length) {
+                    await logAdminAction(guild, null,
+                        `ซ่อนเก็บห้อง/หมวดหมู่: ${archived.map(a => a.kind === 'category' ? `หมวด "${a.name}"` : `#${a.name}`).join(', ')}`)
+                        .catch(() => null);
+                }
                 return replyRpc(true, {
                     mode,
                     archiveCategoryId: archiveCategory?.id || null,
@@ -4201,10 +4340,26 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!/^\d{15,22}$/.test(chId)) return replyRpc(false, {}, 'กรุณาเลือกห้องต้อนรับ (Welcome Channel) ก่อนทดสอบ');
                 const ch = await guild.channels.fetch(chId).catch(() => null);
                 if (!ch || !ch.isTextBased()) return replyRpc(false, {}, 'ไม่พบห้องต้อนรับในเซิร์ฟเวอร์');
+                // กดทดสอบรัว ๆ หรือเว็บส่งคำขอซ้ำ ได้การ์ดใบเดียว
+                // ตั้งใจทดสอบอีกครั้งรอเกินห้าวินาทีค่อยกดใหม่
+                const testKey = `${guild.id}:${msg.userId || ''}:${chId}`;
+                const now = Date.now();
+                for (const [key, at] of recentWelcomeTests) {
+                    if (now - at > 60000) recentWelcomeTests.delete(key);
+                }
+                if (now - (recentWelcomeTests.get(testKey) || 0) < 5000) {
+                    return replyRpc(true, { channelName: ch.name, duplicate: true });
+                }
+                recentWelcomeTests.set(testKey, now);
                 const testUser = msg.userId
                     ? await client.users.fetch(msg.userId).catch(() => client.user)
                     : client.user;
-                await ch.send(buildWelcomePayload(testUser, guild, settings));
+                try {
+                    await ch.send(buildWelcomePayload(testUser, guild, settings));
+                } catch (err) {
+                    recentWelcomeTests.delete(testKey);
+                    throw err;
+                }
                 return replyRpc(true, { channelName: ch.name });
             } catch (err) {
                 return replyRpc(false, {}, err.message);

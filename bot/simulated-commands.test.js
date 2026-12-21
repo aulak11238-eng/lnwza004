@@ -26,7 +26,8 @@ process.env.CAT_ACTIVITY_STATE_PATH = path.join(TMP, 'cat_activity.json');
 // ของปลอมแทนช่องทางภายนอก ปรับพฤติกรรมต่อเทสต์ผ่านตัวแปรนี้
 const fakeNet = {
     product: null, // สินค้าที่ GetProduct จะคืน
-    buyResult: null // ผลที่ BuyProduct จะคืน
+    buyResult: null, // ผลที่ BuyProduct จะคืน
+    voucher: null // ผลรับซองอั่งเปาจำลอง ตั้งเฉพาะเทสต์ที่ต้องใช้
 };
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
@@ -34,7 +35,12 @@ Module._load = function (request, ...rest) {
         return { Color: '#e12d84', ProfitPercent: 0, Channel_Order_Customer: '', Channel_Order_Admin: '', Channel_Topup: '' };
     }
     if (request === 'papika-fetcher') {
-        return { PAPIKACHII_VOUCHER: async () => { throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง'); } };
+        return {
+            PAPIKACHII_VOUCHER: async () => {
+                if (fakeNet.voucher) return fakeNet.voucher;
+                throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง');
+            }
+        };
     }
     if (request.includes('XM_API/XM_GetProduct')) {
         return {
@@ -428,6 +434,84 @@ test('ร้านยศ: ยศธรรมดาซื้อได้หัก
     assert.equal(has.balanceAfter, 100);
 });
 
+test('ร้านยศ: กดซื้อพร้อมกันสองครั้งและกดซ้ำ หักครั้งเดียว มอบยศครั้งเดียว ประวัติแถวเดียว', async () => {
+    const vip = { id: '444444444444444444', name: 'VIP', position: 5, managed: false, permissions: { bitfield: 0n } };
+    const user = nextUser();
+    writeRoleShopSettings([{ id: 'item1', title: 'VIP', roleId: vip.id, price: 59 }]);
+    store.set('guild_balances', `${GUILD}:${user.id}`, 100);
+    const { guild, member, added } = fakeGuildWithRole(vip);
+    // มอบยศช้าหน่อยให้สองครั้งทับกันจริง แคชยศไม่เห็นยศเลยตลอดเทสต์
+    member.roles.add = async r => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+        added.push(r.id);
+    };
+    const press = () => fakeInteraction({
+        kind: 'button', customId: 'meovv_roleshop_buy:item1', user, guild, member
+    });
+
+    const [first, second] = [press(), press()];
+    await Promise.all([RoleShop.Handle(first.interaction), RoleShop.Handle(second.interaction)]);
+    const refOf = seen => allText(seen).match(/Ref: `([^`]+)`/)?.[1];
+    assert.match(allText(first.seen), /สำเร็จ/);
+    assert.match(allText(second.seen), /สำเร็จ/);
+    assert.ok(refOf(first.seen));
+    assert.equal(refOf(second.seen), refOf(first.seen));
+    assert.deepEqual(added, [vip.id]);
+    assert.equal(RoleShop.getGuildBalance(GUILD, user.id), 41);
+
+    // กดซ้ำหลังสำเร็จ คืนผลเดิมเลขอ้างอิงเดิม ไม่หักซ้ำ ไม่มอบซ้ำ
+    const third = press();
+    await RoleShop.Handle(third.interaction);
+    assert.match(allText(third.seen), /ไม่หักเงินซ้ำ/);
+    assert.equal(refOf(third.seen), refOf(first.seen));
+    assert.deepEqual(added, [vip.id]);
+    assert.equal(RoleShop.getGuildBalance(GUILD, user.id), 41);
+
+    // ประวัติเงินในฐานข้อมูลมีแถวหักซื้อยศแถวเดียว
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(path.join(TMP, 'meovv.db'), { readOnly: true });
+    const rows = db.prepare(
+        "SELECT ref, amount_satang FROM guild_wallet_transactions WHERE guild_id = ? AND discord_user_id = ? AND kind = 'guild_role_buy'"
+    ).all(GUILD, user.id);
+    db.close();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].ref, refOf(first.seen));
+    assert.equal(Number(rows[0].amount_satang), -5900);
+});
+
+test('ร้านยศ: ปุ่มยอดเงินชนกับจ่ายซองอั่งเปาพร้อมกัน ยังหักครั้งเดียว', async () => {
+    const vip = { id: '444444444444444444', name: 'VIP', position: 5, managed: false, permissions: { bitfield: 0n } };
+    const user = nextUser();
+    writeRoleShopSettings([{ id: 'item1', title: 'VIP', roleId: vip.id, price: 59 }]);
+    store.set('guild_balances', `${GUILD}:${user.id}`, 100);
+    const { guild, member, added } = fakeGuildWithRole(vip);
+    member.roles.add = async r => {
+        await new Promise(resolve => setTimeout(resolve, 30));
+        added.push(r.id);
+    };
+    fakeNet.voucher = { ok: 'success', amount: '10', name_owner: 'ผู้ทดสอบ' };
+    try {
+        const byButton = fakeInteraction({
+            kind: 'button', customId: 'meovv_roleshop_buy:item1', user, guild, member
+        });
+        const byVoucher = fakeInteraction({
+            kind: 'modal', customId: 'meovv_roleshop_voucher_modal:item1', user, guild, member,
+            fields: { link: 'https://gift.truemoney.com/campaign/?v=SIMVOUCHER1' }
+        });
+        await Promise.all([
+            RoleShop.Handle(byButton.interaction),
+            RoleShop.Handle(byVoucher.interaction)
+        ]);
+        // ซองเข้าเงิน 10 ยอดก่อนหัก 110 หักค่ายศ 59 ครั้งเดียวเหลือ 51
+        assert.deepEqual(added, [vip.id]);
+        assert.equal(RoleShop.getGuildBalance(GUILD, user.id), 51);
+        assert.match(allText(byButton.seen), /สำเร็จ|ไม่หักเงินซ้ำ/);
+        assert.match(allText(byVoucher.seen), /สำเร็จ|ไม่หักเงินซ้ำ/);
+    } finally {
+        fakeNet.voucher = null;
+    }
+});
+
 test('ร้านยศ: เลือกจากเมนูแล้วได้ปุ่มซื้อผูกกับรายการนั้น เช็กยอดปุ่มตอบถูก', async () => {
     const user = nextUser();
     writeRoleShopSettings([{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]);
@@ -678,4 +762,17 @@ test('ตัวติดตั้งไม่โชว์รหัสระบ�
     assert.match(source, /สต็อกร้านหลักของ meovv \(ใช้ร่วมทุกเซิร์ฟเวอร์/);
     assert.match(source, /ensureChannelMentionSafe\(interaction\.channel\)/);
     assert.match(source, /fixMentionPayloadForGuild/);
+});
+
+test('ฐานข้อมูลการ์ดเปิดพลาดชั่วคราวแล้วลองเปิดใหม่เอง ไม่ปิดค้างจนรีสตาร์ท', async () => {
+    const user = nextUser();
+    const before = fakeInteraction({ commandName: 'cat_coins', user });
+    await CatCards.Handle(before.interaction);
+    assert.doesNotMatch(allText(before.seen), /ปิดชั่วคราว/);
+    // แกล้งว่าเปิดฐานข้อมูลพลาดและครบเวลารอแล้ว
+    CatCards.__simulateStoreFailureForTest();
+    const after = fakeInteraction({ commandName: 'cat_coins', user });
+    await CatCards.Handle(after.interaction);
+    assert.doesNotMatch(allText(after.seen), /ปิดชั่วคราว/, 'ต้องลองเปิดฐานข้อมูลใหม่เองและใช้ได้');
+    assert.ok(await CatCards.getSharedStore(), 'store ต้องกลับมาใช้ได้');
 });

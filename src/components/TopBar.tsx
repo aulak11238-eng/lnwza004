@@ -427,23 +427,6 @@ export function TopBar() {
             </button>
 
             {auth?.authenticated ? (
-              <>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => goRoute('store')}
-                    className="btn-glow-white min-h-[48px] py-2.5 px-3 rounded-full text-[13px] font-extrabold cursor-pointer"
-                  >
-                    หน้าร้านค้า
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => goRoute('bot')}
-                    className="btn-glass min-h-[48px] py-2.5 px-3 rounded-full text-[13px] font-semibold cursor-pointer"
-                  >
-                    จัดการบอทเซิร์ฟ
-                  </button>
-                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -454,7 +437,6 @@ export function TopBar() {
                 >
                   ออกจากระบบ
                 </button>
-              </>
             ) : (
               <button
                 type="button"

@@ -251,6 +251,7 @@ body {
     align-items: center;
     justify-content: center;
     gap: 3px;
+    height: 56px;
     min-height: 52px;
     min-width: 0;
     padding: 6px 2px 5px;
@@ -281,7 +282,7 @@ body {
   }
 
   .dock-label {
-    font-size: 11px;
+    font-size: 11.5px;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
@@ -556,4 +557,57 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
     max-width: 100%;
     text-overflow: ellipsis;
   }
+}
+
+/* หน้าแอดมินโหมดดูทีละส่วน: โชว์เฉพาะส่วนที่เลือกจากเมนูซ้าย
+   แถบเลือกเซิร์ฟเวอร์กับปุ่มบันทึกยังอยู่เสมอ ส่วนที่ซ้อนอยู่ข้างในส่วนที่เลือกไม่หาย */
+
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-analytics"] [id^="admin-"]:not(#admin-guild-analytics):not(#admin-guild-server):not(:has(#admin-guild-analytics)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-automod"] [id^="admin-"]:not(#admin-guild-automod):not(#admin-guild-server):not(:has(#admin-guild-automod)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-autoreply"] [id^="admin-"]:not(#admin-guild-autoreply):not(#admin-guild-server):not(:has(#admin-guild-autoreply)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-cleanup"] [id^="admin-"]:not(#admin-guild-cleanup):not(#admin-guild-server):not(:has(#admin-guild-cleanup)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-coupons"] [id^="admin-"]:not(#admin-guild-coupons):not(#admin-guild-server):not(:has(#admin-guild-coupons)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-grants"] [id^="admin-"]:not(#admin-guild-grants):not(#admin-guild-server):not(:has(#admin-guild-grants)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-identity"] [id^="admin-"]:not(#admin-guild-identity):not(#admin-guild-server):not(:has(#admin-guild-identity)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-orders"] [id^="admin-"]:not(#admin-guild-orders):not(#admin-guild-server):not(:has(#admin-guild-orders)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-guild-welcome"] [id^="admin-"]:not(#admin-guild-welcome):not(#admin-guild-server):not(:has(#admin-guild-welcome)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-invite"] [id^="admin-"]:not(#admin-invite):not(#admin-guild-server):not(:has(#admin-invite)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-analytics"] [id^="admin-"]:not(#admin-owner-analytics):not(#admin-guild-server):not(:has(#admin-owner-analytics)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-arcade"] [id^="admin-"]:not(#admin-owner-arcade):not(#admin-guild-server):not(:has(#admin-owner-arcade)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-audit"] [id^="admin-"]:not(#admin-owner-audit):not(#admin-guild-server):not(:has(#admin-owner-audit)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-bot"] [id^="admin-"]:not(#admin-owner-bot):not(#admin-guild-server):not(:has(#admin-owner-bot)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-claims"] [id^="admin-"]:not(#admin-owner-claims):not(#admin-guild-server):not(:has(#admin-owner-claims)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-coupons"] [id^="admin-"]:not(#admin-owner-coupons):not(#admin-guild-server):not(:has(#admin-owner-coupons)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-customers"] [id^="admin-"]:not(#admin-owner-customers):not(#admin-guild-server):not(:has(#admin-owner-customers)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-economy"] [id^="admin-"]:not(#admin-owner-economy):not(#admin-guild-server):not(:has(#admin-owner-economy)):not(#admin-owner-season) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-hub"] [id^="admin-"]:not(#admin-owner-hub):not(#admin-guild-server):not(:has(#admin-owner-hub)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-orders"] [id^="admin-"]:not(#admin-owner-orders):not(#admin-guild-server):not(:has(#admin-owner-orders)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-quota"] [id^="admin-"]:not(#admin-owner-quota):not(#admin-guild-server):not(:has(#admin-owner-quota)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-season"] [id^="admin-"]:not(#admin-owner-season):not(#admin-guild-server):not(:has(#admin-owner-season)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-site"] [id^="admin-"]:not(#admin-owner-site):not(#admin-guild-server):not(:has(#admin-owner-site)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-staff"] [id^="admin-"]:not(#admin-owner-staff):not(#admin-guild-server):not(:has(#admin-owner-staff)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-stock"] [id^="admin-"]:not(#admin-owner-stock):not(#admin-guild-server):not(:has(#admin-owner-stock)) { display: none !important; }
+.admin-page[data-admin-focus="true"][data-admin-focus-section="admin-owner-wallet"] [id^="admin-"]:not(#admin-owner-wallet):not(#admin-guild-server):not(:has(#admin-owner-wallet)) { display: none !important; }
+
+.admin-page details > summary { list-style: none; }
+.admin-page details > summary::-webkit-details-marker { display: none; }
+
+/* ภาพสินค้าให้สว่างและแยกหมวดง่าย ไม่จมพื้นดำ */
+.product-img { filter: brightness(1.14) saturate(1.16) contrast(1.05); }
+.product-img-stage {
+  background:
+    radial-gradient(420px circle at 82% 8%, rgba(255, 255, 255, 0.16), transparent 58%),
+    linear-gradient(155deg, #2b2b36 0%, #1a1a22 58%, #121218 100%);
+}
+
+/* โหมดดูทีละส่วน: ส่วนที่เดิมอยู่คู่กันในตารางสองคอลัมน์ให้เต็มความกว้าง ไม่เหลือช่องว่าง */
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-guild-identity),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-guild-welcome),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-guild-coupons),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-guild-grants),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-owner-bot),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-owner-coupons),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-owner-staff),
+.admin-page[data-admin-focus="true"] .grid:has(> #admin-owner-audit) {
+  grid-template-columns: minmax(0, 1fr);
 }

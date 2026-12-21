@@ -187,7 +187,33 @@ function DeductGuildBalance(guildId, userId, amount, meta = {}) {
 // เช็กว่ารายการเงินกระเป๋ายศคีย์นี้เคยบันทึกแล้วหรือยัง (กันเติมซองซ้ำก่อนเรียกผู้ให้บริการ)
 const FindGuildWalletTx = idempotencyKey => getGuildWallet().findByIdempotencyKey(idempotencyKey);
 
+// จองออเดอร์ซื้อยศพร้อมหักเงินในธุรกรรมเดียว กดพร้อมกัน/กดซ้ำได้ใบเดิม
+// เงินไม่พอคืน action 'insufficient' ไม่เหลือออเดอร์ค้าง
+function ClaimGuildRoleOrder(guildId, userId, { itemId = '', roleId, price, ref, note = '', memberHasRole = false } = {}) {
+    try {
+        return getGuildWallet().claimRoleOrder({
+            guildId: String(guildId || '').trim(),
+            userId: String(userId || '').trim(),
+            itemId,
+            roleId,
+            priceSatang: Math.round(money(price) * 100),
+            ref,
+            note,
+            memberHasRole
+        });
+    } catch (err) {
+        if (err.code === 'INSUFFICIENT_BALANCE') {
+            return { action: 'insufficient', duplicate: false, order: null, balance: money((err.balanceSatang || 0) / 100) };
+        }
+        throw err;
+    }
+}
+const CompleteGuildRoleOrder = ref => getGuildWallet().completeRoleOrder(ref);
+const RefundGuildRoleOrder = (ref, note = '') => getGuildWallet().refundRoleOrder(ref, { note });
+const FindActiveGuildRoleOrder = (guildId, userId, roleId) => getGuildWallet().findActiveRoleOrder(guildId, userId, roleId);
+
 module.exports = {
     read, set, GetBalance, AddBalance, DeductBalance, RecordWalletTx,
-    GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx
+    GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx,
+    ClaimGuildRoleOrder, CompleteGuildRoleOrder, RefundGuildRoleOrder, FindActiveGuildRoleOrder
 };

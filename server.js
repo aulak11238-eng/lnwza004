@@ -21,7 +21,7 @@ import {
   publicReceiverPhoneInfo,
   resolveOrderReceiverPhone
 } from './lib/paymentTarget.js';
-import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure } from './lib/analyze.js';
+import { analyzeBlueprint, analyzeGuild, analyzeSecurity, extractStructure, blueprintPromptSystemBlock, enforcePromptOnBlueprint } from './lib/analyze.js';
 import { hasBannerStyle, renderBannerPng } from './lib/banners.js';
 import { normalizeStudioImageUrl, shouldRefreshRoleShopPanel } from './lib/discordSync.js';
 import { applySecurityHeaders, computeBlueprintDiff, isTrustedCookieMutation, isValidDiscordId } from './lib/security.js';
@@ -48,7 +48,7 @@ import {
   renderCreatorTemplate
 } from './lib/creatorOs.js';
 import { payoutAdminQueue, payoutPublicTransparency, payoutSlaView, payoutZeroBacklogPlan } from './lib/payoutOps.js';
-import { createCheckoutTrust } from './lib/checkoutTrust.js';
+import { createCheckoutTrust, mergeRealHealthChecks } from './lib/checkoutTrust.js';
 import { buildPublicStatus, createLedgerPromotion } from './lib/ledgerPromotion.js';
 import { buildRobotsTxt, buildSitemap, createAnalytics, productJsonLd, resolvePublicBaseUrl } from './lib/analyticsOps.js';
 import { aiProviderDashboard, buildExceptionCenter, safeCsv } from './lib/opsCenter.js';
@@ -57,7 +57,7 @@ import { createMeovvAiService } from './lib/meovvAi.js';
 import { registerAgentSeaEndpoints } from './lib/agentSeaEndpoints.js';
 import { createAdminGuard } from './lib/adminGuard.js';
 import { listTemplates, blueprintFromSentence, createDemoState, demoReducer, demoView } from './lib/onboarding.js';
-import { createPublicShop, buildPublicShopPage } from './lib/publicShop.js';
+import { createPublicShop, buildPublicShopPage, staticCacheControlForPath } from './lib/publicShop.js';
 import { collectProofStats } from './lib/proofStats.js';
 import { createAiSupport, seedSupportKnowledge } from './lib/aiSupport.js';
 import { createAntiRaid } from './lib/antiRaid.js';
@@ -543,19 +543,94 @@ app.get('/api/version', (_req, res) => {
   res.json({ ok: true, ...getSystemVersionInfo() });
 });
 
-app.get('/api/status', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
+// ตรวจสายที่ลูกค้าใช้จริง ไม่ใช่แค่ฐานข้อมูลตอบได้: ไฟล์หน้าเว็บ/ตะกร้า
+// หลังเผยแพร่ แคตตาล็อก คูปอง ตารางกระเป๋า/เช็กอิน และการ์ดสมาชิก
+// ผลตรวจพักไว้ 10 วินาที หน้าสถานะกดรัวก็ไม่ต้องสแกนไฟล์ซ้ำทุกครั้ง
+let realHealthCache = { at: 0, checks: [] };
+function computeRealHealthChecks() {
+  if (Date.now() - realHealthCache.at < 10_000 && realHealthCache.checks.length) {
+    return realHealthCache.checks;
+  }
+  const checks = [];
+  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.join(__dirname, 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+  if (isProd) {
+    let missingAssets = [];
+    try {
+      const html = fs.readFileSync(distIndex, 'utf8');
+      const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]);
+      missingAssets = refs.filter(ref => !fs.existsSync(path.join(distDir, ref.replace(/^\//, ''))));
+      if (!refs.length) missingAssets = ['index.html ไม่ชี้ไฟล์แอปเลย'];
+    } catch {
+      missingAssets = ['ไม่พบ dist/index.html'];
+    }
+    checks.push(missingAssets.length
+      ? { id: 'web', labelTh: 'เว็บไซต์และร้านค้า', status: 'outage', noteTh: 'ไฟล์หน้าเว็บรุ่นปัจจุบันไม่ครบ ลองรีเฟรชอีกครั้ง ทีมงานกำลังตรวจการเผยแพร่' }
+      : { id: 'web', labelTh: 'เว็บไซต์และร้านค้า', status: 'operational', noteTh: 'ทำงานปกติ' });
+
+    let assetNames = [];
+    try { assetNames = fs.readdirSync(path.join(distDir, 'assets')); } catch {}
+    const missingChunks = ['CartDrawer-', 'CheckoutModal-', 'MemberCardModal-']
+      .filter(prefix => !assetNames.some(name => name.startsWith(prefix) && name.endsWith('.js')));
+    if (missingChunks.length) {
+      checks.push({
+        id: 'cart', labelTh: 'ตะกร้าและหน้าชำระเงิน', status: 'outage',
+        noteTh: 'ไฟล์ตะกร้า/ชำระเงิน/การ์ดสมาชิกของรุ่นปัจจุบันไม่ครบ เปิดตะกร้าไม่ได้ชั่วคราว'
+      });
+    }
+  }
+  try {
+    const products = store.listPublicStock();
+    store.previewCoupon({ code: '', price: 0 });
+    store.db.prepare('SELECT COUNT(*) AS cnt FROM order_creation_keys').get();
+    if (!checks.some(c => c.id === 'cart')) {
+      checks.push(Array.isArray(products) && products.length
+        ? { id: 'cart', labelTh: 'ตะกร้าและหน้าชำระเงิน', status: 'operational', noteTh: 'ทำงานปกติ' }
+        : { id: 'cart', labelTh: 'ตะกร้าและหน้าชำระเงิน', status: 'degraded', noteTh: 'แคตตาล็อกสินค้าว่างอยู่ สั่งซื้อไม่ได้ตอนนี้' });
+    }
+  } catch {
+    checks.push({ id: 'cart', labelTh: 'ตะกร้าและหน้าชำระเงิน', status: 'outage', noteTh: 'โหลดแคตตาล็อกหรือตรวจคูปองไม่ได้ชั่วคราว' });
+  }
+  try {
+    store.db.prepare('SELECT COUNT(*) AS cnt FROM wallet_transactions').get();
+    store.db.prepare('SELECT COUNT(*) AS cnt FROM user_checkins').get();
+    store.db.prepare('SELECT COUNT(*) AS cnt FROM web_orders').get();
+    checks.push({ id: 'memberCard', labelTh: 'การ์ดสมาชิก กระเป๋า และเช็กอิน', status: 'operational', noteTh: 'ทำงานปกติ' });
+  } catch {
+    checks.push({ id: 'memberCard', labelTh: 'การ์ดสมาชิก กระเป๋า และเช็กอิน', status: 'outage', noteTh: 'อ่านกระเป๋า ประวัติเช็กอิน หรือออเดอร์ของสมาชิกไม่ได้ชั่วคราว' });
+  }
+  if (catGameApiError) {
+    checks.push({ id: 'cards', labelTh: 'เกมการ์ดลูมาดริฟต์', status: 'degraded', noteTh: 'ฐานข้อมูลการ์ดเปิดไม่สำเร็จ เล่นผ่านคำสั่งบอทแทนก่อนได้' });
+  }
+  try {
+    const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
+    if (!publicReceiverPhoneInfo(cfg.WalletPhone).payoutConfigured) {
+      checks.push({
+        id: 'payments', labelTh: 'ชำระเงิน PromptPay/TrueMoney', status: 'degraded',
+        noteTh: 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน จ่ายพร้อมเพย์/ซองอั่งเปาไม่ได้ตอนนี้ หักยอดกระเป๋าในเว็บยังใช้ได้'
+      });
+    }
+  } catch {}
+  realHealthCache = { at: Date.now(), checks };
+  return checks;
+}
+
+function currentPublicStatus() {
   let dbOk = false;
   try { store.db.prepare('SELECT 1').get(); dbOk = true; } catch {}
-  res.json({
-    ok: true,
-    status: buildPublicStatus({
-      dbOk,
-      botRunning: Boolean(bot.runtime.running),
-      aiConfigured: aiRouter.getStatus().configured,
-      ledgerMode: ledgerPromotion.getMode().mode
-    })
+  const base = buildPublicStatus({
+    dbOk,
+    botRunning: Boolean(bot.runtime.running),
+    aiConfigured: aiRouter.getStatus().configured,
+    ledgerMode: ledgerPromotion.getMode().mode
   });
+  return { dbOk, status: mergeRealHealthChecks(base, computeRealHealthChecks()) };
+}
+
+app.get('/api/status', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, status: currentPublicStatus().status });
 });
 app.get('/api/admin/ledger', (req, res) => {
   const actor = auth.getActorInfo(req);
@@ -800,14 +875,12 @@ for (const slug of SEO_SLUGS) {
 
 app.get('/api/health', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  let dbOk = false;
-  try {
-    store.db.prepare('SELECT 1').get();
-    dbOk = true;
-  } catch {}
+  const { dbOk, status } = currentPublicStatus();
   res.json({
     ok: dbOk,
     dbOk,
+    status: status.overall,
+    components: status.components,
     version: APP_VERSION,
     apiVersion: API_VERSION,
     schemaVersion: SCHEMA_VERSION,
@@ -1522,14 +1595,25 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
     const targetUserId = session?.user?.id ? String(session.user.id) : String(body.discordUserId || '');
     const banMsg = assertNotStoreBanned(targetUserId) || assertNotStoreBanned(session?.user?.id);
     if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
+    // กดซ้ำต้องไม่เกิดใบใหม่: ไม่มีคีย์กันซ้ำไม่สร้างออเดอร์เลย
+    // หน้าเว็บรุ่นเก่าที่ค้างแคชจะได้ข้อความให้รีเฟรช แทนสร้างใบซ้ำเงียบ ๆ
+    const idempotencyKey = req.get('Idempotency-Key') || body.idempotencyKey || '';
+    if (!String(idempotencyKey).trim()) {
+      return res.status(400).json({
+        ok: false,
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป กรุณารีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
+      });
+    }
     const order = store.createGuildRoleOrder({
       guildId,
       roleId: body.roleId,
       contact: body.contact,
       discordUserId: targetUserId,
+      verifiedDiscord: Boolean(session?.user?.id),
       note: body.note,
       couponCode: body.couponCode,
-      idempotencyKey: req.get('Idempotency-Key') || body.idempotencyKey || ''
+      idempotencyKey
     });
     const gs = store.getGuildSettings(guildId);
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
@@ -1560,8 +1644,10 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
 });
 
 app.post('/api/store/coupons/validate', (req, res) => {
-  const code = String(req.body?.code || '').trim();
-  const price = Number(req.body?.price || 0);
+  // ตะกร้ากับหน้าชำระเงินเรียกชื่อช่องต่างกันได้ แต่ผลตรวจต้องชุดเดียวกัน
+  // ทั้งโค้ดที่ปรับรูปแล้ว ส่วนลด และก้อน appliedCoupon สำหรับโชว์บนจอ
+  const code = String(req.body?.code || req.body?.couponCode || '').trim();
+  const price = Number(req.body?.price ?? req.body?.subtotal ?? 0);
   const guildId = String(req.body?.guildId || '').trim();
   const result = store.previewCoupon({ code, price, guildId });
   if (!result.valid) {
@@ -1689,7 +1775,8 @@ app.get('/api/store/orders/:ref/promptpay', async (req, res) => {
       checkoutSession: checkout.ok ? checkout.session : null,
       ...publicReceiverPhoneInfo(targetPhone, { guild: order.source === 'guild_role' }),
       configured: true,
-      payload,
+      // ไม่ส่ง payload ดิบออกไป ในนั้นมีเบอร์รับเงินเต็มแบบอ่านออก
+      // หน้าเว็บใช้แค่รูป QR กับเบอร์ปิดบังก็พอ
       qrDataUrl
     });
   } catch (err) {
@@ -2019,7 +2106,22 @@ app.post('/api/store/checkin', aiLimiter, (req, res) => {
   }
   try {
     const out = store.claimDailyCheckin(session.user.id);
-    res.json({ ok: true, ...out });
+    // ประวัติกระเป๋าต้องมีบรรทัดเช็กอินของวันนี้เสมอ ถ้าบันทึกตอนเคลมหลุด
+    // (คนละโปรเซส/รายการแทรก) เติมป้ายให้แถวเดิมตรงนี้ ไม่สร้างยอดซ้ำ
+    const checkinRef = `CHK-${out.lastCheckinDate || ''}`;
+    let transactions = store.listWalletTransactions(session.user.id, 30);
+    if (out.lastCheckinDate && !transactions.some(tx => tx.kind === 'checkin' && tx.ref === checkinRef)) {
+      store.recordWalletTransaction({
+        discordUserId: session.user.id,
+        kind: 'checkin',
+        amount: out.rewardAmount,
+        balanceAfter: out.balance,
+        ref: checkinRef,
+        note: `โบนัสเช็คอินรายวัน (ต่อเนื่องวันที่ ${out.streak})`
+      });
+      transactions = store.listWalletTransactions(session.user.id, 30);
+    }
+    res.json({ ok: true, ...out, transactions });
   } catch (err) {
     res.status(400).json({ ok: false, error: err.message });
   }
@@ -2176,6 +2278,13 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
     }
 
     body.idempotencyKey = req.get('Idempotency-Key') || body.idempotencyKey || '';
+    if (!String(body.idempotencyKey).trim()) {
+      return res.status(400).json({
+        ok: false,
+        code: 'IDEMPOTENCY_KEY_REQUIRED',
+        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป กรุณารีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
+      });
+    }
     const order = store.createWebOrder(body);
     if (!order.duplicate) {
       bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
@@ -3341,9 +3450,10 @@ app.post('/api/ai/blueprint', aiLimiter, async (req, res) => {
     quota = check.quota;
   }
 
-  const sys = `You are a master Discord Server Architect. Reply ONLY with valid JSON (no markdown fences) using this schema:
+  let sys = `You are a master Discord Server Architect. Reply ONLY with valid JSON (no markdown fences) using this schema:
 {"themeColor":"#e12d84","cats":[{"name":"string","chs":[{"name":"string","type":"text|voice","access":"public|member|staff","tag":"verify|ticket|","topic":"string"}]}],"roles":[{"name":"string","color":"#hex","perm":"admin|staff|vip|member"}]}
 Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.g. ✦ ━━ 『 NAME 』 ━━ ✦, ╭───〔 NAME 〕───╮, ◈・, ┃・, ▸・) — NOT just basic emojis. Include 4-6 categories, 10-18 channels, short helpful topic descriptions on key text channels, 1 verify channel (access:"public",tag:"verify"), 1 ticket channel (tag:"ticket"), and 1 staff log channel (access:"staff"). If the user asks for voice channels (เสียง/voice/vc/ฟังเพลง/โทร/talk), ALWAYS include the requested number of channels with "type":"voice".`;
+  sys += '\n' + blueprintPromptSystemBlock(prompt);
 
   const result = await callDeepSeek([
     { role: 'system', content: sys },
@@ -3358,7 +3468,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
       const cleaned = result.content.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
       const parsed = JSON.parse(cleaned);
       if (Array.isArray(parsed?.cats) && parsed.cats.length && Array.isArray(parsed?.roles) && parsed.roles.length) {
-        const safeBp = ensureVoiceChannelsWhenRequested({
+        const safeBp = enforcePromptOnBlueprint(ensureVoiceChannelsWhenRequested({
           themeColor: /^#[0-9a-fA-F]{6}$/.test(String(parsed.themeColor || '')) ? parsed.themeColor : '#e12d84',
           cats: parsed.cats.slice(0, 7).map(c => ({
             name: String(c.name || 'หมวดหมู่').slice(0, 56),
@@ -3375,7 +3485,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
             color: /^#[0-9a-fA-F]{6}$/.test(String(r.color || '')) ? r.color : '#e12d84',
             perm: ['admin', 'staff', 'vip', 'member'].includes(r.perm) ? r.perm : 'member'
           }))
-        }, prompt);
+        }, prompt), prompt);
         return res.json({ ok: true, source: result.provider || 'ai', model: result.model, blueprint: safeBp, quota });
       }
     } catch {}
@@ -3385,7 +3495,7 @@ Rules: Decorate category & channel names using crisp Unicode framing/symbols (e.
     ok: true,
     source: 'fallback',
     model: getAiConfig().model,
-    blueprint: fallbackBlueprint(prompt),
+    blueprint: enforcePromptOnBlueprint(fallbackBlueprint(prompt), prompt),
     quota
   });
 });
@@ -5147,9 +5257,15 @@ async function startServer() {
   const fallback = (req, res, next) => {
     const kind = classifyFallbackPath(req.path, SEO_SLUGS);
     if (kind === 'api') {
+      res.setHeader('Cache-Control', 'no-store');
       return res.status(404).json({ ok: false, error: 'ไม่พบเส้นทางนี้' });
     }
-    if (kind === 'file') return res.status(404).end();
+    // ไฟล์ชิ้นย่อยรุ่นเก่าที่ถูกลบหลังเผยแพร่: ตอบ 404 แบบไม่ให้แคชเก็บ
+    // เบราว์เซอร์จะได้ไม่จำความพังไว้ พอโหลดหน้าใหม่ก็ได้ไฟล์รุ่นปัจจุบัน
+    if (kind === 'file') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(404).end();
+    }
     // พิมพ์ /STORE หรือ //ai มาผิด ให้พาไปหน้าเดิมแทนหน้า 404
     if (kind === 'missing' && (req.method === 'GET' || req.method === 'HEAD')) {
       const canonical = canonicalRedirectPath(req.path, SEO_SLUGS);
@@ -5171,9 +5287,15 @@ async function startServer() {
   app.get('/favicon.ico', (_req, res) => res.redirect(301, '/favicon.svg'));
 
   if (isProd) {
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        res.setHeader('Cache-Control', staticCacheControlForPath(filePath));
+      }
+    }));
     app.use(fallback);
     app.use((_req, res) => {
+      // หน้าแอปต้องตรวจรุ่นใหม่ทุกครั้ง กันถือหน้าเก่าที่ชี้ไฟล์ชิ้นย่อยที่ลบแล้ว
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {

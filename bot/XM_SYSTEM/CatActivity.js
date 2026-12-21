@@ -15,12 +15,23 @@ const {
 } = require('discord.js');
 
 const STATE_PATH = process.env.CAT_ACTIVITY_STATE_PATH
-    || path.join(__dirname, '../XM_DATA', 'cat_activity.json');
+    || path.join(process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA'), 'cat_activity.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
 
 let libPromise = null;
+let libRetryAt = 0;
 const loadLib = () => {
-    if (!libPromise) libPromise = import('../../lib/catActivity.js');
+    // โหลดพลาดชั่วคราวห้ามจำไว้ตลอดไป รอสิบห้าวินาทีแล้วลองใหม่เอง
+    if (!libPromise && Date.now() < libRetryAt) {
+        return Promise.reject(new Error('กิจกรรมซีซันยังโหลดไม่สำเร็จ กำลังรอรอบลองใหม่'));
+    }
+    if (!libPromise) {
+        libPromise = import('../../lib/catActivity.js').catch(err => {
+            libPromise = null;
+            libRetryAt = Date.now() + 15000;
+            throw err;
+        });
+    }
     return libPromise;
 };
 

@@ -634,7 +634,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [undoToast, setUndoToast] = useState<AdminUndoToastState | null>(null);
   // ค้นหากลาง + เมนูส่วนต่าง ๆ
   const [navQuery, setNavQuery] = useState('');
-  const [activeSection, setActiveSection] = useState('');
+  const [activeSection, setActiveSection] = useState('admin-guild-identity');
+  // หน้าแอดมินยาวมาก ค่าเริ่มต้นโชว์ทีละส่วน กดสลับเป็นดูทั้งหมดได้จากเมนูซ้าย
+  const [focusMode, setFocusMode] = useState(true);
   // ปิดบังข้อมูลอ่อนไหวบนหน้าจอ (แสดงชั่วคราวเมื่อกด)
   const [showGuildPhone, setShowGuildPhone] = useState(false);
   const [showShopPhone, setShowShopPhone] = useState(false);
@@ -658,6 +660,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [showStockImageUrl, setShowStockImageUrl] = useState(false);
   const [showWelcomeImageUrl, setShowWelcomeImageUrl] = useState(false);
   const guildLoadSeqRef = useRef(0);
+  const selectedGuildIdRef = useRef(selectedGuildId);
+  selectedGuildIdRef.current = selectedGuildId;
   const ownerLoadSeqRef = useRef(0);
   const ownerRetriedRef = useRef(false);
 
@@ -786,6 +790,40 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       }
     }
   }, [auth?.authenticated, selectedGuildId]);
+
+  // หลังลบ/สร้างห้องหรือยศใหม่ รายการจาก Discord มักมาช้ากว่าคำตอบแรก
+  // โหลดเต็มหนึ่งรอบ แล้วตามเก็บเฉพาะห้อง/หมวด/ยศอีกสามรอบแบบไม่ใช้แคช
+  // รายการที่เพิ่งสร้างจะโผล่เอง ไม่ต้องรีเฟรชหน้า และไม่ทับแบบฟอร์มที่แก้ค้างไว้
+  const refreshGuildResourcesAfterChange = useCallback(async () => {
+    const guildId = selectedGuildId;
+    if (!guildId) return;
+    await loadGuildData();
+    for (const waitMs of [700, 1600, 3200]) {
+      await new Promise(resolve => window.setTimeout(resolve, waitMs));
+      if (selectedGuildIdRef.current !== guildId) return;
+      try {
+        const res = await fetch(
+          `/api/bot/guild-resources?guildId=${encodeURIComponent(guildId)}&fresh=${Date.now()}`,
+          { credentials: 'include', cache: 'no-store' }
+        );
+        const json = await res.json().catch(() => null);
+        if (!json?.ok || selectedGuildIdRef.current !== guildId) continue;
+        const channels = dedupeById<GuildChannelOption>(
+          Array.isArray(json.textChannels) ? json.textChannels : []
+        );
+        setResources({
+          textChannels: channels,
+          categories: dedupeById<GuildCategoryOption>(
+            Array.isArray(json.categories) ? json.categories : []
+          ),
+          roles: dedupeById<GuildRoleOption>(Array.isArray(json.roles) ? json.roles : [])
+        });
+        setRolePanelChannelId(prev => (prev && channels.some(c => c.id === prev) ? prev : ''));
+      } catch {
+        // รอบถัดไปยังลองต่อให้เอง
+      }
+    }
+  }, [loadGuildData, selectedGuildId]);
 
   const loadOwnerConsole = useCallback(async () => {
     // โหลดซ้อนกันหลายรอบ (ปลดล็อก + สลับแท็บ) ให้ผลรอบล่าสุดเท่านั้นที่เขียนลงจอ
@@ -917,6 +955,42 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   useEffect(() => {
     if (subTab === 'owner') loadOwnerConsole();
   }, [subTab, loadOwnerConsole]);
+
+  useEffect(() => {
+    const firstOfTab =
+      effectiveSubTab === 'owner'
+        ? 'admin-owner-analytics'
+        : effectiveSubTab === 'invite'
+          ? 'admin-invite'
+          : 'admin-guild-identity';
+    setActiveSection(prev =>
+      prev.startsWith(`admin-${effectiveSubTab}-`) || prev === firstOfTab ? prev : firstOfTab
+    );
+  }, [effectiveSubTab]);
+
+  // โหมดดูทั้งหมด: เลื่อนหน้าแล้วเมนูซ้ายไฮไลต์ตามส่วนที่กำลังอ่านอยู่
+  useEffect(() => {
+    if (focusMode) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[id^="admin-"]'));
+      let current = '';
+      for (const el of sections) {
+        if (el.getBoundingClientRect().top <= 150) current = el.id;
+      }
+      if (current) setActiveSection(prev => (prev === current ? prev : current));
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [focusMode, effectiveSubTab]);
 
   // ช่องเลือกแพ็ก AI ให้ตรงกับแพ็กจริงของเซิร์ฟที่เลือก
   // เซิร์ฟที่ยังไม่มีแพ็กต้องว่าง ไม่ค้างแพ็กเริ่มต้นไว้หลอกตา
@@ -2549,7 +2623,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           : 'border-rose-400/40 bg-rose-500/10 text-rose-100';
     const headline =
       status.state === 'off'
-        ? `${label}ปิดอยู่ ไม่โชว์โค้ดใดบนหน้าแรก`
+        ? `${label} ปิดอยู่ ไม่โชว์โค้ดใดบนหน้าแรก`
         : status.state === 'live'
           ? `กำลังโชว์${label}: ${status.code}`
           : status.state === 'expired'
@@ -3024,13 +3098,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     { id: 'admin-guild-server', label: 'เลือกเซิร์ฟเวอร์', keywords: 'เซิร์ฟเวอร์ สิทธิ์ บันทึก ตั้งค่าเฉพาะเซิร์ฟ', tab: 'guild' },
     { id: 'admin-guild-identity', label: 'ชื่อบอทและร้านขายยศ', keywords: 'ชื่อบอท เบอร์รับเงิน ยศที่ขาย กระเป๋าเงิน', tab: 'guild' },
     { id: 'admin-guild-welcome', label: 'ต้อนรับและตั๋วช่วยเหลือ', keywords: 'ต้อนรับ welcome ticket ตั๋ว', tab: 'guild' },
+    { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
     { id: 'admin-guild-analytics', label: 'สถิติประจำเซิร์ฟ', keywords: 'สถิติ รายได้', tab: 'guild' },
     { id: 'admin-guild-automod', label: 'ดูแลแชทอัตโนมัติและแต้มเลเวล', keywords: 'automod xp เลเวล เชิญเพื่อน กันสแปม', tab: 'guild' },
     { id: 'admin-guild-orders', label: 'คำสั่งซื้อยศ', keywords: 'ออเดอร์ยศ สลิป อนุมัติ', tab: 'guild' },
     { id: 'admin-guild-coupons', label: 'คูปองประจำเซิร์ฟ', keywords: 'คูปอง coupon ส่วนลด', tab: 'guild' },
     { id: 'admin-guild-grants', label: 'สิทธิ์ยศมีกำหนดเวลา', keywords: 'ยศ หมดอายุ', tab: 'guild' },
     { id: 'admin-guild-autoreply', label: 'ตอบกลับอัตโนมัติ', keywords: 'ตอบกลับ คำสั่ง', tab: 'guild' },
-    { id: 'admin-guild-cleanup', label: 'ลบห้องและยศ', keywords: 'ลบห้อง ลบยศ เคลียร์ห้อง เคลียร์ยศ สร้างห้องทดสอบ สร้างยศทดสอบ cleanup', tab: 'guild' },
     { id: 'admin-owner-analytics', label: 'สรุปยอดขาย', keywords: 'ยอดขาย กราฟ วันนี้ หลังบ้านร้าน', tab: 'owner', ownerOnly: true },
     { id: 'admin-owner-hub', label: 'งานด่วนและข้อมูลลูกค้า', keywords: 'คิวงาน ลูกค้า แบน ค้นหา', tab: 'owner', perm: 'orders' },
     { id: 'admin-owner-customers', label: 'รายชื่อลูกค้า', keywords: 'ลูกค้า ค้นหา แบน กระเป๋าเงิน', tab: 'owner', perm: 'orders' },
@@ -3073,6 +3147,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const goToAdminSection = (item: AdminNavItem) => {
     setActiveSection(item.id);
     if (item.tab !== effectiveSubTab) setSubTab(item.tab);
+    if (focusMode) {
+      // ส่วนที่เลือกจะโผล่แทนส่วนเดิม เลื่อนไปหัวเนื้อหาให้เห็นตั้งแต่ต้นส่วน
+      window.setTimeout(() => {
+        document
+          .querySelector('.admin-content')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
     const scroll = () => {
       const el = document.getElementById(item.id);
       if (!el) return false;
@@ -3096,10 +3179,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const ownerCount = (n: number) => (ownerLoadedOnce ? String(n) : '…');
 
   return (
-    <div className="admin-page max-w-7xl mx-auto px-3 sm:px-4 pt-4 md:pt-8 pb-[calc(9.5rem+env(safe-area-inset-bottom))] lg:pb-20 scroll-mb-36 space-y-4 sm:space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
+    <div data-admin-focus={focusMode && auth?.authenticated ? 'true' : 'false'} data-admin-focus-section={activeSection} className="admin-page max-w-7xl mx-auto px-3 sm:px-4 pt-4 md:pt-8 pb-[calc(9.5rem+env(safe-area-inset-bottom))] lg:pb-20 scroll-mb-36 space-y-4 sm:space-y-6 min-w-0 overflow-x-clip [&_input]:min-w-0 [&_select]:min-w-0 [&_textarea]:min-w-0 [&_h2]:[overflow-wrap:anywhere] [&_h3]:[overflow-wrap:anywhere]">
       <section className="border-b border-white/[0.08] pb-3.5 sm:pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4 min-w-0">
         <div className="space-y-1.5 sm:space-y-2 max-w-2xl">
-          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.18] [text-wrap:balance]">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.18] [text-wrap:balance] break-words">
             จัดการบอทและร้านประจำเซิร์ฟ
           </h1>
           <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
@@ -3156,8 +3239,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         </div>
       </section>
 
-      <div className="lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-7 lg:items-start">
-        <aside className="pb-3 mb-4 border-b border-white/[0.08] lg:border-b-0 lg:border-r lg:pr-5 lg:mb-0 lg:pb-0 lg:sticky lg:top-20 space-y-2.5 lg:space-y-3 min-w-0">
+      <div className={auth?.authenticated ? 'lg:grid lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-7 lg:items-start' : 'min-w-0'}>
+        {auth?.authenticated && (
+        <aside className="pb-3 mb-4 border-b border-white/[0.08] bg-[#09090d]/85 backdrop-blur-md lg:bg-transparent lg:backdrop-blur-none lg:border-b-0 lg:border-r lg:pr-5 lg:mb-0 lg:pb-0 sticky top-[72px] z-30 lg:top-20 space-y-2.5 lg:space-y-3 min-w-0">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -3184,8 +3268,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <button
                   key={`${item.tab}-${item.id}-${item.label}`}
                   type="button"
+                  aria-current={isActive ? 'true' : undefined}
                   onClick={() => goToAdminSection(item)}
-                  className={`shrink-0 lg:shrink whitespace-nowrap lg:whitespace-normal text-left px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`flex items-center shrink-0 lg:shrink whitespace-nowrap lg:whitespace-normal text-left min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                     isActive
                       ? 'bg-white/[0.1] text-white border-l-2 border-[#e12d84]'
                       : 'text-zinc-300 border-l-2 border-transparent hover:bg-white/[0.05] hover:text-white'
@@ -3206,8 +3291,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </p>
             )}
           </nav>
+          <button
+            type="button"
+            aria-pressed={focusMode}
+            onClick={() => setFocusMode(v => !v)}
+            className="btn-glass w-full min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold cursor-pointer"
+          >
+            {focusMode ? 'กำลังดูทีละส่วน · กดเพื่อดูทั้งหมด' : 'กำลังดูทั้งหมด · กดเพื่อดูทีละส่วน'}
+          </button>
         </aside>
-        <div className="min-w-0 space-y-6">
+        )}
+        <div className="admin-content min-w-0 space-y-6 scroll-mt-[248px] lg:scroll-mt-24">
       {!authChecked && subTab !== 'invite' ? (
         <div className="py-12 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
           <div className="mx-auto h-7 w-44 rounded-lg bg-white/10 animate-pulse" />
@@ -3224,20 +3318,35 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
               บัญชีที่ดูแลเซิร์ฟเวอร์ Discord ไหนอยู่ จะตั้งค่าบอทและเปิดหน้าร้านขายยศของเซิร์ฟนั้นได้ทันทีหลังเข้าสู่ระบบ
             </p>
+            <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left max-w-3xl mx-auto">
+              {[
+                'ชื่อบอท สียศ และเบอร์รับเงินของเซิร์ฟ',
+                'ร้านขายยศ ส่งแผงขายเข้าห้องได้เลย',
+                'ข้อความต้อนรับและตั๋วช่วยเหลือ'
+              ].map(text => (
+                <li
+                  key={text}
+                  className="flex items-start gap-2 rounded-lg bg-white/[0.025] border border-white/[0.08] px-3.5 py-3 text-xs font-semibold text-zinc-200 leading-relaxed"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => openAuthModal()}
-                className="px-6 py-3 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-xs font-bold cursor-pointer shadow-[0_0_24px_rgba(88,101,242,0.32)]"
+                className="w-full sm:w-auto min-h-[52px] px-8 py-3 rounded-full bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-bold cursor-pointer"
               >
                 เข้าสู่ระบบด้วย Discord
               </button>
               <button
                 type="button"
                 onClick={() => setSubTab('invite')}
-                className="btn-glass px-5 py-3 rounded-full text-xs font-semibold cursor-pointer"
+                className="min-h-[44px] px-2 text-xs font-semibold text-zinc-300 underline underline-offset-4 hover:text-white cursor-pointer"
               >
-                เชิญบอท / ดูคำสั่งทั้งหมด
+                ยังไม่ได้เชิญบอท ดูวิธีเชิญและคำสั่งก่อน
               </button>
             </div>
           </div>
@@ -3334,6 +3443,20 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     >
                       <Copy className="w-3 h-3" />
                       <span>คัดลอกลิงก์ร้านขายยศ</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        goToAdminSection({
+                          id: 'admin-guild-cleanup',
+                          label: 'ลบห้องและยศ',
+                          keywords: '',
+                          tab: 'guild'
+                        })
+                      }
+                      className="min-h-[44px] px-2 py-1.5 text-[11px] font-semibold text-zinc-400 underline underline-offset-4 hover:text-zinc-100 cursor-pointer"
+                    >
+                      ลบห้องหรือยศ
                     </button>
                     <button
                       type="button"
@@ -4588,7 +4711,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 roles={resources.roles}
                 settings={settings}
                 loading={guildLoading}
-                onChanged={loadGuildData}
+                onChanged={refreshGuildResourcesAfterChange}
                 onNotify={showToast}
               />
             </div>
@@ -4655,40 +4778,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     : `สิทธิ์ทีมงาน: ${thaiStaffRole(ownerAuthInfo.role)}`}
                 </span>
               </div>
-              {ownerAuthInfo.isOwner && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-rose-200/80 font-medium mr-1">การกระทำที่มีผลกระทบ:</span>
-                  <label
-                    title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
-                    className="btn-danger-quiet px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>กู้คืนจากไฟล์สำรอง</span>
-                    <input
-                      type="file"
-                      accept="application/json,.json"
-                      className="hidden"
-                      onChange={e => {
-                        void handleUploadBackupPreview(e.target.files?.[0] || null);
-                        e.currentTarget.value = '';
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={cleaningUploads}
-                    onClick={handleCleanupUploads}
-                    title="ย้ายไฟล์รูปอัปโหลดเก่ากว่า 30 วันไปถังพัก ต้องพิมพ์คำยืนยัน"
-                    className="btn-danger-quiet px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{cleaningUploads ? 'กำลังล้างรูปเก่า...' : 'ล้างรูปเก่า 30 วัน'}</span>
-                  </button>
-                </div>
-              )}
             </div>
             {ownerAuthInfo.isOwner && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <details className="w-full">
+                <summary className="min-h-[44px] inline-flex items-center px-2 text-xs font-semibold text-zinc-300 underline underline-offset-4 hover:text-white cursor-pointer">
+                  สำรองและกู้คืนข้อมูล
+                </summary>
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] p-3.5">
+                <p className="w-full text-xs text-zinc-400 leading-relaxed">
+                  กู้คืนจากไฟล์จะเขียนทับข้อมูลปัจจุบัน และล้างรูปเก่าจะย้ายไฟล์ไปถังพัก ทั้งสองอย่างต้องพิมพ์คำยืนยันก่อนทำจริง
+                </p>
                 <input
                   type="password"
                   value={backupPassword}
@@ -4715,7 +4814,36 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <Download className="w-3.5 h-3.5" />
                   <span>สำรองข้อมูลเข้ารหัส</span>
                 </button>
-              </div>
+                <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
+                <span className="text-xs text-rose-200/80 font-medium">การกระทำที่มีผลกระทบ:</span>
+                <label
+                  title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
+                  className="btn-danger-quiet min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>กู้คืนจากไฟล์สำรอง</span>
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={e => {
+                      void handleUploadBackupPreview(e.target.files?.[0] || null);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={cleaningUploads}
+                  onClick={handleCleanupUploads}
+                  title="ย้ายไฟล์รูปอัปโหลดเก่ากว่า 30 วันไปถังพัก ต้องพิมพ์คำยืนยัน"
+                  className="btn-danger-quiet min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{cleaningUploads ? 'กำลังล้างรูปเก่า...' : 'ล้างรูปเก่า 30 วัน'}</span>
+                </button>
+                </div>
+              </details>
             )}
           </div>
 

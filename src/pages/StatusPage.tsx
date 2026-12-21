@@ -34,9 +34,9 @@ export function StatusPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = async (attempt = 0): Promise<void> => {
     setLoading(true);
-    setError('');
+    if (attempt === 0) setError('');
     try {
       const [statusRes, versionRes] = await Promise.all([
         fetch('/api/status', { cache: 'no-store' }),
@@ -51,10 +51,17 @@ export function StatusPage() {
         changelog: Array.isArray(statusJson.status.changelog) ? statusJson.status.changelog : []
       });
       setVersion(String(versionJson?.appVersion || ''));
+      setError('');
+      setLoading(false);
     } catch {
+      // เปิดครั้งแรกหลังเว็บอัปเดตหรือเน็ตสะดุด ลองซ้ำเองหนึ่งครั้งก่อนบอกว่าพัง
+      if (attempt === 0) {
+        await new Promise(resolve => setTimeout(resolve, 700));
+        return load(1);
+      }
       setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่อีกครั้ง');
     } finally {
-      setLoading(false);
+      if (attempt > 0) setLoading(false);
     }
   };
 

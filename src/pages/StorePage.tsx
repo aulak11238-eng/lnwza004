@@ -4,7 +4,6 @@ import {
   Heart,
   ShoppingBag,
   Wallet,
-  HelpCircle,
   X,
   ArrowRight,
   Gift,
@@ -139,6 +138,26 @@ const SHOWCASE_TEMPLATES = [
     badge: '4 หมวด · 13 ห้อง · 5 ยศ'
   }
 ];
+
+// แพ็ก AI ใช้ภาพสำรองร่วมกัน เลยแยกแต่ละแพ็กด้วยสีทับบาง ๆ กับป้ายชื่อระดับ
+const AI_PACK_PALETTES = [
+  'from-rose-500/30 via-fuchsia-500/12 to-transparent',
+  'from-sky-500/30 via-indigo-500/12 to-transparent',
+  'from-amber-400/30 via-orange-500/12 to-transparent',
+  'from-emerald-400/28 via-teal-500/12 to-transparent',
+  'from-violet-500/30 via-purple-500/12 to-transparent'
+];
+function aiPackVisual(product: { id: string; title: string }): { tint: string; label: string } {
+  const key = `${product.id} ${product.title}`.toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  const tint = AI_PACK_PALETTES[hash % AI_PACK_PALETTES.length];
+  if (/ultra|flagship|premium|pro\b|โปร/.test(key)) return { tint, label: 'AI ระดับโปร' };
+  if (/starter|basic|เริ่มต้น|ทดลอง/.test(key)) return { tint, label: 'AI เริ่มต้น' };
+  if (/quota|credit|token|เครดิต|โควตา/.test(key)) return { tint, label: 'เครดิต AI' };
+  if (/chat|คุย|ตอบ/.test(key)) return { tint, label: 'AI ตอบแชท' };
+  return { tint, label: 'แพ็ก AI' };
+}
 
 function ProductTypeIcon({ kind, className = 'w-6 h-6' }: { kind: ProductVisualKind; className?: string }) {
   switch (kind) {
@@ -1087,7 +1106,7 @@ export function StorePage() {
               <p className="text-xs font-semibold tracking-wide text-pink-300">
                 meovvverse · ร้านและเครื่องมือ Discord
               </p>
-              <h1 className="text-[32px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.2] tracking-tight text-white">
+              <h1 className="text-[32px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.2] tracking-tight text-white [text-wrap:balance]">
                 พิมพ์บอก AI
                 <br />
                 ได้เซิร์ฟ Discord{' '}
@@ -1117,15 +1136,17 @@ export function StorePage() {
               >
                 ดูสินค้าทั้งหมด
               </button>
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              ลองจัดฟรีก่อน ไม่ต้องสมัคร · เห็นรายการที่จะสร้างก่อนกดยืนยัน · ย้อนกลับได้ ·{' '}
               <button
                 type="button"
                 onClick={() => setGuideOpen(true)}
-                className="min-h-[44px] px-1 text-sm font-medium text-zinc-400 hover:text-white cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                className="font-semibold text-zinc-300 underline underline-offset-4 hover:text-white cursor-pointer"
               >
-                <HelpCircle className="w-4 h-4" />
                 วิธีใช้งาน
               </button>
-            </div>
+            </p>
 
             {/* ช่องค้นหาเรียบ ๆ ไม่แย่งปุ่มหลัก */}
             <div className="flex items-center border border-white/12 bg-white/[0.03] rounded-full p-1 pl-4 max-w-md focus-within:border-white/30 transition-colors">
@@ -1163,8 +1184,8 @@ export function StorePage() {
             )}
           </div>
 
-          {/* ภาพปกฝั่งขวา ไม่มีกล่องทับด้านล่าง */}
-          <div className="lg:col-span-5">
+          {/* ภาพปกฝั่งขวา ไม่มีกล่องทับด้านล่าง มือถือซ่อนไว้ก่อน สินค้าจะได้ขึ้นมาเร็ว */}
+          <div className="hidden sm:block lg:col-span-5">
             <div className="hero-cover-placeholder relative rounded-2xl overflow-hidden border border-white/12 aspect-[1200/630] flex items-center justify-center">
               {!coverLoaded && (
                 <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3">
@@ -1196,7 +1217,7 @@ export function StorePage() {
 
         {/* ตัวเลขสำคัญแบบเรียบ ไม่มีกรอบซ้อน */}
         <div
-          className="flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 mt-7 border-t border-white/[0.08]"
+          className="hidden sm:flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 mt-7 border-t border-white/[0.08]"
           aria-busy={loading}
         >
           {loading ? (
@@ -1256,108 +1277,14 @@ export function StorePage() {
         </div>
       </section>
 
-      {/* ตัวอย่างระบบจริงกดเล่นได้ โชว์เลยตั้งแต่หน้าแรก */}
-      <Suspense fallback={<div className="h-64 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดตัวอย่างระบบ" />}>
-        <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
-      </Suspense>
-
-      {/* ส่วนเสริมอื่นพับไว้ก่อน สินค้าอยู่ใกล้มือกว่า */}
-      <button
-        type="button"
-        aria-expanded={showHomeExtras}
-        onClick={() => setShowHomeExtras(v => !v)}
-        className="btn-glass w-full py-3 rounded-full text-xs font-bold cursor-pointer"
-      >
-        {showHomeExtras
-          ? 'พับส่วนของฟรีและเครื่องมือครีเอเตอร์'
-          : 'ดูของฟรีและเครื่องมือครีเอเตอร์'}
-      </button>
-      {showHomeExtras && (
-        <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดส่วนเสริม" />}>
-      <GrowthHub
-        onTryBuilder={() => navigate('builder')}
-        onInviteBot={() => navigate('invite')}
-        showToast={(msg, tone) => showToast(msg, tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info')}
-      />
-
-      {/* คลังของฟรี */}
-      <FreeLibrary
-        loggedIn={Boolean(auth?.authenticated)}
-        botInstalled={Boolean(
-          auth?.lastInstalledGuild?.id ||
-            (auth?.managedGuilds || auth?.guilds || []).some(g => g.botPresent)
-        )}
-        userId={auth?.authenticated && auth?.user?.id ? String(auth.user.id) : null}
-        onNavigate={navigate}
-        onRequireLogin={() => openAuthModal()}
-        showToast={showToast}
-      />
-
-      {/* เครื่องมือครีเอเตอร์ */}
-      <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดเครื่องมือครีเอเตอร์" />}>
-        <CreatorOsPanel
-        loggedIn={Boolean(auth?.authenticated)}
-        onRequireLogin={() => openAuthModal()}
-          showToast={showToast}
-        />
-      </Suspense>
-        </Suspense>
-      )}
-
-      {/* แถบเครื่องมือเสริมของร้าน แบบแถบเรียบไม่ซ้อนกล่อง */}
-      <section className="py-4 border-y border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src={BRAND_AVATAR_URL}
-            alt="ร้านค้าทางการ meovv"
-            className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold text-white">meovv Official</span>
-              <BadgeCheck className="w-4 h-4 text-[#5865F2] shrink-0" />
-            </div>
-            <p className="text-xs text-zinc-300">
-              ลองจัดห้อง สร้างการ์ด และเชิญบอทได้ฟรี
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMemberCardOpen(true)}
-            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <CreditCard className="w-3.5 h-3.5 text-amber-300" />
-            <span>บัตรสมาชิก</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBundleOpen(true)}
-            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Layers className="w-3.5 h-3.5 text-sky-300" />
-            <span>จัดเซ็ตสินค้า</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setArcadeOpen(true)}
-            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Gamepad2 className="w-3.5 h-3.5 text-pink-300" />
-            <span>มินิเกม</span>
-          </button>
-        </div>
-      </section>
-
       <LiveEventBanner siteConfig={siteConfig} />
 
+      {/* หมวดสินค้าและรายการสินค้า อยู่ต่อจากส่วนหัวทันที */}
       {/* แถบหมวดหมู่แบบเส้นใต้ อ่านง่าย ไม่แย่งปุ่มสั่งซื้อ */}
       <div id="store-catalog-section" className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 scroll-mt-20">
         <div className="flex items-center gap-1 overflow-x-auto chip-row pr-6" role="tablist" aria-label="หมวดหมู่สินค้า">
           {[
-            { id: 'all' as CategoryFilter, label: `ทั้งหมด${loading ? '' : ` (${products.length})`}` },
+            { id: 'all' as CategoryFilter, label: `ทั้งหมด${loading ? '' : ` (${products.length} รายการ)`}` },
             { id: 'digital' as CategoryFilter, label: 'คีย์ดิจิทัล' },
             { id: 'service' as CategoryFilter, label: 'บริการ Discord' },
             { id: 'ai' as CategoryFilter, label: 'AI เซิร์ฟเวอร์' },
@@ -1452,7 +1379,7 @@ export function StorePage() {
                         : 'bg-white/[0.06] border border-white/12 text-zinc-200 hover:bg-white/[0.12]'
                     }`}
                   >
-                    ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length})`}
+                    ทุกคอลเลกชัน{decosLoading ? '' : ` (${decosProducts.length} ชิ้น)`}
                   </button>
                   {decosCollections.map(col => {
                     const count = decosProducts.filter(item => item.collection === col).length;
@@ -1530,13 +1457,13 @@ export function StorePage() {
                           setPreviewAnimated(true);
                           setPreviewDecos(item);
                         }}
-                        className="relative aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-b from-white/[0.05] to-black/70 flex items-center justify-center cursor-pointer group w-full text-left"
+                        className="product-img-stage relative aspect-[4/3] rounded-xl overflow-hidden border border-white/[0.14] flex items-center justify-center cursor-pointer group w-full text-left"
                       >
                         <img
                           src={imgSrc}
                           alt={displayTitle}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.04]"
+                          className="product-img w-full h-full object-contain p-3 transition-transform duration-300 group-hover:scale-[1.04]"
                         />
                         {item.isNew && (
                           <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-xs font-bold">
@@ -1664,8 +1591,8 @@ export function StorePage() {
                   key={product.id}
                   className="rounded-2xl border border-white/10 bg-white/[0.025] p-3 flex flex-col gap-3.5 hover:border-white/22 transition-colors"
                 >
-                  {/* Visual header แยกสีและไอคอนตามประเภทสินค้า ไม่ซ้ำเป็นลายเดียวกันหมด */}
-                  <div className={`relative aspect-[16/10] rounded-xl overflow-hidden bg-gradient-to-br ${visual.backdropClass}`}>
+                  {/* หัวการ์ดแยกสีและไอคอนตามประเภทสินค้า กดเปิดรายละเอียดได้ */}
+                  <div className={`relative aspect-[16/10] rounded-xl overflow-hidden border border-white/[0.14] bg-gradient-to-br ${visual.backdropClass}`}>
                     <button
                       type="button"
                       onClick={() => setDetailProduct(product)}
@@ -1677,10 +1604,39 @@ export function StorePage() {
                         alt={product.title}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                        className={`product-img w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
                           hasCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'
                         }`}
                       />
+                      <span
+                        className={`pointer-events-none absolute top-3 left-3 z-10 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white border ${
+                          product.category === 'ai'
+                            ? 'bg-rose-600/90 border-rose-300/50'
+                            : product.category === 'service'
+                              ? 'bg-emerald-600/90 border-emerald-300/50'
+                              : 'bg-sky-600/90 border-sky-300/50'
+                        }`}
+                      >
+                        {product.category === 'ai'
+                          ? 'แพ็ก AI'
+                          : product.category === 'service'
+                            ? 'บริการ Discord'
+                            : 'คีย์ดิจิทัล'}
+                      </span>
+                      {product.category === 'ai' && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(product).tint}`}
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
+                          >
+                            {aiPackVisual(product).label}
+                          </span>
+                        </>
+                      )}
                       {!hasCustomPhoto && (
                         <div
                           aria-hidden="true"
@@ -1697,7 +1653,7 @@ export function StorePage() {
                     </button>
 
                     {hasFlash && (
-                      <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1">
+                      <span className="absolute top-12 left-3 z-10 px-2.5 py-1 rounded-full bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1 shadow-lg">
                         <Flame className="w-3 h-3" />
                         <span>-{product.discountPercent}%</span>
                       </span>
@@ -2504,6 +2460,101 @@ export function StorePage() {
         </div>
       )}
 
+      {/* ตัวอย่างระบบจริงกดเล่นได้ อยู่หลังสินค้า คนมาซื้อเห็นของก่อน */}
+      <Suspense fallback={<div className="h-64 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดตัวอย่างระบบ" />}>
+        <HomeDemo onTryBuilder={() => navigate('builder')} onPlayCards={() => navigate('activity')} />
+      </Suspense>
+
+      {/* ส่วนเสริมอื่นพับไว้ก่อน สินค้าอยู่ใกล้มือกว่า */}
+      <button
+        type="button"
+        aria-expanded={showHomeExtras}
+        onClick={() => setShowHomeExtras(v => !v)}
+        className="btn-glass w-full py-3 rounded-full text-xs font-bold cursor-pointer"
+      >
+        {showHomeExtras
+          ? 'พับส่วนของฟรีและเครื่องมือครีเอเตอร์'
+          : 'ดูของฟรีและเครื่องมือครีเอเตอร์'}
+      </button>
+      {showHomeExtras && (
+        <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดส่วนเสริม" />}>
+      <GrowthHub
+        onTryBuilder={() => navigate('builder')}
+        onInviteBot={() => navigate('invite')}
+        showToast={(msg, tone) => showToast(msg, tone === 'error' ? 'error' : tone === 'success' ? 'success' : 'info')}
+      />
+
+      {/* คลังของฟรี */}
+      <FreeLibrary
+        loggedIn={Boolean(auth?.authenticated)}
+        botInstalled={Boolean(
+          auth?.lastInstalledGuild?.id ||
+            (auth?.managedGuilds || auth?.guilds || []).some(g => g.botPresent)
+        )}
+        userId={auth?.authenticated && auth?.user?.id ? String(auth.user.id) : null}
+        onNavigate={navigate}
+        onRequireLogin={() => openAuthModal()}
+        showToast={showToast}
+      />
+
+      {/* เครื่องมือครีเอเตอร์ */}
+      <Suspense fallback={<div className="h-40 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-label="กำลังโหลดเครื่องมือครีเอเตอร์" />}>
+        <CreatorOsPanel
+        loggedIn={Boolean(auth?.authenticated)}
+        onRequireLogin={() => openAuthModal()}
+          showToast={showToast}
+        />
+      </Suspense>
+        </Suspense>
+      )}
+
+      {/* แถบเครื่องมือเสริมของร้าน แบบแถบเรียบไม่ซ้อนกล่อง */}
+      <section className="py-4 border-y border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={BRAND_AVATAR_URL}
+            alt="ร้านค้าทางการ meovv"
+            className="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-bold text-white">meovv Official</span>
+              <BadgeCheck className="w-4 h-4 text-[#5865F2] shrink-0" />
+            </div>
+            <p className="text-xs text-zinc-300">
+              ลองจัดห้อง สร้างการ์ด และเชิญบอทได้ฟรี
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMemberCardOpen(true)}
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <CreditCard className="w-3.5 h-3.5 text-amber-300" />
+            <span>บัตรสมาชิก</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBundleOpen(true)}
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-sky-300" />
+            <span>จัดเซ็ตสินค้า</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setArcadeOpen(true)}
+            className="btn-glass px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Gamepad2 className="w-3.5 h-3.5 text-pink-300" />
+            <span>มินิเกม</span>
+          </button>
+        </div>
+      </section>
+
       {/* Pricing comparison + safety proof */}
       <PricingCompare
         onStartFree={() => navigate('builder')}
@@ -2698,6 +2749,20 @@ export function StorePage() {
                     referrerPolicy="no-referrer"
                     className={`w-full h-full object-cover ${detailCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'}`}
                   />
+                  {detailProduct.category === 'ai' && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-0 bg-gradient-to-tr ${aiPackVisual(detailProduct).tint}`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 border border-white/25 text-[11px] font-bold text-white"
+                      >
+                        {aiPackVisual(detailProduct).label}
+                      </span>
+                    </>
+                  )}
                   {!detailCustomPhoto && (
                     <div
                       aria-hidden="true"

@@ -199,7 +199,7 @@ return (
 
 <div
 key={opened}
-className={`home-demo-pop rounded-2xl border bg-gradient-to-br p-5 flex flex-col items-center justify-center text-center gap-2.5 min-h-[210px] ${
+className={`home-demo-pop flex-1 rounded-2xl border bg-gradient-to-br p-5 flex flex-col items-center justify-center text-center gap-2.5 min-h-[160px] sm:min-h-[210px] ${
 card? card.cardCls: 'from-pink-500/15 via-white/[0.03] to-violet-900/20 border-white/12'
 }`}
 aria-live="polite"
@@ -207,7 +207,7 @@ aria-live="polite"
 {card? (
 <>
 <button type="button" onClick={() => !revealing && setZoomCard(true)} aria-label={`ขยายการ์ด ${card.name}`} className="relative block cursor-pointer rounded-xl">
-<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-32 sm:w-36 rounded-xl shadow-lg transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
+<img src={revealing ? '/cards/luma/back.svg' : card.image} alt={revealing ? 'ซองกำลังเปล่งแสง' : card.name} onError={e => { e.currentTarget.src = '/cards/luma/back.svg'; }} className={`img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg transition duration-700 ${revealing ? 'scale-105 brightness-125' : 'scale-100'}`} />
 <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white"><ZoomIn className="w-3 h-3" />ขยาย</span>
 </button>
 <div className="text-base font-bold text-white">{card.name}</div>
@@ -218,7 +218,7 @@ aria-live="polite"
 </>
 ): (
 <>
-<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-32 sm:w-36 rounded-xl shadow-lg" />
+<img src="/cards/luma/back.svg" alt="หลังการ์ดลูมาดริฟต์" className="img-fallback-bg w-28 sm:w-36 rounded-xl shadow-lg" />
 <div className="text-base font-bold text-white">ยังไม่ได้เปิดซอง</div>
 <p className="text-xs sm:text-[13px] text-zinc-300 leading-relaxed max-w-[300px]">
 สุ่มชมภาพการ์ดต้นฉบับ 24 แบบจากชุดลูมาดริฟต์
@@ -231,13 +231,13 @@ aria-live="polite"
 <button
 type="button"
 onClick={openPack}
-className="btn-glow-white px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+className="btn-glow-white w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
 >
 <RotateCcw className="w-3.5 h-3.5" />
 <span>{card? 'เปิดอีกซอง': 'เปิดซองตัวอย่าง'}</span>
 </button>
 {onPlayCards && (
-<button type="button" onClick={onPlayCards} className="text-xs font-semibold text-zinc-200 hover:text-white underline decoration-white/25 underline-offset-4 inline-flex items-center gap-1 cursor-pointer">
+<button type="button" onClick={onPlayCards} className="w-full sm:w-auto min-h-[44px] py-2 text-xs font-semibold text-zinc-200 hover:text-white underline decoration-white/25 underline-offset-4 inline-flex items-center justify-center sm:justify-start gap-1 cursor-pointer">
 <span>ไปเล่นเกมการ์ดจริง</span>
 <ArrowRight className="w-3.5 h-3.5" />
 </button>
@@ -373,7 +373,7 @@ className="inline-flex items-center gap-1.5 text-xs text-zinc-300"
 <button
 type="button"
 onClick={onTryBuilder}
-className="btn-glass px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+className="btn-glass w-full sm:w-auto min-h-[48px] px-5 py-2.5 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
 >
 <span>ลองจัดเซิร์ฟของตัวเองฟรี</span>
 <ArrowRight className="w-3.5 h-3.5" />

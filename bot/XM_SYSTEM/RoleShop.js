@@ -23,7 +23,9 @@ const GUILD_SETTINGS_PATH = path.join(
     'guild_settings.json'
 );
 const redeeming = new Set();
-const buying = new Set();
+// ล็อกในโปรเซสตามผู้ซื้อ+เซิร์ฟ+ยศ กดพร้อมกันสองครั้งรอผลรอบเดียวกัน
+// ส่วนกันซ้ำข้ามโปรเซส/หลังรีสตาร์ตอยู่ที่ออเดอร์ในฐานข้อมูล (guild_role_orders)
+const buying = new Map();
 
 function loadGuildSettings(guildId) {
     try {
@@ -53,10 +55,6 @@ function getGuildBalance(guildId, userId) {
 
 function addGuildBalance(guildId, userId, amount, meta = {}) {
     return store.AddGuildBalance(guildId, userId, amount, meta);
-}
-
-function deductGuildBalance(guildId, userId, amount, meta = {}) {
-    return store.DeductGuildBalance(guildId, userId, amount, meta);
 }
 
 function extractVoucherCode(text) {
@@ -216,7 +214,19 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
     }
 }
 
-async function grantGuildRoleOrder(interaction, item, settings) {
+// ทุกทางซื้อยศ (ปุ่มยอดเงินและซองอั่งเปา) ผ่านตัวนี้ตัวเดียว
+// กดพร้อมกันในโปรเซสเดียวกันรอผลรอบแรกแล้วคืนผลเดิม ไม่เริ่มรอบสอง
+function grantGuildRoleOrder(interaction, item, settings) {
+    const lockKey = `${interaction.guildId || interaction.guild?.id}:${interaction.user.id}:${item.roleId}`;
+    const running = buying.get(lockKey);
+    if (running) return running;
+    const task = grantGuildRoleOrderOnce(interaction, item, settings)
+        .finally(() => { if (buying.get(lockKey) === task) buying.delete(lockKey); });
+    buying.set(lockKey, task);
+    return task;
+}
+
+async function grantGuildRoleOrderOnce(interaction, item, settings) {
     const guild = interaction.guild;
     const member = interaction.member;
     if (!guild || !member) return { ok: false, error: 'คำสั่งนี้ใช้ได้เฉพาะในเซิร์ฟเวอร์' };
@@ -237,34 +247,49 @@ async function grantGuildRoleOrder(interaction, item, settings) {
         return { ok: false, error: `❌ บอทไม่สามารถมอบยศ **${role.name}** ได้ เพราะยศของบอทอยู่ต่ำกว่า (กรุณาให้แอดมินลากยศบอทขึ้นเหนือยศที่ขาย)` };
     }
 
-    if (member.roles.cache.has(role.id)) {
+    // จองออเดอร์พร้อมหักเงินในฐานข้อมูล ผู้ซื้อ+เซิร์ฟ+ยศเดียวกันมีใบที่ยังเดินอยู่
+    // ได้ใบเดียว กดพร้อมกันหรือกดซ้ำจึงหักครั้งเดียว ประวัติเงินแถวเดียว
+    // เดิมสุ่มเลขอ้างอิงใหม่ทุกครั้ง คีย์กันซ้ำเลยไม่เคยชนกันสักรอบ
+    const newRef = 'ROLE-' + Date.now().toString(36).toUpperCase() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+    const claim = store.ClaimGuildRoleOrder(guild.id, interaction.user.id, {
+        itemId: item.id,
+        roleId: role.id,
+        price: item.price,
+        ref: newRef,
+        note: `ซื้อยศ ${item.title}`,
+        memberHasRole: member.roles.cache.has(role.id)
+    });
+
+    if (claim.action === 'already_has') {
         return { ok: false, error: `✅ คุณมียศ **${role.name}** อยู่แล้ว (ยังไม่ได้หักเงิน)` };
     }
-
-    const bal = getGuildBalance(guild.id, interaction.user.id);
-    const ref = 'ROLE-' + Date.now().toString(36).toUpperCase() + '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-    const deducted = deductGuildBalance(guild.id, interaction.user.id, item.price, {
-        kind: 'guild_role_buy',
-        ref,
-        note: `ซื้อยศ ${item.title}`,
-        idempotencyKey: `guild-role-buy:${ref}`
-    });
-    if (!deducted) {
-        return { ok: false, error: `❌ ยอดเงินในเซิร์ฟนี้ไม่พอ (ราคา **${item.price}฿** / คงเหลือ **${bal.toFixed(2)}฿**)\nกดปุ่ม **🧧 เติมซองอั่งเปา** แล้วลองใหม่อีกครั้ง` };
+    if (claim.action === 'insufficient') {
+        return { ok: false, error: `❌ ยอดเงินในเซิร์ฟนี้ไม่พอ (ราคา **${item.price}฿** / คงเหลือ **${claim.balance.toFixed(2)}฿**)\nกดปุ่ม **🧧 เติมซองอั่งเปา** แล้วลองใหม่อีกครั้ง` };
+    }
+    if (claim.action === 'duplicate') {
+        if (claim.granted) {
+            // กดซ้ำหลังสำเร็จ คืนผลเดิมเลขอ้างอิงเดิม ไม่หักซ้ำ ไม่มอบซ้ำ
+            return { ok: true, duplicate: true, role, ref: claim.order.ref, remain: claim.balance };
+        }
+        return { ok: false, error: `⏳ รายการซื้อยศ **${role.name}** กำลังดำเนินการอยู่ (Ref: \`${claim.order.ref}\`) ไม่ได้หักเงินซ้ำ รอสักครู่แล้วเช็กยศอีกครั้ง` };
     }
 
+    // charged = เพิ่งหักรอบนี้, resume = ใบเดิมหักไปแล้วรอบก่อนตายก่อนมอบยศ
+    const ref = claim.order.ref;
+    const price = claim.order.price;
     try {
         await member.roles.add(role, `meovv Role Shop (${item.title})`);
     } catch (err) {
-        // คืนเงินผูกเลขอ้างอิงเดิม คีย์กันซ้ำทำให้คืนซ้ำสองรอบไม่ได้
-        addGuildBalance(guild.id, interaction.user.id, item.price, {
-            kind: 'guild_role_refund',
-            ref,
-            note: `คืนเงินซื้อยศ ${item.title} มอบยศไม่สำเร็จ`,
-            idempotencyKey: `guild-role-refund:${ref}`
-        });
+        // คืนเงินตามราคาบนใบเดิมพร้อมปิดใบ เรียกซ้ำก็คืนรอบเดียว
+        try {
+            store.RefundGuildRoleOrder(ref, `คืนเงินซื้อยศ ${item.title} มอบยศไม่สำเร็จ`);
+        } catch (refundErr) {
+            console.error('RoleShop refund error:', refundErr);
+            return { ok: false, error: `❌ มอบยศไม่สำเร็จ และคืนเงินอัตโนมัติไม่ผ่าน แจ้งแอดมินพร้อม Ref: \`${ref}\` ได้เลย` };
+        }
         return { ok: false, error: `❌ มอบยศไม่สำเร็จ (คืนเงินเข้ากระเป๋าเซิร์ฟให้แล้ว): ${err.message}` };
     }
+    store.CompleteGuildRoleOrder(ref);
     const remain = getGuildBalance(guild.id, interaction.user.id);
     if (settings.paymentLogChannelId) {
         await send(interaction.client, settings.paymentLogChannelId, {
@@ -272,12 +297,12 @@ async function grantGuildRoleOrder(interaction, item, settings) {
                 new EmbedBuilder()
                     .setColor(0x22c55e)
                     .setTitle('👑 ขายยศสำเร็จ')
-                    .setDescription(`ลูกค้า: <@${interaction.user.id}>\nแพ็กเกจ: **${item.title}** (<@&${role.id}>)\nราคา: \`${item.price}฿\`\nRef: \`${ref}\``)
+                    .setDescription(`ลูกค้า: <@${interaction.user.id}>\nแพ็กเกจ: **${item.title}** (<@&${role.id}>)\nราคา: \`${price}฿\`\nRef: \`${ref}\``)
                     .setTimestamp()
             ]
         });
     }
-    return { ok: true, role, ref, remain };
+    return { ok: true, duplicate: claim.action === 'resume', role, ref, remain };
 }
 
 function isGuildManager(interaction) {
@@ -466,25 +491,25 @@ async function Handle(interaction) {
         if (!orderOut.ok) {
             return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟแล้ว (คงเหลือ ${res.balance.toFixed(2)} บาท)\n${orderOut.error}`);
         }
+        if (orderOut.duplicate) {
+            return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟแล้ว รายการซื้อยศเดิมทำสำเร็จไปแล้ว ไม่หักเงินซ้ำ <@&${orderOut.role.id}>\nRef: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
+        }
         return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** และมอบยศ <@&${orderOut.role.id}> สำเร็จ!\nRef: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
     }
 
     if (interaction.isButton() && id.startsWith('meovv_roleshop_buy:')) {
         const itemId = id.slice('meovv_roleshop_buy:'.length);
-        const lockKey = `${guildId}:${interaction.user.id}`;
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        if (buying.has(lockKey)) return interaction.editReply('⏳ กำลังทำรายการอยู่ กรุณารอสักครู่');
-        buying.add(lockKey);
-        try {
-            const settings = loadGuildSettings(guildId);
-            const item = (settings.roleShopItems || []).find(x => x.id === itemId);
-            if (!item) return await interaction.editReply('❌ ไม่พบรายการยศนี้แล้ว');
-            const out = await grantGuildRoleOrder(interaction, item, settings);
-            if (!out.ok) return await interaction.editReply(out.error);
-            return await interaction.editReply(`✅ ซื้อ **${item.title}** สำเร็จ! ได้รับยศ <@&${out.role.id}> เรียบร้อยแล้ว\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
-        } finally {
-            buying.delete(lockKey);
+        const settings = loadGuildSettings(guildId);
+        const item = (settings.roleShopItems || []).find(x => x.id === itemId);
+        if (!item) return interaction.editReply('❌ ไม่พบรายการยศนี้แล้ว');
+        // ตัวกันกดซ้ำอยู่ใน grantGuildRoleOrder ใช้ร่วมกับทางจ่ายซองอั่งเปา
+        const out = await grantGuildRoleOrder(interaction, item, settings);
+        if (!out.ok) return interaction.editReply(out.error);
+        if (out.duplicate) {
+            return interaction.editReply(`✅ รายการเดิมทำสำเร็จแล้ว ไม่หักเงินซ้ำ ได้รับยศ <@&${out.role.id}> เรียบร้อยแล้ว\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
         }
+        return interaction.editReply(`✅ ซื้อ **${item.title}** สำเร็จ! ได้รับยศ <@&${out.role.id}> เรียบร้อยแล้ว\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
     }
 }
 

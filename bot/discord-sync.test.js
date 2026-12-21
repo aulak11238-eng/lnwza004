@@ -61,9 +61,10 @@ function fakeChannel() {
     return channel;
 }
 
-function fakeInteraction({ customId = '', userId = BUYER, channel, message = null, fields = {}, modal = false }) {
+function fakeInteraction({ customId = '', userId = BUYER, channel, message = null, fields = {}, modal = false, id = '' }) {
     const calls = { reply: [], update: [], showModal: [] };
     const interaction = {
+        id,
         guildId: GUILD,
         channel,
         message,
@@ -204,4 +205,66 @@ test('สายไฟบอท: ห้องแจ้งเตือนตั้
     assert.ok((src.match(/labelDuplicateRoles/g) || []).length >= 2);
     // เก็บกวาดห้องซ้ำตรวจซ้ำก่อนลบ มีข้อความคนหรืออ่านไม่ครบห้ามลบ
     assert.ok(src.includes('if (!proven || evidence.hasHumanMessage || !evidence.historyKnown) return keepRoom();'));
+});
+
+test('กดสร้างออเดอร์ทดสอบซ้ำรัว ๆ ได้ออเดอร์และข้อความสาธารณะใบเดียว', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000010', flags: 0 };
+    const first = fakeInteraction({
+        customId: 'meovv_test_order', userId: BUYER, channel, message: panel,
+        id: '900000000000000001'
+    });
+    await TestMode.Handle(first.interaction);
+    assert.equal(channel.sent.length, 1);
+    const ref = channel.sent[0].payload.content.match(/TEST-[A-Z0-9]+/)[0];
+    // interaction เดิมส่งซ้ำ และกดปุ่มรัวเป็น interaction ใหม่
+    for (const id of ['900000000000000001', '900000000000000002']) {
+        const again = fakeInteraction({
+            customId: 'meovv_test_order', userId: BUYER, channel, message: panel, id
+        });
+        await TestMode.Handle(again.interaction);
+        assert.equal(channel.sent.length, 1, 'ห้ามโพสต์ออเดอร์ใบที่สอง');
+        assert.match(payloadText(again.calls.reply[0]), new RegExp(ref));
+        assert.match(payloadText(again.calls.reply[0]), /ไม่สร้างใบซ้ำ/);
+    }
+    // ยกเลิกใบเดิมแล้วสร้างใหม่ได้
+    const cancel = fakeInteraction({
+        customId: `meovv_test_cancel:${ref}`, userId: BUYER, channel,
+        message: { id: channel.sent[0].id, flags: 0 }
+    });
+    await TestMode.Handle(cancel.interaction);
+    const fresh = fakeInteraction({
+        customId: 'meovv_test_order', userId: BUYER, channel, message: panel,
+        id: '900000000000000003'
+    });
+    await TestMode.Handle(fresh.interaction);
+    assert.equal(channel.sent.length, 2, 'ยกเลิกแล้วสร้างใบใหม่ได้');
+});
+
+test('สายไฟบอท: กันซ้ำ ปักหมุดแผง หมวดหมู่ห้อง บันทึกลบเข้าห้องแจ้งเตือน', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    // interaction เดิมทำครั้งเดียว ตัวที่ตอบแล้วหยุดวง handler
+    assert.ok(src.includes('seenInteractionIds.has(interaction.id)'));
+    assert.ok(src.includes('if (interaction.replied || interaction.deferred) break;'));
+    // การ์ดต้อนรับซ้ำทั้งสมาชิกเข้าใหม่และปุ่มทดสอบบนเว็บ
+    assert.ok(src.includes('recentWelcomeCards.has(welcomeKey)'));
+    assert.ok(src.includes('recentWelcomeTests.get(testKey)'));
+    // แผงร้านหลักกับแผงห้องต้อนรับปักหมุด ปักไม่ได้ไม่ทำให้วางแผงพัง
+    assert.ok(src.includes('{ ...opts, pin: true }'));
+    assert.ok(src.includes('pinPanelMessage(keeper)'));
+    assert.ok((src.match(/\{ pin: true \}/g) || []).length >= 2);
+    // ห้องระบบอยู่ใต้หมวดหมู่ประจำ ห้องเดิมที่มีหมวดแล้วไม่ถูกย้าย
+    assert.ok(src.includes('categoryForRoomKey'));
+    assert.ok(src.includes('ensureSetupCategory'));
+    assert.ok(src.includes('category && proven && !room.parentId'));
+    // ลบห้อง/ยศจากเว็บและสร้างของทดสอบมีบันทึกในห้องแจ้งเตือน
+    assert.ok(src.includes('runCleanupDelete(guild, msg.items, actor, { auditHere: true, alertOnly: true })'));
+    assert.ok(src.includes('createTestResourceInGuild(guild, kind, actor, { auditHere: true, alertOnly: true })'));
+    // สร้างยศ/ห้องทดสอบเรียงคิวและไม่ดึงสมาชิกทั้งเซิร์ฟจนหมดเวลา
+    assert.ok(src.includes('testResourceLocks'));
+    assert.ok(src.includes('buildCleanupSnapshot(guild, { countMembers: false })'));
+    // รายการห้อง/ยศดึงสด พลาดอย่างหนึ่งใช้แคชล่าสุด ไม่ทิ้งทั้งชุด
+    assert.ok(src.includes('guild.roles.fetch().catch(() => guild.roles.cache)'));
 });

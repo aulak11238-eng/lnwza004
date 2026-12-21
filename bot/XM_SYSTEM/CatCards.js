@@ -16,19 +16,30 @@ const DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DA
 const DB_PATH = path.join(DATA_DIR, 'cat_cards.db');
 const JSON_PATH = path.join(DATA_DIR, 'cat_cards.json');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '✨ ระบบการ์ดลูมาดริฟต์ปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
+const DISABLED_MESSAGE = '✨ ระบบการ์ดลูมาดริฟต์ปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองเปิดฐานข้อมูลใหม่ให้เอง';
 
 // โหลด lib (ESM) แบบเดียวกับที่ bot/index.js โหลด lib อื่น ๆ
-let libPromise = null;
-const loadLib = () => {
-    if (!libPromise) libPromise = import('../../lib/catCards.js');
-    return libPromise;
+// โหลดโมดูลพลาดชั่วคราวห้ามจำความล้มเหลวไว้ตลอดไป:
+// ล้างตัวรอแล้วให้คำสั่งถัดไปลองโหลดใหม่เอง ไม่ต้องรีสตาร์ทบอท
+const retryableImport = (load, label) => {
+    let promise = null;
+    let retryAt = 0;
+    return () => {
+        if (!promise && Date.now() < retryAt) {
+            return Promise.reject(new Error(`${label} ยังโหลดไม่สำเร็จ กำลังรอรอบลองใหม่`));
+        }
+        if (!promise) {
+            promise = load().catch(err => {
+                promise = null;
+                retryAt = Date.now() + 15000;
+                throw err;
+            });
+        }
+        return promise;
+    };
 };
-let activityPromise = null;
-const loadActivity = () => {
-    if (!activityPromise) activityPromise = import('../../lib/catActivity.js');
-    return activityPromise;
-};
+const loadLib = retryableImport(() => import('../../lib/catCards.js'), 'ระบบการ์ด');
+const loadActivity = retryableImport(() => import('../../lib/catActivity.js'), 'กิจกรรมซีซัน');
 // แถวกลับคงที่ทุกแผงการ์ด: กลับแผงหลัก / เปิดซอง / ช่วยเหลือ
 // cp:home ผูกเจ้าของแผงไว้ ชั้นบอทหลักตรวจเจ้าของก่อนเปิดแผงให้
 const backRow = userId => new ActionRowBuilder().addComponents(
@@ -43,11 +54,15 @@ const backRow = userId => new ActionRowBuilder().addComponents(
 // เปิดซอง/เทรด/รับเหรียญรายวันจึง atomic ข้ามโปรเซส ไม่ต้องมี mutex/JSON ในชั้นบอทอีก
 // ถ้าเปิด store ไม่สำเร็จ (เช่น ไฟล์ JSON เดิมเสียจน migrate ไม่ได้) จะ log error ชัด ๆ
 // แล้วปิดเฉพาะระบบการ์ด (คำสั่งการ์ดตอบว่าปิดชั่วคราว) บอททั้งตัวและระบบอื่นไม่พังตาม
-// ไม่ลองเปิดซ้ำทุกคำสั่งเพื่อกัน log ท่วม — แก้ไฟล์แล้วรีสตาร์ทบอทเพื่อเปิดระบบการ์ดอีกครั้ง
+// เปิดพลาดชั่วคราว (ฐานข้อมูลถูกล็อกจากอีกโปรเซสตอนย้ายข้อมูล ฯลฯ)
+// ไม่ปิดระบบถาวร: รอสิบห้าวินาทีแล้วลองเปิดใหม่เอง log ไม่ท่วม
+// เพราะลองใหม่ได้มากสุดทุกสิบห้าวินาที
 let store = null;
 let storeError = null;
+let storeRetryAt = 0;
 function getStore(lib) {
-    if (store || storeError) return store;
+    if (store) return store;
+    if (storeError && Date.now() < storeRetryAt) return null;
     try {
         store = lib.createCatCardStore({ dbPath: DB_PATH, jsonPath: JSON_PATH });
         const report = store.migrationReport;
@@ -56,11 +71,14 @@ function getStore(lib) {
         } else if (report?.changed) {
             console.warn('[CatCards] ⚠️ ไฟล์ cat_cards.json เปลี่ยนหลัง migrate ไปแล้ว จะไม่นำเข้าทับ — SQLite (cat_cards.db) คือข้อมูลตัวจริง');
         }
+        storeError = null;
+        storeRetryAt = 0;
     } catch (err) {
         storeError = err;
         store = null;
-        console.error(`[CatCards] ❌ ปิดระบบการ์ดลูมาดริฟต์ชั่วคราว: เปิดฐานข้อมูล/migrate จาก JSON ไม่สำเร็จ — ${err.message}`);
-        console.error('[CatCards] ระบบอื่นของบอทยังทำงานปกติ ตรวจไฟล์ bot/XM_DATA/cat_cards.json และ cat_cards.db แล้วรีสตาร์ทบอทเพื่อลองเปิดระบบการ์ดอีกครั้ง (ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ)');
+        storeRetryAt = Date.now() + 15000;
+        console.error(`[CatCards] ❌ ปิดระบบการ์ดลูมาดริฟต์ชั่วคราว จะลองเปิดฐานข้อมูลใหม่เองใน 15 วินาที: ${err.message}`);
+        console.error('[CatCards] ระบบอื่นของบอทยังทำงานปกติ ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ ถ้ายังเปิดไม่ได้ต่อเนื่องให้ตรวจไฟล์ bot/XM_DATA/cat_cards.json และ cat_cards.db');
     }
     return store;
 }
@@ -729,4 +747,13 @@ async function getSharedStore() {
     return getStore(lib);
 }
 
-module.exports = { Handle, commands, getSharedStore };
+module.exports = {
+    Handle, commands, getSharedStore,
+    // เทสต์จำลอง: แกล้งว่าเปิดฐานข้อมูลพลาดและครบเวลารอแล้ว
+    // คำสั่งถัดไปต้องลองเปิดใหม่เอง ไม่ปิดระบบค้างจนรีสตาร์ท
+    __simulateStoreFailureForTest() {
+        store = null;
+        storeError = new Error('จำลองฐานข้อมูลล็อกชั่วคราว');
+        storeRetryAt = 0;
+    }
+};

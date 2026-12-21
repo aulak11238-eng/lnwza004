@@ -22,7 +22,7 @@ import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import { uploadImageFile } from '../utils/imageUpload';
 import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
-import { exportDiscordEmbedJson, parseDiscordEmbedJson } from '../utils/embedJson';
+import { parseDiscordEmbedJson } from '../utils/embedJson';
 import {
   fetchCloudEmbedDrafts,
   getCloudBoundDiscordId,
@@ -96,6 +96,112 @@ function normalizeButtons(raw: unknown): EmbedButton[] {
       topic: b.topic ? String(b.topic) : ''
     };
   });
+}
+
+
+// --- JSON สำหรับวางใช้ใน Discord จริง ---------------------------------------
+// Discord รับเฉพาะ URL เต็มในรูปการ์ด และปุ่มแบบลิงก์ (style 5) ต้องมี url
+// ที่เปิดได้จริง ส่วนปุ่มเปิดตั๋ว/ยืนยันตัวตน/รับยศต้องเป็น custom_id
+// ที่บอท meovv รู้จัก ไม่งั้นวาง JSON ไปแล้ว Discord ปฏิเสธทั้งข้อความ
+export function absoluteCardUrl(raw: string, origin: string): string {
+  const url = String(raw || '').trim();
+  if (!url || /^(data|blob|javascript):/i.test(url)) return '';
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith('//')) return `https:${url}`;
+  const base = String(origin || '').replace(/\/+$/, '');
+  if (!base) return '';
+  return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`;
+}
+
+export function buildDiscordCardJson(draft: CardDraft, origin: string): string {
+  const colorInt = parseInt((draft.color || '#e12d84').replace('#', ''), 16) || 0xe12d84;
+  const embed: Record<string, unknown> = {
+    title: draft.title ? draft.title.slice(0, 256) : undefined,
+    description: draft.description ? draft.description.slice(0, 4096) : undefined,
+    color: colorInt,
+    fields: draft.fields.slice(0, 25).map(f => ({
+      name: String(f.name || 'หัวข้อ').slice(0, 256),
+      value: String(f.value || '-').slice(0, 1024),
+      inline: Boolean(f.inline)
+    }))
+  };
+  if (draft.footer) embed.footer = { text: draft.footer.slice(0, 2048) };
+  const imageUrl = absoluteCardUrl(draft.imageUrl, origin);
+  if (imageUrl) embed.image = { url: imageUrl };
+
+  const usedIds = new Set<string>();
+  const uniqueId = (id: string) => {
+    let out = id.slice(0, 100);
+    let n = 2;
+    while (usedIds.has(out)) {
+      out = `${id.slice(0, 96)}:${n}`;
+      n += 1;
+    }
+    usedIds.add(out);
+    return out;
+  };
+  const components = draft.buttons.slice(0, 5).flatMap<Record<string, unknown>>((b, index) => {
+    const label = String(b.label || '').trim().slice(0, 80);
+    if (!label) return [];
+    const roleId = /^\d{15,22}$/.test(String(b.roleId || '').trim()) ? String(b.roleId).trim() : '';
+    if (b.action === 'ticket') {
+      const topic = String(b.topic || 'ติดต่อสอบถาม').replace(/:/g, ' ').trim().slice(0, 40) || 'ติดต่อสอบถาม';
+      return [{ type: 2, style: 1, label, custom_id: uniqueId(`meovv_ticket_open:${topic}`) }];
+    }
+    if (b.action === 'verify') {
+      return [{ type: 2, style: 3, label, custom_id: uniqueId(roleId ? `meovv_verify:${roleId}` : 'meovv_verify') }];
+    }
+    if (b.action === 'selfrole') {
+      return [{ type: 2, style: 2, label, custom_id: uniqueId(`meovv_selfrole:${roleId || '0'}`) }];
+    }
+    const url = absoluteCardUrl(b.url, origin);
+    if (url) return [{ type: 2, style: 5, label, url }];
+    // ปุ่มลิงก์ที่ยังไม่ใส่ลิงก์ ห้ามส่ง style 5 กับ url ว่างเด็ดขาด
+    return [{ type: 2, style: 2, label, custom_id: uniqueId(`meovv_card_button:${index + 1}`) }];
+  });
+
+  const out: Record<string, unknown> = {
+    username: (draft.botName || 'meovv').slice(0, 80),
+    avatar_url: absoluteCardUrl(BRAND_AVATAR_URL, origin) || undefined,
+    embeds: [embed]
+  };
+  if (components.length) out.components = [{ type: 1, components }];
+  return JSON.stringify(out, null, 2);
+}
+
+// อ่านปุ่ม custom_id จาก JSON ที่วางเข้ามา ให้ปุ่มเปิดตั๋ว/ยืนยัน/รับยศ
+// ไม่หายตอนนำเข้ากลับเข้าแต่งการ์ด
+export function buttonsFromDiscordJson(raw: string): EmbedButton[] {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const rows = Array.isArray(parsed.components) ? parsed.components : [];
+    const buttons: EmbedButton[] = [];
+    for (const row of rows) {
+      const inner = Array.isArray((row as Record<string, unknown>)?.components)
+        ? ((row as Record<string, unknown>).components as unknown[])
+        : [row];
+      for (const item of inner) {
+        const b = (item || {}) as Record<string, unknown>;
+        const label = String(b.label || '').trim();
+        if (!label) continue;
+        const customId = String(b.custom_id || '');
+        if (customId.startsWith('meovv_ticket_open')) {
+          buttons.push({ label, action: 'ticket', url: '', topic: customId.split(':').slice(1).join(':') || 'ติดต่อสอบถาม' });
+        } else if (customId.startsWith('meovv_verify')) {
+          buttons.push({ label, action: 'verify', url: '', roleId: customId.split(':')[1] || '' });
+        } else if (customId.startsWith('meovv_selfrole:')) {
+          buttons.push({ label, action: 'selfrole', url: '', roleId: customId.split(':')[1] || '' });
+        } else if (typeof b.url === 'string' && b.url) {
+          buttons.push({ label, action: 'link', url: b.url });
+        } else if (customId) {
+          buttons.push({ label, action: 'link', url: '' });
+        }
+      }
+    }
+    return buttons.slice(0, 5);
+  } catch {
+    return [];
+  }
 }
 
 function createDefaultDraft(): CardDraft {
@@ -690,16 +796,10 @@ export function CardStudioPage() {
 
   const openJsonModal = () => {
     setJsonText(
-      exportDiscordEmbedJson({
-        botName,
-        title,
-        description,
-        color,
-        footer,
-        imageUrl,
-        fields,
-        buttons
-      })
+      buildDiscordCardJson(
+        { botName, channelName, title, description, color, footer, imageUrl, fields, buttons },
+        window.location.origin
+      )
     );
     setJsonError('');
     setJsonModalOpen(true);
@@ -719,7 +819,8 @@ export function CardStudioPage() {
     setFooter(d.footer);
     if (d.imageUrl) setImageUrl(d.imageUrl);
     setFields(d.fields);
-    setButtons(normalizeButtons(d.buttons));
+    const importedButtons = buttonsFromDiscordJson(jsonText);
+    setButtons(importedButtons.length ? importedButtons : normalizeButtons(d.buttons));
     setJsonModalOpen(false);
     setJsonError('');
     showToast('นำเข้าข้อมูลการ์ดจาก JSON แล้ว', 'success');
@@ -1580,6 +1681,10 @@ export function CardStudioPage() {
                 <h2 className="text-base font-extrabold text-white">นำเข้า หรือคัดลอก Embed JSON</h2>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   รองรับโค้ดรูปแบบ Discohook และไฟล์ JSON สำหรับส่งการ์ดเข้า Discord
+                  รูปกับลิงก์ถูกเติมเป็น URL เต็มให้แล้ว ปุ่มเปิดตั๋ว ยืนยันตัวตน และรับยศใช้ custom_id ของบอท meovv
+                  {imageUrl.toLowerCase().endsWith('.svg')
+                    ? ' รูปปัจจุบันเป็น SVG ซึ่ง Discord อาจไม่แสดง แนะนำเปลี่ยนเป็น PNG หรือ JPG ก่อนวางใช้จริง'
+                    : ''}
                 </p>
               </div>
               <button

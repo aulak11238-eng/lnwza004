@@ -15,11 +15,15 @@ const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
 const DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(BOT_DIR, 'XM_DATA');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '🧪 แผงโหมดทดสอบปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจ log แล้วรีสตาร์ทบอทนะ';
+const DISABLED_MESSAGE = '🧪 แผงโหมดทดสอบปิดชั่วคราว (โหลดระบบไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองโหลดใหม่ให้เอง';
 
 let libsPromise = null;
 let libsError = null;
+let libsRetryAt = 0;
 function loadLibs() {
+    // โหลดพลาดครั้งเดียว (ไฟล์ฐานข้อมูลล็อกชั่วคราว ฯลฯ) ห้ามปิดแผงถาวร
+    // รอสิบห้าวินาทีแล้วลองใหม่เอง ไม่ต้องรีสตาร์ทบอท
+    if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
             const [testMode, storeLib, catCards, discordSync] = await Promise.all([
@@ -39,7 +43,9 @@ function loadLibs() {
             };
         })().catch(err => {
             libsError = err;
-            console.error(`[TestMode] ❌ ปิดแผงโหมดทดสอบชั่วคราว: ${err.message}`);
+            libsPromise = null;
+            libsRetryAt = Date.now() + 15000;
+            console.error(`[TestMode] ❌ ปิดแผงโหมดทดสอบชั่วคราว จะลองโหลดใหม่เองใน 15 วินาที: ${err.message}`);
             return null;
         });
     }
@@ -210,9 +216,28 @@ function publicOrderPayload(libs, order) {
     };
 }
 
-async function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = null) {
+const publicSyncLocks = new Map();
+function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = null) {
+    // กดสร้างพร้อมกันสองทางต้องโพสต์ข้อความสาธารณะใบเดียว:
+    // เรียงคิวต่อเลขอ้างอิง ทางที่มาทีหลังอ่านสถานะล่าสุดก่อนตัดสินใจ
+    const lockKey = String(order?.ref || '');
+    if (!lockKey) return Promise.resolve({ ok: false });
+    const previous = publicSyncLocks.get(lockKey) || Promise.resolve();
+    const run = previous.catch(() => null)
+        .then(() => syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel));
+    publicSyncLocks.set(lockKey, run);
+    run.finally(() => {
+        if (publicSyncLocks.get(lockKey) === run) publicSyncLocks.delete(lockKey);
+    }).catch(() => null);
+    return run;
+}
+
+async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel = null) {
     try {
         if (!libs || !order?.ref) return { ok: false };
+        // อ่านใบล่าสุดจากฐานข้อมูลก่อน อีกทางอาจโพสต์ข้อความไปแล้ว
+        const fresh = libs.testStore?.getTestOrder?.(order.ref);
+        if (fresh) order = { ...order, ...fresh };
         const client = interaction?.client || interaction;
         const sync = libs.discordSync;
         const plan = sync?.planPublicTestOrderSync
@@ -264,7 +289,9 @@ function createTestOrderFor(libs, interaction) {
         itemTitle: item ? `${item.title} (ทดสอบ)` : 'สินค้าทดสอบ',
         roleId: item?.roleId || '',
         price: item?.price || 0,
-        testModeOn: libs.testMode.isTestModeOn(settings)
+        testModeOn: libs.testMode.isTestModeOn(settings),
+        // คีย์ประจำการกดครั้งนี้ กดซ้ำหรือบอทรับซ้ำก็ได้ออเดอร์ใบเดิม
+        idempotencyKey: interaction.id ? `interaction:${interaction.id}` : ''
     });
 }
 
@@ -331,7 +358,11 @@ async function handleAction(interaction, libs, action, arg = '') {
             const out = createTestOrderFor(libs, interaction);
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
             await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-            return reply(orderPayload(out.order, 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป', libs.discordSync));
+            return reply(orderPayload(out.order,
+                out.duplicate
+                    ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไปได้เลย'
+                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป',
+                libs.discordSync));
         }
         case 'grant_modal': {
             if (!manager) return reply(notePayload('🧪 เติมเหรียญทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));

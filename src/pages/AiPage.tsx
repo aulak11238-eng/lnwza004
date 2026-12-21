@@ -324,9 +324,23 @@ function parseQuota(root: Rec): AiQuota | null {
   if (remaining === null && limit !== null && used !== null) remaining = Math.max(0, limit - used);
   if (limit === null && used !== null && remaining !== null) limit = used + remaining;
   if (used === null && limit === null && remaining === null) return null;
-  const guest = pickBool(root, ['isGuest', 'guest']);
+  // เซิร์ฟเวอร์ใส่ isGuest/planLabel ไว้ในก้อน quota ส่วน identityType/
+  // authenticated อยู่ชั้นนอก ต้องอ่านทั้งสองที่ ไม่งั้นป้ายแขกค้างทั้งที่ล็อกอิน
+  const guest = pickBool(q, ['isGuest', 'guest']) ?? pickBool(root, ['isGuest', 'guest']);
   const authed = pickBool(root, ['authenticated', 'loggedIn', 'isMember']);
-  const identityType = pickStr(root, ['identityType', 'identity_type']);
+  const identityType = pickStr(root, ['identityType', 'identity_type']) || pickStr(q, ['identityType', 'identity_type']);
+  const isGuest =
+    authed === true || identityType === 'discord'
+      ? false
+      : guest !== null
+        ? guest
+        : identityType
+          ? identityType === 'guest'
+          : authed !== null
+            ? !authed
+            : null;
+  const rawPlanLabel =
+    pickStr(q, ['planLabel', 'plan', 'tier', 'label']) || pickStr(root, ['planLabel', 'plan', 'tier', 'role']);
   const imageQ = asRec(q.image);
   return {
     used,
@@ -334,17 +348,10 @@ function parseQuota(root: Rec): AiQuota | null {
     remaining,
     resetAt: pickStr(q, ['resetAt', 'resetsAt', 'reset_at', 'nextResetAt']),
     planLabel:
-      pickStr(q, ['planLabel', 'plan', 'tier', 'label']) ||
-      pickStr(root, ['planLabel', 'plan', 'tier', 'role']) ||
-      (identityType === 'guest' ? 'แขก' : identityType === 'discord' ? 'สมาชิก' : ''),
-    isGuest:
-      guest !== null
-        ? guest
-        : identityType
-          ? identityType === 'guest'
-          : authed !== null
-            ? !authed
-            : null,
+      isGuest === false && (!rawPlanLabel || rawPlanLabel === 'แขก')
+        ? 'สมาชิก'
+        : rawPlanLabel || (isGuest === true ? 'แขก' : isGuest === false ? 'สมาชิก' : ''),
+    isGuest,
     imageUsed: pickNum(imageQ, ['used', 'usedToday', 'count']),
     imageLimit: pickNum(imageQ, ['limit', 'dailyLimit', 'max', 'total']),
     imageRemaining: pickNum(imageQ, ['remaining', 'remainingToday', 'left'])
@@ -1246,7 +1253,9 @@ export function AiPage() {
     return [...groups.entries()];
   }, [models, modelSearch]);
 
-  const isGuest = quota?.isGuest ?? !(auth?.authenticated);
+  // ล็อกอินอยู่จริงต้องไม่โชว์แขก แม้โควตาก้อนเก่าตอนยังไม่ล็อกอินจะค้างอยู่
+  const isGuest = auth?.authenticated ? false : quota?.isGuest ?? true;
+  const planLabel = isGuest ? 'แขก' : quota?.planLabel && quota.planLabel !== 'แขก' ? quota.planLabel : 'สมาชิก';
   const speechSupported =
     typeof window !== 'undefined' &&
     Boolean((window as unknown as Rec).SpeechRecognition || (window as unknown as Rec).webkitSpeechRecognition);
@@ -1350,6 +1359,17 @@ export function AiPage() {
     void loadCatalog();
     void refreshMe();
   }, [loadCatalog, refreshMe]);
+
+  // ล็อกอินหรือออกจากระบบหลังเปิดหน้านี้ โควตาต้องเปลี่ยนตามทันที
+  // เดิมโหลดครั้งเดียวตอนเปิดหน้า ป้ายแขกกับตัวเลขโควตาแขกจึงค้างอยู่
+  const authIdentity = auth?.authenticated ? String(auth.user?.id || 'member') : 'guest';
+  const firstAuthIdentityRef = useRef(authIdentity);
+  useEffect(() => {
+    if (firstAuthIdentityRef.current === authIdentity) return;
+    firstAuthIdentityRef.current = authIdentity;
+    void refreshMe();
+    void loadCatalog();
+  }, [authIdentity, refreshMe, loadCatalog]);
 
   // บันทึกร่างของห้องปัจจุบันทุกครั้งที่พิมพ์ สลับห้องหรือรีเฟรชแล้วกลับมาเจอเดิม
   useEffect(() => {
@@ -2080,7 +2100,7 @@ export function AiPage() {
             isGuest ? 'bg-amber-400/15 text-amber-200' : 'bg-emerald-400/15 text-emerald-200'
           }`}
         >
-          {quota?.planLabel || (isGuest ? 'แขก' : 'สมาชิก')}
+          {planLabel}
         </span>
       </div>
       {quota ? (
