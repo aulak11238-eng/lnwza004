@@ -143,8 +143,8 @@ import {
 const authLimiter = createRateLimiter({ windowMs: 5 * 60_000, max: 12, message: 'ลองปลดล็อกถี่เกินไป รอสักครู่ค่อยลองใหม่' });
 const voucherLimiter = createRateLimiter({ windowMs: 60_000, max: 15, message: 'ส่งตรวจซองถี่เกินไป รอสักครู่' });
 const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20, message: 'ส่งข้อความถี่เกินไป รอสักครู่ค่อยลองใหม่นะ' });
-const orderLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'สร้างออเดอร์ถี่เกินไป กรุณารอสักครู่' });
-const reviewLimiter = createRateLimiter({ windowMs: 60_000, max: 8, message: 'ส่งรีวิวถี่เกินไป กรุณารอสักครู่' });
+const orderLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'สร้างออเดอร์ถี่เกินไป รอแป๊บ' });
+const reviewLimiter = createRateLimiter({ windowMs: 60_000, max: 8, message: 'ส่งรีวิวถี่เกินไป รอแป๊บ' });
 const catGameLimiter = createRateLimiter({ windowMs: 60_000, max: 60, message: 'กดเร็วไปหน่อย รอสักครู่ค่อยเปิดซองต่อนะ' });
 
 const __filename = fileURLToPath(import.meta.url);
@@ -306,7 +306,7 @@ function guardOrderLookup(req, res, rawRef, secret, sessionUserId) {
   if (actor.authenticated && actor.isOwner) {
     const rate = adminGuard.orderLookup.check(key);
     if (rate.locked || rate.allowed === false) {
-      res.status(429).json({ ok: false, error: 'เช็กออเดอร์ถี่เกินไป กรุณารอสักครู่แล้วลองใหม่', retryAfterMs: rate.retryAfterMs || 0 });
+      res.status(429).json({ ok: false, error: 'เช็กออเดอร์ถี่เกินไป รอแป๊บแล้วลองใหม่', retryAfterMs: rate.retryAfterMs || 0 });
       return null;
     }
     if (!order) {
@@ -463,7 +463,7 @@ app.post('/api/store/xp-redeem', aiLimiter, (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนแลกคูปอง' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนแลกคูปอง' });
   }
   const banMsg = assertNotStoreBanned(session.user.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
@@ -1067,7 +1067,7 @@ app.get('/api/private/slips/:filename', (req, res) => {
     signedLinkValid: verifySlipViewToken(filename, req.query?.t, SLIP_VIEW_SECRET)
   });
   if (!gate.ok) {
-    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'กรุณาเข้าสู่ระบบก่อนดูรูปสลิป' : 'ไม่มีสิทธิ์ดูรูปสลิปนี้' });
+    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'เข้าสู่ระบบก่อนดูรูปสลิป' : 'ไม่มีสิทธิ์ดูรูปสลิปนี้' });
   }
   const fp = resolvePrivateSlipPath(PRIVATE_SLIPS_DIR, filename);
   if (!fp) return res.status(404).json({ ok: false, error: 'ไม่พบรูปสลิปนี้' });
@@ -1105,7 +1105,7 @@ app.get('/api/private/claim-proofs/:filename', (req, res) => {
     signedLinkValid: verifyClaimProofViewToken(filename, req.query?.t, SLIP_VIEW_SECRET)
   });
   if (!gate.ok) {
-    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'กรุณาเข้าสู่ระบบก่อนดูรูปหลักฐานเคลม' : 'ไม่มีสิทธิ์ดูรูปหลักฐานเคลมนี้' });
+    return res.status(gate.status).json({ ok: false, error: gate.status === 401 ? 'เข้าสู่ระบบก่อนดูรูปหลักฐานเคลม' : 'ไม่มีสิทธิ์ดูรูปหลักฐานเคลมนี้' });
   }
   const fp = resolvePrivateClaimProofPath(PRIVATE_CLAIM_PROOFS_DIR, filename);
   if (!fp) return res.status(404).json({ ok: false, error: 'ไม่พบรูปหลักฐานเคลมนี้' });
@@ -1185,7 +1185,7 @@ function requireAdminOrGuildManager(req, res, guildId, staffPerm = '') {
   if (guildId && isUserManagingGuild(req, guildId)) {
     return { ok: true, isShopAdmin: false };
   }
-  res.status(401).json({ ok: false, error: 'กรุณาปลดล็อกสิทธิ์ผู้ดูแล หรือเข้าสู่ระบบด้วย Discord ที่เป็นแอดมินของเซิร์ฟเวอร์นี้' });
+  res.status(401).json({ ok: false, error: 'ปลดล็อกสิทธิ์ผู้ดูแล หรือเข้าสู่ระบบด้วย Discord ที่เป็นแอดมินของเซิร์ฟเวอร์นี้' });
   return { ok: false };
 }
 
@@ -1195,7 +1195,7 @@ function requireAdminOrGuildManager(req, res, guildId, staffPerm = '') {
 function requireGuildManagerActor(req, res, guildId) {
   const cleanId = String(guildId || '').trim();
   if (!/^\d{15,22}$/.test(cleanId)) {
-    res.status(400).json({ ok: false, error: 'กรุณาเลือกเซิร์ฟเวอร์ Discord ที่ถูกต้อง' });
+    res.status(400).json({ ok: false, error: 'เลือกเซิร์ฟเวอร์ Discord ที่ถูกต้อง' });
     return { ok: false };
   }
   const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
@@ -1311,9 +1311,9 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
     if (error) {
       msg = mapDiscordOAuthErrorToThai(error, redirectUri);
     } else if (stateCheck.reason === 'missing_cookie') {
-      msg = `ไม่พบคุกกี้ยืนยันตัวตน (State) บนโดเมนนี้ กรุณาเปิดเข้าสู่ระบบจากหน้าเว็บหลัก ${new URL(redirectUri).origin} และอนุญาตคุกกี้ของเบราว์เซอร์`;
+      msg = `ไม่พบคุกกี้ยืนยันตัวตน (State) บนโดเมนนี้ เปิดเข้าสู่ระบบจากหน้าเว็บหลัก ${new URL(redirectUri).origin} และอนุญาตคุกกี้ของเบราว์เซอร์`;
     } else {
-      msg = 'รหัสยืนยันการเข้าสู่ระบบ (State) หมดอายุหรือไม่ถูกต้อง กรุณากดเข้าสู่ระบบใหม่อีกครั้ง';
+      msg = 'รหัสยืนยันการเข้าสู่ระบบ (State) หมดอายุหรือไม่ถูกต้อง กดเข้าสู่ระบบใหม่อีกครั้ง';
     }
     return res.status(400).type('html').send(renderOAuthCallbackHtml(false, msg, returnTo));
   }
@@ -1467,7 +1467,7 @@ app.post('/api/auth/refresh-guilds', async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.accessToken) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อน' });
   }
   try {
     cachedBotGuildsAt = 0;
@@ -1578,7 +1578,7 @@ app.post('/api/upload-image', aiLimiter, express.json({ limit: '5mb' }), (req, r
   const session = getDiscordSession(sid);
   const adminActor = auth.getActorInfo(req);
   if (!session?.user?.id && !adminActor?.authenticated) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนอัปโหลดรูปภาพ' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนอัปโหลดรูปภาพ' });
   }
   const dataUrl = String(req.body?.dataUrl || '').trim();
   const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -1674,7 +1674,7 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
       return res.status(400).json({
         ok: false,
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป กรุณารีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
+        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป รีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
       });
     }
     const order = store.createGuildRoleOrder({
@@ -1739,7 +1739,7 @@ app.get('/api/store/my-orders', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord เพื่อดูประวัติคำสั่งซื้อ' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord เพื่อดูประวัติคำสั่งซื้อ' });
   }
   res.json({ ok: true, orders: store.listUserWebOrders(session.user.id).map(o => ({ ...o, postPayJobs: postPayQueue.listForOrder(o.ref) })) });
 });
@@ -1769,7 +1769,7 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนเติมเงินเข้ากระเป๋า' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนเติมเงินเข้ากระเป๋า' });
   }
   const banMsg = assertNotStoreBanned(session.user.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
@@ -1887,7 +1887,7 @@ app.get('/api/store/affiliate-report', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อน' });
   }
   try {
     res.json({ ok: true, report: store.getAffiliateReport(session.user.id) });
@@ -1997,7 +1997,7 @@ app.post('/api/store/my-coupons', voucherLimiter, (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อน' });
   }
   try {
     const coupons = store.saveUserCoupon(session.user.id, {
@@ -2022,7 +2022,7 @@ app.delete('/api/store/my-coupons/:code', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อน' });
   }
   store.removeUserSavedCoupon(session.user.id, req.params.code);
   res.json({ ok: true, coupons: store.listUserSavedCoupons(session.user.id) });
@@ -2035,7 +2035,7 @@ app.delete('/api/store/my-coupons-cleanup', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อน' });
   }
   const out = store.cleanupUserDeadCoupons(session.user.id);
   res.json({ ok: true, ...out });
@@ -2063,7 +2063,7 @@ app.get('/api/store/warranty-claims', (req, res) => {
     return res.json({ ok: true, claims: store.listWarrantyClaims({ orderRef }) });
   }
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อน' });
   }
   res.json({ ok: true, claims: store.listWarrantyClaims({ discordUserId: session.user.id }) });
 });
@@ -2147,7 +2147,7 @@ app.delete('/api/templates/:id', aiLimiter, (req, res) => {
   const isOwner = Boolean(actor?.authenticated && actor?.isOwner);
   const actorId = session?.user?.id || '';
   if (!isOwner && !actorId) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อนลบเทมเพลต' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อนลบเทมเพลต' });
   }
   const out = store.deleteCommunityTemplate(req.params.id, { actorId, isOwner });
   if (!out.ok) {
@@ -2187,7 +2187,7 @@ app.post('/api/store/checkin', aiLimiter, (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อนกดเช็คอินรายวัน' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อนกดเช็คอินรายวัน' });
   }
   try {
     const out = store.claimDailyCheckin(session.user.id);
@@ -2245,7 +2245,7 @@ app.post('/api/store/restock-alerts', aiLimiter, (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบ Discord ก่อนตั้งแจ้งเตือนเติมสต็อก' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบ Discord ก่อนตั้งแจ้งเตือนเติมสต็อก' });
   }
   try {
     const out = store.toggleRestockAlert(req.body?.productId, session.user.id);
@@ -2334,7 +2334,7 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
         if (rawItem?.source === 'decos') {
           const verified = await resolveVerifiedDecosProduct(rawItem.productId, cfg.ProfitPercent);
           if (!verified) {
-            return res.status(400).json({ ok: false, error: 'ไม่พบกรอบโปรไฟล์นี้ในแคตตาล็อก หรือไม่สามารถยืนยันราคาจากระบบกลางได้' });
+            return res.status(400).json({ ok: false, error: 'ไม่พบกรอบโปรไฟล์นี้ในแคตตาล็อก หรือยืนยันราคาจากระบบกลางไม่ได้' });
           }
           verifiedItems.push({
             ...rawItem,
@@ -2354,7 +2354,7 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
     } else if (body.source === 'decos') {
       const verified = await resolveVerifiedDecosProduct(body.productId, cfg.ProfitPercent);
       if (!verified) {
-        return res.status(400).json({ ok: false, error: 'ไม่พบกรอบโปรไฟล์นี้ในแคตตาล็อก หรือไม่สามารถยืนยันราคาจากระบบกลางได้' });
+        return res.status(400).json({ ok: false, error: 'ไม่พบกรอบโปรไฟล์นี้ในแคตตาล็อก หรือยืนยันราคาจากระบบกลางไม่ได้' });
       }
       body.productId = verified.productId;
       body.decosName = verified.title;
@@ -2367,7 +2367,7 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       return res.status(400).json({
         ok: false,
         code: 'IDEMPOTENCY_KEY_REQUIRED',
-        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป กรุณารีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
+        error: 'หน้าเว็บรุ่นนี้เก่าเกินไป รีเฟรชหน้าแล้วสั่งซื้ออีกครั้ง เพื่อกันออเดอร์ซ้ำจากการกดซ้ำ'
       });
     }
     const order = store.createWebOrder(body);
@@ -2664,7 +2664,7 @@ app.post('/api/store/orders/:ref/pay-wallet', async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนชำระด้วยยอดกระเป๋า' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนชำระด้วยยอดกระเป๋า' });
   }
   try {
     const existing = store.getOrderRaw(String(req.params.ref || '').trim().toUpperCase());
@@ -2706,7 +2706,7 @@ app.post('/api/store/orders/:ref/pay-balance', async (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
-    return res.status(401).json({ ok: false, error: 'กรุณาเข้าสู่ระบบด้วย Discord ก่อนชำระงวดสุดท้าย' });
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนชำระงวดสุดท้าย' });
   }
   try {
     const existing = store.getOrderRaw(String(req.params.ref || '').trim().toUpperCase());
@@ -3019,7 +3019,7 @@ function creatorOsMutationGuard(req, res) {
 function creatorOsReply(res, result, { persist = false } = {}) {
   if (!result?.ok) return res.status(400).json({ ok: false, error: result?.reasonTh || 'ทำรายการไม่สำเร็จ', code: result?.code || '', result });
   if (persist && !persistCreatorOs()) {
-    return res.status(500).json({ ok: false, error: 'บันทึกสถานะเครื่องมือครีเอเตอร์ไม่สำเร็จ กรุณาแจ้งทีมงาน', result });
+    return res.status(500).json({ ok: false, error: 'บันทึกสถานะเครื่องมือครีเอเตอร์ไม่สำเร็จ ทักทีมงานหน่อย', result });
   }
   return res.json({ ok: true, ...result });
 }
@@ -3965,7 +3965,7 @@ app.post('/api/bot/guild-cleanup', async (req, res) => {
   const guildId = String(req.body?.guildId || '').trim();
   const mode = req.body?.mode === 'archive' ? 'archive' : 'delete';
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
-  if (!items.length) return res.status(400).json({ ok: false, error: 'กรุณาเลือกห้อง หมวดหมู่ หรือยศที่ต้องการจัดการ' });
+  if (!items.length) return res.status(400).json({ ok: false, error: 'เลือกห้อง หมวดหมู่ หรือยศที่ต้องการจัดการ' });
 
   if (mode === 'archive') {
     const gate = requireAdminOrGuildManager(req, res, guildId);
@@ -4096,7 +4096,7 @@ app.post('/api/bot/role-shop/send-panel', async (req, res) => {
     return res.status(403).json({ ok: false, error: 'Forbidden origin' });
   }
   if (!/^\d{15,22}$/.test(channelId)) {
-    return res.status(400).json({ ok: false, error: 'กรุณาเลือกห้องสำหรับส่งแผงขายยศ' });
+    return res.status(400).json({ ok: false, error: 'เลือกห้องสำหรับส่งแผงขายยศ' });
   }
   if (!gate.isShopAdmin) {
     const inspected = await bot.inspectGuildResources(guildId);
@@ -4458,7 +4458,7 @@ app.get('/api/admin/analytics', auth.requireAdmin, (_req, res) => {
 
 app.get('/api/admin/backup-db', auth.requireAdmin, (_req, res) => {
   // ไม่แจกไฟล์สำรอง JSON เปล่าอีก ข้างในมีคีย์สต็อกจริง
-  res.status(400).json({ ok: false, error: 'ไฟล์สำรองต้องเข้ารหัสด้วยรหัสผ่านที่แอดมินตั้ง กรุณากดดาวน์โหลดไฟล์สำรองเข้ารหัสในหลังบ้าน' });
+  res.status(400).json({ ok: false, error: 'ไฟล์สำรองต้องเข้ารหัสด้วยรหัสผ่านที่แอดมินตั้ง กดดาวน์โหลดไฟล์สำรองเข้ารหัสในหลังบ้าน' });
 });
 
 app.post('/api/admin/backup-db', auth.requireAdmin, (req, res) => {
@@ -4613,7 +4613,7 @@ app.post('/api/admin/orders/bulk-status', auth.requirePermission('orders'), (req
   const refs = Array.isArray(req.body?.refs) ? req.body.refs.slice(0, 30) : [];
   const status = String(req.body?.status || '').trim();
   if (!refs.length || !['paid', 'delivered', 'cancelled'].includes(status)) {
-    return res.status(400).json({ ok: false, error: 'กรุณาเลือกรายการออเดอร์และสถานะให้ถูกต้อง' });
+    return res.status(400).json({ ok: false, error: 'เลือกรายการออเดอร์และสถานะให้ถูกต้อง' });
   }
   const updated = [];
   const failed = [];
@@ -4691,7 +4691,7 @@ function handleAiQuotaUpgrade(req, res) {
       });
     }
     if (!/^\d{15,22}$/.test(guildId)) {
-      return res.status(400).json({ ok: false, error: 'กรุณาระบุ รหัสเซิร์ฟเวอร์ ตัวเลข 15–22 หลัก' });
+      return res.status(400).json({ ok: false, error: 'ใส่ รหัสเซิร์ฟเวอร์ ตัวเลข 15–22 หลัก' });
     }
     const before = aiQuota.getQuota(guildId);
     const activated = planCode && planCode !== 'custom'
@@ -5138,7 +5138,7 @@ app.post('/api/bot/send-embed', async (req, res) => {
   }
   const channelId = String(req.body?.channelId || '').trim();
   if (!/^\d{15,22}$/.test(channelId)) {
-    return res.status(400).json({ ok: false, error: 'กรุณาเลือกหรือระบุ Channel ID ให้ถูกต้อง (ตัวเลข 15–22 หลัก)' });
+    return res.status(400).json({ ok: false, error: 'เลือกหรือใส่ Channel ID ให้ถูกต้อง (ตัวเลข 15–22 หลัก)' });
   }
   // If non-shop-admin guild manager, verify channel belongs to their managed guild
   if (!gate.isShopAdmin) {
@@ -5229,6 +5229,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
         username,
         avatar_url: avatarUrl,
         flags: v2Payload.flags,
+        allowed_mentions: { parse: ['users'] },
         components: v2Payload.components
       }),
       signal: AbortSignal.timeout(10000)
@@ -5239,7 +5240,7 @@ app.post('/api/bot/send-webhook', aiLimiter, async (req, res) => {
     }
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err?.name === 'TimeoutError' ? 'การเชื่อมต่อ Discord หมดเวลา (กรุณาลองใหม่)' : (err?.message || 'ส่งการ์ดเข้า Discord ไม่สำเร็จ') });
+    res.status(500).json({ ok: false, error: err?.name === 'TimeoutError' ? 'การเชื่อมต่อ Discord หมดเวลา (ลองใหม่)' : (err?.message || 'ส่งการ์ดเข้า Discord ไม่สำเร็จ') });
   }
 });
 
@@ -5292,14 +5293,14 @@ app.post('/api/admin/orders/:ref/fulfill-decos', auth.requireAdmin, async (req, 
     return res.status(400).json({ ok: false, error: 'ออเดอร์นี้ไม่ใช่รายการกรอบโปรไฟล์ Discord' });
   }
   if (order.status === 'delivered' || order.status === 'cancelled') {
-    return res.status(400).json({ ok: false, error: 'ออเดอร์นี้ดำเนินการเสร็จสิ้นหรือถูกยกเลิกแล้ว' });
+    return res.status(400).json({ ok: false, error: 'ออเดอร์นี้จบไปแล้วหรือถูกยกเลิกแล้ว' });
   }
   const auto = await autoFulfillDecosOrder(order);
   if (!auto.ok) {
     return res.status(auto.httpStatus || 400).json({ ok: false, error: auto.error });
   }
   bot.notifyWebOrder(auto.order, 'ส่งมอบกรอบโปรไฟล์อัตโนมัติ');
-  bot.sendCustomerOrderDm(auto.order, 'ส่งมอบกรอบโปรไฟล์ Discord เรียบร้อยแล้ว');
+  bot.sendCustomerOrderDm(auto.order, 'ส่งกรอบโปรไฟล์ Discord ให้แล้ว');
   broadcastOrderUpdate(auto.order.ref);
   res.json({ ok: true, order: auto.order, gifts: auto.gifts });
 });
@@ -5353,7 +5354,7 @@ function handleWalletAdjust(req, res) {
     return res.status(conflict ? 409 : 400).json({
       ok: false,
       error: conflict
-        ? 'เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว กรุณาเปิดรายการใหม่จากปุ่มปรับยอด'
+        ? 'เลขอ้างอิงนี้เคยใช้กับรายการปรับยอดอื่นแล้ว เปิดรายการใหม่จากปุ่มปรับยอด'
         : err.message
     });
   }

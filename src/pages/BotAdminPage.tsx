@@ -468,23 +468,23 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'admin-owner-bot', label: 'สถานะบอทหลัก', keywords: 'บอท เปิด ปิด รีสตาร์ต', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-coupons', label: 'เบอร์รับเงินและคูปอง', keywords: 'คูปอง coupon เบอร์รับเงิน', tab: 'owner', perm: 'coupons' },
   { id: 'admin-owner-arcade', label: 'เกมแจกรางวัลของร้าน', keywords: 'อาร์เคด เกม รางวัล แบน', tab: 'owner', perm: 'coupons' },
-  { id: 'admin-owner-economy', label: 'เช็คอินและแนะนำเพื่อน', keywords: 'เช็คอิน โบนัส แนะนำเพื่อน', tab: 'owner', ownerOnly: true },
+  { id: 'admin-owner-economy', label: 'เช็กอินและแนะนำเพื่อน', keywords: 'เช็กอิน โบนัส แนะนำเพื่อน', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-season', label: 'รางวัลซีซัน', keywords: 'ซีซัน รางวัล', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-site', label: 'ประกาศหน้าร้าน', keywords: 'ประกาศ ปรับปรุง', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-wallet', label: 'ปรับเครดิตกระเป๋าเงิน', keywords: 'กระเป๋าเงิน เติมเครดิต ปรับยอด ลูกค้า', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-stock', label: 'สินค้าและสต็อกคีย์', keywords: 'สินค้า สต็อก คีย์ สต็อกคีย์ เพิ่มสินค้า', tab: 'owner', perm: 'stock' },
   { id: 'admin-owner-claims', label: 'เคลมประกัน', keywords: 'เคลม ประกัน คีย์ทดแทน', tab: 'owner', perm: 'claims' },
-  { id: 'admin-owner-orders', label: 'คำสั่งซื้อ', keywords: 'ออเดอร์ สลิป ส่งมอบ คืนเงิน', tab: 'owner', perm: 'orders' },
+  { id: 'admin-owner-orders', label: 'คำสั่งซื้อ', keywords: 'ออเดอร์ สลิป ส่งของ คืนเงิน', tab: 'owner', perm: 'orders' },
   { id: 'admin-owner-staff', label: 'ทีมงานและสิทธิ์', keywords: 'ทีมงาน สิทธิ์ บทบาท', tab: 'owner', ownerOnly: true },
   { id: 'admin-owner-audit', label: 'บันทึกการทำงาน', keywords: 'ประวัติ บันทึก ย้อนหลัง', tab: 'owner', ownerOnly: true },
   { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง', tab: 'invite' }
 ];
 
 const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
-  pending_payment: { label: 'รอชำระเงิน', cls: 'text-zinc-300' },
-  pending_review: { label: 'สลิปรอตรวจสอบ', cls: 'text-amber-300 font-bold' },
-  paid: { label: 'ชำระแล้ว', cls: 'text-sky-300' },
-  delivered: { label: 'ส่งมอบแล้ว', cls: 'text-emerald-300' },
+  pending_payment: { label: 'รอจ่ายเงิน', cls: 'text-zinc-300' },
+  pending_review: { label: 'สลิปรอตรวจ', cls: 'text-amber-300 font-bold' },
+  paid: { label: 'จ่ายแล้ว', cls: 'text-sky-300' },
+  delivered: { label: 'ส่งแล้ว', cls: 'text-emerald-300' },
   cancelled: { label: 'ยกเลิกแล้ว', cls: 'text-rose-300' }
 };
 
@@ -1083,7 +1083,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       return;
     }
     if (isDangerousGuildRole(resources.roles, settings.autoRoleId)) {
-      showToast('ยศแจกสมาชิกใหม่มีสิทธิ์ระดับผู้ดูแล ห้ามแจกอัตโนมัติ กรุณาเลือกยศสมาชิกธรรมดา', 'error');
+      showToast('ยศแจกสมาชิกใหม่เป็นยศแอดมิน แจกเองไม่ได้ เลือกยศสมาชิกธรรมดาแทน', 'error');
       return;
     }
     const roleShopIssues = validateRoleShopDraft(settings.roleShopItems, resources.roles);
@@ -1095,7 +1095,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       isDangerousGuildRole(resources.roles, rw.roleId)
     );
     if (badReward) {
-      showToast('ยศรางวัล XP มีสิทธิ์ระดับผู้ดูแล ห้ามแจกอัตโนมัติ กรุณาเปลี่ยนยศรางวัล', 'error');
+      showToast('ยศรางวัล XP เป็นยศแอดมิน แจกเองไม่ได้ เปลี่ยนยศรางวัลหน่อย', 'error');
       return;
     }
     setSavingGuild(true);
@@ -1121,7 +1121,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         setSavedRoleShopItems(
           Array.isArray(savedSettings.roleShopItems) ? savedSettings.roleShopItems : []
         );
-        showToast('บันทึกการตั้งค่าเซิร์ฟเวอร์เรียบร้อย', 'success');
+        showToast('บันทึกการตั้งค่าเซิร์ฟเวอร์แล้ว', 'success');
       }
     } catch {
       showToast('บันทึกไม่สำเร็จ', 'error');
@@ -1177,12 +1177,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       return;
     }
     if (!rolePanelChannelId) {
-      showToast('ยังไม่ได้เลือกห้อง กรุณาเลือกห้องที่จะส่งแผงขายยศก่อน', 'warn');
+      showToast('ยังไม่ได้เลือกห้อง เลือกห้องที่จะส่งแผงขายยศก่อน', 'warn');
       return;
     }
     if (!resources.textChannels.some(c => c.id === rolePanelChannelId)) {
       setRolePanelChannelId('');
-      showToast('ห้องที่เลือกไว้ใช้ไม่ได้แล้ว กรุณาเลือกห้องที่จะส่งแผงขายยศใหม่', 'warn');
+      showToast('ห้องที่เลือกไว้ใช้ไม่ได้แล้ว เลือกห้องส่งแผงขายยศใหม่หน่อย', 'warn');
       return;
     }
     try {
@@ -1199,7 +1199,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         const errText = String(data?.error || '');
         showToast(
           /ไม่พบห้อง|channel/i.test(errText)
-            ? 'ห้องที่เลือกไว้ใช้ไม่ได้แล้ว กรุณาเลือกห้องที่จะส่งแผงขายยศใหม่'
+            ? 'ห้องที่เลือกไว้ใช้ไม่ได้แล้ว เลือกห้องส่งแผงขายยศใหม่หน่อย'
             : errText || 'ส่งแผงไม่สำเร็จ',
           'warn'
         );
@@ -1213,7 +1213,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const snapshot = tickets;
     askConfirm({
       title: 'ปิดตั๋วช่วยเหลือ และลบห้องแชท?',
-      description: `ตั๋วช่วยเหลือของ ${openerTag || channelId} จะถูกปิดและห้องใน Discord จะถูกลบ (บันทึกแชทยังเปิดดูย้อนหลังได้)`,
+      description: `ตั๋วช่วยเหลือของ ${openerTag || channelId} จะปิดและห้องใน Discord จะลบ (บันทึกแชทยังเปิดดูย้อนหลังได้)`,
       confirmLabel: 'ยืนยันปิดตั๋วช่วยเหลือ',
       tone: 'danger',
       onConfirm: async () => {
@@ -1230,11 +1230,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             if (data.deleted) {
               showToast('ปิดตั๋วช่วยเหลือ และลบห้องใน Discord พร้อมบันทึกแชทแล้ว!', 'success');
             } else if (data.localOnly) {
-              showToast('บันทึกปิดตั๋วช่วยเหลือ แล้ว (บอทออฟไลน์ จึงยังไม่ได้ลบห้องบน Discord)', 'info');
+              showToast('บันทึกปิดตั๋วแล้ว (บอทออฟไลน์ เลยยังไม่ได้ลบห้องบน Discord)', 'info');
             } else {
-              showToast(data.deleteError || 'ปิดตั๋วช่วยเหลือ แล้ว (ไม่สามารถลบห้องใน Discord อัตโนมัติ)', 'warn');
+              showToast(data.deleteError || 'ปิดตั๋วแล้ว (ลบห้องใน Discord ให้เองไม่ได้)', 'warn');
             }
-            showUndo('ปิดตั๋วช่วยเหลือ แล้ว กดเลิกทำเพื่อเปิดกลับจริง (ห้องถูกลบแล้วระบบสร้างห้องใหม่ให้)', async () => {
+            showUndo('ปิดตั๋วแล้ว กดเลิกทำเปิดกลับได้จริง (ห้องลบไปแล้ว จะสร้างห้องใหม่ให้)', async () => {
               try {
                 const undoRes = await fetch(`/api/bot/tickets/${encodeURIComponent(channelId)}/reopen`, {
                   method: 'POST',
@@ -1587,8 +1587,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           : `อนุมัติสลิปและมอบยศออเดอร์ ${order.ref}?`,
       description:
         status === 'cancelled'
-          ? `"${order.title}" ฿${order.price} จะถูกยกเลิกและไม่มอบยศ กดเลิกทำหลังยกเลิกเพื่อคืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
-          : `ตรวจสลิปของ "${order.title}" ฿${order.price} แล้วใช่ไหม ระบบจะมอบยศให้ผู้ซื้อทันที`,
+          ? `"${order.title}" ฿${order.price} จะยกเลิกและไม่ให้ยศ กดเลิกทำหลังยกเลิก คืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
+          : `ตรวจสลิปของ "${order.title}" ฿${order.price} แล้วใช่ไหม จะให้ยศผู้ซื้อทันที`,
       confirmLabel: status === 'cancelled' ? 'ยืนยันยกเลิกออเดอร์' : 'ยืนยันอนุมัติและมอบยศ',
       tone: status === 'cancelled' ? 'danger' : 'warning',
       onConfirm: async () => {
@@ -1620,7 +1620,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         status === 'cancelled'
           ? `ยกเลิกออเดอร์ ${order.ref} แล้ว`
           : status === 'delivered'
-            ? `ส่งมอบออเดอร์ ${order.ref} แล้ว`
+            ? `ส่งออเดอร์ ${order.ref} แล้ว`
             : `คืนสถานะออเดอร์ ${order.ref} แล้ว`,
         'success'
       );
@@ -1640,13 +1640,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         status === 'cancelled'
           ? `ยกเลิกออเดอร์ ${order.ref}?`
           : order.status === 'pending_review'
-            ? `อนุมัติสลิปและส่งมอบออเดอร์ ${order.ref}?`
-            : `ส่งมอบออเดอร์ ${order.ref}?`,
+            ? `อนุมัติสลิปและส่งออเดอร์ ${order.ref}?`
+            : `ส่งออเดอร์ ${order.ref}?`,
       description:
         status === 'cancelled'
-          ? `"${order.title}" ฿${order.price} จะถูกยกเลิก กดเลิกทำหลังยกเลิกเพื่อคืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
-          : `"${order.title}" ฿${order.price} จะถูกทำเครื่องหมายว่าส่งมอบแล้ว${order.status === 'pending_review' ? ' และถือว่าสลิปผ่านการตรวจสอบ' : ''}`,
-      confirmLabel: status === 'cancelled' ? 'ยืนยันยกเลิกออเดอร์' : 'ยืนยันส่งมอบ',
+          ? `"${order.title}" ฿${order.price} จะยกเลิก กดเลิกทำหลังยกเลิก คืนสถานะเดิม (${ORDER_STATUS_THAI[previousStatus]?.label || previousStatus}) ได้`
+          : `"${order.title}" ฿${order.price} จะมาร์กว่าส่งแล้ว${order.status === 'pending_review' ? ' และถือว่าสลิปผ่านแล้ว' : ''}`,
+      confirmLabel: status === 'cancelled' ? 'ยืนยันยกเลิกออเดอร์' : 'ยืนยันส่งของ',
       tone: status === 'cancelled' ? 'danger' : 'warning',
       onConfirm: async () => {
         const ok = await doOrderStatus(order, status);
@@ -1737,7 +1737,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const snapshot = adminCoupons.filter(c => c.code.startsWith('GAME-'));
     askConfirm({
       title: 'ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว?',
-      description: `ระบบจะลบคูปองเกม (GAME-*) ที่หมดอายุหรือใช้ครบแล้วออกจากรายการ (ตอนนี้มีคูปองเกม ${snapshot.length} ใบ) กดเลิกทำหลังล้างเพื่อสร้างใบที่ถูกลบกลับได้`,
+      description: `จะลบคูปองเกม (GAME-*) ที่หมดอายุหรือใช้ครบแล้วออกจากรายการ (ตอนนี้มี ${snapshot.length} ใบ) กดเลิกทำหลังล้าง สร้างใบที่ลบกลับได้`,
       confirmLabel: 'ยืนยันล้างโค้ดเกม',
       tone: 'warning',
       onConfirm: async () => {
@@ -1756,7 +1756,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           const nextCoupons: CouponRecord[] = Array.isArray(data.coupons) ? data.coupons : adminCoupons;
           setAdminCoupons(nextCoupons);
           if (data.overview) setArcadeOverview(data.overview);
-          showToast(`ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว ${data.deletedCount || 0} ใบเรียบร้อย`, 'success');
+          showToast(`ล้างโค้ดเกมที่หมดอายุ/ใช้แล้ว ${data.deletedCount || 0} ใบแล้ว`, 'success');
           const removed = snapshot.filter(c => !nextCoupons.some(n => n.code === c.code));
           if (removed.length > 0) {
             showUndo(`ล้างโค้ดเกมไป ${removed.length} ใบ`, async () => {
@@ -1943,7 +1943,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       const data = await res.json();
       if (data?.ok && data.config) {
         setEconomyForm(data.config);
-        showToast('บันทึกเรตเช็คอินและค่าแนะนำเพื่อนแล้ว', 'success');
+        showToast('บันทึกเรตเช็กอินและค่าแนะนำเพื่อนแล้ว', 'success');
       } else {
         showToast(data?.error || 'บันทึกไม่สำเร็จ', 'warn');
       }
@@ -2027,7 +2027,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
   const handleSaveStockProduct = async () => {
     if (!stockForm.title.trim()) {
-      showToast('ระบุชื่อสินค้าก่อนบันทึก', 'warn');
+      showToast('ใส่ชื่อสินค้าก่อนบันทึก', 'warn');
       return;
     }
     setSavingStock(true);
@@ -2219,7 +2219,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const snapshotToRestore = backupPreview.snapshot;
     askConfirm({
       title: 'กู้คืนฐานข้อมูลจากไฟล์สำรอง?',
-      description: `ข้อมูลปัจจุบันจะถูกเขียนทับด้วยไฟล์สำรอง (สินค้า ${backupPreview.summary.stockCount} รายการ · คูปอง ${backupPreview.summary.couponCount} รายการ · ตั้งค่าเซิร์ฟ ${backupPreview.summary.guildSettingsCount} เซิร์ฟ) ระบบจะเก็บภาพข้อมูลปัจจุบันไว้ก่อน กดเลิกทำหลังกู้คืนเพื่อย้อนกลับได้`,
+      description: `ข้อมูลตอนนี้จะเขียนทับด้วยไฟล์สำรอง (สินค้า ${backupPreview.summary.stockCount} รายการ · คูปอง ${backupPreview.summary.couponCount} รายการ · ตั้งค่าเซิร์ฟ ${backupPreview.summary.guildSettingsCount} เซิร์ฟ) จะเก็บข้อมูลตอนนี้ไว้ก่อน กดเลิกทำหลังกู้คืนย้อนกลับได้`,
       confirmLabel: 'ยืนยันกู้คืนฐานข้อมูล',
       tone: 'danger',
       requireText: 'กู้คืน',
@@ -2250,7 +2250,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
             return;
           }
           setBackupPreview(null);
-          showToast('กู้คืนข้อมูลจากไฟล์สำรองเรียบร้อยแล้ว!', 'success');
+          showToast('กู้คืนข้อมูลจากไฟล์สำรองแล้ว!', 'success');
           void loadOwnerConsole();
           if (previousSnapshot) {
             showUndo('กู้คืนฐานข้อมูลแล้ว', async () => {
@@ -2297,7 +2297,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       action === 'submit'
         ? 'ส่งสลิปจำลองแล้ว ไม่ใช่เงินจริง'
         : action === 'approve'
-          ? 'อนุมัติสลิปจำลองและส่งมอบจำลองแล้ว ไม่มอบสิทธิ์จริง'
+          ? 'อนุมัติสลิปจำลองและส่งจำลองแล้ว ไม่มอบสิทธิ์จริง'
           : 'ปฏิเสธสลิปจำลองแล้ว ออเดอร์กลับไปรอส่งใหม่',
       'success'
     );
@@ -2346,10 +2346,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           : `อนุมัติเคลม #${claimId} และส่งคีย์ทดแทน?`,
       description:
         action === 'reject'
-          ? 'ลูกค้าจะไม่ได้รับคีย์ทดแทนจากคำขอนี้ กดเลิกทำหลังปฏิเสธเพื่อคืนคำขอเป็นรอตรวจบนเซิร์ฟเวอร์ได้จริง'
+          ? 'ลูกค้าจะไม่ได้คีย์ทดแทนจากคำขอนี้ กดเลิกทำหลังปฏิเสธเพื่อคืนคำขอเป็นรอตรวจบนเซิร์ฟเวอร์ได้จริง'
           : action === 'approve_auto'
-            ? 'ระบบจะดึงคีย์จากสต็อกสินค้าเดิมส่งให้ลูกค้าทันที'
-            : 'ระบบจะส่งคีย์/ไอดีทดแทนที่กรอกไว้ให้ลูกค้าทันที',
+            ? 'จะดึงคีย์จากสต็อกสินค้าเดิมส่งให้ลูกค้าทันที'
+            : 'จะส่งคีย์/ไอดีทดแทนที่กรอกไว้ให้ลูกค้าทันที',
       confirmLabel: action === 'reject' ? 'ยืนยันปฏิเสธเคลม' : 'ยืนยันส่งคีย์ทดแทน',
       tone: action === 'reject' ? 'danger' : 'warning',
       onConfirm: async () => {
@@ -2408,7 +2408,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleSaveStaffMember = async () => {
     const cleanId = staffIdInput.trim();
     if (!/^\d{15,22}$/.test(cleanId)) {
-      showToast('กรุณากรอก Discord User ID ให้ถูกต้อง (ตัวเลข 15–22 หลัก)', 'warn');
+      showToast('กรอก Discord User ID ให้ถูก (ตัวเลข 15–22 หลัก)', 'warn');
       return;
     }
     try {
@@ -2465,7 +2465,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         setStaffMembers(prev =>
           Array.isArray(data.staff) ? data.staff : prev.filter(m => m.discordUserId !== member.discordUserId)
         );
-        showToast('ถอดสิทธิ์ทีมงานเรียบร้อย', 'info');
+        showToast('ถอดสิทธิ์ทีมงานแล้ว', 'info');
         showUndo(`ถอดสิทธิ์ ${member.displayName} แล้ว`, async () => {
           const undoRes = await fetch('/api/admin/staff', {
             method: 'POST',
@@ -2498,7 +2498,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleCreateAutoReply = async () => {
     if (!selectedGuildId) return;
     if (!replyTrigger.trim() || !replyText.trim()) {
-      showToast('กรุณากรอกคำทริกเกอร์และข้อความตอบกลับ', 'warn');
+      showToast('กรอกคำทริกเกอร์กับข้อความตอบกลับหน่อย', 'warn');
       return;
     }
     setSavingReply(true);
@@ -2657,7 +2657,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           });
           const data = await res.json().catch(() => null);
           if (!res.ok || !data?.ok) {
-            showToast(data?.error || 'ปิดคูปองหน้าแรกไม่สำเร็จ ลองอีกครั้ง', 'error');
+            showToast(data?.error || 'ปิดคูปองหน้าแรกไม่สำเร็จ ลองใหม่', 'error');
             return;
           }
           setSavedPromoCodes(prev => ({ ...prev, [kind]: '' }));
@@ -2666,7 +2666,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           );
           showToast(`ปิดคูปอง ${code} บนหน้าแรกแล้ว`, 'success');
         } catch {
-          showToast('ปิดคูปองหน้าแรกไม่สำเร็จ ลองอีกครั้ง', 'error');
+          showToast('ปิดคูปองหน้าแรกไม่สำเร็จ ลองใหม่', 'error');
         } finally {
           setSavingSiteConfig(false);
         }
@@ -2780,11 +2780,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const cleanId = walletAdjustUserId.trim();
     const delta = Number(walletAdjustDelta);
     if (!/^\d{15,22}$/.test(cleanId)) {
-      showToast('กรุณาเลือกลูกค้าจากรายชื่อค้นหาก่อนปรับยอด', 'warn');
+      showToast('เลือกลูกค้าจากรายชื่อค้นหาก่อนปรับยอด', 'warn');
       return;
     }
     if (!Number.isFinite(delta) || delta === 0) {
-      showToast('กรุณาระบุจำนวนเงินที่ต้องการปรับ (เริ่มที่ 0 ต้องใส่ยอดที่ไม่เท่ากับ 0)', 'warn');
+      showToast('ใส่จำนวนเงินที่จะปรับหน่อย (เริ่มที่ 0 ต้องใส่ยอดที่ไม่เท่ากับ 0)', 'warn');
       return;
     }
     const label = walletAdjustUserLabel || `ลูกค้า #${cleanId.slice(-4)}`;
@@ -2856,7 +2856,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     askConfirm({
       title: 'ล้างรูปอัปโหลดเก่ากว่า 30 วัน?',
       description:
-        'ไฟล์รูปที่อัปโหลดไว้เกิน 30 วันจะถูกย้ายไปถังพักและเปิดจากเว็บไม่ได้ กดเลิกทำหลังล้างเพื่อย้ายไฟล์กลับที่เดิมได้ หากรูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง กรุณาอย่ากด',
+        'ไฟล์รูปที่อัปโหลดเกิน 30 วันจะย้ายไปถังพัก เปิดจากเว็บไม่ได้ กดเลิกทำหลังล้างย้ายไฟล์กลับที่เดิมได้ ถ้ารูปเก่ายังใช้ในสินค้าหรือสลิปที่ต้องตรวจย้อนหลัง อย่ากด',
       confirmLabel: 'ยืนยันล้างรูปเก่า',
       tone: 'danger',
       requireText: 'ล้างรูปเก่า',
@@ -2942,7 +2942,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const guildLabel =
       current?.guildName || aiQuotaGuilds.find(g => g.id === guildId)?.name || `เซิร์ฟเวอร์ #${guildId.slice(-4)}`;
     if (mode === 'reset' && !current) {
-      showToast('เซิร์ฟนี้ยังไม่มีโควตาเดิมให้รีเซ็ต กรุณาใช้ปุ่มอัปเกรด/ตั้งแพ็กก่อน', 'warn');
+      showToast('เซิร์ฟนี้ยังไม่มีโควตาเดิมให้รีเซ็ต ใช้ปุ่มอัปเกรด/ตั้งแพ็กก่อน', 'warn');
       return;
     }
     if (mode === 'upgrade' && !quotaPlanCode) {
@@ -3026,7 +3026,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       confirmLabel: 'ยืนยันแบนลูกค้า',
       tone: 'danger',
       onConfirm: async () => {
-        const ok = await doStoreBan(uid, 'ระงับการใช้งานร้านค้าชั่วคราวโดยแอดมิน');
+        const ok = await doStoreBan(uid, 'แอดมินระงับการใช้ร้านชั่วคราว');
         if (ok) {
           showToast(`แบนลูกค้า ${label} แล้ว`, 'success');
           showUndo(`แบนลูกค้า ${label} แล้ว`, async () => {
@@ -3049,7 +3049,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         if (ok) {
           showToast(`ปลดแบนลูกค้า ${label} แล้ว`, 'success');
           showUndo(`ปลดแบนลูกค้า ${label} แล้ว`, async () => {
-            if (await doStoreBan(uid, previous?.reason || 'ระงับการใช้งานร้านค้าชั่วคราวโดยแอดมิน')) {
+            if (await doStoreBan(uid, previous?.reason || 'แอดมินระงับการใช้ร้านชั่วคราว')) {
               showToast(`แบนลูกค้า ${label} อีกครั้งแล้ว`, 'success');
             }
           }, 'แบนอีกครั้ง');
@@ -3078,7 +3078,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleExportAdminOrdersCsv = () => {
     downloadCsvFile(
       `orders-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['เลขออเดอร์', 'รายการ', 'หมวด', 'ราคา', 'ชำระจริง', 'สถานะ', 'สถานะบริการ', 'Discord ID', 'ติดต่อ', 'วันที่'],
+      ['เลขออเดอร์', 'รายการ', 'หมวด', 'ราคา', 'จ่ายจริง', 'สถานะ', 'สถานะบริการ', 'Discord ID', 'ติดต่อ', 'วันที่'],
       filteredAdminOrders.map(o => [
         o.ref,
         o.title,
@@ -3098,7 +3098,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleExportAuditLogsCsv = () => {
     downloadCsvFile(
       `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['เวลา', 'ผู้ดำเนินการ', 'บทบาท', 'การกระทำ', 'เป้าหมาย', 'สรุป'],
+      ['เวลา', 'คนทำ', 'บทบาท', 'การกระทำ', 'เป้าหมาย', 'สรุป'],
       auditLogs.map(lg => [lg.createdAt, lg.actorTag, lg.actorRole, lg.action, lg.targetId, lg.summary])
     );
     showToast('ส่งออกไฟล์ตารางบันทึกการทำงานแล้ว', 'success');
@@ -3367,9 +3367,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         )}
         <div className="admin-content min-w-0 space-y-6 scroll-mt-[248px] lg:scroll-mt-24">
       {!authChecked && subTab !== 'invite' ? (
-        <div className="py-8 text-center" role="status" aria-label="กำลังตรวจสอบบัญชี">
+        <div className="py-8 text-center" role="status" aria-label="กำลังเช็กบัญชี">
           <img src={BRAND_AVATAR_URL} alt="" className="mx-auto h-10 w-10 rounded-2xl animate-pulse" />
-          <p className="mt-3 text-xs text-zinc-400">กำลังตรวจสอบบัญชี Discord ของคุณ…</p>
+          <p className="mt-3 text-xs text-zinc-400">กำลังเช็กบัญชี Discord ของคุณ…</p>
         </div>
       ) : effectiveSubTab === 'invite' ? (
         <div id="admin-invite" className="scroll-mt-32 min-w-0">
@@ -3418,7 +3418,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           <div className="glass-panel rounded-[26px] p-4 sm:p-6 sm:p-10 text-center space-y-4">
             <h2 className="text-lg font-extrabold text-white">บัญชีนี้ยังไม่มีเซิร์ฟเวอร์ที่มีสิทธิ์ตั้งค่าบอท</h2>
             <p className="text-xs sm:text-sm text-zinc-300 max-w-md mx-auto leading-relaxed">
-              ต้องเป็นบัญชีที่ดูแลเซิร์ฟเวอร์ Discord อย่างน้อย 1 แห่ง จึงจะปรับตั้งค่าบอทและร้านขายยศประจำเซิร์ฟได้
+              ต้องเป็นบัญชีที่ดูแลเซิร์ฟเวอร์ Discord อย่างน้อย 1 แห่ง ถึงจะปรับตั้งค่าบอทและร้านขายยศประจำเซิร์ฟได้
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
@@ -3491,7 +3491,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <span aria-hidden="true" className="text-zinc-600">·</span>
                   <span className={`inline-flex items-center gap-1.5 ${stepWalletReady ? 'text-emerald-300 font-semibold' : ''}`}>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>2. ระบุเบอร์รับเงิน</span>
+                    <span>2. ใส่เบอร์รับเงิน</span>
                   </span>
                   <span aria-hidden="true" className="text-zinc-600">·</span>
                   <span className={`inline-flex items-center gap-1.5 ${stepShopReady ? 'text-emerald-300 font-semibold' : ''}`}>
@@ -4343,7 +4343,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               onClick={() =>
                                 askConfirm({
                                   title: `ลบรางวัลยศเลเวล ${rw.level}?`,
-                                  description: `สมาชิกที่ถึงเลเวล ${rw.level} จะไม่ได้รับยศ @${roleName} อัตโนมัติอีก กดเลิกทำหลังลบเพื่อคืนรางวัลเดิมได้ (ยังไม่บันทึกจนกว่าจะกดบันทึกการตั้งค่าเซิร์ฟ)`,
+                                  description: `สมาชิกที่ถึงเลเวล ${rw.level} จะไม่ได้ยศ @${roleName} อัตโนมัติอีก กดเลิกทำหลังลบเพื่อคืนรางวัลเดิมได้ (ยังไม่บันทึกจนกว่าจะกดบันทึกการตั้งค่าเซิร์ฟ)`,
                                   confirmLabel: 'ยืนยันลบรางวัล',
                                   tone: 'danger',
                                   onConfirm: () => {
@@ -4458,7 +4458,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <span>คำสั่งซื้อยศประจำเซิร์ฟ ({guildOrders.length})</span>
                   </h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    ตรวจสอบหลักฐานการโอนเงินของลูกค้าในเซิร์ฟนี้ แล้วกดอนุมัติเพื่อมอบยศให้อัตโนมัติ
+                    เช็กหลักฐานโอนเงินของลูกค้าในเซิร์ฟนี้ แล้วกดอนุมัติให้ยศไปเลย
                   </p>
                 </div>
                 {guildOrders.length > 0 && (
@@ -4481,7 +4481,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
                     const deliverBlockReason =
                       o.status === 'pending_payment'
-                        ? 'ยังไม่ชำระเงิน ส่งมอบไม่ได้'
+                        ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
                         : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
                           ? 'ไม่พบหลักฐานสลิป อนุมัติไม่ได้'
                           : '';
@@ -4575,7 +4575,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <div>
                   <h2 className="text-sm font-bold text-white">คูปองส่วนลดประจำร้านเซิร์ฟนี้ ({guildCoupons.length})</h2>
                   <p className="text-xs text-zinc-400 mt-0.5">
-                    ใช้ได้เฉพาะร้านขายยศของเซิร์ฟนี้เท่านั้น ไม่ปนกับร้านหลัก
+                    ใช้เฉพาะร้านขายยศของเซิร์ฟนี้ ไม่ปนกับร้านหลัก
                   </p>
                 </div>
                 <div className="grid grid-cols-12 gap-2">
@@ -4602,7 +4602,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </button>
                 </div>
                 {guildCoupons.length === 0 ? (
-                  <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้')} description="สร้างโค้ดด้านบนเพื่อใช้กับลิงก์ร้านขายยศของเซิร์ฟนี้เท่านั้น" />
+                  <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคูปองเฉพาะเซิร์ฟเวอร์นี้')} description="สร้างโค้ดด้านบน ใช้กับลิงก์ร้านขายยศของเซิร์ฟนี้อย่างเดียว" />
                 ) : (
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {guildCoupons.map(c => (
@@ -4735,7 +4735,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
 
                 <div className="lg:col-span-7 space-y-1.5 max-h-48 overflow-y-auto">
                   {guildAutoReplies.length === 0 ? (
-<AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้')} description="เพิ่มคำทริกเกอร์ด้านซ้ายเพื่อให้บอทตอบกลับสมาชิกทันที" />
+<AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งตอบกลับอัตโนมัติในเซิร์ฟเวอร์นี้')} description="เพิ่มคำทริกเกอร์ด้านซ้าย บอทจะได้ตอบสมาชิกทันที" />
                   ) : (
                     guildAutoReplies.map(rule => (
                       <div
@@ -4959,13 +4959,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </div>
                 </div>
                 <div className="py-4 pr-4 lg:px-5">
-                  <div className="text-xs text-zinc-300">ออเดอร์ที่ชำระแล้ว</div>
+                  <div className="text-xs text-zinc-300">ออเดอร์ที่จ่ายแล้ว</div>
                   <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-emerald-300 mt-1">
                     {analytics.paidCount}
                   </div>
                 </div>
                 <div className="py-4 pl-4 lg:px-5">
-                  <div className="text-xs text-zinc-300">สลิปรอตรวจสอบ</div>
+                  <div className="text-xs text-zinc-300">สลิปรอตรวจ</div>
                   <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums text-amber-300 mt-1">
                     {analytics.pendingReviewCount}
                   </div>
@@ -5023,7 +5023,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               ) : (
                 <AdminEmptyState
                   title={ownerEmptyTitle('ยังไม่มีข้อมูลกราฟยอดขายรายวัน')}
-                  description="เมื่อมีออเดอร์ที่ชำระแล้ว กราฟยอดขายย้อนหลัง 7 วันและยอดวันนี้จะแสดงที่นี่"
+                  description="เมื่อมีออเดอร์ที่จ่ายแล้ว กราฟยอดขายย้อนหลัง 7 วันและยอดวันนี้จะแสดงที่นี่"
                 />
               )}
             </div>
@@ -5084,10 +5084,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     className="glass-input rounded-full px-3 py-1.5 text-xs"
                   >
                     <option value="all">ทุกสถานะ</option>
-                    <option value="pending_payment">มีออเดอร์รอชำระเงิน</option>
-                    <option value="pending_review">มีสลิปรอตรวจสอบ</option>
-                    <option value="paid">ชำระแล้ว</option>
-                    <option value="delivered">ส่งมอบแล้ว</option>
+                    <option value="pending_payment">มีออเดอร์รอจ่ายเงิน</option>
+                    <option value="pending_review">มีสลิปรอตรวจ</option>
+                    <option value="paid">จ่ายแล้ว</option>
+                    <option value="delivered">ส่งแล้ว</option>
                     <option value="cancelled">เคยยกเลิก</option>
                     <option value="banned">ถูกแบนจากร้านค้า</option>
                   </select>
@@ -5122,7 +5122,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           </span>
                         </div>
                         <div className="text-[11px] text-zinc-400 font-mono tabular-nums truncate">
-                          รหัสบัญชี {shortIdLabel(c.id)} · {c.orders} ออเดอร์ · ยอดชำระรวม ฿{c.spent.toLocaleString('th-TH')}
+                          รหัสบัญชี {shortIdLabel(c.id)} · {c.orders} ออเดอร์ · ยอดจ่ายรวม ฿{c.spent.toLocaleString('th-TH')}
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -5362,7 +5362,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     <button
                       type="button"
                       disabled={botRunning !== true}
-                      title={botRunning === false ? 'บอทปิดอยู่ เปิดบอทก่อนจึงรีสตาร์ตได้' : undefined}
+                      title={botRunning === false ? 'บอทปิดอยู่ เปิดบอทก่อนถึงจะรีสตาร์ตได้' : undefined}
                       onClick={() => handleBotPower('restart')}
                       className="btn-glass px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
@@ -5454,7 +5454,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         />
                         <label className="col-span-12 flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer">
                           <input type="checkbox" checked={newCouponPublic} onChange={e => setNewCouponPublic(e.target.checked)} />
-                          โชว์โค้ดนี้บนแผงร้านและหน้าร้านสาธารณะ (ไม่ติ๊ก = โค้ดเฉพาะคนที่รู้โค้ดเท่านั้น)
+                          โชว์โค้ดนี้บนแผงร้านกับหน้าร้านสาธารณะ (ไม่ติ๊ก = เฉพาะคนที่รู้โค้ด)
                         </label>
                         <button
                           type="button"
@@ -5567,7 +5567,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     className="accent-emerald-400"
                   />
                   <span className={arcadeConfigForm.enabled ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
-                    {arcadeConfigForm.enabled ? 'เปิดให้บริการ' : 'ปิดปรับปรุงชั่วคราว'}
+                    {arcadeConfigForm.enabled ? 'เปิดอยู่' : 'ปิดปรับปรุงอยู่'}
                   </span>
                 </label>
               </div>
@@ -5805,7 +5805,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Coins className="w-4 h-4 text-amber-300" />
-                  <span>ตั้งค่าโบนัสเช็คอินรายวัน & ลิงก์แนะนำเพื่อน</span>
+                  <span>ตั้งค่าโบนัสเช็กอินรายวัน & ลิงก์แนะนำเพื่อน</span>
                 </h2>
                 <button
                   type="button"
@@ -5820,7 +5820,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
                 <div className="rounded-2xl bg-black/30 border border-white/10 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-zinc-100">โบนัสเช็คอินรายวัน (7 วันวนรอบ, ฿)</span>
+                    <span className="font-bold text-zinc-100">โบนัสเช็กอินรายวัน (7 วันวนรอบ, ฿)</span>
                     <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
                       <input
                         type="checkbox"
@@ -6008,7 +6008,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     type="text"
                     value={siteConfig.maintenanceMessage}
                     onChange={e => setSiteConfig(prev => ({ ...prev, maintenanceMessage: e.target.value }))}
-                    placeholder="ข้อความแจ้งปิดปรับปรุงชั่วคราว..."
+                    placeholder="ข้อความแจ้งปิดปรับปรุงอยู่..."
                     className="glass-input w-full rounded-full px-4 py-2 text-xs"
                   />
                 )}
@@ -6018,7 +6018,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     checked={Boolean(siteConfig.showDecos)}
                     onChange={e => setSiteConfig(prev => ({ ...prev, showDecos: e.target.checked }))}
                   />
-                  <span>แสดงหมวดกรอบโปรไฟล์บนหน้าร้าน (ปิดไว้ชั่วคราวเมื่อไม่ติ๊ก)</span>
+                  <span>แสดงหมวดกรอบโปรไฟล์บนหน้าร้าน (ไม่ติ๊ก = ปิดไว้)</span>
                 </label>
 
                 <div className="pt-3 border-t border-white/[0.08] space-y-2.5">
@@ -6130,8 +6130,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 {(!walletAdjustUserId || Number(walletAdjustDelta) === 0) && (
                   <p className="text-[11px] text-zinc-500">
                     {!walletAdjustUserId
-                      ? 'เลือกลูกค้าจากช่องค้นหาก่อน ระบบจะให้ยืนยันชื่อและยอดอีกครั้งก่อนบันทึก'
-                      : 'ยอดเริ่มที่ 0 กรุณาใส่จำนวนเงิน (+ เติม / - หัก) ก่อน ระบบจะให้ยืนยันชื่อและยอดอีกครั้ง'}
+                      ? 'เลือกลูกค้าจากช่องค้นหาก่อน จะให้ยืนยันชื่อกับยอดอีกทีก่อนบันทึก'
+                      : 'ยอดเริ่มที่ 0 ใส่จำนวนเงิน (+ เติม / - หัก) ก่อน จะให้ยืนยันชื่อกับยอดอีกที'}
                   </p>
                 )}
                 {walletAdjustResult && (
@@ -6497,7 +6497,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Shield className="w-4 h-4 text-sky-300" />
-                  <span>คิวแจ้งเคลมสินค้าประกัน ({warrantyClaims.filter(c => c.status === 'open').length} รอดำเนินการ)</span>
+                  <span>คิวแจ้งเคลมประกัน ({warrantyClaims.filter(c => c.status === 'open').length} รออยู่)</span>
                 </h2>
               </div>
               {warrantyClaims.length === 0 ? (
@@ -6521,7 +6521,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                   : 'text-amber-300'
                             }`}
                           >
-                            {cl.status === 'open' ? 'รอตรวจสอบ' : cl.status === 'replaced' ? 'เปลี่ยนคีย์แล้ว' : 'ปฏิเสธ'}
+                            {cl.status === 'open' ? 'รอตรวจ' : cl.status === 'replaced' ? 'เปลี่ยนคีย์แล้ว' : 'ปฏิเสธ'}
                           </span>
                         </div>
                         <div className="text-zinc-200">{cl.reason}</div>
@@ -6599,9 +6599,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     {(
                       [
                         ['all', 'ทั้งหมด'],
-                        ['pending_payment', 'รอชำระเงิน'],
+                        ['pending_payment', 'รอจ่ายเงิน'],
                         ['pending_review', 'รอตรวจสลิป'],
-                        ['paid', 'ชำระแล้ว'],
+                        ['paid', 'จ่ายแล้ว'],
                         ['service', 'คิวบริการ'],
                         ['delivered', 'ส่งแล้ว'],
                         ['cancelled', 'ยกเลิกแล้ว']
@@ -6650,7 +6650,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                             title={!ownerLoadedOnce ? 'กำลังโหลดคำสั่งซื้อ…' : adminOrders.length === 0 ? 'ยังไม่มีคำสั่งซื้อ' : 'ไม่พบออเดอร์ที่ตรงกับตัวกรอง'}
                             description={
                               adminOrders.length === 0
-                                ? 'เมื่อลูกค้าสั่งซื้อ ออเดอร์จะแสดงที่นี่พร้อมสลิปให้ตรวจสอบ'
+                                ? 'ลูกค้าสั่งซื้อปุ๊บ ออเดอร์จะโชว์ที่นี่พร้อมสลิปให้ตรวจ'
                                 : 'ลองล้างคำค้นหาหรือเลือกสถานะทั้งหมด'
                             }
                           />
@@ -6661,11 +6661,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
                       const deliverBlockReason =
                         o.status === 'pending_payment'
-                          ? 'ยังไม่ชำระเงิน ส่งมอบไม่ได้'
+                          ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
                           : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
                             ? 'ไม่พบหลักฐานสลิป อนุมัติไม่ได้'
                             : o.status === 'delivered'
-                              ? 'ส่งมอบแล้ว'
+                              ? 'ส่งแล้ว'
                               : o.status === 'cancelled'
                                 ? 'ออเดอร์ถูกยกเลิกแล้ว'
                                 : '';
@@ -6724,7 +6724,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                 className="mt-1.5 glass-input rounded-lg px-2.5 py-1 text-xs"
                               >
                                 <option value="queued">รอรับคิวงาน</option>
-                                <option value="in_progress">กำลังดำเนินการ</option>
+                                <option value="in_progress">กำลังทำอยู่</option>
                                 <option value="completed">เสร็จสมบูรณ์</option>
                               </select>
                             )}
@@ -6745,7 +6745,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                         : 'bg-emerald-500/20 text-emerald-200 cursor-pointer'
                                   }`}
                                 >
-                                  {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งมอบ'}
+                                  {o.status === 'pending_review' ? 'อนุมัติและส่งของ' : 'ส่งของ'}
                                 </button>
                                 {deliverBlockReason && (
                                   <span className="text-xs text-amber-300/90 whitespace-normal text-right">
@@ -6800,7 +6800,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                   o.status === 'cancelled'
                                     ? 'ยกเลิกไปแล้ว'
                                     : o.status === 'delivered'
-                                      ? 'ส่งมอบแล้ว ยกเลิกไม่ได้'
+                                      ? 'ส่งแล้ว ยกเลิกไม่ได้'
                                       : undefined
                                 }
                                 onClick={() => handleOrderStatus(o, 'cancelled')}
@@ -6962,7 +6962,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   </div>
                 </div>
                 {auditLogs.length === 0 ? (
-                  <AdminEmptyState title={ownerEmptyTitle('ยังไม่มีประวัติการทำงาน')} description="การกระทำของแอดมินและทีมงานจะถูกบันทึกและแสดงที่นี่" />
+                  <AdminEmptyState title={ownerEmptyTitle('ยังไม่มีประวัติการทำงาน')} description="แอดมินกับทีมงานทำอะไรไว้ จะบันทึกโชว์ที่นี่" />
                 ) : (
                   <div className="space-y-1.5 max-h-72 overflow-y-auto">
                     {auditLogs.map(lg => (
@@ -7170,7 +7170,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         >
           <div className="glass-panel-elevated max-w-md w-full rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-white">ตรวจสอบไฟล์สำรองก่อนกู้คืน</h3>
+              <h3 className="text-sm font-extrabold text-white">เช็กไฟล์สำรองก่อนกู้คืน</h3>
               <button
                 type="button"
                 onClick={() => setBackupPreview(null)}
@@ -7195,7 +7195,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
             </div>
             <p className="text-[11px] text-amber-200">
-              ขั้นต่อไปต้องพิมพ์คำว่า "กู้คืน" ให้ตรงก่อนจึงเขียนทับข้อมูลจริง และเลิกทำย้อนกลับได้หลังกู้คืน
+              ขั้นต่อไปต้องพิมพ์คำว่า "กู้คืน" ให้ตรงก่อนถึงจะเขียนทับข้อมูลจริง และเลิกทำย้อนกลับได้หลังกู้คืน
             </p>
             <div className="flex gap-2">
               <button

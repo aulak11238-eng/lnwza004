@@ -1,13 +1,19 @@
 // แผงทุกใบออกเป็น Components V2 จากจุดเดียว
-// เดิมแต่ละระบบประกอบ embed ของตัวเองส่งตรงเข้า Discord แผงเลยหน้าตา
-// คนละแบบและแก้ทีต้องไล่ทุกไฟล์ ตัวนี้แปลงข้อความที่มี embed หรือปุ่ม
-// ให้เป็น Container + TextDisplay + MediaGallery + แถวปุ่มเดิมก่อนส่ง
-// ปุ่ม เมนูเลือก อิโมจิเคลื่อนไหว และรหัสปุ่มเดิมอยู่ครบ กดต่อได้เหมือนเดิม
-// ข้อความคุยธรรมดาที่ไม่มี embed และไม่มีปุ่ม ไม่แตะเลย
-// รูปใช้เฉพาะลิงก์ที่แผงเดิมส่งมา ซึ่งเป็นภาพแจกฟรีสิทธิ์ชัดจากทะเบียน
-// และอิโมจิเคลื่อนไหว Google Noto อยู่แล้ว ไม่สร้างรูปเองที่นี่
+// แต่ละระบบยังประกอบ embed ของตัวเอง ตัวนี้แปลงเป็น Container +
+// TextDisplay + MediaGallery + แถวปุ่มเดิมก่อนส่ง ปุ่ม เมนู รหัสปุ่ม
+// และอิโมจิเดิมอยู่ครบ ข้อความคุยธรรมดาไม่มี embed/ปุ่ม ไม่แตะ
+// รูปใช้เฉพาะลิงก์ที่แผงเดิมส่งมา ไม่สร้างรูปเองที่นี่
+//
+// ข้อสำคัญ: ธง IS_COMPONENTS_V2 ตั้งได้ตอนสร้างข้อความเท่านั้น
+// ข้อความ embed เดิมแก้ทับให้เป็น V2 ไม่ได้ Discord ปฏิเสธเสมอ
+// เดิมตัวนี้จับข้อผิดพลาดแล้วแก้แบบ embed ต่อเงียบ ๆ แผงเก่าเลยค้าง
+// เป็นแบบเดิมตลอด ทั้งที่ระบบรายงานว่าแผงยังไม่ใช่ V2 ทุกครั้ง
+// ตอนนี้แก้ข้อความเดิมที่ไม่ใช่ V2 จะส่งใบใหม่แล้วลบใบเก่าของบอทแทน
+// ส่วนทางที่แทนใบไม่ได้ (ปุ่มบนข้อความเก่า) จะโยนข้อผิดพลาดออกไป
+// ให้ผู้เรียกตอบใบใหม่เฉพาะคนกด ไม่ถอยไปส่ง embed เงียบ ๆ อีก
 
-const IS_COMPONENTS_V2 = 32768;
+const IS_COMPONENTS_V2 = 32768; // 1 << 15
+const EPHEMERAL = 64;
 const MAX_TEXT_CHARS = 4000;
 const MAX_COMPONENTS = 40;
 
@@ -30,9 +36,54 @@ function colorOf(value) {
   return undefined;
 }
 
-function mediaUrlOf(part) {
+function flagsOf(value) {
+  if (Array.isArray(value)) {
+    return value.reduce((sum, flag) => sum | flagsOf(flag), 0);
+  }
+  if (typeof value === 'bigint') return Number(value);
+  if (value && typeof value === 'object') {
+    if (value.bitfield !== undefined) return flagsOf(value.bitfield);
+    return 0;
+  }
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+function messageFlagsOf(message) {
+  return flagsOf(message?.flags?.bitfield ?? message?.flags);
+}
+
+function isV2Message(message) {
+  return (messageFlagsOf(message) & IS_COMPONENTS_V2) !== 0;
+}
+
+// รูปใน MediaGallery/Thumbnail ต้องเป็นลิงก์ https หรือไฟล์แนบที่ส่ง
+// มาด้วยกันจริง พาธสั้น ลิงก์ svg และ attachment:// ที่ไม่มีไฟล์
+// ทำให้ Discord ปฏิเสธทั้งข้อความ เดิมเลยถอยไปส่ง embed แทน
+// รูปใช้ไม่ได้ตัดเฉพาะรูป ข้อความกับปุ่มยังไปครบ
+function mediaUrlOf(part, fileNames = null) {
   const url = textOf(part?.url || part?.proxy_url || part?.proxyURL);
-  return url || '';
+  if (!url) return '';
+  if (url.startsWith('attachment://')) {
+    const name = url.slice('attachment://'.length);
+    return fileNames && fileNames.has(name) ? url : '';
+  }
+  if (!/^https:\/\//i.test(url)) return '';
+  try {
+    if (/\.svg$/i.test(new URL(url).pathname)) return '';
+  } catch {
+    return '';
+  }
+  return url;
+}
+
+function fileNamesOf(payload) {
+  const names = new Set();
+  for (const file of Array.isArray(payload?.files) ? payload.files : []) {
+    const name = textOf(file?.name || file?.attachment?.name);
+    if (name) names.add(name);
+  }
+  return names;
 }
 
 // นับคอมโพเนนต์ทุกชั้นตามที่ Discord นับ รวมลูกใน Container และ Section
@@ -109,7 +160,7 @@ function fitComponentBudget(containers) {
   return containers;
 }
 
-function embedToContainer(embed, { content = '', rows = [] } = {}) {
+function embedToContainer(embed, { content = '', rows = [], fileNames = null } = {}) {
   const raw = rawOf(embed) || {};
   const children = [];
   const headingParts = [];
@@ -118,11 +169,12 @@ function embedToContainer(embed, { content = '', rows = [] } = {}) {
   if (authorName) headingParts.push(`-# ${authorName}`);
   const title = textOf(raw.title);
   if (title) {
-    const linked = raw.url ? `[${title}](${raw.url})` : title;
+    const linked = /^https:\/\//i.test(textOf(raw.url))
+      ? `[${title}](${textOf(raw.url)})` : title;
     headingParts.push(`## ${linked}`);
   }
   const description = textOf(raw.description);
-  const thumbnailUrl = mediaUrlOf(raw.thumbnail);
+  const thumbnailUrl = mediaUrlOf(raw.thumbnail, fileNames);
   const headText = headingParts.join('\n');
   if (thumbnailUrl && (headText || description)) {
     const texts = [];
@@ -143,7 +195,7 @@ function embedToContainer(embed, { content = '', rows = [] } = {}) {
       });
     }
   }
-  const imageUrl = mediaUrlOf(raw.image);
+  const imageUrl = mediaUrlOf(raw.image, fileNames);
   if (imageUrl) {
     children.push({ type: 12, items: [{ media: { url: imageUrl } }] });
   }
@@ -178,7 +230,7 @@ function embedToContainer(embed, { content = '', rows = [] } = {}) {
 
 function isAlreadyV2(payload) {
   return Boolean(payload && typeof payload === 'object'
-    && (Number(payload.flags) & IS_COMPONENTS_V2) !== 0);
+    && (flagsOf(payload.flags) & IS_COMPONENTS_V2) !== 0);
 }
 
 // แปลงข้อความแผงให้เป็น Components V2 คืนข้อความเดิมถ้าไม่ควรแตะ
@@ -197,18 +249,20 @@ function toComponentsV2(payload) {
   const clearsPanel = 'embeds' in payload || 'components' in payload;
   if (!embeds.length && !rows.length && !clearsPanel) return payload;
   // มีแต่ปุ่มล้วนไม่มีข้อความ ไม่มี embed ก็ยังเป็นแผง ต้องแปลงเหมือนกัน
+  const fileNames = fileNamesOf(payload);
   const containers = [];
   if (embeds.length) {
     embeds.forEach((embed, index) => {
       containers.push(embedToContainer(embed, {
         content: index === 0 ? content : '',
-        rows: index === embeds.length - 1 ? rows : []
+        rows: index === embeds.length - 1 ? rows : [],
+        fileNames
       }));
     });
   } else {
     containers.push(embedToContainer(
       { color: 0xe12d84 },
-      { content, rows }
+      { content, rows, fileNames }
     ));
   }
   fitTextBudget(containers);
@@ -219,47 +273,219 @@ function toComponentsV2(payload) {
   } = payload;
   return {
     ...rest,
-    flags: (Number(payload.flags) || 0) | IS_COMPONENTS_V2,
+    flags: flagsOf(payload.flags) | IS_COMPONENTS_V2,
+    // webhook ต้องเปิด with_components ไม่งั้น Discord ทิ้งคอมโพเนนต์
+    // ทางอื่น discord.js ไม่ใช้ค่านี้ ส่งติดไปทุกทางได้
+    withComponents: true,
+    // ข้อความใน embed เดิมแท็กใครไม่ดัง พอย้ายมาเป็น TextDisplay
+    // ชื่อยศ/@everyone ในเนื้อหาเดิมต้องไม่กลายเป็นแท็กหมู่
+    // แท็กสมาชิกคนเดียวยังดังเหมือนข้อความธรรมดาเดิม
+    allowedMentions: payload.allowedMentions ?? { parse: ['users'] },
     components: containers.slice(0, 10)
   };
 }
 
+function notV2EditError() {
+  const err = new Error(
+    'แผงเดิมเป็นแบบเก่า แก้ทับเป็น Components V2 ไม่ได้ ต้องส่งใบใหม่แทน');
+  err.code = 'MEOVV_PANEL_NOT_V2';
+  return err;
+}
+
 const PATCHED = Symbol.for('meovv.componentsV2Patched');
 
+function preparePayload(payload) {
+  const converted = toComponentsV2(payload);
+  if (converted === payload && isAlreadyV2(payload)
+    && payload.withComponents === undefined) {
+    return { ...payload, withComponents: true };
+  }
+  return converted;
+}
+
+// แก้ข้อความ V2 ด้วยข้อความธรรมดาตรง ๆ ไม่ได้ ต้องห่อเป็นกล่องข้อความ
+function prepareEditPayload(payload, targetMessage) {
+  if (typeof payload === 'string') {
+    return isV2Message(targetMessage)
+      ? toComponentsV2({ content: payload, components: [] })
+      : payload;
+  }
+  const converted = preparePayload(payload);
+  if (converted === payload && isV2Message(targetMessage)
+    && payload && typeof payload === 'object'
+    && ('content' in payload || 'embeds' in payload)) {
+    return toComponentsV2({ ...payload, components: payload.components ?? [] });
+  }
+  return converted;
+}
+
+function isV2Payload(payload) {
+  return isAlreadyV2(payload);
+}
+
+// ส่งใบใหม่แทนใบเก่าของบอท แล้วค่อยลบใบเก่า ส่งไม่ผ่านใบเก่ายังอยู่
+async function replaceMessage(message, converted) {
+  const channel = message?.channel;
+  if (!channel || typeof channel.send !== 'function') throw notV2EditError();
+  const { reply: _reply, forward: _forward, ...rest } = converted;
+  const sent = await channel.send({
+    ...rest,
+    flags: flagsOf(rest.flags) & ~EPHEMERAL
+  });
+  if (message.pinned && typeof sent?.pin === 'function') {
+    await sent.pin('meovv แผงประจำห้อง').catch(() => null);
+  }
+  if (typeof message.delete === 'function') {
+    await message.delete().catch(() => null);
+  }
+  return sent;
+}
+
 // ดักจุดส่งของ discord.js ทุกทาง แผงจากทุกระบบเลยออกเป็น V2
-// โดยไม่ต้องแก้โค้ดประกอบแผงทีละไฟล์ ส่งไม่ผ่านเพราะรูปแบบผิด
-// ลองส่งแบบเดิมหนึ่งครั้ง แผงต้องถึงมือสมาชิกก่อนเรื่องหน้าตา
+// ไม่มีทางถอยไปส่ง embed อีก ส่ง V2 ไม่ผ่านคือโยนข้อผิดพลาดให้
+// ผู้เรียกเห็นและแก้ที่ต้นเหตุ ไม่ใช่เงียบแล้วแผงค้างแบบเดิม
 function installComponentsV2(discord) {
   if (!discord || discord[PATCHED]) return false;
   discord[PATCHED] = true;
-  const wrap = (proto, method) => {
+
+  const wrap = (proto, method, handler) => {
     if (!proto || typeof proto[method] !== 'function') return;
     if (proto[method][PATCHED]) return;
     const original = proto[method];
-    const patched = async function patchedSend(payload, ...args) {
-      const converted = toComponentsV2(payload);
-      if (converted === payload) return original.call(this, payload, ...args);
-      try {
-        return await original.call(this, converted, ...args);
-      } catch (err) {
-        if (Number(err?.code) !== 50035) throw err;
-        console.warn(`แผง Components V2 ส่งไม่ผ่าน ส่งแบบเดิมแทน: ${String(err?.message || err).slice(0, 160)}`);
-        return original.call(this, payload, ...args);
-      }
+    const patched = async function patchedSend(...args) {
+      return handler.call(this, original, args);
     };
     patched[PATCHED] = true;
     proto[method] = patched;
   };
+
+  // ส่งข้อความใหม่: แปลงแล้วส่งเลย
+  const sendHandler = async function (original, [payload, ...args]) {
+    return original.call(this, preparePayload(payload), ...args);
+  };
+  // ส่งโดยมีรหัสปลายทางนำหน้า เช่น messages.edit(id, payload)
+  const sendSecondHandler = async function (original, [target, payload, ...args]) {
+    return original.call(this, target, preparePayload(payload), ...args);
+  };
+
+  // แก้ข้อความเดิมของบอท: ใบเก่าไม่ใช่ V2 ส่งใบใหม่แทนแล้วลบใบเก่า
+  // ข้อความเฉพาะคนกดแทนแบบนั้นไม่ได้ โยนออกไปให้ผู้เรียกตอบใบใหม่
+  const messageEditHandler = async function (original, [payload, ...args]) {
+    const converted = prepareEditPayload(payload, this);
+    if (isV2Payload(converted) && !isV2Message(this)) {
+      if (messageFlagsOf(this) & EPHEMERAL) throw notV2EditError();
+      return replaceMessage(this, converted);
+    }
+    return original.call(this, converted, ...args);
+  };
+
+  // กดปุ่มบนข้อความเก่าแล้วแก้ใบเดิมเป็น V2 ไม่ได้ ผลที่แก้เป็นของ
+  // คนกดและอาจเป็นข้อมูลส่วนตัว จึงตอบแผง V2 ใบใหม่เฉพาะคนกดแทน
+  // ไม่แก้แผงสาธารณะใบเดิมและไม่ถอยไปส่ง embed ผู้เรียกที่ defer
+  // ไว้แล้วก็ไม่เงียบ ส่วนแผงประจำห้องตัววางแผงแทนใบให้เอง
+  const interactionEditHandler = async function (original, [payload, ...args]) {
+    const interaction = this?.interaction || this;
+    const target = this?.message || interaction?.message || null;
+    const converted = prepareEditPayload(payload, target);
+    const sendEphemeralReplacement = async () => {
+      if (!isV2Payload(converted)) return null;
+      const { message: _message, ...rest } = converted;
+      const replacement = {
+        ...rest,
+        flags: flagsOf(rest.flags) | EPHEMERAL,
+        withComponents: true
+      };
+      if ((interaction?.deferred || interaction?.replied)
+        && typeof interaction.followUp === 'function') {
+        const sent = await interaction.followUp(replacement);
+        // ใบเดิมเฉพาะคนกดถูกลบได้หลังใบใหม่ไปถึงแล้ว ใบสาธารณะ
+        // ที่ deferUpdate ไว้ต้องอยู่ต่อ ห้ามลบตามไปด้วย
+        if ((messageFlagsOf(target) & EPHEMERAL) || interaction.ephemeral) {
+          await interaction.deleteReply?.().catch(() => null);
+        }
+        return sent;
+      }
+      if (!interaction?.deferred && !interaction?.replied
+        && typeof interaction?.reply === 'function') {
+        return interaction.reply(replacement);
+      }
+      return null;
+    };
+    if (isV2Payload(converted) && target && !isV2Message(target)) {
+      const sent = await sendEphemeralReplacement();
+      if (sent) return sent;
+      throw notV2EditError();
+    }
+    try {
+      return await original.call(this, converted, ...args);
+    } catch (err) {
+      // คำสั่งที่ deferReply แบบเฉพาะคนกดไม่มี interaction.message
+      // ให้รู้ธงใบเดิมล่วงหน้า Discord ปฏิเสธรูปแบบแล้วค่อยตอบใบใหม่
+      if (Number(err?.code) === 50035 && interaction?.ephemeral
+        && (interaction.deferred || interaction.replied)) {
+        const sent = await sendEphemeralReplacement().catch(() => null);
+        if (sent) return sent;
+      }
+      throw err;
+    }
+  };
+
+  // แก้ผ่านตัวจัดการข้อความ ไม่รู้ธงใบเดิมจนกว่าจะดึงมาดู ลองแก้ก่อน
+  // Discord ปฏิเสธรูปแบบแล้วใบเดิมไม่ใช่ V2 ค่อยส่งใบใหม่แทน
+  const managerEditHandler = async function (original, [messageId, payload, ...args]) {
+    const converted = preparePayload(payload);
+    try {
+      return await original.call(this, messageId, converted, ...args);
+    } catch (err) {
+      if (Number(err?.code) !== 50035 || !isV2Payload(converted)) throw err;
+      const old = typeof this?.fetch === 'function'
+        ? await this.fetch(messageId).catch(() => null) : null;
+      if (!old || isV2Message(old)) throw err;
+      if (messageFlagsOf(old) & EPHEMERAL) throw err;
+      if (!old.channel && this.channel) {
+        try { old.channel = this.channel; } catch { /* อ่านอย่างเดียว */ }
+      }
+      return replaceMessage(old, converted);
+    }
+  };
+
+  // แก้ข้อความ webhook เดิมที่ไม่ใช่ V2: ส่งใบใหม่ผ่าน webhook เดิม
+  // แล้วลบใบเก่า ทาง interaction webhook แทนแบบนี้ไม่ได้ โยนออกไป
+  const webhookEditHandler = replace => async function (original, [messageId, payload, ...args]) {
+    const converted = preparePayload(payload);
+    try {
+      return await original.call(this, messageId, converted, ...args);
+    } catch (err) {
+      if (!replace || Number(err?.code) !== 50035 || !isV2Payload(converted)) {
+        throw err;
+      }
+      const sent = await this.send({
+        ...converted,
+        flags: flagsOf(converted.flags) & ~EPHEMERAL
+      });
+      if (typeof this.deleteMessage === 'function') {
+        await this.deleteMessage(messageId).catch(() => null);
+      }
+      return sent;
+    }
+  };
+
   for (const name of [
+    'BaseGuildTextChannel', 'BaseGuildVoiceChannel',
     'TextChannel', 'DMChannel', 'ThreadChannel', 'NewsChannel',
-    'VoiceChannel', 'StageChannel', 'User', 'WebhookClient'
+    'VoiceChannel', 'StageChannel', 'User', 'GuildMember',
+    'Webhook', 'WebhookClient', 'InteractionWebhook'
   ]) {
-    wrap(discord[name]?.prototype, 'send');
+    wrap(discord[name]?.prototype, 'send', sendHandler);
   }
-  wrap(discord.Message?.prototype, 'edit');
-  wrap(discord.Message?.prototype, 'reply');
-  wrap(discord.InteractionResponse?.prototype, 'edit');
-  wrap(discord.WebhookClient?.prototype, 'edit');
+  wrap(discord.UserManager?.prototype, 'send', sendSecondHandler);
+  wrap(discord.Message?.prototype, 'edit', messageEditHandler);
+  wrap(discord.Message?.prototype, 'reply', sendHandler);
+  wrap(discord.MessageManager?.prototype, 'edit', managerEditHandler);
+  wrap(discord.InteractionResponse?.prototype, 'edit', interactionEditHandler);
+  wrap(discord.Webhook?.prototype, 'editMessage', webhookEditHandler(true));
+  wrap(discord.WebhookClient?.prototype, 'editMessage', webhookEditHandler(true));
+  wrap(discord.InteractionWebhook?.prototype, 'editMessage', webhookEditHandler(false));
   for (const name of [
     'CommandInteraction', 'ChatInputCommandInteraction',
     'ContextMenuCommandInteraction', 'ModalSubmitInteraction',
@@ -269,10 +495,10 @@ function installComponentsV2(discord) {
     'MessageComponentInteraction', 'AutocompleteInteraction'
   ]) {
     const proto = discord[name]?.prototype;
-    wrap(proto, 'reply');
-    wrap(proto, 'editReply');
-    wrap(proto, 'followUp');
-    wrap(proto, 'update');
+    wrap(proto, 'reply', sendHandler);
+    wrap(proto, 'editReply', interactionEditHandler);
+    wrap(proto, 'followUp', sendHandler);
+    wrap(proto, 'update', interactionEditHandler);
   }
   return true;
 }
@@ -282,5 +508,6 @@ module.exports = {
   toComponentsV2,
   installComponentsV2,
   countComponents,
-  textCharsOf
+  textCharsOf,
+  isV2Message
 };

@@ -56,8 +56,8 @@ function StatusEmbed(o) {
     const [title, head, state] = {
         success: ['UPDATE SUCCESS', 'สำเร็จ 1 รายการ', o.dmFailed ? 'ส่ง DM ไม่ได้ ติดต่อแอดมิน' : 'จัดส่งให้ทางแชทแล้ว'],
         failed: ['ORDER FAILED', 'ไม่สำเร็จ 1 รายการ', 'คืนเงินแล้ว'],
-        stale: ['ORDER CHECKING', 'รอผู้ให้บริการนานผิดปกติ', 'ทีมงานกำลังตรวจให้ ไม่ต้องสั่งซ้ำ']
-    }[o.status] || ['Status Working...', 'กำลังส่ง 1 รายการ', 'กำลังดำเนินการ'];
+        stale: ['ORDER CHECKING', 'รอปลายทางนานผิดปกติ', 'ทีมงานกำลังตรวจให้ ไม่ต้องสั่งซ้ำ']
+    }[o.status] || ['Status Working...', 'กำลังส่ง 1 รายการ', 'กำลังทำอยู่'];
     const embed = base().setDescription([
         `### \`\`${title}\`\``,
         `**ผู้สั่งซื้อ** : \`\`${clean(o.username)}\`\``,
@@ -83,10 +83,10 @@ const AdminOrderEmbed = (o, balance, apiBalance) => base().setDescription([
     `**ราคาที่ขาย :** \`\`${o.price} บาท\`\``,
     `**ต้นทุน :** \`\`${o.cost} บาท\`\``,
     `**Order Ref :** \`\`${o.apiId || o.ref}\`\``,
-    o.gifts ? `**ลิงค์ของขวัญ :** ${o.gifts.map(g => `||${g}||`).join(' ')}` : `**สาเหตุ :** ${clean(o.reason)}`,
-    `**สถานะ :** ${o.status !== 'success' ? '❌ ไม่สำเร็จ' : o.dmFailed ? '⚠️ ส่ง DM ไม่ได้ กรุณาส่งลิงค์ให้ลูกค้า' : '✔️จัดส่งสินค้าให้ทางข้อความแล้ว'}`,
+    o.gifts ? `**ลิงก์ของขวัญ :** ${o.gifts.map(g => `||${g}||`).join(' ')}` : `**สาเหตุ :** ${clean(o.reason)}`,
+    `**สถานะ :** ${o.status !== 'success' ? '❌ ไม่สำเร็จ' : o.dmFailed ? '⚠️ ส่ง DM ไม่ได้ ส่งลิงก์ให้ลูกค้าหน่อย' : '✔️จัดส่งสินค้าให้ทางข้อความแล้ว'}`,
     `**ยอดเงินลูกค้าคงเหลือ :** \`\`${balance.toFixed(2)} บาท\`\``,
-    `**ยอดเงิน API คงเหลือ :** \`\`${apiBalance ?? 'เช็คไม่ได้'}\`\``
+    `**ยอดเงิน API คงเหลือ :** \`\`${apiBalance ?? 'เช็กไม่ได้'}\`\``
 ].join('\n'));
 
 module.exports = { SearchResult, ProductView, StatusEmbed, AdminOrderEmbed };

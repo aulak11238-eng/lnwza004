@@ -60,7 +60,7 @@ const CheckOrder = order => locked(order.ref, async () => {
     const res = await GetOrder(order.ref);
     if (res.ok) return fromApi(order, res.data?.order || res.data);
     if (res.code === 'order_not_found' && Date.now() - order.createdAt > NOT_FOUND_REFUND_MS) {
-        return finish(order, 'failed', { reason: 'ผู้ให้บริการไม่พบออเดอร์' });
+        return finish(order, 'failed', { reason: 'ปลายทางไม่เจอออเดอร์' });
     }
     return null;
 });

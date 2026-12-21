@@ -116,11 +116,11 @@ function RoleShopPanel(guildId, overrideSettings = null) {
     const embed = new EmbedBuilder()
         .setColor(embedColor)
         .setAuthor({ name: 'AUTOMATIC ROLE STORE' })
-        .setTitle('👑 ร้านค้ายศอัตโนมัติ (รับยศทันทีหลังชำระ)')
+        .setTitle('👑 ร้านค้ายศอัตโนมัติ (รับยศทันทีหลังจ่าย)')
         .setDescription(descLines.join('\n'))
         .addFields(
             {
-                name: 'ช่องทางชำระเงิน',
+                name: 'ช่องทางจ่ายเงิน',
                 value: hasPhone
                     ? `🟢 ซองอั่งเปา TrueMoney (\`${maskPhone(settings.walletPhone)}\`)`
                     : '⚠️ ร้านยังไม่เปิดขาย',
@@ -161,7 +161,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                     .addOptions(items.slice(0, 25).map(it => ({
                         label: `${it.title} (${it.price}฿)`.slice(0, 100),
                         value: it.id,
-                        description: (it.description || `รับยศทันทีหลังชำระ ${it.price} บาท`).slice(0, 100)
+                        description: (it.description || `รับยศทันทีหลังจ่าย ${it.price} บาท`).slice(0, 100)
                     })))
             )
         );
@@ -218,7 +218,7 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
     // เช็กก่อนเรียกผู้ให้บริการ ซองที่เคยเข้าเงินแล้วจะไม่ถูกส่งไปรับซ้ำ
     const topupKey = `guild-topup:${crypto.createHash('sha256').update(code).digest('hex')}`;
     if (redeeming.has(code) || store.read('topups')[code] || store.FindGuildWalletTx(topupKey)) {
-        return { ok: false, error: '❌ ซองอั่งเปานี้ถูกใช้งานแล้วหรือกำลังตรวจสอบอยู่' };
+        return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้วหรือกำลังเช็กอยู่' };
     }
 
     redeeming.add(code);
@@ -236,7 +236,7 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
             idempotencyKey: topupKey
         });
         if (credited.duplicate) {
-            return { ok: false, error: '❌ ซองอั่งเปานี้ถูกใช้งานแล้วหรือกำลังตรวจสอบอยู่' };
+            return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้วหรือกำลังเช็กอยู่' };
         }
         const balance = credited.balance;
         store.set('topups', code, {
@@ -253,7 +253,7 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
         return { ok: true, amount, balance, payer, settings };
     } catch (err) {
         console.error('RoleShop voucher error:', err);
-        return { ok: false, error: '⚠️ ตรวจสอบซองอั่งเปาไม่ได้ชั่วคราว กรุณาลองใหม่อีกครั้ง' };
+        return { ok: false, error: '⚠️ เช็กซองอั่งเปาไม่ได้ตอนนี้ ลองใหม่หน่อย' };
     } finally {
         redeeming.delete(code);
     }
@@ -277,7 +277,7 @@ async function grantGuildRoleOrderOnce(interaction, item, settings) {
     if (!guild || !member) return { ok: false, error: 'คำสั่งนี้ใช้ได้เฉพาะในเซิร์ฟเวอร์' };
 
     const role = guild.roles.cache.get(item.roleId) || await guild.roles.fetch(item.roleId).catch(() => null);
-    if (!role) return { ok: false, error: '❌ ไม่พบยศนี้ในเซิร์ฟเวอร์แล้ว กรุณาแจ้งเจ้าของเซิร์ฟเวอร์' };
+    if (!role) return { ok: false, error: '❌ ไม่เจอยศนี้ในเซิร์ฟแล้ว แจ้งเจ้าของเซิร์ฟหน่อย' };
 
     const guard = await checkGrantableRole(guild, role);
     if (!guard.ok) return { ok: false, error: guard.error };
@@ -304,7 +304,7 @@ async function grantGuildRoleOrderOnce(interaction, item, settings) {
         return { ok: false, error: `✅ คุณมียศ **${role.name}** อยู่แล้ว ยศนี้เป็นแบบถาวร ไม่ต้องซื้อซ้ำ (ยังไม่ได้หักเงิน)` };
     }
     if (claim.action === 'insufficient') {
-        return { ok: false, error: `❌ ยอดเงินในเซิร์ฟนี้ไม่พอ (ราคา **${item.price}฿** / คงเหลือ **${claim.balance.toFixed(2)}฿**)\nกดปุ่ม **🧧 เติมซองอั่งเปา** แล้วลองใหม่อีกครั้ง` };
+        return { ok: false, error: `❌ ยอดเงินในเซิร์ฟนี้ไม่พอ (ราคา **${item.price}฿** / คงเหลือ **${claim.balance.toFixed(2)}฿**)\nกดปุ่ม **🧧 เติมซองอั่งเปา** แล้วลองใหม่` };
     }
     if (claim.action === 'duplicate') {
         if (claim.granted) {
@@ -320,7 +320,7 @@ async function grantGuildRoleOrderOnce(interaction, item, settings) {
                 expiresAt: grant?.grant?.expiresAt || '', renewed: Boolean(grant?.renewed)
             };
         }
-        return { ok: false, error: `⏳ รายการซื้อยศ **${role.name}** กำลังดำเนินการอยู่ (Ref: \`${claim.order.ref}\`) ไม่ได้หักเงินซ้ำ รอสักครู่แล้วเช็กยศอีกครั้ง` };
+        return { ok: false, error: `⏳ รายการซื้อยศ **${role.name}** กำลังทำอยู่ (Ref: \`${claim.order.ref}\`) ไม่ได้หักเงินซ้ำ รอสักครู่แล้วเช็กยศอีกที` };
     }
 
     // charged = เพิ่งหักรอบนี้, resume = ใบเดิมหักไปแล้วรอบก่อนตายก่อนมอบยศ
@@ -373,11 +373,11 @@ async function checkGrantableRole(guild, role) {
     let roleBits = 0n;
     try { roleBits = BigInt(role.permissions?.bitfield ?? role.permissions ?? 0); } catch {}
     if (role.id === guild.id || role.managed || (roleBits & DANGEROUS) !== 0n) {
-        return { ok: false, error: '❌ ยศนี้มีสิทธิ์ผู้ดูแล จึงขายผ่านร้านยศไม่ได้ (ยังไม่ได้หักเงิน)' };
+        return { ok: false, error: '❌ ยศนี้มีสิทธิ์ผู้ดูแล เลยขายผ่านร้านยศไม่ได้ (ยังไม่ได้หักเงิน)' };
     }
     const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
     if (!me || me.roles.highest.position <= role.position) {
-        return { ok: false, error: `❌ บอทไม่สามารถมอบยศ **${role.name}** ได้ เพราะยศของบอทอยู่ต่ำกว่า (กรุณาให้แอดมินลากยศบอทขึ้นเหนือยศที่ขาย)` };
+        return { ok: false, error: `❌ บอทให้ยศ **${role.name}** ไม่ได้ เพราะยศบอทอยู่ต่ำกว่า (ให้แอดมินลากยศบอทขึ้นเหนือยศที่ขายหน่อย)` };
     }
     return { ok: true };
 }
@@ -395,7 +395,7 @@ function resolveOnce(ref, fn) {
 
 const ORDER_STATUS_TH = {
     claimed: 'ค้างอยู่ (หักเงินแล้ว ยังไม่ปิดใบ)',
-    granted: 'ปิดแล้ว มอบยศเรียบร้อย',
+    granted: 'ปิดแล้ว มอบยศแล้ว',
     refunded: 'คืนเงินแล้ว',
     superseded: 'ปิดเป็นประวัติ (มีใบใหม่แทน)'
 };
@@ -514,7 +514,7 @@ async function closePendingRoleOrder(interaction, ref) {
     }
     const expiryLine = grant?.grant?.expiresAt ? `\n⏳ ${expiryText(grant.grant.expiresAt)}` : '';
     await dmBuyer(interaction, order.discordUserId,
-        `✅ แอดมินปิดออเดอร์ยศให้แล้ว ได้รับยศ **${role.name}** ในเซิร์ฟเวอร์ **${guild.name}**${expiryLine}\nRef: \`${order.ref}\``);
+        `✅ แอดมินปิดออเดอร์ยศให้แล้ว ได้ยศ **${role.name}** ในเซิร์ฟเวอร์ **${guild.name}**${expiryLine}\nRef: \`${order.ref}\``);
     return { ok: true, duplicate: Boolean(done.duplicate), order: done.order || order, expiresAt: grant?.grant?.expiresAt || '' };
 }
 
@@ -529,7 +529,7 @@ async function refundPendingRoleOrder(interaction, ref) {
         return { ok: false, error: `ℹ️ ออเดอร์ \`${order.ref}\` ${ORDER_STATUS_TH[order.status] || order.status} คืนเงินทางนี้ไม่ได้` };
     }
     const out = store.RefundGuildRoleOrder(order.ref, `แอดมินคืนเงินออเดอร์ยศค้าง (โดย ${interaction.user.id})`);
-    if (!out.ok) return { ok: false, error: `❌ คืนเงินออเดอร์ \`${order.ref}\` ไม่สำเร็จ: ${out.reason || 'ลองอีกครั้ง'}` };
+    if (!out.ok) return { ok: false, error: `❌ คืนเงินออเดอร์ \`${order.ref}\` ไม่สำเร็จ: ${out.reason || 'ลองใหม่'}` };
     if (!out.duplicate) {
         await dmBuyer(interaction, order.discordUserId,
             `↩️ แอดมินคืนเงินออเดอร์ยศ **${order.roleTitle || order.ref}** ในเซิร์ฟเวอร์ **${guild.name}** เข้ากระเป๋าเซิร์ฟให้แล้ว **${order.price} บาท**\nRef: \`${order.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.balance.toFixed(2)} บาท\``);
@@ -617,7 +617,7 @@ async function Handle(interaction) {
                 return interaction.editReply({
                     content: out.duplicate
                         ? `✅ ออเดอร์ \`${out.order.ref}\` ปิดไปก่อนแล้ว ไม่ได้ทำซ้ำ${expiryLine}`
-                        : `✅ ปิดออเดอร์ \`${out.order.ref}\` แล้ว มอบยศ <@&${out.order.roleId}> ให้ <@${out.order.discordUserId}> เรียบร้อย${expiryLine}`,
+                        : `✅ ปิดออเดอร์ \`${out.order.ref}\` แล้ว มอบยศ <@&${out.order.roleId}> ให้ <@${out.order.discordUserId}> แล้ว${expiryLine}`,
                     components: [backRow]
                 });
             }
@@ -665,7 +665,7 @@ async function Handle(interaction) {
         const phone = String(interaction.fields.getTextInputValue('phone') || '').replace(/\D/g, '');
         try {
             const storeManager = await require('./TestMode').getSharedStoreManager();
-            if (!storeManager) throw new Error('ระบบบันทึกตั้งค่าไม่พร้อม ลองใหม่อีกครั้ง');
+            if (!storeManager) throw new Error('บันทึกตั้งค่าไม่พร้อม ลองใหม่');
             const saved = storeManager.saveGuildSettings(guildId, { walletPhone: phone });
             const items = Array.isArray(saved.roleShopItems) ? saved.roleShopItems : [];
             return interaction.editReply({
@@ -719,7 +719,7 @@ async function Handle(interaction) {
         const embed = new EmbedBuilder()
             .setColor(embedColor)
             .setTitle(`👑 ${item.title}`)
-            .setDescription(`${item.description || 'รับยศอัตโนมัติทันทีหลังชำระเงิน'}\n\n**ยศที่จะได้รับ:** <@&${item.roleId}>\n**อายุ:** ${durationDays > 0 ? `${durationDays} วัน หมดอายุแล้วบอทถอดยศและแจ้งเตือนให้` : 'ถาวร'}\n**ราคา:** \`${item.price} บาท\`\n**ยอดเงินของคุณในเซิร์ฟนี้:** \`${bal.toFixed(2)} บาท\`${statusLine}`);
+            .setDescription(`${item.description || 'รับยศอัตโนมัติทันทีหลังจ่ายเงิน'}\n\n**ยศที่จะได้รับ:** <@&${item.roleId}>\n**อายุ:** ${durationDays > 0 ? `${durationDays} วัน หมดอายุแล้วบอทถอดยศและแจ้งเตือนให้` : 'ถาวร'}\n**ราคา:** \`${item.price} บาท\`\n**ยอดเงินของคุณในเซิร์ฟนี้:** \`${bal.toFixed(2)} บาท\`${statusLine}`);
 
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
@@ -761,7 +761,7 @@ async function Handle(interaction) {
         return interaction.showModal(
             new ModalBuilder()
                 .setCustomId(`meovv_roleshop_voucher_modal:${itemId}`)
-                .setTitle('🧧 ชำระด้วยซองอั่งเปา & รับยศทันที')
+                .setTitle('🧧 จ่ายด้วยซองอั่งเปา & รับยศทันที')
                 .addComponents(
                     new ActionRowBuilder().addComponents(
                         new TextInputBuilder()
@@ -828,9 +828,9 @@ async function Handle(interaction) {
         if (!out.ok) return interaction.editReply(out.error);
         const expiryLine = out.expiresAt ? `\n⏳ ${out.renewed ? 'ต่ออายุแล้ว ' : ''}${expiryText(out.expiresAt)}` : '';
         if (out.duplicate) {
-            return interaction.editReply(`✅ รายการเดิมทำสำเร็จแล้ว ไม่หักเงินซ้ำ ได้รับยศ <@&${out.role.id}> เรียบร้อยแล้ว${expiryLine}\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
+            return interaction.editReply(`✅ รายการเดิมทำเสร็จแล้ว ไม่หักเงินซ้ำ ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
         }
-        return interaction.editReply(`✅ ${out.renewed ? 'ต่ออายุ' : 'ซื้อ'} **${item.title}** สำเร็จ! ได้รับยศ <@&${out.role.id}> เรียบร้อยแล้ว${expiryLine}\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
+        return interaction.editReply(`✅ ${out.renewed ? 'ต่ออายุ' : 'ซื้อ'} **${item.title}** สำเร็จ! ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}\nRef: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
     }
 }
 
@@ -881,12 +881,14 @@ async function postOrUpdatePanelOnce(channel, guildId, settings = null, dedupe =
         const editPayload = dedupe?.normalizePanelEditPayload
             ? dedupe.normalizePanelEditPayload(payload)
             : { content: null, ...payload };
-        const edited = await keeper.edit(editPayload).then(() => true).catch(() => false);
-        if (edited) {
+        const editedMessage = await keeper.edit(editPayload).catch(() => null);
+        if (editedMessage) {
             for (const duplicate of duplicates) {
                 await duplicate.delete().catch(() => null);
             }
-            return false;
+            // แผงเก่าแบบ embed แก้ทับเป็น V2 ไม่ได้ ตัวแก้ส่งใบใหม่แทน
+            // แล้วลบใบเก่าให้ ผลลัพธ์ต้องบอกว่าโพสต์ใบใหม่จริง
+            return String(editedMessage.id || keeper.id) !== String(keeper.id);
         }
         // แก้ใบเดิมไม่ได้ ส่งใบใหม่ให้สำเร็จก่อนแล้วค่อยลบใบเก่าของบอทเอง
         await channel.send(payload);

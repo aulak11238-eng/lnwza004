@@ -157,7 +157,7 @@ async function recordRewards(rewards) {
 }
 
 const pendingNote = rows => (rows.some(r => !r.granted)
-    ? '\n⏳ รางวัลบันทึกค้างไว้ในระบบแล้ว จะมอบเข้าบัญชีอัตโนมัติเมื่อระบบการ์ดกลับมา (ไม่หาย ไม่ต้องเคลมซ้ำ)'
+    ? '\n⏳ รางวัลบันทึกค้างไว้แล้ว จะเข้าบัญชีเองเมื่อการ์ดกลับมา (ไม่หาย ไม่ต้องเคลมซ้ำ)'
     : '');
 
 function passStateFor(lib, userId) {
@@ -229,7 +229,7 @@ const commands = [
             .addStringOption(o => o.setName('รหัสผลงาน').setDescription('รหัสผลงานจาก /cat_ugc list').setRequired(true)))
         .addSubcommand(s => s.setName('start').setDescription('[แอดมิน] เปิดประกวดรอบใหม่ (ส่ง 7 วัน โหวตต่อ 7 วัน)')
             .addStringOption(o => o.setName('หัวข้อ').setDescription('หัวข้อประกวด เช่น แมวต้นฉบับในตลาดเช้า').setRequired(true)))
-        .addSubcommand(s => s.setName('pending').setDescription('[แอดมิน] ดูผลงานรอตรวจพร้อมเครื่องหมายเตือนเบื้องต้น'))
+        .addSubcommand(s => s.setName('pending').setDescription('[แอดมิน] ดูผลงานรอตรวจ มีเครื่องหมายเตือนคร่าว ๆ ให้'))
         .addSubcommand(s => s.setName('review').setDescription('[แอดมิน] อนุมัติ/ปฏิเสธผลงาน')
             .addStringOption(o => o.setName('รหัสผลงาน').setDescription('รหัสผลงาน').setRequired(true))
             .addBooleanOption(o => o.setName('อนุมัติ').setDescription('true = อนุมัติเผยแพร่, false = ปฏิเสธ').setRequired(true)))
@@ -454,7 +454,7 @@ async function handleUgc(lib, interaction) {
         grantQuest(lib, interaction.user.id, 'ugc_submit');
         return reply(interaction,
             `✅ ส่งผลงาน「${result.entry.title}」รหัส **${result.entry.id}** แล้ว รอแอดมินตรวจก่อนเผยแพร่`
-            + (result.needsReview ? '\n⚠️ ระบบตรวจเบื้องต้นพบคำต้องสงสัย แอดมินจะตรวจต้นฉบับเป็นพิเศษ' : ''));
+            + (result.needsReview ? '\n⚠️ ตัวตรวจเจอคำต้องสงสัย แอดมินจะดูต้นฉบับให้ละเอียดหน่อย' : ''));
     }
     if (sub === 'list') {
         const phase = lib.contestPhase(contest);
@@ -480,7 +480,7 @@ async function handleUgc(lib, interaction) {
         const pending = contest.entries.filter(e => e.status === 'pending');
         const lines = pending.map(e =>
             `**${e.id}**「${e.title}」โดย <@${e.userId}>`
-            + (e.flags.length ? `\n  ⚠️ ${e.flags.map(f => f.label).join('; ')}` : '\n  ✅ ไม่พบคำต้องสงสัยเบื้องต้น'));
+            + (e.flags.length ? `\n  ⚠️ ${e.flags.map(f => f.label).join('; ')}` : '\n  ✅ ไม่เจอคำต้องสงสัย'));
         return reply(interaction, `🎨 ผลงานรอตรวจ ${pending.length} ชิ้น:\n${lines.join('\n') || 'ไม่มี'}`);
     }
     if (sub === 'review') {
@@ -524,7 +524,7 @@ async function Handle(interaction) {
         if (interaction.commandName === 'cat_ugc') return await handleUgc(lib, interaction);
     } catch (err) {
         console.error(`[CatActivity] ❌ ระบบซีซัน/ตีบอสทำงานผิดพลาด (${interaction.commandName}): ${err.message}`);
-        const payload = { content: '🐾 ระบบซีซัน พาส ตีบอส และประกวดปิดชั่วคราว ระบบอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ตรวจบันทึกข้อผิดพลาดนะ', components: [backRow(interaction.user.id)], ...EPHEMERAL };
+        const payload = { content: '🐾 ซีซัน พาส ตีบอส และประกวดปิดอยู่แป๊บหนึ่ง อย่างอื่นของบอทยังใช้ได้ปกติ แจ้งแอดมินให้ดูบันทึกข้อผิดพลาดนะ', components: [backRow(interaction.user.id)], ...EPHEMERAL };
         try {
             if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
             return await interaction.reply(payload);
