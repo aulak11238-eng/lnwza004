@@ -4,6 +4,8 @@
 // @ts-expect-error -- lib/animatedEmoji.js เป็น pure JS ยังไม่มี type declarations
 import * as animatedEmojiJs from '../../lib/animatedEmoji.js';
 
+import { useState } from 'react';
+
 const animatedEmoji = animatedEmojiJs as unknown as {
   ANIMATED_EMOJI: { id: string; label: string; use: string }[];
   ANIMATED_EMOJI_CREDIT: string;
@@ -26,7 +28,8 @@ export function AnimatedEmoji({
 }) {
   const item = ANIMATED_EMOJI_LIST.find((entry) => entry.id === id);
   const src = animatedEmoji.animatedEmojiUrl(id);
-  if (!item || !src) return null;
+  const [failedSrc, setFailedSrc] = useState('');
+  if (!item || !src || failedSrc === src) return null;
   return (
     <img
       src={src}
@@ -36,6 +39,7 @@ export function AnimatedEmoji({
       height={size}
       loading="lazy"
       decoding="async"
+      onError={() => setFailedSrc(src)}
       className={`inline-block shrink-0 motion-reduce:hidden ${className}`}
       style={{ width: size, height: size }}
     />

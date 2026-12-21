@@ -141,7 +141,7 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
         <aside className="lg:col-span-6 lg:border-l lg:border-white/[0.08] lg:pl-8 flex flex-col gap-4">
           <div className="flex items-center gap-2 text-sm font-bold text-white">
             <Terminal className="w-4 h-4 text-[#e12d84]" />
-            <span>ทดลองคำสั่งในเซิร์ฟเวอร์</span>
+            <span>กดใช้คำสั่งในเซิร์ฟเวอร์</span>
           </div>
 
           <div className="flex flex-wrap gap-1 border-b border-white/[0.08]" role="tablist" aria-label="เลือกคำสั่งตัวอย่าง">

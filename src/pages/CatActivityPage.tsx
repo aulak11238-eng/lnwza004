@@ -3,6 +3,7 @@ import { CARD_BACK_URL, CARD_SHARE_URL, cardImageUrl } from '../../lib/freeImage
 import { Coins, Gift, Heart, Layers, Loader2, PackageOpen, Sparkles, Trophy } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AnimatedEmoji, AnimatedEmojiCredit } from '../components/AnimatedEmoji';
+import { FreeImage } from '../components/FreeImage';
 import {
   clearPendingPullId,
   getOrCreatePendingPullId,
@@ -265,11 +266,11 @@ export function CatActivityPage() {
   if (needLogin) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
-        <img src={CARD_SHARE_URL} alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} fetchPriority="high" decoding="async" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
+        <FreeImage src={CARD_SHARE_URL} alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} fetchPriority="high" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
         <div className="mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
-          <img src={cardImageUrl('luma_prao')} alt="พราว นักเก็บแสงดาว" width={600} height={840} decoding="async" className="w-24 -rotate-6 rounded-xl shadow-2xl" />
-          <img src={cardImageUrl('luma_pink_sky')} alt="พราวใต้ฟ้าชมพู" width={600} height={840} decoding="async" className="z-10 w-28 rounded-xl shadow-2xl" />
-          <img src={cardImageUrl('port_legend')} alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} decoding="async" className="w-24 rotate-6 rounded-xl shadow-2xl" />
+          <FreeImage src={cardImageUrl('luma_prao')} alt="พราว นักเก็บแสงดาว" width={600} height={840} className="w-24 -rotate-6 rounded-xl shadow-2xl" />
+          <FreeImage src={cardImageUrl('luma_pink_sky')} alt="พราวใต้ฟ้าชมพู" width={600} height={840} className="z-10 w-28 rounded-xl shadow-2xl" />
+          <FreeImage src={cardImageUrl('port_legend')} alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} className="w-24 rotate-6 rounded-xl shadow-2xl" />
         </div>
         <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
@@ -431,13 +432,11 @@ export function CatActivityPage() {
                       : 'กำลังเฉลย…'}
                   </p>
                   <div className="relative mt-3 overflow-hidden rounded-xl">
-                    <img
+                    <FreeImage
                       src={i < revealed ? (card.image || CARD_BACK_URL) : CARD_BACK_URL}
                       alt={i < revealed ? card.name : 'การ์ดกำลังเปล่งแสง'}
                       width={600}
                       height={840}
-                      decoding="async"
-                      onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                       className={`aspect-[5/7] w-full object-cover transition-[transform,filter] duration-700 ${i < revealed ? 'scale-100 blur-none brightness-100' : 'scale-110 blur-md brightness-150'}`}
                     />
                     {i >= revealed && <span className="absolute inset-0 grid place-items-center text-sm font-extrabold text-white drop-shadow">แสงกำลังรวมตัว…</span>}
@@ -570,14 +569,12 @@ export function CatActivityPage() {
                     aria-label={owned ? `ขยายการ์ด ${card.name}` : 'การ์ดที่ยังไม่มี'}
                     className="img-fallback-bg relative mb-3 block w-full overflow-hidden rounded-xl cursor-pointer"
                   >
-                    <img
+                    <FreeImage
                       src={owned ? (card.image || CARD_BACK_URL) : CARD_BACK_URL}
                       alt={owned ? card.name : 'การ์ดที่ยังไม่มี'}
                       width={600}
                       height={840}
                       loading="lazy"
-                      decoding="async"
-                      onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                       className={`aspect-[5/7] w-full object-cover ${owned ? '' : 'opacity-45 grayscale'}`}
                     />
                     <span className="card-rarity-badge" style={{ background: rarity?.color || '#3f3f46' }}>
@@ -617,14 +614,12 @@ export function CatActivityPage() {
         >
           <div className="w-full max-w-sm" onClick={e => e.stopPropagation()}>
             <div className="img-fallback-bg relative overflow-hidden rounded-3xl">
-              <img
+              <FreeImage
                 src={expandedCard.image || CARD_BACK_URL}
                 alt={expandedCard.name}
                 width={600}
                 height={840}
-                decoding="async"
                 fetchPriority="high"
-                onError={e => { if (!e.currentTarget.src.endsWith(CARD_BACK_URL)) e.currentTarget.src = CARD_BACK_URL; }}
                 className="aspect-[5/7] w-full object-cover"
               />
               <span className="card-rarity-badge" style={{ background: rarityById[expandedCard.rarity]?.color || '#3f3f46' }}>

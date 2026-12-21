@@ -17,6 +17,7 @@ const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
 const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
+const { panelImageUrl, panelThumbnailUrl } = require('../XM_EM/XM_HoMe');
 
 // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดจำลองเสมอ
 // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นค่าโหมดจำลอง
@@ -146,6 +147,8 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         });
     }
     embed
+        .setImage(panelImageUrl('shop'))
+        .setThumbnail(panelThumbnailUrl())
         .setFooter({ text: 'เลือกยศด้านล่างหรือเติมซองอั่งเปาเพื่อรับยศอัตโนมัติ 24 ชม. ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม' });
 
     const components = [];

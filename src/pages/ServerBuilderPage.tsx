@@ -28,6 +28,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { computeBlueprintDiff, type ExistingGuildSnapshot } from '../utils/blueprintDiff';
 import { BuilderUndoCleanupPanel } from '../components/BuilderUndoCleanupPanel';
+import { displayLegacyTestName } from '../utils/displayNames';
 import { AdminConfirmModal, type AdminConfirmRequest } from '../components/AdminConfirm';
 import {
   CURATED_SERVER_BLUEPRINTS,
@@ -290,7 +291,7 @@ export function ServerBuilderPage() {
         return;
       }
       setCommunityTemplates(prev => prev.filter(item => item.id !== tpl.id));
-      showToast(`ลบเทมเพลต "${tpl.title}" แล้ว`, 'success');
+      showToast(`ลบเทมเพลต "${displayLegacyTestName(tpl.title)}" แล้ว`, 'success');
     } catch {
       showToast('ลบเทมเพลตไม่สำเร็จ', 'error');
     }
@@ -356,7 +357,7 @@ export function ServerBuilderPage() {
       roles: p.roles
     });
     setCommunityModalOpen(false);
-    showToast(`โหลดเทมเพลตชุมชน "${tpl.title}" แล้ว`, 'success');
+    showToast(`โหลดเทมเพลตชุมชน "${displayLegacyTestName(tpl.title)}" แล้ว`, 'success');
     try {
       await fetch(`/api/templates/${encodeURIComponent(tpl.id)}/use`, { method: 'POST' });
     } catch {}
@@ -2113,13 +2114,13 @@ export function ServerBuilderPage() {
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-white truncate">{tpl.title}</span>
+                          <span className="text-xs font-bold text-white truncate">{displayLegacyTestName(tpl.title)}</span>
                           <span className="text-[10px] font-mono text-zinc-400 shrink-0">
                             ใช้แล้ว {tpl.usesCount}
                           </span>
                         </div>
                         {tpl.description && (
-                          <p className="text-[11px] text-zinc-300 line-clamp-2">{tpl.description}</p>
+                          <p className="text-[11px] text-zinc-300 line-clamp-2">{displayLegacyTestName(tpl.description)}</p>
                         )}
                         <div className="text-[10px] text-zinc-400 flex items-center gap-2">
                           <span>โดย {tpl.authorTag}</span>
@@ -2138,8 +2139,8 @@ export function ServerBuilderPage() {
                         {tpl.canDelete && (
                           <button
                             type="button"
-                            onClick={() => setConfirmRequest({ title: `ลบเทมเพลต "${tpl.title}"?`, description: 'เทมเพลตนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบเทมเพลต', tone: 'danger', onConfirm: () => handleDeleteBlueprintTemplate(tpl) })}
-                            aria-label={`ลบเทมเพลต ${tpl.title}`}
+                            onClick={() => setConfirmRequest({ title: `ลบเทมเพลต "${displayLegacyTestName(tpl.title)}"?`, description: 'เทมเพลตนี้จะหายจากคลังชุมชน คนอื่นโหลดไปใช้ต่อไม่ได้', confirmLabel: 'ยืนยันลบเทมเพลต', tone: 'danger', onConfirm: () => handleDeleteBlueprintTemplate(tpl) })}
+                            aria-label={`ลบเทมเพลต ${displayLegacyTestName(tpl.title)}`}
                             title="ลบเทมเพลตนี้"
                             className="w-8 h-8 rounded-full border border-rose-400/30 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 flex items-center justify-center shrink-0 cursor-pointer"
                           >

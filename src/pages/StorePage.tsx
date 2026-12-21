@@ -69,6 +69,9 @@ import { PricingCompare } from '../components/PricingCompare';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
+import { FreeImage } from '../components/FreeImage';
+import { AnimatedEmoji } from '../components/AnimatedEmoji';
+import { TICKET_PANEL_IMAGE_URL } from '../../lib/freeImages.js';
 import { getProductVisualMeta, resolveProductImage, type ProductVisualKind } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
@@ -1233,19 +1236,18 @@ export function StorePage() {
                   <span className="text-xs font-semibold text-zinc-200">กำลังโหลดภาพแมว…</span>
                 </div>
               )}
-              <img
+              <FreeImage
                 src={BRAND_COVER_URL}
                 alt="แมวอยู่หน้าฉากกาแล็กซี"
                 width={1200}
                 height={630}
                 fetchPriority="high"
                 onLoad={() => setCoverLoaded(true)}
-                onError={() => setCoverLoaded(false)}
                 className={`relative w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-zinc-400">
-              <span>ทดลองจัดฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
+              <span>จัดเซิร์ฟเวอร์จำลองฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
               <button
                 type="button"
                 onClick={() => navigate('studio')}
@@ -1640,13 +1642,12 @@ export function StorePage() {
                       aria-label={`ดูรายละเอียด ${product.title}`}
                       className="w-full h-full block text-left cursor-pointer group"
                     >
-                      <img
+                      <FreeImage
                         src={imgSrc}
                         alt={product.title}
                         width={1200}
                         height={675}
                         loading="lazy"
-                        referrerPolicy="no-referrer"
                         className={`product-img w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
                           hasCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'
                         }`}
@@ -2739,6 +2740,10 @@ export function StorePage() {
 
           <div className="lg:col-span-4 glass-panel rounded-[26px] p-5 sm:p-6 flex flex-col justify-between gap-4">
             <div className="space-y-2.5">
+              <div className="relative overflow-hidden rounded-2xl border border-white/10">
+                <FreeImage src={TICKET_PANEL_IMAGE_URL} alt="โต๊ะคอมพิวเตอร์และไมโครโฟนของทีมช่วยเหลือ" width={1200} height={400} loading="lazy" className="h-28 w-full object-cover" />
+                <span className="absolute bottom-2 right-2 rounded-full bg-black/60 p-1"><AnimatedEmoji id="ticket" size={28} /></span>
+              </div>
               <div className="inline-flex items-center gap-2 text-sm font-extrabold text-white">
                 <Headphones className="w-4 h-4 text-sky-300" />
                 <span>ต้องการความช่วยเหลือด่วน</span>
@@ -2802,13 +2807,11 @@ export function StorePage() {
               const detailCustomPhoto = true;
               return (
                 <div className={`relative aspect-[16/9] rounded-xl overflow-hidden bg-gradient-to-br ${detailVisual.backdropClass} border border-white/10`}>
-                  <img
+                  <FreeImage
                     src={resolveProductImage(detailProduct.id, detailProduct.image, detailProduct.category)}
                     alt={detailProduct.title}
                     width={1200}
                     height={675}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
                     className={`w-full h-full object-cover ${detailCustomPhoto ? 'opacity-100' : 'opacity-30 mix-blend-lighten'}`}
                   />
                   {detailProduct.category === 'ai' && (
@@ -3180,6 +3183,10 @@ export function StorePage() {
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+            <div className="relative overflow-hidden rounded-2xl border border-white/10">
+              <FreeImage src={TICKET_PANEL_IMAGE_URL} alt="โต๊ะคอมพิวเตอร์และไมโครโฟนของทีมช่วยเหลือ" width={1200} height={400} className="h-32 w-full object-cover" />
+              <span className="absolute bottom-2 right-2 rounded-full bg-black/60 p-1"><AnimatedEmoji id="ticket" size={32} /></span>
             </div>
             <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
