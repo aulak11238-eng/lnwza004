@@ -44,7 +44,7 @@ function loadLibs() {
     if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib] = await Promise.all([
+            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib, discordSync] = await Promise.all([
                 import('../../lib/discordStoreV2.js'),
                 import('../../lib/store.js'),
                 import('../../lib/payments.js'),
@@ -57,7 +57,8 @@ function loadLibs() {
                 import('../../lib/testMode.js'),
                 import('../../lib/coupons.js'),
                 import('../../lib/reviews.js'),
-                import('../../lib/aiSupport.js')
+                import('../../lib/aiSupport.js'),
+                import('../../lib/discordSync.js')
             ]);
             // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดทดสอบและแผงขายยศเสมอ
             // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ของโปรเซส ไม่งั้น
@@ -90,6 +91,7 @@ function loadLibs() {
                 carts: v2.createCartStore(),
                 ledger: createLedger(v2),
                 testModeLib,
+                discordSync,
                 // ไฟล์เดียวกับออเดอร์ทดสอบฝั่งแผงสาธารณะเป๊ะ ๆ
                 testStore: testModeLib.createTestModeStore({
                     dbPath: path.join(dataDir, 'cat_cards.db')
@@ -191,6 +193,27 @@ function freshTestOrder(libs, order) {
         return libs?.testStore?.getTestOrder?.(order.ref) || order;
     } catch {
         return order;
+    }
+}
+
+// ใบอยู่บนข้อความสาธารณะแต่ไม่อยู่ในฐานเครื่องนี้ รับเข้าฐานก่อน
+// ข้อความเฉพาะตัวจะได้ไม่บอกไม่พบทั้งที่สาธารณะเดินอยู่ตรงหน้า
+function adoptOrderFromMessage(libs, interaction, ref) {
+    try {
+        const existing = libs.testStore.getTestOrder(ref);
+        if (existing) return existing;
+        const parsed = libs.discordSync?.parsePublicTestOrderText
+            ? libs.discordSync.parsePublicTestOrderText(interaction?.message?.content || '', ref)
+            : null;
+        if (!parsed || !parsed.buyerId) return null;
+        return libs.testStore.adoptTestOrder({
+            ...parsed,
+            guildId: interaction.guildId,
+            publicChannelId: interaction.channelId || interaction.channel?.id || '',
+            publicMessageId: interaction.message?.id || ''
+        });
+    } catch {
+        return null;
     }
 }
 
@@ -305,6 +328,19 @@ function banMessage(libs, userId) {
 
 function walletPhone(libs) {
     return libs.store.sanitizeBotConfig(libs.store.readBotConfigRaw()).WalletPhone;
+}
+
+// แก้ข้อความเดิมเป็นแผงปุ่มแบบใหม่ ต้องล้างข้อความและการ์ดฝังเดิมออก
+// ไม่งั้น Discord ปฏิเสธทั้งข้อความ ปุ่มเลยเหมือนกดแล้วพัง
+function toUpdatePayload(payload) {
+    if (!payload || typeof payload !== 'object') return payload;
+    return {
+        ...payload,
+        content: null,
+        embeds: [],
+        attachments: [],
+        flags: ((Number(payload.flags) || 0) | 32768) & ~64
+    };
 }
 
 async function replyError(interaction, message) {
@@ -561,6 +597,21 @@ async function handleSlipImageSubmit(interaction, libs) {
     }
 }
 
+// แผงหลักกดเปิดร้านครั้งเดียวต้องเห็นแคตตาล็อกเลย ไม่ส่งปุ่มกลางทาง
+// ให้กดซ้ำอีกครั้ง ทางนี้ใช้ชุดข้อมูลเดียวกับคำสั่งร้านในแชททุกอย่าง
+async function openCatalog(interaction) {
+    // ตอบรับก่อนโหลดระบบร้าน โหลดเย็นครั้งแรกจะได้ไม่หมดเวลา Discord
+    await interaction.deferReply(EPHEMERAL).catch(() => null);
+    const libs = await loadLibs();
+    libsCache = libs;
+    if (!libs) {
+        return interaction.editReply({ content: DISABLED_MESSAGE }).catch(() => null);
+    }
+    const banned = banMessage(libs, interaction.user.id);
+    if (banned) return interaction.editReply({ content: `❌ ${banned}` }).catch(() => null);
+    return interaction.editReply(toUpdatePayload(catalogPayload(libs, interaction)));
+}
+
 // ---------- Handle ----------
 async function Handle(interaction) {
     const isStoreCommand = interaction.isChatInputCommand?.() && ['store', 'pay-slip'].includes(interaction.commandName);
@@ -568,9 +619,42 @@ async function Handle(interaction) {
     const isStoreComponent = customId.startsWith('dsv2:');
     if (!isStoreCommand && !isStoreComponent) return;
 
+    // ตอบรับก่อนโหลดระบบร้าน ยกเว้นปุ่มที่ต้องเปิดฟอร์มทันที
+    // เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
+    const modalOpeningActions = ['ref', 'coupon', 'ask_ai', 'slip', 'voucher', 'test_slip'];
+    const actionName = customId.split(':')[1] || '';
+    if (!interaction.isModalSubmit?.() && !modalOpeningActions.includes(actionName)) {
+        if (isStoreComponent && typeof interaction.deferUpdate === 'function') {
+            await interaction.deferUpdate().catch(() => null);
+        } else if (isStoreCommand && typeof interaction.deferReply === 'function') {
+            await interaction.deferReply(EPHEMERAL).catch(() => null);
+        }
+    }
+    if (typeof interaction.update === 'function' && !interaction.__meovvUpdateWrapped) {
+        const originalUpdate = interaction.update.bind(interaction);
+        interaction.update = payload => originalUpdate(toUpdatePayload(payload));
+        interaction.__meovvUpdateWrapped = true;
+    }
+    // ตอบรับก่อนโหลดแล้ว คำตอบถัดไปต้องแก้ข้อความเดิมหรือส่งตามหลัง
+    // เรียก reply ตรง ๆ Discord จะปฏิเสธว่าตอบไปแล้ว
+    if (interaction.deferred && typeof interaction.reply === 'function'
+        && !interaction.__meovvReplyWrapped) {
+        const originalReply = interaction.reply.bind(interaction);
+        interaction.reply = payload => {
+            if (!interaction.deferred && !interaction.replied) return originalReply(payload);
+            const isPanel = Number(payload?.flags) & 32768;
+            if (isPanel && typeof interaction.editReply === 'function') {
+                return interaction.editReply(toUpdatePayload(payload));
+            }
+            return interaction.followUp(payload);
+        };
+        interaction.__meovvReplyWrapped = true;
+    }
+
     const libs = await loadLibs();
     libsCache = libs;
     if (!libs) {
+        if (interaction.deferred) return interaction.editReply({ content: DISABLED_MESSAGE }).catch(() => null);
         if (interaction.isModalSubmit?.()) return replyError(interaction, DISABLED_MESSAGE);
         return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
     }
@@ -600,7 +684,7 @@ async function Handle(interaction) {
                 if (!refCheck.ok) return replyError(interaction, refCheck.error);
                 carts.setReferral(guildId, userId, refCheck.code);
             }
-            return interaction.reply(catalogPayload(libs, interaction));
+            return interaction.editReply(toUpdatePayload(catalogPayload(libs, interaction)));
         }
 
         // ปุ่ม/เมนู/modal ทุกอันผูกเจ้าของไว้ใน custom_id คนอื่นกดแทนไม่ได้
@@ -619,6 +703,7 @@ async function Handle(interaction) {
             if (action === 'slip_submit') return handlePaymentSubmit(interaction, libs, arg, 'slip');
             if (action === 'voucher_submit') return handlePaymentSubmit(interaction, libs, arg, 'voucher');
             if (action === 'test_slip_submit') {
+                adoptOrderFromMessage(libs, interaction, arg);
                 const out = libs.testStore.submitTestSlip({
                     ref: arg, guildId, buyerId: userId,
                     slipNote: interaction.fields.getTextInputValue('test_slip_note'),
@@ -790,7 +875,7 @@ async function Handle(interaction) {
             }
             case 'test_slip': {
                 // ตรวจใบก่อนเปิดฟอร์ม ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
-                const target = libs.testStore.getTestOrder(arg);
+                const target = adoptOrderFromMessage(libs, interaction, arg);
                 if (!target) return replyError(interaction, 'ไม่พบออเดอร์ทดสอบนี้');
                 if (String(target.guildId) !== String(guildId)) {
                     return replyError(interaction, 'ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น');
@@ -801,6 +886,7 @@ async function Handle(interaction) {
                 return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
             }
             case 'test_cancel': {
+                adoptOrderFromMessage(libs, interaction, arg);
                 const manager = (interaction.guild && interaction.guild.ownerId === userId)
                     || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
                 const out = libs.testStore.cancelTestOrder({
@@ -823,6 +909,7 @@ async function Handle(interaction) {
                 const manager = (interaction.guild && interaction.guild.ownerId === userId)
                     || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
                 if (!manager) return replyError(interaction, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้นที่ตัดสินสลิปทดสอบได้');
+                adoptOrderFromMessage(libs, interaction, arg);
                 const out = libs.testStore.decideTestOrder({
                     ref: arg, guildId, approve: action === 'test_approve', actorId: userId,
                     testModeOn: guildTestModeOn(libs, guildId)
@@ -930,4 +1017,4 @@ async function addToCart(interaction, libs, productId) {
     return interaction.update(catalogPayload(libs, interaction));
 }
 
-module.exports = { Handle, commands, onOrderPaid, loadLibs, resolvePrivateSlipsDir, freshTestOrder };
+module.exports = { Handle, commands, onOrderPaid, loadLibs, resolvePrivateSlipsDir, freshTestOrder, openCatalog };

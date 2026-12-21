@@ -1591,7 +1591,7 @@ export function ServerBuilderPage() {
                       <>
                         <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-300 transition-all"
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-300 transition-[width]"
                             style={{ width: `${Math.round((deployJob.step / Math.max(1, deployJob.total)) * 100)}%` }}
                           />
                         </div>

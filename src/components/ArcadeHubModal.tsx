@@ -1351,7 +1351,7 @@ export function ArcadeHubModal({ open, onClose, onApplyCoupon }: ArcadeHubModalP
                   </div>
                   <div className="h-1.5 rounded-full bg-black/50 overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all"
+                      className="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-[width]"
                       style={{
                         width: `${Math.round(
                           (playerProfile.missions.filter(m => m.done).length / Math.max(1, playerProfile.missions.length)) * 100

@@ -1768,7 +1768,7 @@ export function StorePage() {
                 </div>
                 <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-300 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-300 transition-[width]"
                     style={{ width: `${loyaltyProfile.progressPercent}%` }}
                   />
                 </div>

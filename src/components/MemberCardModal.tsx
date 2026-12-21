@@ -413,7 +413,7 @@ export function MemberCardModal({
                 </div>
                 <div className="h-2 rounded-full bg-black/55 overflow-hidden border border-white/10">
                   <div
-                    className="h-full bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 transition-all duration-300"
+                    className="h-full bg-gradient-to-r from-rose-400 via-amber-300 to-emerald-400 transition-[width] duration-300"
                     style={{ width: `${Math.max(5, rankPct)}%` }}
                   />
                 </div>

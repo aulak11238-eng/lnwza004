@@ -737,15 +737,7 @@ async function Handle(interaction) {
     }
 
     if (interaction.isButton() && id === 'meovv_guild_bal') {
-        const bal = getGuildBalance(guildId, interaction.user.id);
-        const myGrants = store.ListMyTimedRoleGrants(guildId, interaction.user.id);
-        const grantLines = myGrants.length
-            ? `\n\n👑 **ยศมีอายุของคุณในเซิร์ฟนี้**\n${myGrants.map(g => `• <@&${g.roleId}>${g.roleTitle ? ` (${g.roleTitle})` : ''} — ${expiryText(g.expiresAt)}`).join('\n')}\nต่ออายุได้จากเมนูเลือกยศบนแผงร้านยศ บวกวันจากวันหมดอายุเดิม`
-            : '';
-        return interaction.reply({
-            content: `👛 ยอดเงินของคุณในเซิร์ฟเวอร์ **${interaction.guild?.name || 'นี้'}**: \`${bal.toFixed(2)} บาท\`${grantLines}`,
-            flags: MessageFlags.Ephemeral
-        });
+        return showGuildBalance(interaction);
     }
 
     if (interaction.isButton() && id === 'meovv_guild_topup') {
@@ -909,10 +901,25 @@ async function postOrUpdatePanelOnce(channel, guildId, settings = null, dedupe =
     return true;
 }
 
+// แผงหลักกดเช็กเงินครั้งเดียวเห็นยอดเลย ใช้ข้อความเดียวกับปุ่มบนแผงร้านยศ
+function showGuildBalance(interaction) {
+    const guildId = interaction.guildId;
+    const bal = getGuildBalance(guildId, interaction.user.id);
+    const myGrants = store.ListMyTimedRoleGrants(guildId, interaction.user.id);
+    const grantLines = myGrants.length
+        ? `\n\n👑 **ยศมีอายุของคุณในเซิร์ฟนี้**\n${myGrants.map(g => `• <@&${g.roleId}>${g.roleTitle ? ` (${g.roleTitle})` : ''} — ${expiryText(g.expiresAt)}`).join('\n')}\nต่ออายุได้จากเมนูเลือกยศบนแผงร้านยศ บวกวันจากวันหมดอายุเดิม`
+        : '';
+    return interaction.reply({
+        content: `👛 ยอดเงินของคุณในเซิร์ฟเวอร์ **${interaction.guild?.name || 'นี้'}**: \`${bal.toFixed(2)} บาท\`${grantLines}`,
+        flags: MessageFlags.Ephemeral
+    });
+}
+
 module.exports = {
     RoleShopPanel,
     postOrUpdatePanel,
     Handle,
     getGuildBalance,
+    showGuildBalance,
     maskPhone
 };

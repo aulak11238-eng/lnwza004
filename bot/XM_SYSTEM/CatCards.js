@@ -359,9 +359,9 @@ function doCancelTrade(store, actor, tradeId) {
 }
 
 // ---------- Handle ----------
-async function handleInteraction(interaction) {
-    const isCommand = interaction.isChatInputCommand() && COMMAND_NAMES.has(interaction.commandName);
-    const isButton = interaction.isButton() && String(interaction.customId || '').startsWith('cc_');
+async function handleInteraction(interaction, forcedAction = '') {
+    const isCommand = !forcedAction && interaction.isChatInputCommand() && COMMAND_NAMES.has(interaction.commandName);
+    const isButton = Boolean(forcedAction) || (interaction.isButton() && String(interaction.customId || '').startsWith('cc_'));
     if (!isCommand && !isButton) return;
     const lib = await loadLib();
     const store = getStore(lib);
@@ -370,7 +370,7 @@ async function handleInteraction(interaction) {
 
     // ----- ปุ่ม -----
     if (isButton) {
-        const parts = String(interaction.customId).split(':');
+        const parts = forcedAction ? [forcedAction, interaction.user.id] : String(interaction.customId).split(':');
         const action = parts[0];
 
         if (action === 'cc_trade_confirm' || action === 'cc_trade_cancel') {
@@ -407,7 +407,7 @@ async function handleInteraction(interaction) {
         }
         // ปุ่มบนแผงสาธารณะของห้อง (ไม่มีเจ้าของผูกไว้) ต้องตอบเฉพาะคนกด
         // ห้าม update ทับแผงสาธารณะ ไม่งั้นแผงห้องหายกลายเป็นผลของคนเดียว
-        const onEphemeral = Boolean(ownerId) || Boolean(interaction.message?.flags?.has(MessageFlags.Ephemeral));
+        const onEphemeral = !forcedAction && (Boolean(ownerId) || Boolean(interaction.message?.flags?.has(MessageFlags.Ephemeral)));
         if (action === 'cc_open') {
             const outcome = doOpenPack(store, user);
             if (outcome.error) {
@@ -837,8 +837,20 @@ loadLib().then(lib => { getStore(lib); }).catch(err => {
     scheduleStoreRetry();
 });
 
+// แผงหลักกดปุ่มการ์ดครั้งเดียวทำเลย ไม่ส่งปุ่มกลางทางให้กดซ้ำ
+async function runAction(interaction, action) {
+    try {
+        return await handleInteraction(interaction, action);
+    } catch (err) {
+        console.error(`[CatCards] ❌ ระบบการ์ดลูมาดริฟต์ทำงานผิดพลาด (${action}): ${err.stack || err.message}`);
+        const payload = { content: store ? errorMessage(err) : disabledMessage(storeError || err), ...EPHEMERAL };
+        if (interaction.replied || interaction.deferred) return interaction.followUp(payload).catch(() => null);
+        return interaction.reply(payload).catch(() => null);
+    }
+}
+
 module.exports = {
-    Handle, commands, getSharedStore, getCardDbStatus,
+    Handle, commands, getSharedStore, getCardDbStatus, runAction,
     // เทสต์จำลอง: แกล้งว่าเปิดฐานข้อมูลพลาดและครบเวลารอแล้ว
     // คำสั่งถัดไปต้องลองเปิดใหม่เอง ไม่ปิดระบบค้างจนรีสตาร์ท
     __simulateStoreFailureForTest() {

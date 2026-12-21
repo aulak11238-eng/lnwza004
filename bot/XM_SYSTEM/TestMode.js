@@ -315,6 +315,27 @@ function isOwnBotMessage(message, client, channel) {
     return Boolean(botId) && authorId === botId;
 }
 
+// ค้นข้อความสาธารณะเลขใบเดียวกันในห้อง: บอทอีกเครื่องอาจโพสต์ใบนี้
+// ไปแล้วแต่ฐานข้อมูลเครื่องนี้ไม่รู้ เจอแล้วใช้ใบนั้น ไม่โพสต์ใบที่สอง
+async function findPublicOrderMessages(channel, ref, client) {
+    if (!channel?.messages?.fetch || !ref) return [];
+    let fetched = null;
+    try {
+        fetched = await channel.messages.fetch({ limit: 50 });
+    } catch {
+        return [];
+    }
+    const list = typeof fetched?.values === 'function'
+        ? [...fetched.values()]
+        : (Array.isArray(fetched) ? fetched : []);
+    return list
+        .filter(message => String(message?.content || '').includes(ref)
+            && isOwnBotMessage(message, client, channel))
+        .sort((a, b) => {
+            try { return BigInt(a.id) < BigInt(b.id) ? -1 : 1; } catch { return 0; }
+        });
+}
+
 async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel = null) {
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     try {
@@ -431,6 +452,30 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                 }
             }
 
+            // อีกเครื่องโพสต์ใบเลขเดียวกันไว้แล้ว ใช้ใบนั้นเลย
+            if (!replaceMessageId) {
+                const alreadyPosted = await findPublicOrderMessages(channel, order.ref, client);
+                if (alreadyPosted.length) {
+                    const keeper = alreadyPosted[0];
+                    const claimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+                    const claim = libs.testStore.claimTestOrderPublicMessage(
+                        order.ref, channel.id, claimId, {});
+                    if (claim.ok) {
+                        libs.testStore.finishTestOrderPublicMessage(
+                            order.ref, claimId, channel.id, keeper.id);
+                    }
+                    order = freshTestOrder(libs, order);
+                    if (typeof keeper.edit === 'function') {
+                        await keeper.edit(publicOrderPayload(libs, order)).catch(() => null);
+                    }
+                    return {
+                        ok: true, edited: true, adopted: true,
+                        channelId: channel.id, messageId: keeper.id,
+                        order: freshTestOrder(libs, order)
+                    };
+                }
+            }
+
             // ยังไม่มีข้อความสาธารณะหรือใบเดิมหายไปจริง: จองสิทธิ์โพสต์
             // ในฐานข้อมูลก่อนส่ง โปรเซสที่จองไม่ได้แปลว่าอีกทางกำลังโพสต์
             // รอแล้ววนไปแก้ใบนั้นแทนการโพสต์ใบที่สอง
@@ -478,6 +523,31 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     }
                     return { ok: false, order: after };
                 }
+                // อีกเครื่องโพสต์ใบเดียวกันตัดหน้าเสี้ยววินาที ใบแรกสุด
+                // เป็นใบจริง ลบใบที่เพิ่งส่งของตัวเองทิ้ง ไม่เหลือสองใบ
+                const posted = await findPublicOrderMessages(channel, order.ref, client);
+                const earlier = posted.find(message => String(message.id) !== String(sent.id)
+                    && (() => { try { return BigInt(message.id) < BigInt(sent.id); } catch { return false; } })());
+                if (earlier) {
+                    if (isOwnBotMessage(sent, client, channel) && typeof sent.delete === 'function') {
+                        await sent.delete().catch(() => null);
+                    }
+                    const adoptClaimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+                    const adoptClaim = libs.testStore.claimTestOrderPublicMessage(
+                        order.ref, channel.id, adoptClaimId, { replaceMessageId: sent.id });
+                    if (adoptClaim.ok) {
+                        libs.testStore.finishTestOrderPublicMessage(
+                            order.ref, adoptClaimId, channel.id, earlier.id);
+                    }
+                    const adoptedOrder = freshTestOrder(libs, order);
+                    if (typeof earlier.edit === 'function') {
+                        await earlier.edit(publicOrderPayload(libs, adoptedOrder)).catch(() => null);
+                    }
+                    return {
+                        ok: true, edited: true, adopted: true,
+                        channelId: channel.id, messageId: earlier.id, order: adoptedOrder
+                    };
+                }
                 let after = freshTestOrder(libs, finished.order || order);
                 if (after.status !== shownStatus && typeof sent.edit === 'function') {
                     // สถานะขยับระหว่างส่ง แก้ใบที่เพิ่งโพสต์ให้ตรงทันที
@@ -513,6 +583,26 @@ function isEphemeralMessage(message) {
     return Boolean(Number(flags) & MessageFlags.Ephemeral);
 }
 
+// ใบไม่อยู่ในฐานเครื่องนี้แต่อยู่บนข้อความสาธารณะที่กดมา รับเข้าฐาน
+// ก่อนทำขั้นต่อไป ข้อความเฉพาะตัวจะได้ไม่บอกไม่พบทั้งที่ใบอยู่ตรงหน้า
+function adoptOrderFromMessage(libs, interaction, ref) {
+    try {
+        if (libs.testStore.getTestOrder(ref)) return libs.testStore.getTestOrder(ref);
+        const parsed = libs.discordSync?.parsePublicTestOrderText
+            ? libs.discordSync.parsePublicTestOrderText(interaction?.message?.content || '', ref)
+            : null;
+        if (!parsed || !parsed.buyerId) return null;
+        return libs.testStore.adoptTestOrder({
+            ...parsed,
+            guildId: interaction.guildId,
+            publicChannelId: interaction.channelId || interaction.channel?.id || '',
+            publicMessageId: interaction.message?.id || ''
+        });
+    } catch {
+        return null;
+    }
+}
+
 // สร้างออเดอร์ทดสอบจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าทดสอบทั่วไป)
 function createTestOrderFor(libs, interaction) {
     const settings = libs.store.getGuildSettings(interaction.guildId);
@@ -541,6 +631,7 @@ function buyTestRoleFor(libs, interaction, roundKey = '') {
         roleId: item?.roleId || '',
         price: item?.price || 0,
         testModeOn: libs.testMode.isTestModeOn(settings),
+        idempotencyKey: interaction.id ? `interaction:${interaction.id}` : '',
         roundKey
     });
 }
@@ -657,7 +748,7 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'slip_modal': {
             // ตรวจใบก่อนเปิดฟอร์ม: ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
             // ไม่เปิดฟอร์มให้กรอกแล้วค่อยบอกตอนส่งว่าใช้ไม่ได้
-            const target = libs.testStore.getTestOrder(arg);
+            const target = adoptOrderFromMessage(libs, interaction, arg);
             if (!target) return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ไม่พบออเดอร์ทดสอบนี้'));
             if (String(target.guildId) !== String(guildId)) {
                 return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น'));
@@ -672,6 +763,7 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'decide': {
             const [ref, decision] = arg.split(':');
             if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
+            adoptOrderFromMessage(libs, interaction, ref);
             const out = libs.testStore.decideTestOrder({
                 ref, guildId, approve: decision === 'approve',
                 actorId: interaction.user.id, testModeOn: on
@@ -685,6 +777,7 @@ async function handleAction(interaction, libs, action, arg = '') {
                 libs.discordSync));
         }
         case 'cancel': {
+            adoptOrderFromMessage(libs, interaction, arg);
             const out = libs.testStore.cancelTestOrder({
                 ref: arg, guildId, actorId: interaction.user.id,
                 isManager: manager, testModeOn: on
@@ -777,6 +870,7 @@ async function Handle(interaction) {
             }
             if (customId.startsWith('meovv_test_slip_modal:')) {
                 const ref = customId.slice('meovv_test_slip_modal:'.length);
+                adoptOrderFromMessage(libs, interaction, ref);
                 const out = libs.testStore.submitTestSlip({
                     ref, guildId: interaction.guildId, buyerId: interaction.user.id,
                     slipNote: interaction.fields.getTextInputValue('note'), testModeOn: on
@@ -875,4 +969,11 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };
+// แผงหลักกดโหมดทดสอบครั้งเดียวเห็นแผงเลย ไม่ส่งปุ่มกลางทางให้กดซ้ำ
+async function showPanel(interaction) {
+    const libs = await loadLibs();
+    if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
+    return interaction.reply({ ...panelPayload(libs, interaction), ...EPHEMERAL });
+}
+
+module.exports = { Handle, commands, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };

@@ -2128,7 +2128,7 @@ export function AiPage() {
           {quotaPct !== null && (
             <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={quotaPct} aria-valuemin={0} aria-valuemax={100}>
               <div
-                className={`h-full rounded-full transition-all duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-pink-400'}`}
+                className={`h-full rounded-full transition-[width] duration-700 ${quotaPct >= 90 ? 'bg-rose-400' : quotaPct >= 70 ? 'bg-amber-300' : 'bg-pink-400'}`}
                 style={{ width: `${quotaPct}%` }}
               />
             </div>
