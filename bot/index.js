@@ -769,6 +769,7 @@ const SETUP_PERMISSION_FLAGS = [
     ['AttachFiles', PermissionFlagsBits.AttachFiles, 'แนบไฟล์ (Attach Files)'],
     ['ManageMessages', PermissionFlagsBits.ManageMessages, 'จัดการข้อความ (Manage Messages)'],
     ['ModerateMembers', PermissionFlagsBits.ModerateMembers, 'ดูแลสมาชิก (Moderate Members)'],
+    ['ManageGuildExpressions', PermissionFlagsBits.ManageGuildExpressions, 'จัดการอิโมจิ (Manage Expressions)'],
     ['Administrator', PermissionFlagsBits.Administrator, 'ผู้ดูแลสูงสุด (Administrator)']
 ];
 function botGuildPermissionState(guild, meOverride = null) {
@@ -3712,15 +3713,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (room.type !== ChannelType.GuildText
                 && room.type !== ChannelType.GuildAnnouncement) continue;
             if (/^ticket-/i.test(String(room.name || ''))) continue;
-            // สแกนทุกห้องที่เป็นห้องระบบ ไม่ใช่เฉพาะห้องหลักที่บันทึกไว้
-            // เดิมแผงเก่าในห้องติดต่อทีมงาน ห้องทีมงาน และห้องซ้ำที่เก็บไว้
-            // ไม่เคยถูกสแกน คำเก่าและรูปพังเลยค้างอยู่ตรงนั้นตลอด
-            // ห้องซ้ำที่ตัวกวาดถอดแผงออกไม่ได้ อย่างน้อยแผงต้องเป็นปัจจุบัน
-            const isSystemRoom = Boolean(systemRoomKeyForChannel(room))
-                || /ห้องใช้งาน|ห้องทดสอบ/.test(String(room.name || ''))
-                || Object.values(loadBotLocalSettings(guild.id).setupRoomIds || {})
-                    .map(String).includes(String(room.id));
-            if (isSystemRoom) roomsById.set(String(room.id), room);
+            // สแกนทุกห้องข้อความ ไม่ใช่เฉพาะห้องชื่อระบบหรือห้องหลัก
+            // แผงของบอทที่แอดมินวางไว้ห้องอื่นและห้องซ้ำที่เก็บไว้รอเจ้าของ
+            // ตัดสิน ต้องได้รีเฟรชเป็นปัจจุบันเหมือนกันทุกห้อง ตัวจำแนกแตะ
+            // เฉพาะแผงระบบของบอทตัวเอง ข้อความของสมาชิกไม่เข้าแผนเลย
+            // ห้องตั๋วส่วนตัวข้ามไปแล้วด้านบน
+            roomsById.set(String(room.id), room);
         }
         const refreshed = [];
         const errors = [];
@@ -3728,8 +3726,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         for (const room of roomsById.values()) {
             const recent = await fetchRecentChannelMessages(room, 5).catch(() => null);
             if (!recent) {
-                // อ่านห้องไม่ได้ต้องบอกเจ้าของ ไม่เงียบแล้วสรุปว่ารีเฟรชครบ
-                errors.push(`ห้อง #${room.name} บอทอ่านประวัติแชทไม่ได้ จึงตรวจแผงเก่าในห้องนี้ไม่ได้ เจ้าของเพิ่มสิทธิ์เห็นห้องและอ่านประวัติแชทให้บอทในห้องนี้ แล้วกดตั้งค่าทั้งหมดอีกครั้ง`);
+                // ห้องระบบหรือห้องหลักที่อ่านไม่ได้ต้องบอกเจ้าของ ไม่เงียบ
+                // แล้วสรุปว่ารีเฟรชครบ ห้องทั่วไปที่บอทไม่ได้เข้าไม่ต้องเตือน
+                const isSystemRoom = Boolean(systemRoomKeyForChannel(room))
+                    || /ห้องใช้งาน|ห้องทดสอบ/.test(String(room.name || ''))
+                    || Object.values(loadBotLocalSettings(guild.id).setupRoomIds || {})
+                        .map(String).includes(String(room.id));
+                if (isSystemRoom) {
+                    errors.push(`ห้อง #${room.name} บอทอ่านประวัติแชทไม่ได้ จึงตรวจแผงเก่าในห้องนี้ไม่ได้ เจ้าของเพิ่มสิทธิ์เห็นห้องและอ่านประวัติแชทให้บอทในห้องนี้ แล้วกดตั้งค่าทั้งหมดอีกครั้ง`);
+                }
                 continue;
             }
             // แผงประจำห้องมักปักหมุดไว้และอาจเก่ากว่าประวัติที่ดึงมา
@@ -4073,7 +4078,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         for (const key of [...setupRepairErrors.keys()]) {
             if (key.startsWith(`${guild.id}:`)) setupRepairErrors.delete(key);
         }
-        const [freshBotState] = await Promise.all([
+        const [freshBotState, , ticketEmoji] = await Promise.all([
             refreshBotPermissionState(guild),
             guild.channels.fetch().catch(() => null),
             ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null)
@@ -4129,6 +4134,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             errors.push({
                 labelTh: 'ยศบอทอยู่ต่ำกว่ายศระบบ',
                 error: permissionDiag.fixTh.split('\n').find(line => line.includes('ลากยศบอท')) || permissionDiag.fixTh
+            });
+        }
+        // มีสิทธิ์จัดการอิโมจิแล้วแต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวไม่ได้
+        // ส่วนใหญ่ช่องอิโมจิของเซิร์ฟเวอร์เต็ม บอกเจ้าของตรง ๆ ไม่เงียบ
+        // ขาดสิทธิ์จัดการอิโมจิตัววินิจฉัยด้านบนบอกพร้อมปุ่มเติมสิทธิ์แล้ว
+        if (!ticketEmoji && freshBotState.has?.ManageGuildExpressions) {
+            errors.push({
+                labelTh: 'อิโมจิตั๋วเคลื่อนไหว',
+                error: 'บอทมีสิทธิ์จัดการอิโมจิแล้ว แต่ยังอัปโหลดอิโมจิตั๋วเคลื่อนไหวจาก Google Noto เข้าเซิร์ฟเวอร์ไม่ได้ ช่องอิโมจิของเซิร์ฟเวอร์อาจเต็ม เจ้าของลบอิโมจิที่ไม่ได้ใช้ในตั้งค่าเซิร์ฟเวอร์ > อิโมจิ แล้วกดตั้งค่าทั้งหมดอีกครั้ง ปุ่มเปิดตั๋วจะขยับทันที'
             });
         }
         // ชื่อเก่าของห้อง/ยศระบบเปลี่ยนเป็นชื่อใช้งานจริงก่อนตั้งค่าต่อ
@@ -4431,7 +4445,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // ปุ่มเติมสิทธิ์: ลิงก์เชิญขอเฉพาะสิทธิ์ที่ต้องใช้ ไม่ขอผู้ดูแล
         // สูงสุด เลือกเซิร์ฟนี้ไว้ให้เลย เจ้าของกดอนุญาตแล้วกดตั้งค่าซ้ำ
         await roleGuardReady;
-        const invitePermissions = roleGuardApi?.BOT_INVITE_PERMISSIONS || '9895940582418';
+        const invitePermissions = roleGuardApi?.BOT_INVITE_PERMISSIONS || '1100921302034';
         const permissionFix = {
             missing: permissionDiag.missing,
             hierarchyBlocked: permissionDiag.hierarchyBlocked,
@@ -4454,7 +4468,21 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const tplId = id.split(':')[1];
             const current = loadGuildSettings(interaction.guildId).setupTemplateId || '';
             if (current === tplId) {
-                return interaction.reply({ content: 'เซิร์ฟเวอร์ใช้แบบนี้อยู่แล้ว ไม่ได้สร้างอะไรซ้ำ', flags: MessageFlags.Ephemeral });
+                // ใช้แบบเดิมอยู่แล้วก็ต้องรีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบัน
+                // เดิมตอบว่าใช้แบบนี้อยู่แล้วแล้วหยุด แผงต้อนรับ ยืนยันตัวตน
+                // หน้าร้าน การ์ด ติดต่อทีมงาน และคู่มือเลยค้างของเก่าตลอด
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+                try {
+                    const result = await autoSetupGuild(interaction.guild, tplId);
+                    await logAdminAction(interaction.guild, interaction.user, `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`);
+                    return interaction.editReply({
+                        content: setupResultTh(result,
+                            `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`),
+                        components: setupFixComponents(result, interaction.guildId)
+                    });
+                } catch (err) {
+                    return interaction.editReply(`❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`);
+                }
             }
             return interaction.reply({
                 content: 'เปลี่ยนแบบเซิร์ฟเวอร์จะสร้างห้อง/แผงของแบบใหม่เพิ่ม ของเดิมไม่ถูกลบ ยืนยันไหม',
@@ -4500,9 +4528,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     panelResult = await postOrUpdateRoleShopPanel(room, interaction.guildId,
                         { ...settings, roleShopItems: safeItems }, { returnResult: true });
                 } else if (roomDef.key === 'ticket') {
+                    await ensureGuildAnimatedEmoji(interaction.guild, 'ticket').catch(() => null);
                     panelResult = await postPanelIfMissing(room, ['meovv_ticket_open', 'meovv_ticket_select'], {
                         embeds: [currentPanelEmbed('🎫 ติดต่อทีมงาน', 'กดปุ่มเดียว เปิดห้องคุยส่วนตัวกับทีมงาน')],
-                        components: [new ActionRowBuilder().addComponents(ticketOpenButton(guild))]
+                        components: [new ActionRowBuilder().addComponents(ticketOpenButton(interaction.guild))]
                     }, { pin: true });
                 } else if (roomDef.key === 'cards') {
                     panelResult = await postPanelIfMissing(room, 'cc_open', {
@@ -4620,7 +4649,19 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const tplId = key.replace('settings.template_', '');
             const current = loadGuildSettings(interaction.guildId).setupTemplateId || '';
             if (current === tplId) {
-                await interaction.reply({ content: 'เซิร์ฟเวอร์ใช้แบบนี้อยู่แล้ว ไม่ได้สร้างอะไรซ้ำ', flags: MessageFlags.Ephemeral });
+                // แบบเดิมก็รีเฟรชแผงเก่าทุกห้องเหมือนปุ่มเลือกแบบในห้องทีมงาน
+                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+                try {
+                    const result = await autoSetupGuild(interaction.guild, tplId);
+                    await logAdminAction(interaction.guild, interaction.user, `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`);
+                    await interaction.editReply({
+                        content: setupResultTh(result,
+                            `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`),
+                        components: setupFixComponents(result, interaction.guildId)
+                    });
+                } catch (err) {
+                    await interaction.editReply(`❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`);
+                }
             } else {
                 await interaction.reply({
                     content: 'เปลี่ยนแบบเซิร์ฟเวอร์จะสร้างห้อง/แผงของแบบใหม่เพิ่ม ของเดิมไม่ถูกลบ ยืนยันไหม',
