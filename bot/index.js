@@ -42,7 +42,7 @@ const { GetApiBalance } = require('./XM_API/XM_Balance');
 
 // โฟลเดอร์ข้อมูลเดียวกับระบบอื่นทั้งหมด ถ้าโฮสต์ชี้ไปดิสก์ถาวร
 // ค่าตั้งเซิร์ฟเวอร์ต้องอยู่ที่นั่นด้วย ไม่ใช่แยกไปโฟลเดอร์ชั่วคราว
-const XM_DATA_DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, 'XM_DATA');
+const XM_DATA_DIR = require('./dataDir.js').resolveDataDir();
 const BLUEPRINT_PATH = path.join(XM_DATA_DIR, 'blueprint.json');
 const GUILD_SETTINGS_PATH = path.join(XM_DATA_DIR, 'guild_settings.json');
 const pendingHostRpc = new Map();
@@ -257,10 +257,7 @@ function loadStudioBlueprint() {
 
 // ค่าที่โฮสต์ยังไม่มีช่องเก็บ (แบบเซิร์ฟเวอร์ปัจจุบัน ยศลูกค้า) เก็บฝั่งบอทเอง
 // ไม่งั้นตั้งค่าเสร็จแล้วแผงหลักบอกแบบไม่ตรง และกดตั้งค่าซ้ำสร้างยศซ้ำ
-const BOT_LOCAL_SETTINGS_PATH = path.join(
-    process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, 'XM_DATA'),
-    'bot_local_settings.json'
-);
+const BOT_LOCAL_SETTINGS_PATH = path.join(XM_DATA_DIR, 'bot_local_settings.json');
 function loadBotLocalSettings(guildId) {
     try {
         const all = JSON.parse(fs.readFileSync(BOT_LOCAL_SETTINGS_PATH, 'utf8'));
@@ -449,6 +446,28 @@ async function postOrUpdatePanelMessage(channel, botUserId, markers, payload, op
     const key = panelDedupeApi
         ? panelDedupeApi.panelKey(channel.id, markers)
         : `${channel.id}:${(Array.isArray(markers) ? markers[0] : markers) || 'panel'}`;
+    if (panelDedupeApi?.postPanelOnce) {
+        // ตัวกลางเดียวกับทุกทาง ตรวจสิทธิ์ก่อนสรุปไม่มีแผงเดิม ส่งแล้ว
+        // สแกนซ้ำลบใบซ้ำของบอทเองเหลือใบเดียว ข้ามโปรเซสก็กันได้
+        const result = await panelDedupeApi.postPanelOnce({
+            channel, botUserId, markers, payload,
+            createIfMissing: options.createIfMissing !== false
+        });
+        const guildId = String(channel.guildId || channel.guild?.id || '');
+        if (guildId && result.messageId) {
+            const registry = { ...(loadBotLocalSettings(guildId).panelRegistry || {}) };
+            if (registry[key] !== result.messageId) {
+                registry[key] = result.messageId;
+                saveBotLocalSettings(guildId, { panelRegistry: registry });
+            }
+        }
+        let pinned = false;
+        if (options.pin && result.messageId && channel.messages?.fetch) {
+            const message = await channel.messages.fetch(result.messageId).catch(() => null);
+            pinned = await pinPanelMessage(message);
+        }
+        return { ...result, pinned };
+    }
     return withPanelLock(key, () => postOrUpdatePanelMessageOnce(channel, botUserId, markers, payload, options));
 }
 
@@ -2412,24 +2431,27 @@ function buildClient(withMembersIntent = true) {
             };
             const verifyRoom = roomByKey('verify')
                 || guild?.channels?.cache?.find(c => /ยืนยันตัวตน|verify/i.test(c.name || ''));
-            const verifyMsg = await scanPanel(verifyRoom, 'meovv_verify');
+            const [verifyMsg, shopMsg, ticketMsg, staffMsg] = await Promise.all([
+                scanPanel(verifyRoom, 'meovv_verify'),
+                scanPanel(roomByKey('shop'), 'meovv_guild_bal'),
+                scanPanel(roomByKey('ticket'), 'meovv_ticket_open'),
+                scanPanel(roomByKey('staff'), 'cp_template:')
+            ]);
             if (verifyMsg !== undefined) {
                 verifyPanelPosted = Boolean(verifyMsg);
                 const match = verifyMsg && JSON.stringify(verifyMsg.components || []).match(/meovv_verify:(\d{15,22})/);
                 if (match) verifyRoleId = match[1];
             }
-            const shopMsg = await scanPanel(roomByKey('shop'), 'meovv_guild_bal');
             if (shopMsg !== undefined) shopPanelPosted = Boolean(shopMsg);
-            const ticketMsg = await scanPanel(roomByKey('ticket'), 'meovv_ticket_open');
             if (ticketMsg !== undefined) ticketPanelPosted = Boolean(ticketMsg);
-            const staffMsg = await scanPanel(roomByKey('staff'), 'cp_template:');
             if (staffMsg !== undefined) controlPanelPosted = Boolean(staffMsg);
         } catch {}
         // งานค้างจริงจากโฮสต์: ตั๋วเปิดอยู่ สลิปรอตรวจ ออเดอร์จ่ายแล้วยังไม่ส่ง
         let pendingTasks = [];
+        let hostAnswered = false;
         try {
             const rpc = await callHostRpc('pending_tasks_ipc', { guildId: interaction.guildId }, 4000);
-            if (rpc?.ok && Array.isArray(rpc.tasks)) pendingTasks = rpc.tasks;
+            if (rpc?.ok && Array.isArray(rpc.tasks)) { pendingTasks = rpc.tasks; hostAnswered = true; }
         } catch {}
         // สถานะการ์ดบนแผงต้องมาจากการลองเปิดฐานจริง ไม่ใช่ตั้งค่าห้องอย่างเดียว
         const cardDbStatus = await CatCards.getCardDbStatus().catch(() => ({ ready: false }));
@@ -2438,7 +2460,20 @@ function buildClient(withMembersIntent = true) {
             settings, extras: {
                 productCount: Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
-                controlPanelPosted, pendingTasks, catDbReady: cardDbStatus.ready
+                controlPanelPosted, pendingTasks, catDbReady: cardDbStatus.ready,
+                // หลักฐานตรวจจริง ไม่เดาพร้อมใช้: ยศ/หมวด/ห้องแจ้งเตือน
+                // ต้องมีอยู่จริงในเซิร์ฟ ซัพพอร์ต/AI พร้อมเมื่อโฮสต์ตอบ
+                // คำถามงานค้างกลับมาได้จริงรอบนี้
+                verifyRoleExists: verifyRoleId
+                    ? Boolean(interaction.guild?.roles?.cache?.get(verifyRoleId)) : undefined,
+                ticketCategoryExists: settings.ticketCategoryId
+                    ? Boolean(interaction.guild?.channels?.cache?.get(settings.ticketCategoryId)) : undefined,
+                staffRoleExists: settings.staffRoleId
+                    ? Boolean(interaction.guild?.roles?.cache?.get(settings.staffRoleId)) : undefined,
+                guardLogChannelReady: settings.automod?.logChannelId
+                    ? Boolean(interaction.guild?.channels?.cache?.get(settings.automod.logChannelId)) : undefined,
+                supportReady: hostAnswered ? true : undefined,
+                aiReady: hostAnswered ? true : undefined
             },
             isAdmin: canManageGuildPanel(interaction),
             webUrl,
@@ -2452,8 +2487,17 @@ function buildClient(withMembersIntent = true) {
     }
 
     async function updateControlPanel(interaction, systemId = '') {
+        // ตอบรับทันทีก่อนสร้างข้อมูลแผง การสแกนแผงสี่ห้องกับถามงานค้าง
+        // จากโฮสต์ใช้เวลาเกินสามวินาทีได้ เดิมสร้างเสร็จค่อยตอบ ปุ่มเลย
+        // หมดเวลาหลายปุ่มทั้งที่งานข้างในทำได้
+        if (!interaction.deferred && !interaction.replied) {
+            await interaction.deferUpdate().catch(() => null);
+        }
         const payload = await controlPanelPayload(interaction, systemId);
-        return interaction.update(controlPanelApi.panelUpdatePayload(payload));
+        const updatePayload = controlPanelApi.panelUpdatePayload(payload);
+        return interaction.deferred
+            ? interaction.editReply(updatePayload)
+            : interaction.update(updatePayload);
     }
 
     
@@ -4081,7 +4125,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const id = String(interaction.customId || '');
 
         if (id === 'meovv_panel_main') {
-            return interaction.reply(controlPanelApi.panelReplyPayload(await controlPanelPayload(interaction)));
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            const mainPayload = controlPanelApi.panelReplyPayload(await controlPanelPayload(interaction));
+            // แก้ข้อความที่ตอบรับไว้แล้วตั้งธงเฉพาะตัวซ้ำไม่ได้ ตัดออกก่อนส่ง
+            return interaction.editReply({ ...mainPayload, flags: (Number(mainPayload.flags) || 0) & ~MessageFlags.Ephemeral });
         }
 
         if (id === 'meovv_panel_back') {
@@ -4433,7 +4480,16 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 // ปุ่มส่งแผงร้านยศจัดการใน StudioActions แล้ว ไม่ให้ชั้นร้านยศเดิมวางซ้ำ/ทับข้อความสถานะว่าง
                 .filter(handle => !(customId === 'meovv_setup_send_panel' && handle === RoleShop.Handle));
             for (const handle of handlers) {
-                await handle(interaction);
+                try {
+                    await handle(interaction);
+                } catch (handlerError) {
+                    // ตัวจัดการตัวเดียวพังต้องไม่ทำให้ปุ่มระบบอื่นตายตาม
+                    // โดยเฉพาะปุ่มการ์ดที่อยู่ท้ายสาย บันทึกไว้แล้วไปต่อ
+                    // ถ้าตอบไปแล้วหรือเปิดหน้าต่างกรอกแล้วหยุดตามเดิม
+                    console.error('Interaction handler', handlerError);
+                    if (interaction.replied || interaction.deferred || modalShown) break;
+                    continue;
+                }
                 // ตัวที่รับงานตอบไปแล้วหยุดเลย ไม่ให้ตัวถัดไปทำซ้ำอีกชั้น
                 if (interaction.replied || interaction.deferred || modalShown) break;
             }

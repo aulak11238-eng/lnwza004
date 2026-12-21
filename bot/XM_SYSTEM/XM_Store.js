@@ -1,8 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-// MEOVV_XM_DATA_DIR ใช้เฉพาะเทสต์จำลองในเครื่อง ให้ชี้ไปโฟลเดอร์ชั่วคราว
-// ไม่แตะข้อมูลจริง ค่าเริ่มต้นยังเป็น XM_DATA เดิม
-const DIR = process.env.MEOVV_XM_DATA_DIR || path.join(__dirname, '../XM_DATA');
+// โฟลเดอร์ข้อมูลยึดรากโปรเจกต์เสมอผ่านตัวกลางเดียวกับทุกโมดูล
+// ค่าสัมพัทธ์ที่ตีความตามโฟลเดอร์ทำงานเคยทำให้บอทกับเว็บเปิดฐานคนละไฟล์
+const DIR = require('../dataDir.js').resolveDataDir();
 fs.mkdirSync(DIR, { recursive: true });
 
 const file = name => path.join(DIR, `${name}.json`);

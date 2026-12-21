@@ -517,3 +517,308 @@ test('สายไฟบอท: วางแผงตรงห้องที่
     assert.match(roleShopSrc, /sharedPanelLock\(\)\.run/);
     assert.match(roleShopSrc, /isBotPanelMessage\(m, botUserId, markers\)/);
 });
+
+// กดสร้างพร้อมกันสองทางจริง ๆ ไม่ใช่กดทีหลังอีกทางเสร็จแล้ว
+test('กดสร้างออเดอร์ทดสอบพร้อมกันสองทาง ได้ใบเดียวและข้อความสาธารณะใบเดียว', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '888888888888888888';
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000040', flags: 0 };
+    const publicPress = fakeInteraction({
+        customId: 'meovv_test_order', userId: buyer, channel, message: panel,
+        id: '900000000000000201'
+    });
+    const shopPress = fakeInteraction({
+        customId: `dsv2:test_order:${buyer}:`, userId: buyer, channel, message: panel,
+        id: '900000000000000202'
+    });
+    await Promise.all([
+        TestMode.Handle(publicPress.interaction),
+        DiscordStoreV2.Handle(shopPress.interaction)
+    ]);
+    assert.equal(channel.sent.length, 1, 'ข้อความสาธารณะต้องมีใบเดียว');
+    const ref = channel.sent[0].payload.content.match(/TEST-[A-Z0-9]+/)[0];
+    const publicText = payloadText(publicPress.calls.reply[0] || publicPress.calls.update[0]);
+    const shopText = payloadText(shopPress.calls.reply[0] || shopPress.calls.update[0]);
+    assert.match(publicText, new RegExp(ref));
+    assert.match(shopText, new RegExp(ref), 'สองทางต้องเห็นออเดอร์ใบเดียวกัน');
+    assert.equal(libs.testStore.getTestOrder(ref).buyerId, buyer);
+});
+
+test('ดึงข้อความเดิมไม่ได้เพราะไม่มีสิทธิ์ ไม่โพสต์แทนและไม่ถอยไปห้องอื่น หายจริงค่อยโพสต์แทน', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '121212121212121212';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:permission-sync-1'
+    });
+    const ref = created.order.ref;
+    const storedMessageId = '700000000000000901';
+    assert.equal(libs.testStore.setTestOrderPublicMessage(
+        ref, CHANNEL_ID, storedMessageId).ok, true);
+
+    const deniedChannel = fakeChannel();
+    deniedChannel.messages.fetch = async () => {
+        throw Object.assign(new Error('Missing Permissions'), { code: 50013 });
+    };
+    const otherChannel = fakeChannel();
+    otherChannel.id = '666666666666666661';
+    const denied = await TestMode.syncPublicTestOrderMessage(libs, {
+        channel: otherChannel,
+        client: {
+            user: { id: '999999999999999999' },
+            channels: { fetch: async () => deniedChannel }
+        }
+    }, libs.testStore.getTestOrder(ref), otherChannel);
+    assert.equal(denied.ok, false);
+    assert.equal(denied.reason, 'permission');
+    assert.equal(deniedChannel.sent.length, 0, 'ไม่มีสิทธิ์เห็นใบเดิมห้ามโพสต์แทน');
+    assert.equal(otherChannel.sent.length, 0, 'ห้ามถอยไปโพสต์ห้องที่กดแทนห้องประจำออเดอร์');
+    assert.equal(libs.testStore.getTestOrder(ref).publicMessageId, storedMessageId);
+
+    // ดึงห้องประจำออเดอร์ไม่ได้เลย ก็ห้ามถอยไปห้องอื่นเช่นกัน
+    const noRoom = await TestMode.syncPublicTestOrderMessage(libs, {
+        channel: otherChannel,
+        client: {
+            user: { id: '999999999999999999' },
+            channels: {
+                fetch: async () => {
+                    throw Object.assign(new Error('Missing Access'), { code: 50001 });
+                }
+            }
+        }
+    }, libs.testStore.getTestOrder(ref), otherChannel);
+    assert.equal(noRoom.ok, false);
+    assert.equal(noRoom.reason, 'permission');
+    assert.equal(otherChannel.sent.length, 0);
+
+    // ข้อความเดิมหายไปจริง (Unknown Message) ค่อยโพสต์ใบใหม่แทนในห้องเดิม
+    const goneChannel = fakeChannel();
+    goneChannel.messages.fetch = async () => {
+        throw Object.assign(new Error('Unknown Message'), { code: 10008 });
+    };
+    const recreated = await TestMode.syncPublicTestOrderMessage(libs, {
+        channel: otherChannel,
+        client: {
+            user: { id: '999999999999999999' },
+            channels: { fetch: async () => goneChannel }
+        }
+    }, libs.testStore.getTestOrder(ref), otherChannel);
+    assert.equal(recreated.ok, true);
+    assert.equal(goneChannel.sent.length, 1);
+    assert.equal(otherChannel.sent.length, 0);
+    assert.equal(libs.testStore.getTestOrder(ref).publicMessageId, goneChannel.sent[0].id);
+    libs.testStore.cancelTestOrder({
+        ref, guildId: GUILD, actorId: buyer, testModeOn: true
+    });
+});
+
+test('โพสต์สาธารณะสำเร็จแต่บันทึกเลขข้อความพลาด ลบใบลอยของบอทเองแล้วใช้ใบที่บันทึกได้', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '131313131313131313';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:record-fail-1'
+    });
+    const ref = created.order.ref;
+    const botId = '999999999999999999';
+    const sentMessages = [];
+    let seq = 0;
+    const channel = {
+        id: CHANNEL_ID,
+        guildId: GUILD,
+        isTextBased: () => true,
+        messages: { fetch: async id => sentMessages.find(m => m.id === String(id)) || null },
+        send: async payload => {
+            const message = {
+                id: String(700000000000001000n + BigInt(++seq)),
+                author: { id: botId, bot: true },
+                payload,
+                deleted: false,
+                edit: async next => { message.payload = next; return message; },
+                delete: async () => { message.deleted = true; return message; }
+            };
+            sentMessages.push(message);
+            return message;
+        }
+    };
+    const originalFinish = libs.testStore.finishTestOrderPublicMessage;
+    let finishCalls = 0;
+    libs.testStore.finishTestOrderPublicMessage = (...args) => {
+        finishCalls += 1;
+        if (finishCalls === 1) return { ok: false, reason: 'บันทึกพลาดจำลอง' };
+        return originalFinish(...args);
+    };
+    try {
+        const out = await TestMode.syncPublicTestOrderMessage(libs, {
+            channel,
+            client: { user: { id: botId }, channels: { fetch: async () => channel } }
+        }, created.order, channel);
+        assert.equal(out.ok, true);
+    } finally {
+        libs.testStore.finishTestOrderPublicMessage = originalFinish;
+    }
+    assert.equal(sentMessages.length, 2, 'รอบแรกบันทึกพลาด รอบหลังโพสต์ใหม่');
+    assert.equal(sentMessages[0].deleted, true, 'ใบลอยของบอทเองต้องถูกลบ');
+    assert.equal(sentMessages[1].deleted, false);
+    assert.equal(libs.testStore.getTestOrder(ref).publicMessageId, sentMessages[1].id);
+    libs.testStore.cancelTestOrder({
+        ref, guildId: GUILD, actorId: buyer, testModeOn: true
+    });
+});
+
+test('อีกทางกำลังโพสต์ข้อความสาธารณะอยู่ รอจนใบนั้นลงฐานข้อมูลแล้วแก้ใบเดิม', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '141414141414141414';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:claim-wait-1'
+    });
+    const ref = created.order.ref;
+    const channel = fakeChannel();
+    const publicMessage = await channel.send({ content: 'กำลังโพสต์', components: [] });
+    const claimId = `claim:${Date.now()}:waiter1`;
+    assert.equal(libs.testStore.claimTestOrderPublicMessage(
+        ref, channel.id, claimId).ok, true);
+    // เจ้าของเครื่องหมายจองใช้เวลาสองวินาที เดิมทางนี้รอแค่ราววินาทีเดียว
+    // แล้วยอมแพ้ ข้อความสาธารณะเลยค้างสถานะเก่า
+    setTimeout(() => {
+        libs.testStore.finishTestOrderPublicMessage(
+            ref, claimId, channel.id, publicMessage.id);
+    }, 2000);
+    const out = await TestMode.syncPublicTestOrderMessage(libs, {
+        channel,
+        client: {
+            user: { id: '999999999999999999' },
+            channels: { fetch: async () => channel }
+        }
+    }, created.order, channel);
+    assert.equal(out.ok, true);
+    assert.equal(out.edited, true);
+    assert.equal(channel.sent.length, 1, 'ห้ามโพสต์ใบที่สองระหว่างรอ');
+    assert.match(publicMessage.payload.content, /รอส่งสลิปจำลอง/);
+    libs.testStore.cancelTestOrder({
+        ref, guildId: GUILD, actorId: buyer, testModeOn: true
+    });
+});
+
+test('กดตัดสินและยกเลิกจากเซิร์ฟอื่นไม่ได้ สถานะใบเดิมไม่ขยับ', async () => {
+    const libs = await TestMode.loadLibs();
+    const otherGuild = '222222222222222222';
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    libs.store.saveGuildSettings(otherGuild, { testMode: true, testModeBy: ADMIN });
+    const buyer = '151515151515151515';
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000050', flags: 0 };
+    const created = fakeInteraction({
+        customId: 'meovv_test_order', userId: buyer, channel, message: panel,
+        id: '900000000000000301'
+    });
+    await TestMode.Handle(created.interaction);
+    const ref = channel.sent[0].payload.content.match(/TEST-[A-Z0-9]+/)[0];
+    const slip = fakeInteraction({
+        customId: `meovv_test_slip_modal:${ref}`, userId: buyer, channel,
+        message: panel, modal: true, fields: { note: 'สลิปจำลอง' }
+    });
+    await TestMode.Handle(slip.interaction);
+    assert.equal(libs.testStore.getTestOrder(ref).status, 'slip_submitted');
+
+    const crossDecide = fakeInteraction({
+        customId: `meovv_test_decide:${ref}:approve`, userId: ADMIN, channel, message: panel
+    });
+    crossDecide.interaction.guildId = otherGuild;
+    crossDecide.interaction.guild.id = otherGuild;
+    await TestMode.Handle(crossDecide.interaction);
+    assert.match(payloadText(crossDecide.calls.reply[0]), /ไม่ได้อยู่ในเซิร์ฟเวอร์นี้/);
+    assert.equal(libs.testStore.getTestOrder(ref).status, 'slip_submitted');
+
+    const crossCancel = fakeInteraction({
+        customId: `dsv2:test_cancel:${buyer}:${ref}`, userId: ADMIN, channel, message: panel
+    });
+    crossCancel.interaction.guildId = otherGuild;
+    crossCancel.interaction.guild.id = otherGuild;
+    await DiscordStoreV2.Handle(crossCancel.interaction);
+    assert.match(payloadText(crossCancel.calls.reply[0]), /ไม่ได้อยู่ในเซิร์ฟเวอร์นี้/);
+    assert.equal(libs.testStore.getTestOrder(ref).status, 'slip_submitted');
+    assert.equal(channel.sent.length, 1);
+
+    libs.testStore.cancelTestOrder({
+        ref, guildId: GUILD, actorId: buyer, testModeOn: true
+    });
+});
+
+test('อนุมัติแข่งยกเลิกพร้อมกัน ข้อความเฉพาะตัวทั้งสองทางและสาธารณะตรงสถานะจริงใบเดียว', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const buyer = '161616161616161616';
+    const channel = fakeChannel();
+    const panel = { id: '800000000000000060', flags: 0 };
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศทดสอบ', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:race-decide-cancel-1'
+    });
+    const ref = created.order.ref;
+    await TestMode.syncPublicTestOrderMessage(libs, {
+        channel,
+        client: {
+            user: { id: '999999999999999999' },
+            channels: { fetch: async () => channel }
+        }
+    }, created.order, channel);
+    libs.testStore.submitTestSlip({
+        ref, guildId: GUILD, buyerId: buyer, slipNote: 'สลิปจำลอง',
+        testModeOn: true
+    });
+    const publicMessage = channel.sent[0];
+    const approve = fakeInteraction({
+        customId: `meovv_test_decide:${ref}:approve`, userId: ADMIN, channel,
+        message: { id: publicMessage.id, flags: 0 }
+    });
+    const cancel = fakeInteraction({
+        customId: `dsv2:test_cancel:${buyer}:${ref}`, userId: buyer, channel, message: panel
+    });
+    await Promise.all([
+        TestMode.Handle(approve.interaction),
+        DiscordStoreV2.Handle(cancel.interaction)
+    ]);
+    const final = libs.testStore.getTestOrder(ref);
+    assert.ok(['approved_test', 'cancelled_test'].includes(final.status), final.status);
+    const label = final.status === 'approved_test'
+        ? /อนุมัติแล้ว \(ทดสอบ ไม่มอบยศ\/ของจริง\)/
+        : /ยกเลิกแล้ว \(ทดสอบ\)/;
+    assert.match(publicMessage.payload.content, label, 'สาธารณะต้องตรงสถานะจริง');
+    assert.match(payloadText(approve.calls.reply[0] || approve.calls.update[0]), label,
+        'ข้อความเฉพาะตัวฝั่งอนุมัติต้องตรงสถานะจริง');
+    assert.match(payloadText(cancel.calls.reply[0] || cancel.calls.update[0]), label,
+        'ข้อความเฉพาะตัวฝั่งยกเลิกต้องตรงสถานะจริง');
+    assert.equal(channel.sent.length, 1, 'ข้อความสาธารณะต้องมีใบเดียว');
+});
+
+test('โฟลเดอร์สลิปส่วนตัวใช้โฟลเดอร์ข้อมูลที่แก้เส้นทางแล้ว ไม่หยิบค่าดิบจาก env', async () => {
+    const libs = await DiscordStoreV2.loadLibs();
+    assert.ok(libs?.dataDir, 'ต้องมีโฟลเดอร์ข้อมูลที่แก้เส้นทางแล้ว');
+    const beforeXm = process.env.MEOVV_XM_DATA_DIR;
+    const beforePrivate = process.env.MEOVV_PRIVATE_SLIPS_DIR;
+    try {
+        delete process.env.MEOVV_PRIVATE_SLIPS_DIR;
+        // ค่าดิบเปลี่ยนเป็นแบบสัมพัทธ์หลังโหลด โฟลเดอร์สลิปต้องยังเป็น
+        // โฟลเดอร์เดียวกับที่ระบบใช้จริง ไม่ย้ายตามโฟลเดอร์ทำงาน
+        process.env.MEOVV_XM_DATA_DIR = 'relative-data-dir';
+        assert.equal(
+            DiscordStoreV2.resolvePrivateSlipsDir(libs),
+            path.join(libs.dataDir, 'private-slips'));
+        process.env.MEOVV_PRIVATE_SLIPS_DIR = 'relative-slips';
+        assert.equal(
+            DiscordStoreV2.resolvePrivateSlipsDir(libs),
+            path.join(__dirname, '..', 'relative-slips'));
+    } finally {
+        if (beforeXm === undefined) delete process.env.MEOVV_XM_DATA_DIR;
+        else process.env.MEOVV_XM_DATA_DIR = beforeXm;
+        if (beforePrivate === undefined) delete process.env.MEOVV_PRIVATE_SLIPS_DIR;
+        else process.env.MEOVV_PRIVATE_SLIPS_DIR = beforePrivate;
+    }
+});

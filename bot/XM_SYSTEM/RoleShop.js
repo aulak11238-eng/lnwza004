@@ -859,6 +859,17 @@ function loadPanelDedupe() {
 async function postOrUpdatePanel(channel, guildId, settings = null) {
     if (!channel?.isTextBased?.()) return false;
     const dedupe = await loadPanelDedupe();
+    if (dedupe?.postPanelOnce) {
+        // ตัวกลางเดียวกับแผงอื่น ตรวจสิทธิ์อ่านประวัติก่อนสรุปไม่มีแผงเดิม
+        // ส่งแล้วสแกนซ้ำลบใบซ้ำของบอทเองเหลือใบเดียว
+        const result = await dedupe.postPanelOnce({
+            channel,
+            botUserId: channel.client?.user?.id || '',
+            markers: ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'],
+            payload: RoleShopPanel(guildId, settings)
+        });
+        return Boolean(result.posted);
+    }
     const run = () => postOrUpdatePanelOnce(channel, guildId, settings, dedupe);
     return dedupe ? dedupe.sharedPanelLock().run(`${channel.id}:meovv_guild_bal`, run) : run();
 }

@@ -56,7 +56,15 @@ async function Buy(interaction) {
             store.set('orders_pending', order.ref, order);
         }
         const done = await SubmitOrder(order);
-        if (done) await Deliver(interaction.client, done);
+        if (done) {
+            await Deliver(interaction.client, done);
+            // ข้อความเฉพาะตัวต้องตรงผลสุดท้าย ไม่ค้าง "กำลังดำเนินการ"
+            // ทั้งที่ข้อความสาธารณะเปลี่ยนเป็นสำเร็จ/ไม่สำเร็จไปแล้ว
+            await interaction.editReply(done.status === 'success'
+                ? `\`\`\`✅ สั่งซื้อสำเร็จ เลขออเดอร์ ${done.ref} ตรวจของที่ส่งทาง DM ได้เลย\`\`\``
+                : `\`\`\`❌ สั่งซื้อไม่สำเร็จ คืนเงิน ${done.price} บาทแล้ว เลขออเดอร์ ${done.ref}\`\`\``
+            ).catch(() => null);
+        }
     } finally {
         buying.delete(userId);
     }

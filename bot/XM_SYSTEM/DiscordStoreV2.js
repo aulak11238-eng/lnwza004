@@ -71,6 +71,7 @@ function loadLibs() {
             const store = storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir });
             return {
                 v2,
+                dataDir,
                 store,
                 payments,
                 voucher,
@@ -173,9 +174,51 @@ async function syncTestOrderMessage(interaction, order) {
     try {
         const TestMode = require('./TestMode');
         const testLibs = await TestMode.loadLibs();
-        if (!testLibs) return;
-        await TestMode.syncPublicTestOrderMessage(testLibs, interaction, order, interaction.channel);
-    } catch {}
+        if (!testLibs) return null;
+        return await TestMode.syncPublicTestOrderMessage(
+            testLibs, interaction, order, interaction.channel);
+    } catch {
+        return null;
+    }
+}
+
+// อ่านใบล่าสุดจากฐานข้อมูลหลังซิงก์สาธารณะ ข้อความเฉพาะตัวในร้านแชท
+// ต้องตรงสถานะจริงทุกขั้น สร้าง ส่งสลิป ตัดสิน ยกเลิก ไม่ใช้ภาพสถานะ
+// ก่อนซิงก์ที่อีกทางอาจเปลี่ยนไปแล้วระหว่างรอ
+function freshTestOrder(libs, order) {
+    if (!order?.ref) return order;
+    try {
+        return libs?.testStore?.getTestOrder?.(order.ref) || order;
+    } catch {
+        return order;
+    }
+}
+
+async function syncedFreshTestOrder(libs, interaction, order) {
+    if (order?.ref) await syncTestOrderMessage(interaction, order);
+    return freshTestOrder(libs, order);
+}
+
+function testResultNote(out, fresh, okNote) {
+    if (fresh && out?.order && fresh.status !== out.order.status) {
+        return 'สถานะล่าสุดของออเดอร์ทดสอบใบนี้ตามด้านล่าง';
+    }
+    return out?.ok ? okNote : `❌ ${out?.reason || 'ทำรายการไม่สำเร็จ'}`;
+}
+
+// โฟลเดอร์สลิปส่วนตัวต้องเป็นโฟลเดอร์เดียวกับที่เว็บอ่าน ใช้โฟลเดอร์
+// ข้อมูลที่แก้เส้นทางแล้วยึดรากโปรเจกต์ ไม่หยิบ MEOVV_XM_DATA_DIR ดิบ
+// มาต่อท้าย เพราะค่าแบบสัมพัทธ์จะตีความตามโฟลเดอร์ทำงานของโปรเซส
+// สลิปจะไปตกคนละโฟลเดอร์กับที่เว็บเสิร์ฟให้แอดมินดู
+function resolvePrivateSlipsDir(libs) {
+    const configured = String(process.env.MEOVV_PRIVATE_SLIPS_DIR || '')
+        .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+    if (configured) {
+        return path.isAbsolute(configured)
+            ? path.resolve(configured)
+            : path.resolve(ROOT_DIR, configured);
+    }
+    return path.join(libs?.dataDir || BOT_DATA_DIR, 'private-slips');
 }
 
 function guildTestModeOn(libs, guildId) {
@@ -486,8 +529,7 @@ async function handleSlipImageSubmit(interaction, libs) {
             url: attachment.url,
             proxyURL: attachment.proxyURL
         });
-        const privateSlipsDir = process.env.MEOVV_PRIVATE_SLIPS_DIR
-            || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-slips');
+        const privateSlipsDir = resolvePrivateSlipsDir(libs);
         fs.mkdirSync(privateSlipsDir, { recursive: true });
         const filename = `slip_${Date.now()}_${require('crypto').randomBytes(16).toString('hex')}.${downloaded.ext}`;
         savedPath = path.join(privateSlipsDir, filename);
@@ -578,17 +620,16 @@ async function Handle(interaction) {
             if (action === 'voucher_submit') return handlePaymentSubmit(interaction, libs, arg, 'voucher');
             if (action === 'test_slip_submit') {
                 const out = libs.testStore.submitTestSlip({
-                    ref: arg, buyerId: userId,
+                    ref: arg, guildId, buyerId: userId,
                     slipNote: interaction.fields.getTextInputValue('test_slip_note'),
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok && !out.order) return replyError(interaction, out.reason);
-                await syncTestOrderMessage(interaction, out.order);
+                const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
                 return interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: out.ok
-                        ? '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'
-                        : `❌ ${out.reason}`
+                    order: fresh, ownerId: userId, accentColor: accentColor(),
+                    note: testResultNote(out, fresh,
+                        '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย')
                 }));
             }
             if (action === 'coupon_submit') {
@@ -735,33 +776,46 @@ async function Handle(interaction) {
                     idempotencyKey: interaction.id ? `interaction:${interaction.id}` : ''
                 });
                 if (!out.ok) return replyError(interaction, out.reason);
-                await syncTestOrderMessage(interaction, out.order);
+                const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
+                const orderNote = testResultNote(out, fresh, out.duplicate
+                    ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
+                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป');
                 return interaction.update(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: out.duplicate
-                        ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
-                        : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'
+                    order: fresh, ownerId: userId, accentColor: accentColor(),
+                    note: orderNote
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor()
+                    order: freshTestOrder(libs, fresh), ownerId: userId,
+                    accentColor: accentColor(), note: orderNote
                 })));
             }
-            case 'test_slip':
+            case 'test_slip': {
+                // ตรวจใบก่อนเปิดฟอร์ม ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
+                const target = libs.testStore.getTestOrder(arg);
+                if (!target) return replyError(interaction, 'ไม่พบออเดอร์ทดสอบนี้');
+                if (String(target.guildId) !== String(guildId)) {
+                    return replyError(interaction, 'ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น');
+                }
+                if (String(target.buyerId) !== String(userId)) {
+                    return replyError(interaction, 'ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้');
+                }
                 return interaction.showModal(libs.v2.buildTestSlipModal({ ownerId: userId, ref: arg }));
+            }
             case 'test_cancel': {
                 const manager = (interaction.guild && interaction.guild.ownerId === userId)
                     || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
                 const out = libs.testStore.cancelTestOrder({
-                    ref: arg, actorId: userId, isManager: Boolean(manager),
+                    ref: arg, guildId, actorId: userId, isManager: Boolean(manager),
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok && !out.order) return replyError(interaction, out.reason);
-                await syncTestOrderMessage(interaction, out.order);
+                const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
+                const cancelNote = testResultNote(out, fresh, '🚫 ยกเลิกออเดอร์ทดสอบแล้ว');
                 return interaction.update(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: out.ok ? '🚫 ยกเลิกออเดอร์ทดสอบแล้ว' : `❌ ${out.reason}`
+                    order: fresh, ownerId: userId, accentColor: accentColor(),
+                    note: cancelNote
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: out.ok ? '🚫 ยกเลิกออเดอร์ทดสอบแล้ว' : `❌ ${out.reason}`
+                    order: freshTestOrder(libs, fresh), ownerId: userId,
+                    accentColor: accentColor(), note: cancelNote
                 })));
             }
             case 'test_approve':
@@ -770,22 +824,21 @@ async function Handle(interaction) {
                     || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
                 if (!manager) return replyError(interaction, 'เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้นที่ตัดสินสลิปทดสอบได้');
                 const out = libs.testStore.decideTestOrder({
-                    ref: arg, approve: action === 'test_approve', actorId: userId,
+                    ref: arg, guildId, approve: action === 'test_approve', actorId: userId,
                     testModeOn: guildTestModeOn(libs, guildId)
                 });
                 if (!out.ok && !out.order) return replyError(interaction, out.reason);
-                await syncTestOrderMessage(interaction, out.order);
-                const decideNote = !out.ok
-                    ? `❌ ${out.reason}`
-                    : action === 'test_approve'
+                const fresh = await syncedFreshTestOrder(libs, interaction, out.order);
+                const decideNote = testResultNote(out, fresh,
+                    action === 'test_approve'
                         ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว';
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว');
                 return interaction.update(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
+                    order: fresh, ownerId: userId, accentColor: accentColor(),
                     note: decideNote
                 })).catch(() => interaction.reply(libs.v2.buildTestOrderPayload({
-                    order: out.order, ownerId: userId, accentColor: accentColor(),
-                    note: decideNote
+                    order: freshTestOrder(libs, fresh), ownerId: userId,
+                    accentColor: accentColor(), note: decideNote
                 })));
             }
             case 'myref': {
@@ -877,4 +930,4 @@ async function addToCart(interaction, libs, productId) {
     return interaction.update(catalogPayload(libs, interaction));
 }
 
-module.exports = { Handle, commands, onOrderPaid, loadLibs };
+module.exports = { Handle, commands, onOrderPaid, loadLibs, resolvePrivateSlipsDir, freshTestOrder };

@@ -14,22 +14,19 @@ const {
 
 // โฟลเดอร์ข้อมูลเดียวกับฝั่งเว็บ (server.js) เสมอ บอทถูก fork ด้วย
 // cwd = bot/ ถ้า MEOVV_XM_DATA_DIR เป็นเส้นทางสัมพัทธ์แล้วตีความตาม cwd
-// บอทกับเว็บจะเปิด cat_cards.db คนละไฟล์กัน ค่าสัมพัทธ์จึงยึดรากโปรเจกต์
-// กติกาเดียวกับ resolveCatCardDataDir ใน lib/catCards.js
-const configuredDataDir = String(process.env.MEOVV_XM_DATA_DIR || '')
-    .trim().replace(/^(['"])(.*)\1$/, '$2').trim();
-const DATA_DIR = !configuredDataDir
-    ? path.join(__dirname, '../XM_DATA')
-    : path.isAbsolute(configuredDataDir)
-        ? path.resolve(configuredDataDir)
-        : path.resolve(__dirname, '../..', configuredDataDir);
-const DB_PATH = path.join(DATA_DIR, 'cat_cards.db');
-const JSON_PATH = path.join(DATA_DIR, 'cat_cards.json');
+// บอทกับเว็บจะเปิด cat_cards.db คนละไฟล์กัน จึงไม่คำนวณเส้นทางเองที่นี่
+// ใช้ resolveCatCardDataDir ตัวเดียวกับเว็บ และอ่านค่าตั้งตอนเปิดฐานจริง
+// ทุกครั้ง ไม่จำค่าตอนโหลดโมดูล สองฝั่งจะได้ไม่มีวันแยกไฟล์กันเพราะกติกาต่างกัน
+const ROOT_DIR = path.resolve(__dirname, '../..');
+const FALLBACK_DATA_DIR = path.join(__dirname, '../XM_DATA');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
-const DISABLED_MESSAGE = '✨ ระบบการ์ดลูมาดริฟต์ปิดชั่วคราว (ฐานข้อมูลการ์ดเปิดไม่สำเร็จ) ระบบอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกครั้ง ระบบจะลองเปิดฐานข้อมูลใหม่ให้เอง';
+// เปิดฐานไม่ได้ต้องบอกสาเหตุจริงสั้น ๆ ให้คนกดและเจ้าของเห็นเลย
+// ไม่ใช่ข้อความทั่วไปที่เดาต่อไม่ได้ว่าพังตรงไหน
+const shortCause = err => String(err?.message || err || 'ไม่ทราบสาเหตุ').slice(0, 300);
+const disabledMessage = err => `✨ ระบบการ์ดลูมาดริฟต์ปิดชั่วคราว เพราะเปิดฐานข้อมูลการ์ดไม่สำเร็จ: ${shortCause(err)} ระบบอื่นของบอทยังใช้ได้ปกติ ระบบจะลองเปิดใหม่เองในไม่กี่วินาที รอสักครู่แล้วกดอีกครั้งได้เลย`;
 // พังกลางทางหลังเปิดฐานได้แล้ว ไม่ใช่ฐานข้อมูลเปิดไม่สำเร็จ
 // บอกแยกกัน เจ้าของจะได้ไม่ไปไล่แก้ไฟล์ฐานข้อมูลทั้งที่ต้นเหตุอยู่จุดอื่น
-const ERROR_MESSAGE = '✨ ระบบการ์ดลูมาดริฟต์สะดุดชั่วคราว รายการนี้ยังไม่สำเร็จและเหรียญไม่ถูกหัก ลองกดอีกครั้งได้เลย ระบบอื่นของบอทยังใช้ได้ปกติ';
+const errorMessage = err => `✨ ระบบการ์ดลูมาดริฟต์สะดุดชั่วคราว: ${shortCause(err)} รายการนี้ยังไม่สำเร็จและเหรียญไม่ถูกหัก ลองกดอีกครั้งได้เลย ระบบอื่นของบอทยังใช้ได้ปกติ`;
 
 // โหลด lib (ESM) แบบเดียวกับที่ bot/index.js โหลด lib อื่น ๆ
 // โหลดโมดูลพลาดชั่วคราวห้ามจำความล้มเหลวไว้ตลอดไป:
@@ -68,11 +65,21 @@ const backRow = userId => new ActionRowBuilder().addComponents(
 // ถ้าเปิด store ไม่สำเร็จ (เช่น ไฟล์ JSON เดิมเสียจน migrate ไม่ได้) จะ log error ชัด ๆ
 // แล้วปิดเฉพาะระบบการ์ด (คำสั่งการ์ดตอบว่าปิดชั่วคราว) บอททั้งตัวและระบบอื่นไม่พังตาม
 // เปิดพลาดชั่วคราว (ฐานข้อมูลถูกล็อกจากอีกโปรเซสตอนย้ายข้อมูล ฯลฯ)
-// ไม่ปิดระบบถาวร: รอสิบห้าวินาทีแล้วลองเปิดใหม่เอง log ไม่ท่วม
-// เพราะลองใหม่ได้มากสุดทุกสิบห้าวินาที
+// ไม่ปิดระบบถาวร: รอห้าวินาทีแล้วลองเปิดใหม่เองทั้งเบื้องหลังและตอนมีคนกด
+// log ไม่ท่วมเพราะลองใหม่ได้มากสุดทุกห้าวินาที
+const STORE_RETRY_MS = 5000;
 let store = null;
 let storeError = null;
 let storeRetryAt = 0;
+let storeRetryTimer = null;
+function scheduleStoreRetry() {
+    if (storeRetryTimer) return;
+    storeRetryTimer = setTimeout(() => {
+        storeRetryTimer = null;
+        loadLib().then(lib => { getStore(lib); }).catch(() => { scheduleStoreRetry(); });
+    }, STORE_RETRY_MS);
+    storeRetryTimer.unref?.();
+}
 function getStore(lib) {
     if (store) {
         // ลองอ่านฐานจริงก่อนใช้ทุกครั้ง ไฟล์ถูกย้าย/เสียกลางทาง
@@ -89,26 +96,42 @@ function getStore(lib) {
         }
     }
     if (storeError && Date.now() < storeRetryAt) return null;
+    // เส้นทางคำนวณใหม่ทุกครั้งที่ลองเปิด ด้วยกติกาตัวเดียวกับฝั่งเว็บ
+    const dataDir = lib.resolveCatCardDataDir({
+        configured: process.env.MEOVV_XM_DATA_DIR,
+        baseDir: ROOT_DIR,
+        fallbackDir: FALLBACK_DATA_DIR
+    });
     try {
-        store = lib.createCatCardStore({ dbPath: DB_PATH, jsonPath: JSON_PATH });
-        store.healthCheck();
+        store = lib.createCatCardStore({
+            dbPath: path.join(dataDir, 'cat_cards.db'),
+            jsonPath: path.join(dataDir, 'cat_cards.json')
+        });
+        // ลองเขียนจริงตั้งแต่ตอนเปิด ไฟล์อ่านได้อย่างเดียวจะได้รู้ทันที
+        // ไม่ใช่เปิดผ่านแล้วไปพังตอนกดรับเหรียญทุกครั้ง
+        const health = store.healthCheck({ write: true });
+        console.error(`[CatCards] ✅ เปิดฐานข้อมูลการ์ดแล้ว: ${health.dbPath} ผู้เล่น ${health.players} คน`);
         if (store.openReport?.backupPath) {
             console.warn(`[CatCards] ⚠️ ไฟล์ cat_cards.db เดิมไม่ใช่ฐานข้อมูล SQLite ย้ายเก็บไว้ที่ ${store.openReport.backupPath} แล้วเปิดฐานใหม่ให้ กู้ข้อมูลผู้เล่นเดิมได้ ${store.openReport.recoveredPlayers || 0} คน ไฟล์เดิมยังอยู่ครบไม่ถูกลบ`);
         }
         const report = store.migrationReport;
         if (report?.migrated) {
-            console.log(`[CatCards] ✅ Migrate ข้อมูลการ์ดจาก JSON เข้า SQLite แล้ว: ผู้เล่น ${report.players} คน, เทรด ${report.trades} รายการ, ผลเปิดซอง ${report.pulls} รายการ (สำรองไฟล์เดิมไว้ที่ cat_cards.json.pre-sqlite.bak)`);
+            console.error(`[CatCards] ✅ Migrate ข้อมูลการ์ดจาก JSON เข้า SQLite แล้ว: ผู้เล่น ${report.players} คน, เทรด ${report.trades} รายการ, ผลเปิดซอง ${report.pulls} รายการ (สำรองไฟล์เดิมไว้ที่ cat_cards.json.pre-sqlite.bak)`);
+        } else if (report?.broken) {
+            console.warn(`[CatCards] ⚠️ ${report.reason}`);
         } else if (report?.changed) {
             console.warn('[CatCards] ⚠️ ไฟล์ cat_cards.json เปลี่ยนหลัง migrate ไปแล้ว จะไม่นำเข้าทับ — SQLite (cat_cards.db) คือข้อมูลตัวจริง');
         }
         storeError = null;
         storeRetryAt = 0;
     } catch (err) {
+        try { store?.close(); } catch { /* ปิดไปแล้ว */ }
         storeError = err;
         store = null;
-        storeRetryAt = Date.now() + 15000;
-        console.error(`[CatCards] ❌ ปิดระบบการ์ดลูมาดริฟต์ชั่วคราว จะลองเปิดฐานข้อมูลใหม่เองใน 15 วินาที: ${err.message}`);
-        console.error(`[CatCards] ระบบอื่นของบอทยังทำงานปกติ ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ ถ้ายังเปิดไม่ได้ต่อเนื่องให้ตรวจโฟลเดอร์ข้อมูล ${DATA_DIR} (ไฟล์ cat_cards.json และ cat_cards.db) ว่ามีอยู่และเขียนได้`);
+        storeRetryAt = Date.now() + STORE_RETRY_MS;
+        console.error(`[CatCards] ❌ ปิดระบบการ์ดลูมาดริฟต์ชั่วคราว จะลองเปิดฐานข้อมูลใหม่เองใน 5 วินาที: ${err.message}`);
+        console.error(`[CatCards] ระบบอื่นของบอทยังทำงานปกติ ข้อมูลเดิมไม่ถูกลบหรือเขียนทับ ถ้ายังเปิดไม่ได้ต่อเนื่องให้ตรวจโฟลเดอร์ข้อมูล ${dataDir} (ไฟล์ cat_cards.json และ cat_cards.db) ว่ามีอยู่และเขียนได้`);
+        scheduleStoreRetry();
     }
     return store;
 }
@@ -342,7 +365,7 @@ async function handleInteraction(interaction) {
     if (!isCommand && !isButton) return;
     const lib = await loadLib();
     const store = getStore(lib);
-    if (!store) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL });
+    if (!store) return interaction.reply({ content: disabledMessage(storeError), ...EPHEMERAL });
     const user = interaction.user;
 
     // ----- ปุ่ม -----
@@ -757,7 +780,7 @@ async function Handle(interaction) {
     } catch (err) {
         console.error(`[CatCards] ❌ ระบบการ์ดลูมาดริฟต์ทำงานผิดพลาด (${interaction.commandName || interaction.customId || 'button'}): ${err.stack || err.message}`);
         // เปิดฐานไม่ได้เลยกับพังกลางทางเป็นคนละเรื่อง บอกผู้ใช้แยกกัน
-        const payload = { content: store ? ERROR_MESSAGE : DISABLED_MESSAGE, ...EPHEMERAL };
+        const payload = { content: store ? errorMessage(err) : disabledMessage(storeError || err), ...EPHEMERAL };
         try {
             if (interaction.replied || interaction.deferred) return await interaction.followUp(payload);
             return await interaction.reply(payload);
@@ -776,20 +799,43 @@ async function getSharedStore() {
     return getStore(lib);
 }
 
-// สถานะจริงสำหรับแผงหลัก: ลองเปิดและอ่านฐานก่อนบอกว่าพร้อมใช้
-// เปิดไม่ได้คืน ready:false พร้อมเหตุผลสั้น ๆ ไม่โยน error ออกไปทำแผงพัง
+// สถานะจริงสำหรับแผงหลัก: ลองเปิด อ่าน และเขียนฐานจริงก่อนบอกว่าพร้อมใช้
+// เปิดไม่ได้คืน ready:false พร้อมสาเหตุจริง ไม่โยน error ออกไปทำแผงพัง
+// dbPath แนบไปด้วย เจ้าของเทียบกับฝั่งเว็บได้เลยว่าเปิดไฟล์เดียวกันไหม
 async function getCardDbStatus() {
     try {
         const shared = await getSharedStore();
         if (!shared) {
-            return { ready: false, noteTh: 'ฐานข้อมูลการ์ดเปิดไม่สำเร็จ ระบบจะลองเปิดใหม่เองใน 15 วินาที' };
+            return {
+                ready: false,
+                noteTh: `ฐานข้อมูลการ์ดเปิดไม่สำเร็จ: ${shortCause(storeError)} ระบบจะลองเปิดใหม่เองใน 5 วินาที`
+            };
         }
-        const health = shared.healthCheck();
-        return { ready: true, noteTh: 'เปิดซองและรับเหรียญรายวันได้เลย', players: health.players };
+        const health = shared.healthCheck({ write: true });
+        return {
+            ready: true,
+            noteTh: 'เปิดซองและรับเหรียญรายวันได้เลย',
+            players: health.players,
+            dbPath: health.dbPath
+        };
     } catch (err) {
-        return { ready: false, noteTh: `ฐานข้อมูลการ์ดเปิดไม่สำเร็จ: ${err.message}` };
+        // ตัวที่เปิดค้างใช้ต่อไม่ได้ ทิ้งแคชให้รอบถัดไปลองเปิดไฟล์ปัจจุบันใหม่
+        try { store?.close(); } catch { /* ปิดไปแล้ว */ }
+        store = null;
+        storeError = err;
+        storeRetryAt = 0;
+        scheduleStoreRetry();
+        return { ready: false, noteTh: `ฐานข้อมูลการ์ดใช้ไม่ได้: ${shortCause(err)} ระบบจะลองเปิดใหม่เอง` };
     }
 }
+
+// อุ่นเครื่องตั้งแต่บอทเริ่ม: โหลด lib และเปิดฐานไว้ก่อนมีคนกด
+// ปุ่มแรกหลังเริ่มบอทจึงไม่ต้องรอโหลดโมดูล ซ่อมตารางเก่า และย้ายข้อมูล
+// จนเกินเวลาตอบของ Discord เปิดพลาดก็มีตัวลองใหม่เบื้องหลังคอยเปิดให้เอง
+loadLib().then(lib => { getStore(lib); }).catch(err => {
+    console.error(`[CatCards] ❌ โหลดระบบการ์ดตอนเริ่มบอทไม่สำเร็จ จะลองใหม่เอง: ${err.message}`);
+    scheduleStoreRetry();
+});
 
 module.exports = {
     Handle, commands, getSharedStore, getCardDbStatus,

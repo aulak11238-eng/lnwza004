@@ -939,10 +939,12 @@ const UPLOADS_TRASH_DIR = path.join(BOT_DATA_DIR, 'upload-trash');
 // รูปสลิปอยู่นอก public เสมอ เสิร์ฟผ่าน /api/private/slips ที่ตรวจสิทธิ์ทุกครั้ง
 // (บอท Discord เขียนลงโฟลเดอร์เดียวกันนี้ ดู bot/XM_SYSTEM/DiscordStoreV2.js)
 const PRIVATE_SLIPS_DIR = process.env.MEOVV_PRIVATE_SLIPS_DIR
-  || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-slips');
+  ? resolveCatCardDataDir({ configured: process.env.MEOVV_PRIVATE_SLIPS_DIR, baseDir: __dirname, fallbackDir: path.join(BOT_DATA_DIR, 'private-slips') })
+  : path.join(resolveCatCardDataDir({ configured: process.env.MEOVV_XM_DATA_DIR, baseDir: __dirname, fallbackDir: BOT_DATA_DIR }), 'private-slips');
 // รูปหลักฐานเคลมประกันอยู่นอก public เช่นกัน เสิร์ฟผ่าน /api/private/claim-proofs
 const PRIVATE_CLAIM_PROOFS_DIR = process.env.MEOVV_PRIVATE_CLAIM_PROOFS_DIR
-  || path.join(process.env.MEOVV_XM_DATA_DIR || BOT_DATA_DIR, 'private-claim-proofs');
+  ? resolveCatCardDataDir({ configured: process.env.MEOVV_PRIVATE_CLAIM_PROOFS_DIR, baseDir: __dirname, fallbackDir: path.join(BOT_DATA_DIR, 'private-claim-proofs') })
+  : path.join(resolveCatCardDataDir({ configured: process.env.MEOVV_XM_DATA_DIR, baseDir: __dirname, fallbackDir: BOT_DATA_DIR }), 'private-claim-proofs');
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_SLIPS_DIR, { recursive: true });
 fs.mkdirSync(PRIVATE_CLAIM_PROOFS_DIR, { recursive: true });

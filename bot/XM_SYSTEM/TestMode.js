@@ -257,75 +257,250 @@ function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = 
     return run;
 }
 
+// อ่านใบล่าสุดจากฐานข้อมูลเสมอ ข้อความเฉพาะตัวที่ตอบกลับต้องตรงสถานะ
+// จริงหลังซิงก์สาธารณะ ไม่ใช่ภาพสถานะก่อนซิงก์ที่อีกทางอาจเปลี่ยนไปแล้ว
+function freshTestOrder(libs, order) {
+    if (!order?.ref) return order;
+    try {
+        return libs?.testStore?.getTestOrder?.(order.ref) || order;
+    } catch {
+        return order;
+    }
+}
+
+// ซิงก์ข้อความสาธารณะก่อน แล้วอ่านใบล่าสุดมาทำข้อความเฉพาะตัวทุกขั้น
+// สร้าง ส่งสลิป ตัดสิน ยกเลิก ใช้ทางเดียวกันหมด สถานะเฉพาะตัวจะได้
+// ตรงสาธารณะเสมอแม้มีอีกทางเปลี่ยนสถานะระหว่างซิงก์
+async function syncedFreshOrder(libs, interaction, order) {
+    if (order?.ref) {
+        await syncPublicTestOrderMessage(libs, interaction, order, interaction.channel);
+    }
+    return freshTestOrder(libs, order);
+}
+
+// ข้อความบอกผลต้องไม่ขัดสถานะจริง ถ้าสถานะขยับไประหว่างซิงก์ให้บอก
+// สถานะล่าสุดแทนข้อความเดิมที่สร้างจากภาพสถานะก่อนซิงก์
+function resultNote(libs, out, fresh, okNote) {
+    if (fresh && out?.order && fresh.status !== out.order.status) {
+        const label = libs?.discordSync?.testOrderStatusLabel
+            ? libs.discordSync.testOrderStatusLabel(fresh.status)
+            : fresh.status;
+        return `สถานะล่าสุดของออเดอร์ทดสอบใบนี้คือ ${label}`;
+    }
+    return out?.ok ? okNote : `❌ ${out?.reason || 'ทำรายการไม่สำเร็จ'}`;
+}
+
+// ดึงข้อความ/ห้องเดิมไม่ได้มีสองแบบที่ต้องแยกให้ขาด: หายไปจริง (โพสต์
+// แทนได้) กับไม่มีสิทธิ์เห็น (ห้ามโพสต์แทน เพราะใบเดิมอาจอยู่ตรงนั้น
+// แต่บอทมองไม่เห็น โพสต์แทนคือใบซ้ำทันที) แบบอื่นที่ไม่รู้สาเหตุก็ห้าม
+// โพสต์แทนเช่นกัน เพราะแยกไม่ได้ว่าใบเดิมหายหรือแค่ดึงพลาดชั่วคราว
+function classifyDiscordFetchError(err) {
+    const code = Number(err?.code) || 0;
+    const raw = String(err?.message || err || '');
+    if (code === 10008 || code === 10003 || /unknown message|unknown channel/i.test(raw)) {
+        return 'missing';
+    }
+    if (code === 50001 || code === 50013 || /missing access|missing permissions/i.test(raw)) {
+        return 'permission';
+    }
+    return 'unknown';
+}
+
+// ลบได้เฉพาะข้อความของบอทตัวนี้เอง ข้อความที่เราเพิ่งส่งเองแต่ผู้เขียน
+// ในข้อมูลที่ Discord คืนมาไม่ใช่บอทตัวนี้ ห้ามแตะ
+function isOwnBotMessage(message, client, channel) {
+    const botId = String(client?.user?.id || channel?.client?.user?.id || '');
+    const authorId = String(message?.author?.id || '');
+    if (!authorId) return true; // เราเป็นคนส่งใบนี้เองเมื่อครู่
+    return Boolean(botId) && authorId === botId;
+}
+
 async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel = null) {
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     try {
         if (!libs || !order?.ref) return { ok: false };
         const client = interaction?.client || interaction;
-        // วนไม่กี่รอบ: อีกโปรเซสอาจกำลังโพสต์ใบเดียวกันอยู่ รอให้เลขข้อความ
-        // จริงลงฐานข้อมูลแล้วแก้ใบนั้นแทนการโพสต์ใบที่สอง
-        for (let attempt = 0; attempt < 4; attempt += 1) {
-            // อ่านใบล่าสุดจากฐานข้อมูลทุกครั้ง สถานะและเลขข้อความต้องสดเสมอ
-            const fresh = libs.testStore?.getTestOrder?.(order.ref);
-            if (fresh) order = { ...order, ...fresh };
+        // อีกโปรเซสอาจกำลังโพสต์ใบเดียวกันอยู่ รอให้เลขข้อความจริงลง
+        // ฐานข้อมูลแล้วแก้ใบนั้นแทน เดิมรอรวมแค่ราววินาทีเดียว เจ้าของ
+        // เครื่องหมายจองส่งช้ากว่านั้นนิดเดียว ทางนี้ก็ยอมแพ้แล้วข้อความ
+        // สาธารณะค้างสถานะเก่า รอได้นานกว่านั้นแต่ไม่รอไม่รู้จบ
+        const deadline = Date.now() + 15000;
+        let waitMs = 400;
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+            order = freshTestOrder(libs, order);
             const sync = libs.discordSync;
             const plan = sync?.planPublicTestOrderSync
                 ? sync.planPublicTestOrderSync({ order })
-                : { action: order.publicMessageId ? 'edit' : 'create', channelId: order.publicChannelId || '', messageId: order.publicMessageId || '' };
+                : {
+                    action: /^\d{15,22}$/.test(String(order.publicMessageId || '')) ? 'edit' : 'create',
+                    channelId: order.publicChannelId || '',
+                    messageId: /^\d{15,22}$/.test(String(order.publicMessageId || ''))
+                        ? order.publicMessageId : ''
+                };
+
+            // มีห้องประจำออเดอร์บันทึกไว้แล้วต้องใช้ห้องนั้นเท่านั้น
+            // ดึงห้องเดิมไม่ได้ห้ามถอยไปโพสต์ห้องที่กดแทน ไม่งั้นออเดอร์
+            // ใบเดียวจะมีข้อความสาธารณะสองห้อง สถานะแยกกันคนละทาง
             let channel = null;
-            if (plan.channelId && client?.channels?.fetch) {
-                channel = await client.channels.fetch(plan.channelId).catch(() => null);
-            }
-            if (!channel) channel = fallbackChannel || interaction?.channel || null;
-            if (!channel?.isTextBased?.() || !channel.guildId) return { ok: false };
-            if (order.guildId && String(channel.guildId) !== String(order.guildId)) return { ok: false };
-
-            if (plan.action === 'edit' && plan.messageId && channel.messages?.fetch) {
-                const existing = await channel.messages.fetch(plan.messageId).catch(() => null);
-                if (existing) {
-                    // อ่านสถานะล่าสุดอีกครั้งก่อนแก้ ระหว่างรอห้อง/ข้อความ
-                    // อีกทางอาจตัดสินไปแล้ว ข้อความต้องตรงสถานะจริงทุกขั้น
-                    const latest = libs.testStore?.getTestOrder?.(order.ref);
-                    if (latest) order = { ...order, ...latest };
-                    await existing.edit(publicOrderPayload(libs, order));
-                    return { ok: true, edited: true, channelId: channel.id, messageId: existing.id };
+            if (plan.channelId) {
+                let channelError = null;
+                if (client?.channels?.fetch) {
+                    channel = await client.channels.fetch(plan.channelId)
+                        .catch(err => { channelError = err; return null; });
                 }
-                // ข้อความเดิมหายไปจริง ๆ ค่อยจองโพสต์ใบใหม่แทนเลขเดิมด้านล่าง
+                if (!channel) {
+                    const sameRoom = [fallbackChannel, interaction?.channel]
+                        .find(c => c && String(c.id) === String(plan.channelId));
+                    if (!sameRoom) {
+                        return {
+                            ok: false,
+                            reason: channelError ? classifyDiscordFetchError(channelError) : 'missing',
+                            order: freshTestOrder(libs, order)
+                        };
+                    }
+                    channel = sameRoom;
+                }
+            } else {
+                channel = fallbackChannel || interaction?.channel || null;
+            }
+            if (!channel?.isTextBased?.() || !channel.guildId) {
+                return { ok: false, order: freshTestOrder(libs, order) };
+            }
+            if (order.guildId && String(channel.guildId) !== String(order.guildId)) {
+                return { ok: false, reason: 'wrong_guild', order: freshTestOrder(libs, order) };
             }
 
-            // ยังไม่มีข้อความสาธารณะ: จองสิทธิ์โพสต์ในฐานข้อมูลก่อนส่ง
-            // โปรเซสที่จองไม่ได้แปลว่าอีกทางกำลังโพสต์ รอแล้ววนไปแก้ใบนั้น
+            let replaceMessageId = '';
+            if (plan.action === 'edit' && plan.messageId && channel.messages?.fetch) {
+                let existing = null;
+                let fetchError = null;
+                try {
+                    existing = await channel.messages.fetch(plan.messageId);
+                } catch (err) {
+                    fetchError = err;
+                }
+                if (fetchError && classifyDiscordFetchError(fetchError) !== 'missing') {
+                    // ไม่มีสิทธิ์เห็นข้อความเดิมหรือดึงพลาดแบบไม่รู้สาเหตุ
+                    // ห้ามตีความว่าหายแล้วโพสต์ใบใหม่แทนเด็ดขาด
+                    return {
+                        ok: false,
+                        reason: classifyDiscordFetchError(fetchError),
+                        order: freshTestOrder(libs, order)
+                    };
+                }
+                if (existing) {
+                    let messageGone = false;
+                    for (let editAttempt = 0; editAttempt < 3; editAttempt += 1) {
+                        order = freshTestOrder(libs, order);
+                        const shownStatus = order.status;
+                        try {
+                            await existing.edit(publicOrderPayload(libs, order));
+                        } catch (err) {
+                            if (classifyDiscordFetchError(err) === 'missing') {
+                                messageGone = true;
+                                break;
+                            }
+                            return {
+                                ok: false,
+                                reason: classifyDiscordFetchError(err),
+                                order: freshTestOrder(libs, order)
+                            };
+                        }
+                        const after = freshTestOrder(libs, order);
+                        // ระหว่างแก้ อีกทางเปลี่ยนสถานะไปแล้ว แก้ซ้ำให้ตรง
+                        // สถานะจริง ไม่ปล่อยสถานะเก่าค้างบนข้อความสาธารณะ
+                        if (after.status === shownStatus) {
+                            return {
+                                ok: true, edited: true,
+                                channelId: channel.id, messageId: existing.id, order: after
+                            };
+                        }
+                        order = after;
+                    }
+                    if (!messageGone) {
+                        return {
+                            ok: true, edited: true,
+                            channelId: channel.id, messageId: existing.id,
+                            order: freshTestOrder(libs, order)
+                        };
+                    }
+                    replaceMessageId = plan.messageId;
+                } else {
+                    // ดึงแล้วไม่เจอข้อความเดิมจริง ๆ ค่อยจองโพสต์แทนเลขเดิม
+                    replaceMessageId = plan.messageId;
+                }
+            }
+
+            // ยังไม่มีข้อความสาธารณะหรือใบเดิมหายไปจริง: จองสิทธิ์โพสต์
+            // ในฐานข้อมูลก่อนส่ง โปรเซสที่จองไม่ได้แปลว่าอีกทางกำลังโพสต์
+            // รอแล้ววนไปแก้ใบนั้นแทนการโพสต์ใบที่สอง
             const claimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
             const claim = libs.testStore.claimTestOrderPublicMessage(
-                order.ref, channel.id, claimId,
-                { replaceMessageId: plan.action === 'edit' ? plan.messageId : '' });
+                order.ref, channel.id, claimId, { replaceMessageId });
             if (!claim.ok) {
-                if (claim.pending && attempt < 3) {
-                    await sleep(400);
+                const recorded = /^\d{15,22}$/.test(
+                    String(claim.order?.publicMessageId || ''));
+                if ((claim.pending || recorded) && Date.now() < deadline) {
+                    await sleep(waitMs);
+                    waitMs = Math.min(waitMs + 200, 1000);
                     continue;
                 }
-                if (claim.order && /^\d{15,22}$/.test(String(claim.order.publicMessageId || ''))) {
-                    order = { ...order, ...claim.order };
-                    continue;
-                }
-                return { ok: false };
+                return {
+                    ok: false, pending: Boolean(claim.pending),
+                    order: freshTestOrder(libs, claim.order || order)
+                };
             }
+
+            let sent = null;
             try {
-                const latest = libs.testStore?.getTestOrder?.(order.ref);
-                if (latest) order = { ...order, ...latest };
-                const sent = await channel.send(publicOrderPayload(libs, order));
+                order = freshTestOrder(libs, order);
+                const shownStatus = order.status;
+                sent = await channel.send(publicOrderPayload(libs, order));
                 if (!sent?.id) throw new Error('โพสต์ข้อความสาธารณะแล้วไม่ได้เลขข้อความกลับมา');
-                libs.testStore.finishTestOrderPublicMessage(order.ref, claimId, channel.id, sent.id);
-                return { ok: true, edited: false, channelId: channel.id, messageId: sent.id };
+                const finished = libs.testStore.finishTestOrderPublicMessage(
+                    order.ref, claimId, channel.id, sent.id);
+                if (!finished.ok) {
+                    // โพสต์สำเร็จแต่บันทึกเลขข้อความไม่ผ่าน ใบที่เพิ่งส่ง
+                    // กลายเป็นใบลอยที่ไม่มีใครแก้สถานะให้ ถ้าเป็นของบอท
+                    // ตัวนี้เองให้ลบทิ้ง แล้ววนไปใช้ใบที่บันทึกไว้จริง
+                    const after = freshTestOrder(libs, order);
+                    if (String(after.publicMessageId || '') !== String(sent.id)
+                        && isOwnBotMessage(sent, client, channel)
+                        && typeof sent.delete === 'function') {
+                        await sent.delete().catch(() => null);
+                    }
+                    libs.testStore.releaseTestOrderPublicMessage(order.ref, claimId);
+                    if (Date.now() < deadline) {
+                        await sleep(waitMs);
+                        waitMs = Math.min(waitMs + 200, 1000);
+                        order = after;
+                        continue;
+                    }
+                    return { ok: false, order: after };
+                }
+                let after = freshTestOrder(libs, finished.order || order);
+                if (after.status !== shownStatus && typeof sent.edit === 'function') {
+                    // สถานะขยับระหว่างส่ง แก้ใบที่เพิ่งโพสต์ให้ตรงทันที
+                    await sent.edit(publicOrderPayload(libs, after)).catch(() => null);
+                    after = freshTestOrder(libs, after);
+                }
+                return {
+                    ok: true, edited: false,
+                    channelId: channel.id, messageId: sent.id, order: after
+                };
             } catch (err) {
-                libs.testStore.releaseTestOrderPublicMessage(order.ref, claimId);
+                // ส่งไม่สำเร็จคืนเครื่องหมายจอง รอบถัดไปโพสต์แทนได้ทันที
+                // ส่วนใบที่ส่งสำเร็จแต่บันทึกพลาดจัดการด้านบนแล้ว ไม่มาถึงตรงนี้
+                if (!sent?.id) {
+                    libs.testStore.releaseTestOrderPublicMessage(order.ref, claimId);
+                }
                 throw err;
             }
         }
-        return { ok: false };
+        return { ok: false, pending: true, order: freshTestOrder(libs, order) };
     } catch (err) {
         console.error(`[TestMode] อัปเดตข้อความออเดอร์ทดสอบในห้องไม่สำเร็จ: ${err.message}`);
-        return { ok: false };
+        return { ok: false, error: err.message, order: freshTestOrder(libs, order) };
     }
 }
 
@@ -434,11 +609,11 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'order': {
             const out = createTestOrderFor(libs, interaction);
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
-            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-            return reply(orderPayload(out.order,
-                out.duplicate
+            const fresh = await syncedFreshOrder(libs, interaction, out.order);
+            return reply(orderPayload(fresh,
+                resultNote(libs, out, fresh, out.duplicate
                     ? 'มีออเดอร์ทดสอบใบนี้อยู่แล้ว ไม่สร้างใบซ้ำ กดปุ่มด้านล่างเดินขั้นต่อไปได้เลย'
-                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป',
+                    : 'สร้างออเดอร์ทดสอบแล้ว กดปุ่มส่งสลิปจำลองเพื่อเดินขั้นต่อไป'),
                 libs.discordSync));
         }
         case 'role_buy': {
@@ -479,33 +654,47 @@ async function handleAction(interaction, libs, action, arg = '') {
                 action === 'approve_modal' ? '✅ อนุมัติสลิปทดสอบ' : '✖️ ปฏิเสธสลิปทดสอบ',
                 [{ id: 'ref', label: 'เลขออเดอร์ทดสอบ', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
             ));
-        case 'slip_modal':
+        case 'slip_modal': {
+            // ตรวจใบก่อนเปิดฟอร์ม: ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
+            // ไม่เปิดฟอร์มให้กรอกแล้วค่อยบอกตอนส่งว่าใช้ไม่ได้
+            const target = libs.testStore.getTestOrder(arg);
+            if (!target) return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ไม่พบออเดอร์ทดสอบนี้'));
+            if (String(target.guildId) !== String(guildId)) {
+                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบใบนี้ไม่ได้อยู่ในเซิร์ฟเวอร์นี้ กดจากเซิร์ฟเวอร์เจ้าของออเดอร์เท่านั้น'));
+            }
+            if (String(target.buyerId) !== String(interaction.user.id)) {
+                return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์ทดสอบนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้'));
+            }
             return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
                 { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
             ]));
+        }
         case 'decide': {
             const [ref, decision] = arg.split(':');
             if (!manager) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
             const out = libs.testStore.decideTestOrder({
-                ref, approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
+                ref, guildId, approve: decision === 'approve',
+                actorId: interaction.user.id, testModeOn: on
             });
             if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
-            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-            if (!out.ok) return reply(orderPayload(out.order, `❌ ${out.reason}`, libs.discordSync));
-            return reply(orderPayload(out.order,
-                decision === 'approve'
+            const fresh = await syncedFreshOrder(libs, interaction, out.order);
+            return reply(orderPayload(fresh,
+                resultNote(libs, out, fresh, decision === 'approve'
                     ? '✅ อนุมัติสลิปทดสอบแล้ว เดินครบวง — ไม่ได้มอบยศ/ของจริงตามกติกาโหมดทดสอบ'
-                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น',
+                    : '✖️ ปฏิเสธสลิปทดสอบแล้ว ไม่มีการมอบอะไรทั้งสิ้น'),
                 libs.discordSync));
         }
         case 'cancel': {
             const out = libs.testStore.cancelTestOrder({
-                ref: arg, actorId: interaction.user.id, isManager: manager, testModeOn: on
+                ref: arg, guildId, actorId: interaction.user.id,
+                isManager: manager, testModeOn: on
             });
             if (!out.ok && !out.order) return reply(notePayload('🧪 ยกเลิกออเดอร์ทดสอบ', `❌ ${out.reason}`));
-            await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-            if (!out.ok) return reply(orderPayload(out.order, `❌ ${out.reason}`, libs.discordSync));
-            return reply(orderPayload(out.order, '🚫 ยกเลิกออเดอร์ทดสอบแล้ว ไม่มีการโอนเงินหรือมอบอะไรทั้งสิ้น', libs.discordSync));
+            const fresh = await syncedFreshOrder(libs, interaction, out.order);
+            return reply(orderPayload(fresh,
+                resultNote(libs, out, fresh,
+                    '🚫 ยกเลิกออเดอร์ทดสอบแล้ว ไม่มีการโอนเงินหรือมอบอะไรทั้งสิ้น'),
+                libs.discordSync));
         }
         default:
             return undefined;
@@ -589,28 +778,30 @@ async function Handle(interaction) {
             if (customId.startsWith('meovv_test_slip_modal:')) {
                 const ref = customId.slice('meovv_test_slip_modal:'.length);
                 const out = libs.testStore.submitTestSlip({
-                    ref, buyerId: interaction.user.id,
+                    ref, guildId: interaction.guildId, buyerId: interaction.user.id,
                     slipNote: interaction.fields.getTextInputValue('note'), testModeOn: on
                 });
                 if (!out.ok && !out.order) return reply(notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`));
-                await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-                if (!out.ok) return reply(orderPayload(out.order, `❌ ${out.reason}`, libs.discordSync));
-                return reply(orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย', libs.discordSync));
+                const fresh = await syncedFreshOrder(libs, interaction, out.order);
+                return reply(orderPayload(fresh,
+                    resultNote(libs, out, fresh,
+                        '🧾 รับสลิปจำลองแล้ว แอดมินกดปุ่มอนุมัติ/ปฏิเสธด้านล่างได้เลย'),
+                    libs.discordSync));
             }
             if (customId.startsWith('meovv_test_decide_modal:')) {
                 if (!isGuildManager(interaction)) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
                 const decision = customId.slice('meovv_test_decide_modal:'.length);
                 const out = libs.testStore.decideTestOrder({
                     ref: interaction.fields.getTextInputValue('ref'),
+                    guildId: interaction.guildId,
                     approve: decision === 'approve', actorId: interaction.user.id, testModeOn: on
                 });
                 if (!out.ok && !out.order) return reply(notePayload('🧪 ตัดสินสลิปทดสอบ', `❌ ${out.reason}`));
-                await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
-                if (!out.ok) return reply(orderPayload(out.order, `❌ ${out.reason}`, libs.discordSync));
-                return reply(orderPayload(out.order,
-                    decision === 'approve'
+                const fresh = await syncedFreshOrder(libs, interaction, out.order);
+                return reply(orderPayload(fresh,
+                    resultNote(libs, out, fresh, decision === 'approve'
                         ? '✅ อนุมัติสลิปทดสอบแล้ว — ไม่ได้มอบยศ/ของจริง'
-                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว',
+                        : '✖️ ปฏิเสธสลิปทดสอบแล้ว'),
                     libs.discordSync));
             }
             return undefined;
@@ -646,17 +837,20 @@ async function Handle(interaction) {
         if (sub === 'slip') {
             const out = libs.testStore.submitTestSlip({
                 ref: interaction.options.getString('เลขออเดอร์', true),
+                guildId: interaction.guildId,
                 buyerId: interaction.user.id,
                 slipNote: interaction.options.getString('ข้อความสลิป') || '',
                 testModeOn: on
             });
-            if (out.order) await syncPublicTestOrderMessage(libs, interaction, out.order, interaction.channel);
+            const fresh = out.order
+                ? await syncedFreshOrder(libs, interaction, out.order)
+                : null;
             return interaction.reply({
-                ...(out.ok
-                    ? orderPayload(out.order, '🧾 รับสลิปจำลองแล้ว', libs.discordSync)
-                    : out.order
-                        ? orderPayload(out.order, `❌ ${out.reason}`, libs.discordSync)
-                        : notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`)),
+                ...(fresh
+                    ? orderPayload(fresh,
+                        resultNote(libs, out, fresh, '🧾 รับสลิปจำลองแล้ว'),
+                        libs.discordSync)
+                    : notePayload('🧪 ส่งสลิปจำลอง', `❌ ${out.reason}`)),
                 ...EPHEMERAL
             });
         }
@@ -681,4 +875,4 @@ async function Handle(interaction) {
     }
 }
 
-module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };
+module.exports = { Handle, commands, panelPayload, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };

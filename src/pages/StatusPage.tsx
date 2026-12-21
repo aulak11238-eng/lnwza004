@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, CheckCircle2, AlertTriangle, XCircle, RefreshCw } from 'lucide-react';
 
 interface StatusComponent {
@@ -22,10 +22,100 @@ interface PublicStatus {
   updatedAt: string;
 }
 
+// ไอคอนสถานะแยกตามชนิดชัด ๆ ไม่ใช้ธงเปิดปิดซ้อนกัน (composition patterns)
 function StatusIcon({ status }: { status: string }) {
-  if (status === 'operational') return <CheckCircle2 className="h-5 w-5 text-emerald-300" />;
-  if (status === 'outage') return <XCircle className="h-5 w-5 text-red-300" />;
-  return <AlertTriangle className="h-5 w-5 text-amber-300" />;
+  if (status === 'operational') {
+    return <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-emerald-300" />;
+  }
+  if (status === 'outage') {
+    return <XCircle aria-hidden="true" className="h-5 w-5 shrink-0 text-red-300" />;
+  }
+  return <AlertTriangle aria-hidden="true" className="h-5 w-5 shrink-0 text-amber-300" />;
+}
+
+const statusDateFormat = new Intl.DateTimeFormat('th-TH', {
+  dateStyle: 'medium',
+  timeStyle: 'short'
+});
+
+function formatUpdatedAt(updatedAt: string): string {
+  const at = new Date(updatedAt);
+  return Number.isNaN(at.getTime()) ? '' : statusDateFormat.format(at);
+}
+
+function OverallCard({ status, version }: { status: PublicStatus; version: string }) {
+  const updatedTh = formatUpdatedAt(status.updatedAt);
+  return (
+    <div className="mt-5 flex items-center gap-3 rounded-3xl border border-white/12 bg-white/[0.04] px-5 py-4">
+      <StatusIcon status={status.overall} />
+      <div className="min-w-0">
+        <p className="font-bold text-balance text-white">{status.overallTh}</p>
+        <p className="text-xs break-words text-zinc-400 tabular-nums">
+          {updatedTh ? `อัปเดต ${updatedTh}` : 'เซิร์ฟเวอร์ไม่ได้บอกเวลาอัปเดต'}
+          {version ? ` · รุ่น ${version}` : ''}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ComponentList({ components }: { components: StatusComponent[] }) {
+  if (components.length === 0) {
+    return (
+      <p className="mt-4 rounded-3xl border border-white/12 bg-white/[0.03] px-5 py-4 text-sm text-zinc-300">
+        เซิร์ฟเวอร์ยังไม่ได้ส่งรายการระบบมา กดโหลดใหม่อีกครั้ง
+      </p>
+    );
+  }
+  return (
+    <ul className="mt-4 divide-y divide-white/[0.07] rounded-3xl border border-white/12 bg-white/[0.03]">
+      {components.map(component => (
+        <li key={component.id} className="flex items-center gap-3 px-5 py-3.5">
+          <StatusIcon status={component.status} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold break-words text-white">{component.labelTh}</p>
+            <p className="text-xs break-words text-zinc-400">{component.noteTh}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ChangelogList({ changelog }: { changelog: PublicStatus['changelog'] }) {
+  if (changelog.length === 0) return null;
+  return (
+    <section className="mt-6">
+      <h2 className="text-base font-bold text-balance text-white">อัปเดตล่าสุด</h2>
+      <div className="mt-2 space-y-4">
+        {changelog.map((entry, index) =>
+          typeof entry === 'string' ? (
+            <p key={`text-${index}`} className="text-sm leading-relaxed break-words text-zinc-300">
+              {entry}
+            </p>
+          ) : (
+            <div key={`${entry.date || ''}-${entry.titleTh || index}`}>
+              <p className="text-sm font-semibold break-words text-white">
+                {entry.titleTh || 'อัปเดต'}
+                {entry.date ? (
+                  <span className="ml-2 text-xs font-normal text-zinc-500 tabular-nums">
+                    {entry.date}
+                  </span>
+                ) : null}
+              </p>
+              {Array.isArray(entry.itemsTh) && entry.itemsTh.length > 0 ? (
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-relaxed break-words text-zinc-300">
+                  {entry.itemsTh.map((item, itemIndex) => (
+                    <li key={`${itemIndex}-${item}`}>{item}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          )
+        )}
+      </div>
+    </section>
+  );
 }
 
 export function StatusPage() {
@@ -33,128 +123,132 @@ export function StatusPage() {
   const [version, setVersion] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  // กันโหลดซ้ำซ้อนและผลเก่าเขียนทับผลใหม่: รอบโหลดที่กำลังวิ่งอยู่ใช้ร่วมกัน
+  // รอบที่ถูกยกเลิกหรือเก่ากว่าไม่แตะหน้าจออีก (client-swr-dedup)
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const generationRef = useRef(0);
 
-  const load = async (attempt = 0): Promise<void> => {
-    setLoading(true);
-    if (attempt === 0) setError('');
-    try {
-      const [statusRes, versionRes] = await Promise.all([
-        fetch('/api/status', { cache: 'no-store' }),
-        fetch('/api/version', { cache: 'no-store' })
-      ]);
-      const statusJson = await statusRes.json().catch(() => null);
-      const versionJson = await versionRes.json().catch(() => null);
-      if (!statusRes.ok || !statusJson?.status) throw new Error('โหลดสถานะไม่สำเร็จ');
-      setStatus({
-        ...statusJson.status,
-        components: Array.isArray(statusJson.status.components) ? statusJson.status.components : [],
-        changelog: Array.isArray(statusJson.status.changelog) ? statusJson.status.changelog : []
-      });
-      setVersion(String(versionJson?.appVersion || ''));
+  const load = useCallback((): Promise<void> => {
+    if (inFlightRef.current) return inFlightRef.current;
+    const generation = ++generationRef.current;
+    let run!: Promise<void>;
+    run = (async () => {
+      setLoading(true);
       setError('');
-      setLoading(false);
-    } catch {
-      // เปิดครั้งแรกหลังเว็บอัปเดตหรือเน็ตสะดุด ลองซ้ำเองหนึ่งครั้งก่อนบอกว่าพัง
-      if (attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, 700));
-        return load(1);
+      try {
+        // เปิดครั้งแรกหลังเว็บอัปเดตหรือเน็ตสะดุด ลองซ้ำเองหนึ่งครั้งก่อนบอกว่าพัง
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            // สถานะกับรุ่นโหลดพร้อมกัน รุ่นโหลดพังไม่ทำให้สถานะทั้งหน้าพังตาม
+            const [statusResult, versionResult] = await Promise.allSettled([
+              fetch('/api/status', { cache: 'no-store' }),
+              fetch('/api/version', { cache: 'no-store' })
+            ]);
+            if (statusResult.status !== 'fulfilled') throw new Error('โหลดสถานะไม่สำเร็จ');
+            const statusRes = statusResult.value;
+            const statusJson = await statusRes.json().catch(() => null);
+            if (!statusRes.ok || !statusJson?.status) throw new Error('โหลดสถานะไม่สำเร็จ');
+            if (generation !== generationRef.current) return;
+            setStatus({
+              ...statusJson.status,
+              components: Array.isArray(statusJson.status.components)
+                ? statusJson.status.components
+                : [],
+              changelog: Array.isArray(statusJson.status.changelog)
+                ? statusJson.status.changelog
+                : []
+            });
+            if (versionResult.status === 'fulfilled' && versionResult.value.ok) {
+              const versionJson = await versionResult.value.json().catch(() => null);
+              if (generation === generationRef.current) {
+                setVersion(String(versionJson?.appVersion || ''));
+              }
+            }
+            setError('');
+            return;
+          } catch {
+            if (attempt === 0 && generation === generationRef.current) {
+              await new Promise(resolve => setTimeout(resolve, 700));
+              continue;
+            }
+            if (generation === generationRef.current) {
+              setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่อีกครั้ง');
+            }
+          }
+        }
+      } finally {
+        if (generation === generationRef.current) setLoading(false);
+        if (inFlightRef.current === run) inFlightRef.current = null;
       }
-      setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดโหลดใหม่อีกครั้ง');
-    } finally {
-      if (attempt > 0) setLoading(false);
-    }
-  };
+    })();
+    inFlightRef.current = run;
+    return run;
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+    // เปิดค้างไว้สถานะต้องไม่เก่าเงียบ ๆ โหลดใหม่ทุกนาทีเฉพาะตอนเห็นหน้า
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [load]);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-white">
-            <Activity className="h-6 w-6 text-pink-300" />
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold text-balance text-white">
+            <Activity aria-hidden="true" className="h-6 w-6 shrink-0 text-pink-300" />
             สถานะระบบ
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm break-words text-zinc-400">
             ดูได้เลยว่าระบบไหนปกติ ระบบไหนมีปัญหา ข้อมูลมาจากเซิร์ฟเวอร์จริงตอนเปิดหน้านี้
+            และโหลดใหม่เองทุกนาที
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 cursor-pointer"
+          disabled={loading}
+          aria-busy={loading}
+          className="inline-flex min-h-10 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-pink-300 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          โหลดใหม่
+          <RefreshCw
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+          />
+          {loading ? 'กำลังโหลด…' : 'โหลดใหม่'}
         </button>
       </div>
 
-      {error && (
-        <p className="mt-5 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</p>
-      )}
+      {error ? (
+        <p
+          role="alert"
+          className="mt-5 rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm break-words text-red-200"
+        >
+          {error}
+          {status ? ' ด้านล่างเป็นสถานะรอบล่าสุดที่โหลดได้ อาจไม่ตรงตอนนี้แล้ว' : ''}
+        </p>
+      ) : null}
 
-      {loading && !status && (
-        <div className="mt-5 space-y-3" role="status" aria-label="กำลังโหลดสถานะ">
-          <div className="h-16 hero-cover-placeholder skeleton-block rounded-3xl border border-white/10" aria-hidden="true" />
+      {loading && !status ? (
+        <div className="mt-5 space-y-3" role="status" aria-live="polite" aria-label="กำลังโหลดสถานะ">
+          <div
+            className="hero-cover-placeholder skeleton-block h-16 rounded-3xl border border-white/10"
+            aria-hidden="true"
+          />
           <p className="text-xs text-zinc-400">กำลังเช็กสถานะระบบ…</p>
         </div>
-      )}
+      ) : null}
 
-      {status && (
-        <>
-          <div className="mt-5 flex items-center gap-3 rounded-3xl border border-white/12 bg-white/[0.04] px-5 py-4">
-            <StatusIcon status={status.overall} />
-            <div>
-              <p className="font-bold text-white">{status.overallTh}</p>
-              <p className="text-xs text-zinc-400">
-                อัปเดต {new Date(status.updatedAt).toLocaleString('th-TH')}
-                {version ? ` · รุ่น ${version}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <ul className="mt-4 divide-y divide-white/[0.07] rounded-3xl border border-white/12 bg-white/[0.03]">
-            {status.components.map(component => (
-              <li key={component.id} className="flex items-center gap-3 px-5 py-3.5">
-                <StatusIcon status={component.status} />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-white">{component.labelTh}</p>
-                  <p className="text-xs text-zinc-400">{component.noteTh}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {status.changelog.length > 0 && (
-            <section className="mt-6">
-              <h2 className="text-base font-bold text-white">อัปเดตล่าสุด</h2>
-              <div className="mt-2 space-y-4">
-                {status.changelog.map((entry, index) =>
-                  typeof entry === 'string' ? (
-                    <p key={index} className="text-sm leading-relaxed text-zinc-300">{entry}</p>
-                  ) : (
-                    <div key={index}>
-                      <p className="text-sm font-semibold text-white">
-                        {entry.titleTh || 'อัปเดต'}
-                        {entry.date ? <span className="ml-2 text-xs font-normal text-zinc-500">{entry.date}</span> : null}
-                      </p>
-                      {Array.isArray(entry.itemsTh) && entry.itemsTh.length > 0 && (
-                        <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-relaxed text-zinc-300">
-                          {entry.itemsTh.map((item, itemIndex) => (
-                            <li key={itemIndex}>{item}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )
-                )}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+      {status ? (
+        <div aria-live="polite">
+          <OverallCard status={status} version={version} />
+          <ComponentList components={status.components} />
+          <ChangelogList changelog={status.changelog} />
+        </div>
+      ) : null}
     </div>
   );
 }
