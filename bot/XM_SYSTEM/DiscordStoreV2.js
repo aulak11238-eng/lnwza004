@@ -193,6 +193,28 @@ function freshTestOrder(libs, order) {
     }
 }
 
+// ข้อความแผงแบบใหม่ไม่มี content เปล่า ตัวหนังสืออยู่ในคอมโพเนนต์
+// ต้องอ่านทุกชั้น ไม่งั้นรับใบจากข้อความสาธารณะไม่เจอทั้งที่เห็นอยู่
+function messageAllText(message) {
+    const parts = [String(message?.content || '')];
+    const walk = node => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        const raw = typeof node.toJSON === 'function' ? node.toJSON() : node;
+        if (!raw || typeof raw !== 'object') return;
+        for (const key of ['content', 'title', 'description', 'custom_id', 'customId', 'label', 'value', 'name']) {
+            if (typeof raw[key] === 'string') parts.push(raw[key]);
+        }
+        if (Array.isArray(raw.components)) walk(raw.components);
+        if (Array.isArray(raw.fields)) walk(raw.fields);
+        if (raw.accessory) walk(raw.accessory);
+        if (raw.data && typeof raw.data === 'object') walk(raw.data);
+    };
+    walk(message?.embeds || []);
+    walk(message?.components || []);
+    return parts.join('\n');
+}
+
 // ใบอยู่บนข้อความสาธารณะแต่ไม่อยู่ในฐานเครื่องนี้ รับเข้าฐานก่อน
 // ข้อความเฉพาะตัวจะได้ไม่บอกไม่พบทั้งที่สาธารณะเดินอยู่ตรงหน้า
 function adoptOrderFromMessage(libs, interaction, ref) {
@@ -200,7 +222,7 @@ function adoptOrderFromMessage(libs, interaction, ref) {
         const existing = libs.testStore.getTestOrder(ref);
         if (existing) return existing;
         const parsed = libs.discordSync?.parsePublicTestOrderText
-            ? libs.discordSync.parsePublicTestOrderText(interaction?.message?.content || '', ref)
+            ? libs.discordSync.parsePublicTestOrderText(messageAllText(interaction?.message), ref)
             : null;
         if (!parsed || !parsed.buyerId) return null;
         return libs.testStore.adoptTestOrder({

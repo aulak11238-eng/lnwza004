@@ -340,6 +340,29 @@ function isOwnBotMessage(message, client, channel) {
     return Boolean(botId) && authorId === botId;
 }
 
+// ข้อความแผงแบบใหม่ไม่มี content เปล่า ข้อความอยู่ในคอมโพเนนต์
+// เดิมค้นเฉพาะ content เลยหาใบเดิมไม่เจอ โพสต์ซ้ำใบที่สองทุกครั้ง
+// ที่ฐานข้อมูลยังไม่รู้เลขข้อความ ต้องอ่านข้อความทุกชั้นของข้อความ
+function messageAllText(message) {
+    const parts = [String(message?.content || '')];
+    const walk = node => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        const raw = typeof node.toJSON === 'function' ? node.toJSON() : node;
+        if (!raw || typeof raw !== 'object') return;
+        for (const key of ['content', 'title', 'description', 'custom_id', 'customId', 'label', 'value', 'name']) {
+            if (typeof raw[key] === 'string') parts.push(raw[key]);
+        }
+        if (Array.isArray(raw.components)) walk(raw.components);
+        if (Array.isArray(raw.fields)) walk(raw.fields);
+        if (raw.accessory) walk(raw.accessory);
+        if (raw.data && typeof raw.data === 'object') walk(raw.data);
+    };
+    walk(message?.embeds || []);
+    walk(message?.components || []);
+    return parts.join('\n');
+}
+
 // ค้นข้อความสาธารณะเลขใบเดียวกันในห้อง: บอทอีกเครื่องอาจโพสต์ใบนี้
 // ไปแล้วแต่ฐานข้อมูลเครื่องนี้ไม่รู้ เจอแล้วใช้ใบนั้น ไม่โพสต์ใบที่สอง
 async function findPublicOrderMessages(channel, ref, client) {
@@ -354,7 +377,7 @@ async function findPublicOrderMessages(channel, ref, client) {
         ? [...fetched.values()]
         : (Array.isArray(fetched) ? fetched : []);
     return list
-        .filter(message => String(message?.content || '').includes(ref)
+        .filter(message => messageAllText(message).includes(ref)
             && isOwnBotMessage(message, client, channel))
         .sort((a, b) => {
             try { return BigInt(a.id) < BigInt(b.id) ? -1 : 1; } catch { return 0; }
@@ -492,6 +515,12 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     order = freshTestOrder(libs, order);
                     if (typeof keeper.edit === 'function') {
                         await keeper.edit(publicOrderPayload(libs, order)).catch(() => null);
+                    }
+                    // ใบซ้ำของบอทตัวนี้เองที่เคยหลุดไป ลบเหลือใบแรกใบเดียว
+                    for (const extra of alreadyPosted.slice(1)) {
+                        if (isOwnBotMessage(extra, client, channel) && typeof extra.delete === 'function') {
+                            await extra.delete().catch(() => null);
+                        }
                     }
                     return {
                         ok: true, edited: true, adopted: true,
@@ -702,7 +731,7 @@ function adoptOrderFromMessage(libs, interaction, ref) {
     try {
         if (libs.testStore.getTestOrder(ref)) return libs.testStore.getTestOrder(ref);
         const parsed = libs.discordSync?.parsePublicTestOrderText
-            ? libs.discordSync.parsePublicTestOrderText(interaction?.message?.content || '', ref)
+            ? libs.discordSync.parsePublicTestOrderText(messageAllText(interaction?.message), ref)
             : null;
         if (!parsed || !parsed.buyerId) return null;
         return libs.testStore.adoptTestOrder({
@@ -1121,4 +1150,4 @@ async function showPanel(interaction) {
 // ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
 void loadLibs();
 
-module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher };
+module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher, messageAllText, findPublicOrderMessages };

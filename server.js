@@ -1713,7 +1713,12 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
     });
     const gs = store.getGuildSettings(guildId);
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
-    if (!order.duplicate) bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
+    if (!order.duplicate) {
+      bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
+      if (order.status === 'pending_payment') {
+        bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
+      }
+    }
     res.status(order.duplicate ? 200 : 201).json({
       ok: true,
       duplicate: Boolean(order.duplicate),
@@ -1760,6 +1765,7 @@ app.get('/api/store/loyalty', (req, res) => {
 });
 
 app.get('/api/store/my-orders', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
   if (!session?.user?.id) {
@@ -2405,6 +2411,9 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
     const order = store.createWebOrder(body);
     if (!order.duplicate) {
       bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
+      if (order.status === 'pending_payment') {
+        bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
+      }
     }
     res.status(order.duplicate ? 200 : 201).json({
       ok: true,
@@ -5095,10 +5104,13 @@ app.delete('/api/admin/stock/:id', auth.requirePermission('stock'), (req, res) =
   res.json({ ok: true });
 });
 
-app.get('/api/admin/orders', auth.requirePermission('orders'), (_req, res) => {
+app.get('/api/admin/orders', auth.requirePermission('orders'), (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   // รวมออเดอร์ทุกทาง เลขเดียวกับที่ลูกค้าเห็นใน Discord ค้นเลขไหนก็เจอใบนั้น
-  const orders = store.listAdminOrders().map(o => ({
+  // มีคำค้นให้ค้นจากฐานตรง ๆ ใบจำลองเพิ่งสร้างไม่ต้องรอจอโหลดรายการใหม่
+  const query = String(req.query.q || '').trim().slice(0, 80);
+  const source = query ? store.searchAdminOrders(query) : store.listAdminOrders();
+  const orders = source.map(o => ({
     ...o,
     // ลิงก์รูปสลิปอายุสั้นเฉพาะแอดมินสิทธิ์ orders ที่เรียก endpoint นี้
     slipImageUrl: signedPrivateSlipUrl(o.slipImageUrl, SLIP_VIEW_SECRET),

@@ -77,7 +77,7 @@ import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
-import { isPayableOrder, orderDueAmount, parseOrderPayLink } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink } from '../utils/orderPay';
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
@@ -311,6 +311,8 @@ export function StorePage() {
   const [showHomeExtras, setShowHomeExtras] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [myOrders, setMyOrders] = useState<WebOrder[]>([]);
+  const [myOrdersLoading, setMyOrdersLoading] = useState(false);
+  const [myOrdersLoaded, setMyOrdersLoaded] = useState(false);
   const [recentOrders, setRecentOrders] = useState<SavedRecentOrder[]>(() => loadRecentOrderRefs());
   const [lookupRef, setLookupRef] = useState('');
   const [lookupSecret, setLookupSecret] = useState('');
@@ -417,6 +419,7 @@ export function StorePage() {
   const fetchMyOrders = useCallback(async () => {
     if (!auth?.authenticated) {
       setMyOrders([]);
+      setMyOrdersLoaded(false);
       setLoyaltyProfile(null);
       setReferralProfile(null);
       setMyClaims([]);
@@ -424,29 +427,48 @@ export function StorePage() {
       setMyRoles([]);
       return;
     }
-    try {
-      const [ordRes, loyRes, refRes, clRes, chkRes, roleRes] = await Promise.all([
-        fetch('/api/store/my-orders', { credentials: 'include' }),
-        fetch('/api/store/loyalty', { credentials: 'include' }),
-        fetch('/api/store/referral', { credentials: 'include' }),
-        fetch('/api/store/warranty-claims', { credentials: 'include' }),
-        fetch('/api/store/checkin', { credentials: 'include' }),
-        fetch('/api/store/my-roles', { credentials: 'include' })
-      ]);
-      const data = await ordRes.json();
-      const loyData = await loyRes.json();
-      const refData = await refRes.json();
-      const clData = await clRes.json();
-      const chkData = await chkRes.json();
-      const roleData = await roleRes.json();
-      if (data?.ok) setMyOrders(Array.isArray(data.orders) ? data.orders : []);
-      if (loyData?.ok) setLoyaltyProfile(loyData as LoyaltyProfile);
-      if (refData?.ok && refData.profile) setReferralProfile(refData.profile as ReferralProfile);
-      if (clData?.ok && Array.isArray(clData.claims)) setMyClaims(clData.claims);
-      if (chkData?.ok) setCheckinStatus(chkData as CheckinStatus);
-      if (roleData?.ok && Array.isArray(roleData.roles)) setMyRoles(roleData.roles);
-    } catch {}
+    setMyOrdersLoading(true);
+    // ประวัติออเดอร์แยกโหลดเดี่ยวและโชว์ทันทีที่ตอบ ไม่รอข้อมูลเสริมอีก
+    // ห้าตัว ตัวใดพังก็ไม่ทิ้งประวัติที่โหลดสำเร็จไปด้วย
+    const ordersTask = fetch('/api/store/my-orders', { credentials: 'include', cache: 'no-store' })
+      .then(r => r.json().catch(() => null))
+      .then(data => {
+        if (data?.ok) {
+          setMyOrders(Array.isArray(data.orders) ? data.orders : []);
+          setMyOrdersLoaded(true);
+        }
+      })
+      .catch(() => null)
+      .finally(() => setMyOrdersLoading(false));
+    const extra = (url: string) => fetch(url, { credentials: 'include' })
+      .then(r => r.json().catch(() => null)).catch(() => null);
+    const [loyData, refData, clData, chkData, roleData] = await Promise.all([
+      extra('/api/store/loyalty'),
+      extra('/api/store/referral'),
+      extra('/api/store/warranty-claims'),
+      extra('/api/store/checkin'),
+      extra('/api/store/my-roles')
+    ]);
+    if (loyData?.ok) setLoyaltyProfile(loyData as LoyaltyProfile);
+    if (refData?.ok && refData.profile) setReferralProfile(refData.profile as ReferralProfile);
+    if (clData?.ok && Array.isArray(clData.claims)) setMyClaims(clData.claims);
+    if (chkData?.ok) setCheckinStatus(chkData as CheckinStatus);
+    if (roleData?.ok && Array.isArray(roleData.roles)) setMyRoles(roleData.roles);
+    await ordersTask;
   }, [auth?.authenticated]);
+
+  // จ่ายในหน้าจ่ายเงินแล้วประวัติต้องขยับทันที ไม่รอปิดหน้าต่างหรือโหลดใหม่
+  const mergeMyOrder = useCallback((order: WebOrder) => {
+    if (!order?.ref) return;
+    setMyOrders(prev => {
+      const found = prev.some(o => o.ref === order.ref);
+      const next = found
+        ? prev.map(o => (o.ref === order.ref ? { ...o, ...order } : o))
+        : [order, ...prev];
+      return next;
+    });
+    setMyOrdersLoaded(true);
+  }, []);
 
   const fetchSiteAndAlerts = useCallback(async () => {
     try {
@@ -2320,6 +2342,8 @@ export function StorePage() {
                     เข้าสู่ระบบ
                   </button>
                 </div>
+              ) : myOrdersLoading && !myOrdersLoaded ? (
+                <p className="text-xs text-zinc-400">กำลังโหลดประวัติออเดอร์…</p>
               ) : myOrders.length === 0 ? (
                 <p className="text-xs text-zinc-400">บัญชีนี้ยังไม่มีออเดอร์</p>
               ) : (
@@ -2345,7 +2369,9 @@ export function StorePage() {
                     return (
                       <div key={o.ref} className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-white">
-                          <span className="font-mono">{o.ref}</span>
+                          <span className="break-all">
+                            เลขออเดอร์ <span className="font-mono">{o.ref}</span>
+                          </span>
                           <div className="flex items-center gap-1.5">
                             {o.category === 'service' && o.serviceStatus && (
                               <span
@@ -2386,15 +2412,23 @@ export function StorePage() {
                           </pre>
                         )}
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          {o.status === 'pending_payment' && isPayableOrder(o) && (
-                            <button
-                              type="button"
-                              onClick={() => openResumePay(o)}
-                              className="btn-glow-white min-h-[40px] px-4 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                            >
-                              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>จ่ายต่อ ฿{formatBaht(orderDueAmount(o))}</span>
-                            </button>
+                          {isPayableOrder(o) && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openResumePay(o)}
+                                className="btn-glow-white min-h-[40px] px-4 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>จ่ายต่อ ฿{formatBaht(orderDueAmount(o))}</span>
+                              </button>
+                              <a
+                                href={o.payPath || orderPayPath(o.ref)}
+                                className="btn-glass min-h-[40px] px-4 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center cursor-pointer"
+                              >
+                                ลิงก์จ่ายต่อใบนี้
+                              </a>
+                            </>
                           )}
                           {o.status === 'pending_review' && (
                             <span className="text-[11px] text-amber-200">
@@ -3450,6 +3484,7 @@ export function StorePage() {
             void performLookupOrder(lookupRef, lookupSecret, { quiet: true });
           }
         }}
+        onOrderChange={mergeMyOrder}
         onSuccessClearCart={usedCouponCode => {
           if (checkoutFromCart) clearCart();
           // ถอดใบที่ใช้ออเดอร์นี้จริง ผู้ใช้อาจสลับโค้ดในหน้าจ่ายเงินจากใบตั้งต้น

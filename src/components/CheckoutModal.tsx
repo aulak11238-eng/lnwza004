@@ -68,6 +68,8 @@ interface CheckoutModalProps {
   existingOrderSecret?: string;
   onClose: () => void;
   onSuccessClearCart?: (couponCode: string) => void;
+  // ประวัติออเดอร์ด้านหลังต้องเห็นสถานะใหม่ทันทีหลังจ่าย ไม่รอปิดหน้าต่าง
+  onOrderChange?: (order: WebOrder) => void;
 }
 
 type PayTab = 'voucher' | 'promptpay' | 'wallet';
@@ -106,7 +108,8 @@ export function CheckoutModal({
   existingOrder = null,
   existingOrderSecret = '',
   onClose,
-  onSuccessClearCart
+  onSuccessClearCart,
+  onOrderChange
 }: CheckoutModalProps) {
   const {
     auth,
@@ -315,6 +318,7 @@ export function CheckoutModal({
     const onOrderUpdate = (ev: MessageEvent) => {
       try {
         const nextOrder = JSON.parse(ev.data) as WebOrder;
+        onOrderChange?.(nextOrder);
         setOrder(prev => {
           const prevStatus = prev?.status;
           if (nextOrder.deliveredItem) setDeliveredMsg(nextOrder.deliveredItem);
@@ -331,7 +335,7 @@ export function CheckoutModal({
       es.removeEventListener('order:update', onOrderUpdate as EventListener);
       es.close();
     };
-  }, [open, order?.ref, order?.receiptSecret, order?.status, auth?.user?.id, showToast]);
+  }, [open, order?.ref, order?.receiptSecret, order?.status, auth?.user?.id, showToast, onOrderChange]);
 
   if (!open) return null;
 
@@ -429,6 +433,7 @@ export function CheckoutModal({
       // ออเดอร์สร้างแล้ว คูปองใบนี้ถูกจองกับออเดอร์ ล้างช่องร่วมกันใช้ซ้ำจอถัดไป
       if (effectiveCoupon) couponFieldStore.clear();
       setOrder(data.order);
+      onOrderChange?.(data.order);
       try {
         localStorage.removeItem(CHECKOUT_DRAFT_KEY);
       } catch {}
@@ -491,6 +496,7 @@ export function CheckoutModal({
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
+      if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
       showToast(`รับยอดแล้ว (฿${data.amountReceived})`, 'success');
@@ -518,6 +524,7 @@ export function CheckoutModal({
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
+      if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
       if (data.pendingReview) {
@@ -585,6 +592,7 @@ export function CheckoutModal({
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
+      if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
       showToast('จ่ายด้วยยอดกระเป๋าสำเร็จ', 'success');
@@ -643,6 +651,7 @@ export function CheckoutModal({
         return;
       }
       setOrder(prev => (prev ? { ...prev, ...data.order } : data.order));
+      if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
       showToast('จ่ายงวดสุดท้ายครบแล้ว!', 'success');
