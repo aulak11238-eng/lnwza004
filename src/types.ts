@@ -165,6 +165,8 @@ export interface WebOrder {
   note?: string;
   createdAt: string;
   expiresAt?: string;
+  // เส้นตายจ่ายใบจริง (แยกจากวันหมดอายุแพ็กใน planInfo)
+  paymentDeadlineAt?: string;
   isTest?: boolean;
   testReason?: string;
   // ข้อมูลกลับไปจ่ายใบเดิม เซิร์ฟเวอร์แนบมากับหน้าเช็กออเดอร์

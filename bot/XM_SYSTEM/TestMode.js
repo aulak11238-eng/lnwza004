@@ -115,12 +115,13 @@ function setRoleShopPanelRefresher(fn) {
 // คืนคำสัญญาก็ได้ ค่าที่ได้แคชไว้สั้น ๆ โหลดไม่ทันหรือโหลดพังใช้ store
 // เดิมเป็นสำรอง แผงยังเปิดได้เสมอไม่ค้างรอโฮสต์
 const GUILD_SETTINGS_CACHE_MS = 5000;
-// รอโฮสต์ตอบค่าชุดเดียวให้ทันก่อนโชว์แผง เดิมรอแค่ 1.5 วิ โฮสต์ช้า
-// นิดเดียวแผงก็โชว์ค่าสำรองว่างเป็นศูนย์ทั้งที่รายการจริงมีอยู่
-// ปุ่มตอบรับไปก่อนแล้ว รอเพิ่มอีกนิดดีกว่าโชว์ตัวเลขผิด
-// งบรอต้องมากกว่างบ RPC โฮสต์รวม (ถามค่า 4 วิ + บันทึกคืน 4 วิ + สแกนแผงกู้)
-// เดิมรอ 3.5 วิ โฮสต์ช้าเกินนั้นแผงแพ้ทุกครั้งแล้วโชว์ศูนย์ทั้งที่รายการมีจริง
-const GUILD_SETTINGS_WAIT_MS = 9000;
+// โชว์แผงก่อน รอโฮสต์แค่ช่วงสั้น ๆ พอให้ค่าชุดเดียวมาทันรอบปกติ
+// เดิมรอถึง 9 วินาทีก่อนโชว์แผง โฮสต์ช้าเพราะสแกนห้องกู้รายการ
+// หรือ RPC หมดเวลา คนกดเห็นวงหมุนนานแล้วแผงยังโชว์ศูนย์จากค่า
+// สำรอง และไม่มีใครแก้แผงตามหลังโฮสต์ตอบครบ รายการเลยค้างศูนย์
+// ตอนนี้โชว์ชุดที่ดีที่สุดที่มีก่อน โฮสต์ตอบทีหลังแล้วตัวเลขต่าง
+// ค่อยแก้แผงใบเดิมตามให้เอง งานหนักทั้งหมดทำหลังตอบรับปุ่ม
+const GUILD_SETTINGS_WAIT_MS = 1500;
 let guildSettingsProvider = null;
 const guildSettingsCache = new Map();
 function setGuildSettingsProvider(fn) {
@@ -144,6 +145,12 @@ function refreshGuildSettingsFromHost(guildId, waitMs = GUILD_SETTINGS_WAIT_MS) 
             cached.pending,
             new Promise(resolve => setTimeout(() => resolve(null), waitMs))
         ]);
+    }
+    // ค่าที่เพิ่งอ่านมาสด ๆ ใช้ต่อเลย ไม่สั่งโฮสต์สแกนห้องกู้รายการ
+    // ใหม่ทุกครั้งที่กดรีเฟรช เดิมแคชมีไว้แต่ไม่เคยใช้ตัดสินตรงนี้
+    // กดรัว ๆ เลยกลายเป็นงานสแกนซ้อนกันและแผงตอบช้าทุกครั้ง
+    if (cached?.settings && Date.now() - cached.at <= GUILD_SETTINGS_CACHE_MS) {
+        return Promise.resolve(cached.settings);
     }
     let result;
     try {
@@ -1713,6 +1720,37 @@ function decideModalFor(decision) {
 }
 
 // ---------- การกระทำร่วม (ปุ่มและคำสั่งทางลัดใช้ตัวเดียวกัน) ----------
+// โชว์แผงจำลองเร็ว: รอโฮสต์ช่วงสั้น ๆ แล้วโชว์ชุดที่ดีที่สุดที่มี
+// กวาดใบซ้ำในห้องทำเบื้องหลัง ไม่ขวางแผง เดิมกวาดประวัติห้องถึง
+// สิบหน้าก่อนโชว์ทุกครั้ง กดรีเฟรชเลยเหมือน Discord ไม่ตอบสนอง
+// โฮสต์ตอบหลังแผงขึ้นแล้วและตัวเลขต่างจากที่โชว์ แก้แผงใบเดิม
+// ตามให้เอง รายการยศจะไม่ค้างศูนย์เพราะโฮสต์ตอบช้ารอบเดียว
+async function replySimulatedPanel(interaction, libs, reply, note = '') {
+    const guildId = interaction.guildId;
+    const shownSettings = () => guildSettingsFor(libs, guildId);
+    const hostWait = refreshGuildSettingsFromHost(guildId);
+    await hostWait;
+    const shown = shownSettings();
+    const shownItems = guildSettingsMerge.roleShopItemsOf(shown).length;
+    const shownOn = libs.testMode.isTestModeOn(shown);
+    const result = await reply(panelPayload(libs, interaction, note));
+    void sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel)
+        .catch(() => null);
+    const pending = guildSettingsCache.get(String(guildId))?.pending;
+    if (pending) {
+        void pending.then(() => {
+            const fresh = shownSettings();
+            const freshItems = guildSettingsMerge.roleShopItemsOf(fresh).length;
+            const freshOn = libs.testMode.isTestModeOn(fresh);
+            if (freshItems === shownItems && freshOn === shownOn) return null;
+            if (typeof interaction.editReply !== 'function') return null;
+            return interaction.editReply(panelPayload(libs, interaction, note))
+                .catch(() => null);
+        }).catch(() => null);
+    }
+    return result;
+}
+
 function setMode(libs, interaction, on) {
     if (!isGuildManager(interaction)) {
         return { error: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินของเซิร์ฟนี้เท่านั้นที่เปิด/ปิดโหมดจำลองได้' };
@@ -1734,39 +1772,34 @@ async function handleAction(interaction, libs, action, arg = '') {
 
     switch (action) {
         case 'panel':
-            // เปิดแผง/กดรีเฟรชสถานะ อ่านค่าตั้งค่าล่าสุดจากโฮสต์ก่อน
-            // แผงจะได้นับยศตรงเว็บและแผงขายยศ โหลดไม่ทันใช้ค่าเดิมสำรอง
-            await refreshGuildSettingsFromHost(guildId);
-            // กวาดข้อความออเดอร์จำลองซ้ำเก่าในห้องนี้ก่อนโชว์แผง
-            // ใบสถานะเก่าจะได้ไม่ค้างคู่ใบปัจจุบัน
-            await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
-            return reply(panelPayload(libs, interaction));
+            // เปิดแผง/กดรีเฟรชสถานะ โชว์แผงเร็วและแก้ตามเมื่อโฮสต์
+            // ตอบช้า กวาดใบซ้ำทำเบื้องหลัง ไม่ขวางคนกดอีก
+            return replySimulatedPanel(interaction, libs, reply);
         case 'on':
         case 'off': {
             const out = setMode(libs, interaction, action === 'on');
             if (out.error) return reply(notePayload('🧪 โหมดจำลอง', out.error));
-            // แผงขายยศสาธารณะต้องตรงสถานะใหม่ทันที ไม่ค้างป้ายโหมดเก่า
-            await refreshRoleShopPanels(interaction, out.settings);
-            // อ่านค่าล่าสุดจากโฮสต์หลังสลับโหมด สถานะโหมดที่เพิ่งบันทึก
-            // ชนะค่าเก่าจากโฮสต์เสมอ แผงจะได้ไม่โชว์สถานะสวนทางกัน
-            guildSettingsCache.delete(String(guildId));
-            const hostSettings = await refreshGuildSettingsFromHost(guildId);
-            if (hostSettings && hostSettings.testMode !== (action === 'on')) {
-                guildSettingsCache.set(String(guildId), {
-                    settings: {
-                        ...hostSettings,
-                        testMode: action === 'on',
-                        testModeBy: interaction.user.id
-                    },
-                    at: Date.now()
-                });
-            }
-            // ตั้งค่าโหมดเสร็จ กวาดใบซ้ำเก่าในห้องนี้ด้วยรอบเดียวกัน
-            await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
-            return reply(panelPayload(libs, interaction,
-                action === 'on'
-                    ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มใช้ได้เลย'
-                    : '⚪ ปิดโหมดจำลองแล้ว เหรียญจำลองที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง'));
+            // ชุดที่เพิ่งบันทึกคือสถานะล่าสุด ใส่แคชไว้เลยแผงโชว์โหมด
+            // กับรายการยศชุดเดียวกันทันที ไม่รอโฮสต์และไม่สวนทางกัน
+            // รายการยศในชุดนี้ผ่านตัวกันค่าว่างมาแล้ว สลับโหมดอย่าง
+            // เดียวจึงล้างรายการจริงไม่ได้
+            guildSettingsCache.set(String(guildId), {
+                settings: guildSettingsMerge.mergeGuildSettings(
+                    out.settings,
+                    guildSettingsCache.get(String(guildId))?.settings || {}),
+                at: Date.now()
+            });
+            const note = action === 'on'
+                ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มใช้ได้เลย'
+                : '⚪ ปิดโหมดจำลองแล้ว เหรียญจำลองที่เหลือใช้ต่อไม่ได้จนกว่าจะเปิดอีกครั้ง';
+            const result = await reply(panelPayload(libs, interaction, note));
+            // แผงขายยศสาธารณะแก้ตามเบื้องหลัง สแกนหลายห้องไม่ขวาง
+            // คำตอบของคนกด แผงเดิมจะตรงสถานะใหม่ในรอบเดียวกันนี้
+            void refreshRoleShopPanels(interaction, out.settings)
+                .catch(() => null);
+            void sweepPublicTestOrderDuplicates(
+                libs, interaction, interaction.channel).catch(() => null);
+            return result;
         }
         case 'daily': {
             const out = libs.testStore.claimTestDaily({ guildId, userId: interaction.user.id, testModeOn: on });
@@ -2135,11 +2168,10 @@ async function showPanel(interaction) {
     await ackInteraction(interaction, 'reply');
     const libs = await loadLibs();
     if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
-    // ค่าตั้งค่าล่าสุดจากโฮสต์ก่อนโชว์แผง นับยศตรงเว็บและแผงขายยศ
-    await refreshGuildSettingsFromHost(interaction.guildId);
-    // เปิดแผงจากแผงหลักก็กวาดใบซ้ำเก่าในห้องนี้ก่อนเหมือนกัน
-    await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
-    return interaction.reply({ ...panelPayload(libs, interaction), ...EPHEMERAL });
+    // โชว์แผงเร็วแบบเดียวกับปุ่มรีเฟรช โฮสต์ตอบช้าแก้แผงตามให้เอง
+    // กวาดใบซ้ำทำเบื้องหลัง ไม่ขวางแผงจากแผงหลักอีก
+    return replySimulatedPanel(interaction, libs,
+        payload => interaction.reply({ ...payload, ...EPHEMERAL }));
 }
 
 // อุ่นระบบตั้งแต่บอทเริ่ม ปุ่มเปิดฟอร์มตอบรับด้วยการเปิดฟอร์มเอง

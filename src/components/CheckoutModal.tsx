@@ -19,6 +19,7 @@ import { saveRecentOrderRef } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
+import { paymentDeadlineTextTh, voucherLinkErrorTh } from '../utils/orderPay';
 import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
 import { CouponField, useCouponField } from './CouponField';
 import {
@@ -166,6 +167,14 @@ export function CheckoutModal({
   const [promptPayMessage, setPromptPayMessage] = useState('');
   const [paying, setPaying] = useState(false);
   const [deliveredMsg, setDeliveredMsg] = useState('');
+  // เดินเวลาไว้โชว์เวลาเหลือก่อนเส้นตายจ่าย เปิดหน้าค้างไว้ตัวเลขต้องขยับตาม
+  const [deadlineNowMs, setDeadlineNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    setDeadlineNowMs(Date.now());
+    const timer = window.setInterval(() => setDeadlineNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [open]);
   // ยอดกระเป๋าเซิร์ฟของร้านยศนี้ null = ยังโหลดไม่เสร็จหรือยังไม่ล็อกอิน
   // ออเดอร์ยศหักยอดนี้ ไม่ใช่กระเป๋าเว็บ โชว์ผิดฝั่งลูกค้าจะเข้าใจว่าเงินหาย
   const [guildWalletBalance, setGuildWalletBalance] = useState<number | null>(null);
@@ -484,9 +493,11 @@ export function CheckoutModal({
 
   const submitVoucher = async () => {
     if (!order) return;
-    if (!voucherUrl.trim()) {
-      setVoucherError('วางลิงก์ซองอั่งเปาก่อนกดยืนยัน');
-      showToast('วางลิงก์ซองอั่งเปาก่อนกดยืนยัน', 'warn');
+    const linkError = voucherLinkErrorTh(voucherUrl, 'ยืนยัน');
+    if (linkError) {
+      // ช่องว่าง/ลิงก์ผิดรูปแบบเตือนใต้ช่องทันที ไม่ยิงไปเซิร์ฟเวอร์ ไม่แตะซอง
+      setVoucherError(linkError);
+      showToast(linkError, 'warn');
       document.getElementById('checkout-voucher-url')?.focus();
       return;
     }
@@ -500,6 +511,8 @@ export function CheckoutModal({
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        // คำเตือนจากเซิร์ฟเวอร์ค้างใต้ช่องด้วย ไม่ใช่หายไปกับข้อความชั่วคราว
+        setVoucherError(data?.error || 'เช็กซองไม่ผ่าน');
         showToast(data?.error || 'เช็กซองไม่ผ่าน', 'error');
         return;
       }
@@ -679,9 +692,7 @@ export function CheckoutModal({
 
   const depositInitialPreview = Math.max(1, Math.round((netPreview * 0.5) * 100) / 100);
   const dueAmount = order ? Math.max(0, Number(order.price - (order.paidAmount || 0))) : netPreview;
-  const orderExpiresAt = order
-    ? (order as unknown as { expiresAt?: string }).expiresAt || ''
-    : '';
+  const orderDeadlineText = order ? paymentDeadlineTextTh(order, deadlineNowMs) : '';
   const orderDurations = (order?.items || [])
     .map(item => item.durationDays)
     .filter((d): d is number => Boolean(d && d > 0));
@@ -734,18 +745,13 @@ export function CheckoutModal({
             {order && dueAmount <= 0 ? 'จ่ายครบแล้ว' : `ยอดที่ต้องจ่าย ฿${formatBaht(dueAmount)}`}
           </span>
         </div>
-        {(orderDurations.length > 0 || orderExpiresAt) && (
+        {orderDurations.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {orderDurations.map((d, i) => (
               <span key={i} className="rounded-full bg-white/[0.06] border border-white/12 px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
                 แพ็กใช้งาน {d} วัน
               </span>
             ))}
-            {orderExpiresAt && (
-              <span className="rounded-full bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                หมดอายุ {new Date(orderExpiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })}
-              </span>
-            )}
           </div>
         )}
         </div>
@@ -1146,6 +1152,12 @@ export function CheckoutModal({
                 ยอดจ่าย ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
               </span>
             </div>
+
+            {orderDeadlineText && (
+              <p role="status" className="rounded-2xl border border-amber-400/35 bg-amber-500/12 px-4 py-3 text-xs font-semibold leading-relaxed text-amber-100">
+                {orderDeadlineText}
+              </p>
+            )}
 
             {/* Detached tactile payment method buttons */}
             <div className="tactile-group w-full grid grid-cols-3 gap-2">

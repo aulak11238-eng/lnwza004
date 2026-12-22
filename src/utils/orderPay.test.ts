@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, sortOrdersForHistory } from './orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineAtOf, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh } from './orderPay';
 
 // หน้าเช็กออเดอร์ต้องมีทางกลับไปจ่ายใบเดิม ลิงก์จ่ายต้องเปิดใบนั้นตรง ๆ
 // เลขในลิงก์เป็นเลขเดียวกับที่แอดมินเห็น รหัสใบเสร็จไม่เคยอยู่ในลิงก์
@@ -168,4 +168,49 @@ test('หน้าประวัติโชว์บัญชีที่ล�
   assert.match(store, /จ่ายด้วยกระเป๋าแล้ว กำลังส่งของ ไม่ต้องจ่ายซ้ำ/);
   assert.match(store, /หักกระเป๋าเซิร์ฟแล้ว รอมอบยศ ไม่ต้องจ่ายซ้ำ/);
   assert.match(store, /สั่งซื้อด้วยบัญชีอื่นหรือแบบไม่ล็อกอิน/);
+});
+
+test('เส้นตายจ่ายหน้าเว็บ: วันเวลาไทย เวลาเหลือ ผลเมื่อหมดเวลา ใบจำลองไม่มีเส้นตาย', () => {
+  const pending = {
+    status: 'pending_payment', price: 39, paidAmount: 0, source: 'stock',
+    createdAt: '2026-12-22T01:00:00.000Z',
+    paymentDeadlineAt: '2026-12-23T01:00:00.000Z'
+  };
+  assert.equal(paymentDeadlineAtOf(pending), '2026-12-23T01:00:00.000Z');
+  const text = paymentDeadlineTextTh(pending, Date.parse('2026-12-22T02:30:00.000Z'));
+  assert.match(text, /จ่ายต่อก่อน 23 ธ\.ค\. 2569 08:00 เวลาไทย/);
+  assert.match(text, /เหลืออีก 22 ชั่วโมง 30 นาที/);
+  assert.match(text, /ถูกยกเลิกและคืนสต็อก\/คูปอง/);
+  assert.match(paymentDeadlineTextTh(pending, Date.parse('2026-12-23T01:00:01.000Z')), /หมดเวลาจ่ายใบนี้แล้ว.*อย่าจ่ายซ้ำ/);
+  // เซิร์ฟเวอร์ไม่ส่งเส้นตายมา คิดจากเวลาสร้างใบเกณฑ์เดียวกัน
+  assert.equal(paymentDeadlineAtOf({ ...pending, paymentDeadlineAt: '' }), '2026-12-23T01:00:00.000Z');
+  assert.equal(paymentDeadlineTextTh({ ...pending, isTest: true }), '');
+  assert.equal(paymentDeadlineTextTh({ ...pending, status: 'pending_review' }), '');
+  assert.match(paymentDeadlineTextTh({ ...pending, paidAmount: 20 }), /ไม่มีเส้นตายยกเลิกอัตโนมัติ/);
+});
+
+test('ลิงก์ซองว่าง/ผิดรูปแบบหน้าเว็บเตือนก่อนยิงเซิร์ฟเวอร์ ไม่หักเงิน', () => {
+  assert.match(voucherLinkErrorTh('', 'เติมเงิน'), /วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน.*ยังไม่ได้หักเงิน/);
+  assert.match(voucherLinkErrorTh('https://example.com/?v=AbC123xYz789'), /ลิงก์ซองอั่งเปาไม่ถูกต้อง.*ซองยังไม่ถูกใช้/);
+  assert.equal(voucherLinkErrorTh('https://gift.truemoney.com/campaign/?v=AbC123xYz789'), '');
+});
+
+test('ทุกช่องทางโชว์เส้นตายจ่ายและคำเตือนซองค้างใต้ช่อง', () => {
+  const checkout = read('src/components/CheckoutModal.tsx');
+  assert.match(checkout, /paymentDeadlineTextTh\(order, deadlineNowMs\)/);
+  assert.match(checkout, /voucherLinkErrorTh\(voucherUrl, 'ยืนยัน'\)/);
+  assert.match(checkout, /setVoucherError\(data\?\.error/);
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /paymentDeadlineTextTh\(lookupResult, deadlineNowMs\)/);
+  assert.match(store, /paymentDeadlineTextTh\(o, deadlineNowMs\)/);
+  assert.match(store, /voucherLinkErrorTh\(topupVoucher, 'เติมเงิน'\)/);
+  assert.match(store, /setTopupVoucherError\(data\?\.error/);
+  assert.match(read('src/pages/GuildShopPage.tsx'), /paymentDeadlineTextTh\(lookedOrder\)/);
+  assert.match(read('src/components/CommandPalette.tsx'), /paymentDeadlineTextTh\(tlData\.order\)/);
+  const server = read('server.js');
+  assert.match(server, /paymentDeadlineAt: paymentDeadlineAt\(order\)/);
+  assert.match(server, /code: 'VOUCHER_LINK_INVALID'/);
+  assert.match(read('lib/botManager.js'), /paymentDeadlineText: paymentDeadlineTextTh\(order\)/);
+  assert.match(read('bot/index.js'), /เส้นตายจ่าย/);
+  assert.match(read('lib/discordStoreV2.js'), /paymentDeadlineTextTh\(order\)/);
 });

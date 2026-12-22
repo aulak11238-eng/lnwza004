@@ -157,10 +157,12 @@ function webBaseUrl() {
 }
 
 function bannerUrl() {
-    // ใช้ตัวแปลงรูปกลางตัวเดียวกับแผงอื่น ไฟล์ไม่มีจริง โดเมนหลังบ้าน
-    // และ SVG ถูกกันออก ตกไปรูปแบรนด์สำรองแทนรูปพังบนแผงร้าน
-    const { resolveImageUrl, panelBannerUrl } = require('../XM_EM/XM_HoMe');
-    return resolveImageUrl(config.HomeImage) || panelBannerUrl();
+    // คืนเฉพาะภาพที่เจ้าของตั้งเองต่างจากภาพตั้งต้นของระบบ
+    // ยังใช้ภาพตั้งต้นอยู่คืนค่าว่าง แผงร้านใช้ตะกร้าเคลื่อนไหว
+    // ต้นฉบับ Google Noto แทน เดิมภาพตั้งต้นถูกนับเป็นภาพเจ้าของ
+    // ทุกครั้ง ภาพหัวร้านในแชทเลยนิ่งทั้งที่ตัวประกอบแผงเตรียมไว้แล้ว
+    const { ownerHomeImageUrl } = require('../XM_EM/XM_HoMe');
+    return ownerHomeImageUrl();
 }
 
 function catalogProducts(libs) {

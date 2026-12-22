@@ -120,6 +120,20 @@ function HomeRows(guild = null, emojiFor = null) {
     ];
 }
 
+// ภาพหัวที่เจ้าของตั้งเองต่างจากภาพตั้งต้นของระบบ คืนภาพเจ้าของ
+// ตามเดิม ยังใช้ภาพตั้งต้นอยู่คืนค่าว่าง ผู้เรียกใช้ภาพเคลื่อนไหวแทน
+// เดิมภาพตั้งต้นถูกนับเป็นภาพเจ้าของทุกครั้ง ภาพหัวร้านเลยนิ่งตลอด
+const ANIMATED_SHOP_HEADER_URL =
+    'https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.gif';
+const ANIMATED_EMOJI_CREDIT =
+    'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0';
+function ownerHomeImageUrl() {
+    const configured = String(config.HomeImage || '').trim();
+    const fallback = String(config.DEFAULT_BOT_CONFIG?.HomeImage || '').trim();
+    if (!configured || (fallback && configured === fallback)) return '';
+    return resolveImageUrl(configured) || '';
+}
+
 function HomePanel(guild = null, emojiFor = null) {
     const embed = new EmbedBuilder().setColor(config.Color || '#e12d84').setDescription([
         '─ ซื้อกรอบโปรไฟล์อัตโนมัติ 24 ชั่วโมง',
@@ -131,8 +145,11 @@ function HomePanel(guild = null, emojiFor = null) {
         '─ ค้นหาด้วยชื่อ ไทย / อังกฤษ',
         '─ ค้นหาด้วยลิ้งค์ Discord'
     ].join('\n'));
-    embed.setImage(resolveImageUrl(config.HomeImage) || panelBannerUrl());
+    // เจ้าของตั้งภาพเองคงภาพเดิม ไม่ได้ตั้งใช้ตะกร้าเคลื่อนไหว
+    // ต้นฉบับ Google Noto พร้อมเครดิตท้ายแผง
+    embed.setImage(ownerHomeImageUrl() || ANIMATED_SHOP_HEADER_URL);
     embed.setThumbnail(panelThumbnailUrl());
+    embed.setFooter({ text: ANIMATED_EMOJI_CREDIT });
     return { embeds: [embed], components: HomeRows(guild, emojiFor) };
 }
 
@@ -140,4 +157,4 @@ const BalanceEmbed = (user, balance) => new EmbedBuilder().setColor(config.Color
     .setAuthor({ name: user.username, iconURL: user.displayAvatarURL() })
     .setDescription(`\`\`ยอดเงิน ${balance.toFixed(2)} บ.\`\``);
 
-module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ANIMATED_TICKET_EMOJI_URL, PANEL_BANNER_PATH, PANEL_THUMBNAIL_PATH };
+module.exports = { HomePanel, HomeRows, BalanceEmbed, resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ownerHomeImageUrl, ANIMATED_SHOP_HEADER_URL, ANIMATED_EMOJI_CREDIT, ANIMATED_TICKET_EMOJI_URL, PANEL_BANNER_PATH, PANEL_THUMBNAIL_PATH };
