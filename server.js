@@ -737,7 +737,21 @@ function currentPublicStatus() {
 
 app.get('/api/status', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ ok: true, status: currentPublicStatus().status });
+  // รุ่นเว็บ รุ่นบอทตัวที่ตอบ และรหัสเครื่อง ชุดเดียวกับที่แผงหลักโชว์
+  // หน้า /status เทียบได้เลยว่าเว็บกับบอทตรงรุ่นกันไหม มีบอทตัวเก่า
+  // ค้างอยู่หรือเปล่า รหัสเครื่องเป็นเลขสั้นประจำรอบเริ่มบอท ไม่ใช่รหัสลับ
+  const botVersion = bot.runtime.botVersion || null;
+  res.json({
+    ok: true,
+    status: currentPublicStatus().status,
+    runtime: {
+      appVersion: APP_VERSION,
+      botVersion,
+      instanceId: bot.runtime.instanceId || null,
+      versionMatch: botVersion ? botVersion === APP_VERSION : null,
+      botOnline: bot.getBotStatus().online
+    }
+  });
 });
 app.get('/api/admin/ledger', (req, res) => {
   const actor = auth.getActorInfo(req);

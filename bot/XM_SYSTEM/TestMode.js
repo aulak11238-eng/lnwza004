@@ -23,6 +23,11 @@ const DISABLED_MESSAGE = '🧪 แผงโหมดจำลองปิดอ�
 let libsPromise = null;
 let libsError = null;
 let libsRetryAt = 0;
+// ระบบพร้อมใช้แล้วหรือยัง ปุ่มที่ต้องเปิดฟอร์มตอบรับด้วยการเปิดฟอร์มเอง
+// ตอบรับก่อนไม่ได้ ถ้าระบบยังโหลดไม่เสร็จแล้วรอโหลดก่อนเปิดฟอร์ม
+// เกินสามวินาที Discord บอกโต้ตอบล้มเหลวทั้งที่กดครั้งที่สองใช้ได้
+// ทางนั้นจึงเปิดฟอร์มทันทีแล้วตรวจใบตอนส่งฟอร์มแทน
+let libsReadyValue = null;
 function loadLibs() {
     // โหลดพลาดครั้งเดียว (ไฟล์ฐานข้อมูลล็อกชั่วคราว ฯลฯ) ห้ามปิดแผงถาวร
     // รอสิบห้าวินาทีแล้วลองใหม่เอง ไม่ต้องรีสตาร์ทบอท
@@ -68,7 +73,15 @@ function loadLibs() {
             return null;
         });
     }
-    return libsPromise;
+    return libsPromise.then(libs => {
+        if (libs) libsReadyValue = libs;
+        return libs;
+    });
+}
+
+// เทสต์เท่านั้น: แกล้งว่าระบบยังโหลดไม่เสร็จตอนกดปุ่มเปิดฟอร์ม
+function __setLibsReadyForTest(value) {
+    libsReadyValue = value || null;
 }
 
 // ให้ RoleShop ใช้ store ตัวเดียวกันตอนบันทึกเบอร์รับเงินจากปุ่มตั้งค่า
@@ -700,7 +713,118 @@ async function notifyTestOrderAlert(libs, client, order) {
     }
 }
 
-async function notifyTestOrderDm(libs, interaction, client, order) {
+// DM ใบเดียวต่อสถานะ ตัวกันซ้ำเดิมอยู่แค่ในหน่วยความจำกับค้นประวัติ
+// ก่อนส่ง บอทเริ่มใหม่หน่วยความจำหาย สองโปรเซสค้นพร้อมกันก่อนใครส่ง
+// ก็ทักซ้ำสองใบ ตอนนี้จองสิทธิ์ส่งลงฐานข้อมูลไฟล์เดียวกับออเดอร์จำลอง
+// ก่อนส่งจริง ตัวที่จองไม่ได้รอผลของตัวที่จอง ไม่ส่งแข่งกัน
+// ค้น DM เดิมก่อนจองเหมือนเดิม เจอแล้วบันทึกว่าส่งแล้วลงฐานด้วย
+// รอบหลังค้นประวัติไม่เจอเพราะใบอยู่ลึกเกินที่ค้น ก็ยังไม่ทักซ้ำ
+// ส่งแล้วค้นซ้ำอีกครั้ง เผื่อบอทอีกเครื่องคนละฐานข้อมูลส่งใบเดียวกัน
+// ตัดหน้า เก็บใบแรกสุดไว้ ลบใบซ้ำของบอทเองที่เหลือทิ้ง
+const dmNoticeDbs = new Map();
+function dmNoticeDb(libs) {
+    const dbPath = String(libs?.testStore?.dbPath || '');
+    if (!dbPath || dbPath === ':memory:' || dbPath.startsWith('file:')) return null;
+    if (dmNoticeDbs.has(dbPath)) return dmNoticeDbs.get(dbPath);
+    try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(dbPath);
+        db.exec('PRAGMA busy_timeout = 5000;');
+        try { db.exec('PRAGMA journal_mode = WAL;'); } catch { /* ใช้โหมดเดิมต่อได้ */ }
+        db.exec(`CREATE TABLE IF NOT EXISTS test_order_dm_notices (
+            ref TEXT NOT NULL,
+            status TEXT NOT NULL,
+            buyer_id TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL DEFAULT 'sending',
+            claim_id TEXT NOT NULL DEFAULT '',
+            message_id TEXT NOT NULL DEFAULT '',
+            claimed_at INTEGER NOT NULL DEFAULT 0,
+            sent_at INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (ref, status)
+        )`);
+        dmNoticeDbs.set(dbPath, db);
+        return db;
+    } catch (err) {
+        logTestOrderNotifyOnce(`dm-db:${dbPath}`,
+            `[TestMode] เปิดฐานข้อมูลกัน DM ซ้ำไม่สำเร็จ จะกันซ้ำด้วยประวัติ DM อย่างเดียวรอบนี้: ${err.message}`);
+        return null;
+    }
+}
+
+function dmNoticeRow(db, order) {
+    if (!db) return null;
+    try {
+        return db.prepare(
+            'SELECT state, claim_id, message_id, claimed_at FROM test_order_dm_notices WHERE ref = ? AND status = ?'
+        ).get(order.ref, order.status) || null;
+    } catch {
+        return null;
+    }
+}
+
+function recordDmNoticeSent(db, order, messageId = '') {
+    if (!db) return;
+    try {
+        db.prepare(`INSERT INTO test_order_dm_notices
+            (ref, status, buyer_id, state, claim_id, message_id, claimed_at, sent_at)
+            VALUES (?, ?, ?, 'sent', 'history', ?, ?, ?)
+            ON CONFLICT(ref, status) DO UPDATE SET
+                state = 'sent', message_id = excluded.message_id,
+                sent_at = excluded.sent_at`)
+            .run(order.ref, order.status, String(order.buyerId || ''),
+                String(messageId || ''), Date.now(), Date.now());
+    } catch { /* บันทึกไม่ได้ยังกันซ้ำด้วยประวัติ DM รอบหน้าได้ */ }
+}
+
+const DM_STATUS_LABEL_FALLBACK = {
+    awaiting_slip: '⏳ รอส่งสลิปจำลอง',
+    slip_submitted: '🧾 ส่งสลิปจำลองแล้ว รอแอดมินตัดสิน',
+    approved_test: '✅ อนุมัติแล้ว (จำลอง ไม่มอบยศ/ของจริง)',
+    rejected_test: '✖️ ปฏิเสธแล้ว (จำลอง)',
+    cancelled_test: '🚫 ยกเลิกแล้ว (จำลอง)',
+    delivered_test: '📦 ส่งจำลองแล้ว (ไม่มอบยศ/ของจริง)',
+    expired_test: '⌛ หมดอายุแล้ว (จำลอง)'
+};
+
+function isDmOrderMessage(libs, message, client, channel, order) {
+    if (!isScannedOwnBotMessage(message, client, channel)) return false;
+    const text = messageAllText(message);
+    if (!text.includes(`ออเดอร์จำลอง \`${order.ref}\``)) return false;
+    const labels = new Set([
+        testOrderStatusText(libs, order),
+        DM_STATUS_LABEL_FALLBACK[order.status]
+    ].filter(Boolean));
+    return [...labels].some(label => text.includes(`สถานะ: **${label}**`));
+}
+
+// ค้น DM เดิมใบเดียวกัน เจอใบแรกหยุดค้นได้เลยไม่ต้องไล่ทั้งประวัติ
+// ค้นหลังส่งต้องเก็บทุกใบที่ซ้ำ จึงไล่ต่อจนครบหน้าที่กำหนด
+async function findDmOrderMessages(libs, dmChannel, client, order,
+    { maxPages = 5, stopAtFirst = false } = {}) {
+    const matches = [];
+    if (!dmChannel?.messages?.fetch) return matches;
+    let before;
+    for (let page = 0; page < maxPages; page += 1) {
+        const batch = await dmChannel.messages.fetch({
+            limit: 100, ...(before ? { before } : {})
+        });
+        if (!batch) throw new Error('อ่านประวัติ DM ไม่ได้');
+        const values = typeof batch.values === 'function'
+            ? [...batch.values()] : (Array.isArray(batch) ? batch : []);
+        for (const message of values) {
+            if (isDmOrderMessage(libs, message, client, dmChannel, order)) {
+                matches.push(message);
+                if (stopAtFirst) return matches;
+            }
+        }
+        const oldest = values.at(-1);
+        if (!oldest || values.length < 100) break;
+        before = oldest.id;
+    }
+    return matches;
+}
+
+async function notifyTestOrderDm(libs, interaction, client, order, options = {}) {
     const doneKey = `${order.ref}:${order.status}`;
     if (testOrderDmDone.has(doneKey)) return 'duplicate';
     if (!/^\d{15,22}$/.test(String(order.buyerId || ''))) return 'no-buyer';
@@ -720,36 +844,151 @@ async function notifyTestOrderDm(libs, interaction, client, order) {
     if (typeof user.createDM === 'function') {
         dmChannel = await user.createDM().catch(() => null);
     }
-    // ค้น DM เดิมสถานะเดียวกันก่อน บอทเริ่มใหม่ก็ไม่ทักซ้ำใบเดิม
-    if (dmChannel?.messages?.fetch) {
-        try {
-            const messages = await scanChannelMessages(libs, dmChannel, 2);
-            const statusText = testOrderStatusText(libs, order);
-            const already = messages.some(message =>
-                isScannedOwnBotMessage(message, client, dmChannel)
-                && messageAllText(message).includes(`ออเดอร์จำลอง \`${order.ref}\``)
-                && messageAllText(message).includes(`สถานะ: **${statusText}**`));
-            if (already) {
+    const db = dmNoticeDb(libs);
+    // บันทึกว่าส่งแล้วอยู่ในฐาน บอทเริ่มใหม่ก็ไม่ทักซ้ำแม้ค้นประวัติไม่เจอ
+    if (dmNoticeRow(db, order)?.state === 'sent') {
+        testOrderDmDone.add(doneKey);
+        return 'duplicate';
+    }
+    // ค้น DM เดิมสถานะเดียวกันก่อนส่ง เจอแล้วบันทึกกันซ้ำลงฐานทันที
+    const scanHistory = async stopAtFirst => {
+        if (!dmChannel?.messages?.fetch) return [];
+        return findDmOrderMessages(libs, dmChannel, client, order,
+            { maxPages: 5, stopAtFirst });
+    };
+    try {
+        const already = await scanHistory(true);
+        if (already.length) {
+            recordDmNoticeSent(db, order, already[0].id);
+            testOrderDmDone.add(doneKey);
+            return 'duplicate';
+        }
+    } catch {
+        // อ่านประวัติ DM ไม่ได้ ยังส่งได้ ตัวจองในฐานกันสองทางส่งแข่งกันอยู่
+    }
+    // จองสิทธิ์ส่งในฐานก่อนส่งจริง สองทางเรียกพร้อมกันตัวเดียวได้ส่ง
+    // อีกตัวรอผล ถ้าตัวแรกส่งสำเร็จตัวหลังไม่ส่งซ้ำ ถ้าตัวแรกพลาด
+    // หรือค้างนานเกินกำหนด ตัวหลังรับช่วงส่งแทนได้ ไม่หายเงียบ
+    const claimId = `dm:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+    if (db) {
+        const waitMs = Number(options.claimWaitMs ?? 20000);
+        const pollMs = Math.max(10, Number(options.claimPollMs ?? 250));
+        const staleMs = Number(options.staleClaimMs ?? 90000);
+        const deadline = Date.now() + waitMs;
+        let claimed = false;
+        while (!claimed) {
+            const row = dmNoticeRow(db, order);
+            if (!row) {
+                try {
+                    const inserted = db.prepare(`INSERT INTO test_order_dm_notices
+                        (ref, status, buyer_id, state, claim_id, claimed_at)
+                        VALUES (?, ?, ?, 'sending', ?, ?)
+                        ON CONFLICT(ref, status) DO NOTHING`)
+                        .run(order.ref, order.status,
+                            String(order.buyerId || ''), claimId, Date.now());
+                    claimed = Number(inserted.changes) > 0;
+                } catch {
+                    claimed = true; // ฐานสะดุดรอบนี้ ส่งต่อดีกว่าผู้ซื้อไม่รู้สถานะ
+                }
+                if (claimed) break;
+            } else if (row.state === 'sent') {
                 testOrderDmDone.add(doneKey);
                 return 'duplicate';
+            } else if (row.state === 'failed'
+                || Date.now() - Number(row.claimed_at || 0) > staleMs) {
+                // ตัวก่อนอาจส่งไปแล้วแต่ตายก่อนบันทึก ค้น DM ก่อนรับช่วงต่อ
+                try {
+                    const already = await scanHistory(true);
+                    if (already.length) {
+                        recordDmNoticeSent(db, order, already[0].id);
+                        testOrderDmDone.add(doneKey);
+                        return 'duplicate';
+                    }
+                } catch { /* ค้นไม่ได้ รับช่วงต่อตามตัวจองที่ค้างอยู่ */ }
+                try {
+                    const taken = db.prepare(`UPDATE test_order_dm_notices
+                        SET state = 'sending', claim_id = ?, claimed_at = ?,
+                            buyer_id = ?, message_id = ''
+                        WHERE ref = ? AND status = ? AND claim_id = ?
+                            AND claimed_at = ?`)
+                        .run(claimId, Date.now(), String(order.buyerId || ''),
+                            order.ref, order.status, row.claim_id, row.claimed_at);
+                    claimed = Number(taken.changes) > 0;
+                } catch {
+                    claimed = true;
+                }
+                if (claimed) break;
             }
-        } catch {
-            // อ่านประวัติ DM ไม่ได้ ยังส่งได้ ความเสี่ยงทักซ้ำต่ำกว่าผู้ซื้อไม่รู้สถานะ
+            if (Date.now() >= deadline) {
+                logTestOrderNotifyOnce(`dm-in-progress:${doneKey}`,
+                    `[TestMode] DM ออเดอร์จำลอง ${order.ref} อีกทางกำลังส่งอยู่ ไม่ส่งซ้ำแข่งกัน`);
+                return 'duplicate';
+            }
+            await new Promise(resolve => setTimeout(resolve, pollMs));
         }
     }
     testOrderDmDone.add(doneKey);
+    let sentMessage = null;
     try {
         if (dmChannel && typeof dmChannel.send === 'function') {
-            await dmChannel.send(dmOrderPayload(libs, order));
+            sentMessage = await dmChannel.send(dmOrderPayload(libs, order));
         } else {
-            await user.send(dmOrderPayload(libs, order));
+            sentMessage = await user.send(dmOrderPayload(libs, order));
         }
-        return 'sent';
     } catch (err) {
         testOrderDmDone.delete(doneKey);
+        if (db) {
+            try {
+                db.prepare(`UPDATE test_order_dm_notices SET state = 'failed'
+                    WHERE ref = ? AND status = ? AND claim_id = ?`)
+                    .run(order.ref, order.status, claimId);
+            } catch { /* รอบหน้าตัวจองค้างจะถูกรับช่วงต่อเอง */ }
+        }
         console.warn(`[TestMode] ทัก DM ออเดอร์จำลอง ${order.ref} ไม่สำเร็จ: ${err.message} ผู้ซื้ออาจปิด DM ไว้`);
         return 'failed';
     }
+    if (db) {
+        try {
+            db.prepare(`UPDATE test_order_dm_notices
+                SET state = 'sent', message_id = ?, sent_at = ?
+                WHERE ref = ? AND status = ? AND claim_id = ?`)
+                .run(String(sentMessage?.id || ''), Date.now(),
+                    order.ref, order.status, claimId);
+        } catch { /* ประวัติ DM ยังกันซ้ำรอบหน้าได้ */ }
+    }
+    // บอทอีกเครื่องคนละฐานข้อมูลอาจส่งใบเดียวกันตัดหน้า ตัวจองในฐาน
+    // เครื่องนี้มองไม่เห็น ค้นหลังส่งแล้วเหลือใบแรกสุดใบเดียว
+    try {
+        const matches = await scanHistory(false);
+        if (matches.length > 1) {
+            const sorted = [...matches].sort((a, b) => {
+                try { return BigInt(a.id) < BigInt(b.id) ? -1 : 1; } catch { return 0; }
+            });
+            const keeper = sorted[0];
+            let ownDeleted = false;
+            for (const extra of sorted.slice(1)) {
+                if (!isScannedOwnBotMessage(extra, client, dmChannel)) continue;
+                if (typeof extra.delete !== 'function') continue;
+                const deleted = await extra.delete()
+                    .then(() => true).catch(() => false);
+                if (deleted && String(extra.id) === String(sentMessage?.id || '')) {
+                    ownDeleted = true;
+                }
+            }
+            if (ownDeleted) {
+                recordDmNoticeSent(db, order, keeper.id);
+                return 'duplicate';
+            }
+        }
+    } catch { /* ค้นหลังส่งไม่ได้ ใบที่ส่งไปแล้วยังอยู่ครบ */ }
+    return 'sent';
+}
+
+// เทสต์เท่านั้น: ล้างตัวกันซ้ำในหน่วยความจำ แกล้งบอทเริ่มใหม่
+function __resetNotifyMemoryForTest() {
+    testOrderAlertDone.clear();
+    testOrderDmDone.clear();
+    testOrderNotifyLogged.clear();
 }
 
 // แจ้งครบสองที่ เรียงคิวต่อใบ สถานะขยับระหว่างแจ้งอ่านใบล่าสุดก่อน
@@ -1216,6 +1455,23 @@ function isEphemeralMessage(message) {
     return Boolean(Number(flags) & MessageFlags.Ephemeral);
 }
 
+function isComponentsV2Message(message) {
+    if (!message) return false;
+    const flags = message.flags;
+    if (typeof flags?.has === 'function') {
+        return flags.has(MessageFlags.IsComponentsV2);
+    }
+    return Boolean(Number(flags) & MessageFlags.IsComponentsV2);
+}
+
+// แก้ทับใบเดิมได้เฉพาะใบเฉพาะคนกดที่เป็น Components V2 แล้วเท่านั้น
+// ใบเฉพาะคนกดแบบเก่าจากรุ่นก่อนแก้ทับด้วยแผง V2 ไม่ได้ Discord
+// ปฏิเสธ คนกดเห็นโต้ตอบล้มเหลวครั้งแรก กดครั้งที่สองถึงเห็นสถานะ
+// ใบแบบนั้นตอบใบใหม่เฉพาะคนกดแทนตั้งแต่ครั้งแรกเลย ไม่ลองแก้ให้พังก่อน
+function canEditInPlace(message) {
+    return isEphemeralMessage(message) && isComponentsV2Message(message);
+}
+
 const STALE_PANEL_NOTE = 'แผงเดิมแก้ไม่ได้ (อาจเป็นข้อความเก่า) เปิดแผงล่าสุดให้ใหม่ด้านล่างนี้ครับ กดต่อจากแผงใหม่ได้เลย';
 
 // ทุกการกดตอบรับทันทีก่อนโหลดระบบหรือซิงก์ข้อความสาธารณะ กันหมดเวลา
@@ -1372,6 +1628,22 @@ function modal(id, title, fields) {
     );
 }
 
+// ฟอร์มสลิปกับฟอร์มตัดสินใช้ตัวเดียวกันทั้งทางปกติและทางเปิดทันที
+// ตอนระบบยังโหลดไม่เสร็จ จะได้ไม่หลุดกันคนละฟอร์ม
+function slipModalFor(ref) {
+    return modal(`meovv_test_slip_modal:${ref}`, `🧾 ส่งสลิปจำลอง ${ref}`, [
+        { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
+    ]);
+}
+
+function decideModalFor(decision) {
+    return modal(
+        `meovv_test_decide_modal:${decision}`,
+        decision === 'approve' ? '✅ อนุมัติสลิปจำลอง' : '✖️ ปฏิเสธสลิปจำลอง',
+        [{ id: 'ref', label: 'เลขออเดอร์จำลอง', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
+    );
+}
+
 // ---------- การกระทำร่วม (ปุ่มและคำสั่งทางลัดใช้ตัวเดียวกัน) ----------
 function setMode(libs, interaction, on) {
     if (!isGuildManager(interaction)) {
@@ -1499,11 +1771,8 @@ async function handleAction(interaction, libs, action, arg = '') {
         case 'approve_modal':
         case 'reject_modal':
             if (!manager) return reply(notePayload('🧪 ตัดสินสลิปจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'));
-            return interaction.showModal(modal(
-                `meovv_test_decide_modal:${action === 'approve_modal' ? 'approve' : 'reject'}`,
-                action === 'approve_modal' ? '✅ อนุมัติสลิปจำลอง' : '✖️ ปฏิเสธสลิปจำลอง',
-                [{ id: 'ref', label: 'เลขออเดอร์จำลอง', placeholder: 'เช่น TEST-ABC123', maxLength: 16 }]
-            ));
+            return interaction.showModal(
+                decideModalFor(action === 'approve_modal' ? 'approve' : 'reject'));
         case 'slip_modal': {
             // ตรวจใบก่อนเปิดฟอร์ม: ต้องเป็นใบของเซิร์ฟนี้และของผู้กดเอง
             // ไม่เปิดฟอร์มให้กรอกแล้วค่อยบอกตอนส่งว่าใช้ไม่ได้
@@ -1522,9 +1791,7 @@ async function handleAction(interaction, libs, action, arg = '') {
                 return reply(orderPayload(fresh,
                     'สถานะล่าสุดของออเดอร์จำลองใบนี้ตามด้านล่าง', libs.discordSync));
             }
-            return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
-                { id: 'note', label: 'ข้อความสลิปจำลอง', placeholder: 'เช่น โอนจำลองยอดตามออเดอร์ (ไม่โอนจริง)', paragraph: true, maxLength: 300 }
-            ]));
+            return interaction.showModal(slipModalFor(arg));
         }
         case 'decide': {
             const [ref, decision] = arg.split(':');
@@ -1581,13 +1848,45 @@ async function Handle(interaction) {
     if (!interaction.guildId) {
         return interaction.reply({ content: '🧪 โหมดจำลองใช้ได้เฉพาะในเซิร์ฟเวอร์ Discord เท่านั้น', ...EPHEMERAL }).catch(() => null);
     }
+    // ปุ่มเปิดฟอร์มตอนระบบยังโหลดไม่เสร็จ เปิดฟอร์มทันทีไม่รอโหลด
+    // ตอบรับก่อนแล้วเปิดฟอร์มไม่ได้ รอโหลดเกินสามวินาทีคือโต้ตอบ
+    // ล้มเหลวครั้งแรก กดครั้งที่สองระบบพร้อมแล้วถึงเข้า ใบตรวจครบ
+    // ตอนส่งฟอร์มอยู่แล้ว (เจ้าของใบ เซิร์ฟ สถานะ) ไม่หลุดกติกา
+    if (isButton && !libsReadyValue) {
+        if (customId.startsWith('meovv_test_slip:')) {
+            void loadLibs();
+            return interaction.showModal(
+                slipModalFor(customId.slice('meovv_test_slip:'.length)))
+                .catch(() => null);
+        }
+        if (customId === 'meovv_test_approve' || customId === 'meovv_test_reject') {
+            if (!isGuildManager(interaction)) {
+                return interaction.reply({
+                    ...notePayload('🧪 ตัดสินสลิปจำลอง', '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น'),
+                    ...EPHEMERAL
+                }).catch(() => null);
+            }
+            void loadLibs();
+            return interaction.showModal(decideModalFor(
+                customId === 'meovv_test_approve' ? 'approve' : 'reject'))
+                .catch(() => null);
+        }
+    }
     // ตอบรับทันทีก่อนโหลดระบบ/ซิงก์ข้อความสาธารณะ ยกเว้นปุ่มและเมนูที่
     // ต้องเปิดฟอร์ม เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
     const opensModal = isUserSelect
         || ['meovv_test_grant', 'meovv_test_approve', 'meovv_test_reject'].includes(customId)
         || customId.startsWith('meovv_test_slip:');
     if (!opensModal) {
-        const editInPlace = (isButton || isModal) && isEphemeralMessage(interaction.message);
+        // ส่งสลิปจากใบเฉพาะคนกดแบบเก่า (ไม่มีธง V2) ตอบรับเป็นใบรอ
+        // เฉพาะคนกดติดธง V2 แทนการแก้ทับใบเดิมที่ Discord ปฏิเสธ
+        // จนโต้ตอบล้มเหลวครั้งแรก ใบที่เป็น V2 แล้วแก้เดิมเหมือนเดิม
+        // ฟอร์มอื่นกับปุ่มแผงส่วนตัวยังแก้แผงเดิมตามเดิม
+        const isSlipSubmit = isModal
+            && customId.startsWith('meovv_test_slip_modal:');
+        const editInPlace = (isButton || isModal) && (isSlipSubmit
+            ? canEditInPlace(interaction.message)
+            : isEphemeralMessage(interaction.message));
         await ackInteraction(interaction, editInPlace ? 'update' : 'reply');
     }
     const libs = await loadLibs();
@@ -1634,7 +1933,13 @@ async function Handle(interaction) {
         if (isModal) {
             const settings = guildSettingsFor(libs, interaction.guildId);
             const on = libs.testMode.isTestModeOn(settings);
-            const reply = payload => (isEphemeralMessage(interaction.message) && typeof interaction.update === 'function'
+            // ผลส่งสลิปจากใบเก่าแบบไม่มีธง V2 ลงใบรอเฉพาะคนกดที่
+            // ตอบรับไว้ ไม่แก้ทับใบเดิม ฟอร์มอื่นแก้แผงเดิมตามเดิม
+            const isSlipSubmit = customId.startsWith('meovv_test_slip_modal:');
+            const reply = payload => ((isSlipSubmit
+                ? canEditInPlace(interaction.message)
+                : isEphemeralMessage(interaction.message))
+                && typeof interaction.update === 'function'
                 ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
                 : interaction.reply({ ...payload, ...EPHEMERAL }));
             if (customId.startsWith('meovv_test_grant_modal')) {
@@ -1773,4 +2078,4 @@ async function showPanel(interaction) {
 // ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
 void loadLibs();
 
-module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, notifyTestOrder, sweepPublicTestOrderDuplicates, sweepShopTestOrderDuplicates, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher, setGuildSettingsProvider, refreshGuildSettingsFromHost, guildSettingsFor, messageAllText, findPublicOrderMessages };
+module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, notifyTestOrder, notifyTestOrderDm, sweepPublicTestOrderDuplicates, sweepShopTestOrderDuplicates, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, isComponentsV2Message, canEditInPlace, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher, setGuildSettingsProvider, refreshGuildSettingsFromHost, guildSettingsFor, messageAllText, findPublicOrderMessages, __setLibsReadyForTest, __resetNotifyMemoryForTest };

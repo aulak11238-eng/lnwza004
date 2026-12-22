@@ -1146,7 +1146,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           ...settings,
           guildId: selectedGuildId,
           // ลบยศขายหมดเองจริงเท่านั้นถึงส่งธงล้าง จอโหลดไม่ครบจะไม่ล้างรายการจริง
-          clearRoleShopItems: settings.roleShopItems.length === 0 && savedRoleShopItems.length > 0
+          // ส่งรหัสรายการชุดที่จอเห็นครบไปด้วย ฝั่งเซิร์ฟเวอร์ใช้ยืนยันว่าลบตั้งใจจริง
+          clearRoleShopItems: settings.roleShopItems.length === 0 && savedRoleShopItems.length > 0,
+          clearRoleShopItemIds: settings.roleShopItems.length === 0 && savedRoleShopItems.length > 0
+            ? savedRoleShopItems.map(item => item.id)
+            : []
         })
       });
       const data = await res.json();

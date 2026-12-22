@@ -86,9 +86,12 @@ function fakeInteraction({
     kind = 'command', commandName = '', customId = '', user = nextUser(),
     guildId = GUILD, guild = null, member = null, admin = false,
     subcommand = '', strings = {}, users = {}, booleans = {}, attachments = {}, integers = {},
-    values = [], fields = {}, client = null
+    values = [], fields = {}, client = null, message = null
 } = {}) {
-    const seen = { replies: [], edits: [], updates: [], modals: [], channelSends: [], dms: [] };
+    const seen = {
+        replies: [], edits: [], updates: [], modals: [], channelSends: [], dms: [],
+        deferReplies: [], deferUpdates: 0
+    };
     const interaction = {
         kind, commandName, customId, user, guildId, guild, member, values,
         replied: false, deferred: false,
@@ -102,7 +105,7 @@ function fakeInteraction({
             getAttachment: name => (name in attachments ? attachments[name] : null)
         },
         fields: { getTextInputValue: name => fields[name] ?? '' },
-        message: { flags: { has: () => false }, components: [], edit: async () => null },
+        message: message || { flags: { has: () => false }, components: [], edit: async () => null },
         channel: { send: async payload => { seen.channelSends.push(payload); return { id: 'msg1' }; } },
         client: client || {
             users: { fetch: async () => null },
@@ -117,8 +120,11 @@ function fakeInteraction({
         editReply: async payload => { seen.edits.push(payload); return payload; },
         update: async payload => { seen.updates.push(payload); return payload; },
         followUp: async payload => { seen.replies.push(payload); return payload; },
-        deferReply: async () => { interaction.deferred = true; },
-        deferUpdate: async () => { interaction.deferred = true; },
+        deferReply: async options => {
+            seen.deferReplies.push(options || {});
+            interaction.deferred = true;
+        },
+        deferUpdate: async () => { seen.deferUpdates += 1; interaction.deferred = true; },
         showModal: async modal => { seen.modals.push(modal); return modal; }
     };
     return { interaction, seen };
@@ -918,4 +924,197 @@ test('คำสั่ง /โหมดจำลอง เปิดแผงไ�
     const fresh = fakeInteraction({ commandName: 'โหมดจำลอง', subcommand: 'เปิดแผง', user });
     await TestMode.Handle(fresh.interaction);
     assert.match(allText(fresh.seen), /แผงควบคุมโหมดจำลอง/);
+});
+
+// ---------- สลิปจำลองครั้งแรกต้องเข้า ไม่โต้ตอบล้มเหลว ----------
+
+test('ปุ่มส่งสลิปตอนระบบยังโหลดไม่เสร็จ เปิดฟอร์มทันทีไม่รอโหลด', async () => {
+    const user = nextUser();
+    TestMode.__setLibsReadyForTest(null);
+    try {
+        const press = fakeInteraction({
+            kind: 'button', customId: 'meovv_test_slip:TEST-COLD01', user
+        });
+        await TestMode.Handle(press.interaction);
+        assert.equal(press.seen.modals.length, 1, 'ต้องเปิดฟอร์มเลย ไม่รอโหลดระบบ');
+        assert.equal(press.seen.modals[0].toJSON().custom_id,
+            'meovv_test_slip_modal:TEST-COLD01');
+        assert.equal(press.seen.replies.length, 0);
+        assert.equal(press.seen.deferReplies.length, 0);
+    } finally {
+        await TestMode.loadLibs();
+    }
+});
+
+test('ส่งสลิปจำลองครั้งแรกจากใบเฉพาะคนกดแบบเก่า เข้าเลยไม่แก้ทับใบเดิม', async () => {
+    const adminUser = nextUser();
+    const member = nextUser();
+    const on = fakeInteraction({
+        kind: 'button', customId: 'meovv_test_on', user: adminUser, admin: true
+    });
+    await TestMode.Handle(on.interaction);
+    assert.match(allText(on.seen), /เปิดโหมดจำลองแล้ว/);
+
+    const order = fakeInteraction({
+        kind: 'button', customId: 'meovv_test_order', user: member
+    });
+    await TestMode.Handle(order.interaction);
+    const ref = allText(order.seen).match(/TEST-[A-F0-9]{6}/)?.[0];
+    assert.ok(ref, allText(order.seen));
+
+    // ใบเฉพาะคนกดแบบเก่า: ธงเฉพาะคนกดอย่างเดียว ไม่มีธง Components V2
+    // เดิมตอบรับแบบแก้ใบเดิมแล้วแก้ทับด้วยแผง V2 ไม่ได้ โต้ตอบล้มเหลว
+    // ครั้งแรก ตอนนี้ตอบรับเป็นใบรอเฉพาะคนกดติดธง V2 ตั้งแต่แรก
+    const slip = fakeInteraction({
+        kind: 'modal', customId: `meovv_test_slip_modal:${ref}`, user: member,
+        fields: { note: 'โอนจำลองยอดตามออเดอร์' },
+        message: { id: '800000000000000777', flags: 64, components: [] }
+    });
+    await TestMode.Handle(slip.interaction);
+    assert.equal(slip.seen.deferUpdates, 0, 'ห้ามตอบรับแบบแก้ใบเก่า');
+    assert.equal(slip.seen.deferReplies.length, 1);
+    assert.equal(slip.seen.deferReplies[0].flags, 64 | 32768,
+        'ใบรอต้องติดธงเฉพาะคนกดและ Components V2 ตั้งแต่ตอบรับ');
+    assert.equal(slip.seen.updates.length, 0, 'ห้ามแก้ทับใบเฉพาะคนกดแบบเก่า');
+    assert.match(allText(slip.seen), /รับสลิปจำลองแล้ว/);
+
+    const off = fakeInteraction({
+        kind: 'button', customId: 'meovv_test_off', user: adminUser, admin: true
+    });
+    await TestMode.Handle(off.interaction);
+    assert.match(allText(off.seen), /ปิดโหมดจำลองแล้ว/);
+});
+
+// ---------- DM ออเดอร์จำลองใบเดียวต่อสถานะ ----------
+
+const DM_BOT_ID = '999999999999999999';
+const DM_APPROVED_LABEL = '✅ อนุมัติแล้ว (จำลอง ไม่มอบยศ/ของจริง)';
+function fakeDmSetup(dbName, { sendDelayMs = 0, onSend = null } = {}) {
+    const buyer = nextUser();
+    const messages = [];
+    let seq = 800000000000000000n;
+    const channel = {
+        id: '700000000000000001',
+        messages: {
+            fetch: async ({ limit = 100, before } = {}) => {
+                let list = [...messages];
+                if (before) list = list.filter(m => BigInt(m.id) < BigInt(before));
+                return list.slice(0, limit);
+            }
+        },
+        send: async payload => {
+            if (sendDelayMs) {
+                await new Promise(resolve => setTimeout(resolve, sendDelayMs));
+            }
+            const msg = {
+                id: String(++seq),
+                author: { id: DM_BOT_ID },
+                content: payload.content,
+                delete: async () => {
+                    const at = messages.indexOf(msg);
+                    if (at >= 0) messages.splice(at, 1);
+                    return msg;
+                }
+            };
+            messages.unshift(msg);
+            if (onSend) onSend(messages, msg, payload);
+            return msg;
+        }
+    };
+    const buyerUser = { ...buyer, createDM: async () => channel };
+    const client = {
+        user: { id: DM_BOT_ID },
+        users: { fetch: async () => buyerUser }
+    };
+    const libs = {
+        testStore: { dbPath: path.join(TMP, dbName) },
+        discordSync: {
+            testOrderStatusLabel: status =>
+                (status === 'approved_test' ? DM_APPROVED_LABEL : status)
+        },
+        store: { getGuildSettings: () => ({}) }
+    };
+    const orderFor = ref => ({
+        ref, status: 'approved_test', guildId: GUILD,
+        buyerId: buyer.id, itemTitle: 'ยศจำลอง (จำลอง)', price: 59
+    });
+    const notify = (order, options = { claimWaitMs: 3000, claimPollMs: 10 }) =>
+        TestMode.notifyTestOrderDm(libs, { user: buyerUser, client }, client, order, options);
+    return { buyer, messages, channel, libs, orderFor, notify };
+}
+
+test('DM อนุมัติจำลอง: สองทางเรียกพร้อมกัน ส่งใบเดียว', async () => {
+    const setup = fakeDmSetup('dm-concurrent.db', { sendDelayMs: 40 });
+    const order = setup.orderFor('TEST-DM0001');
+    const results = await Promise.all([setup.notify(order), setup.notify(order)]);
+    assert.deepEqual([...results].sort(), ['duplicate', 'sent']);
+    assert.equal(setup.messages.length, 1, 'DM อนุมัติต้องมีใบเดียว');
+    assert.match(setup.messages[0].content, /TEST-DM0001/);
+    assert.match(setup.messages[0].content, /อนุมัติแล้ว/);
+
+    // บอทเริ่มใหม่ ตัวกันซ้ำในหน่วยความจำหาย ประวัติ DM ถูกล้างจากสายตา
+    // บันทึกในฐานข้อมูลยังกันไม่ให้ทักซ้ำอยู่
+    setup.messages.length = 0;
+    TestMode.__resetNotifyMemoryForTest();
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 0, 'เริ่มใหม่แล้วห้ามทักซ้ำ');
+});
+
+test('DM อนุมัติจำลอง: เจอใบเดิมในประวัติก่อนส่ง ไม่ส่งซ้ำและบันทึกกันซ้ำ', async () => {
+    const setup = fakeDmSetup('dm-history.db');
+    const order = setup.orderFor('TEST-DM0002');
+    setup.messages.push({
+        id: '800000000000000100',
+        author: { id: DM_BOT_ID },
+        content: `🧪 **ออเดอร์จำลอง \`TEST-DM0002\`**\nสถานะ: **${DM_APPROVED_LABEL}**`,
+        delete: async () => null
+    });
+    TestMode.__resetNotifyMemoryForTest();
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 1, 'เจอใบเดิมแล้วห้ามส่งใบที่สอง');
+
+    // รอบหลังใบเดิมอยู่ลึกเกินที่ค้นหรือประวัติหายจากสายตา
+    // บันทึกที่ลงฐานไว้ตอนเจอใบเดิมยังกันซ้ำให้
+    setup.messages.length = 0;
+    TestMode.__resetNotifyMemoryForTest();
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 0);
+});
+
+test('DM อนุมัติจำลอง: ส่งพลาดครั้งแรก รอบหลังส่งแทนได้ไม่ค้างถาวร', async () => {
+    const setup = fakeDmSetup('dm-retry.db');
+    const order = setup.orderFor('TEST-DM0003');
+    const realSend = setup.channel.send;
+    let attempts = 0;
+    setup.channel.send = async payload => {
+        attempts += 1;
+        if (attempts === 1) throw new Error('ผู้ซื้อปิด DM ไว้ชั่วคราว');
+        return realSend(payload);
+    };
+    assert.equal(await setup.notify(order), 'failed');
+    assert.equal(setup.messages.length, 0);
+    assert.equal(await setup.notify(order), 'sent');
+    assert.equal(setup.messages.length, 1);
+    TestMode.__resetNotifyMemoryForTest();
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 1);
+});
+
+test('DM อนุมัติจำลอง: บอทอีกเครื่องคนละฐานส่งตัดหน้า เหลือใบแรกสุดใบเดียว', async () => {
+    const setup = fakeDmSetup('dm-cross.db', {
+        onSend: (messages, _msg, payload) => {
+            // อีกเครื่องส่งใบเดียวกันไปก่อนแล้ว แต่เพิ่งโผล่ในประวัติตอนนี้
+            messages.push({
+                id: '799999999999999999',
+                author: { id: DM_BOT_ID },
+                content: payload.content,
+                delete: async () => null
+            });
+        }
+    });
+    const order = setup.orderFor('TEST-DM0004');
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 1, 'ต้องเหลือ DM ใบเดียว');
+    assert.equal(setup.messages[0].id, '799999999999999999',
+        'ใบที่เก็บไว้คือใบแรกสุด ใบซ้ำของเครื่องนี้ถูกลบ');
 });
