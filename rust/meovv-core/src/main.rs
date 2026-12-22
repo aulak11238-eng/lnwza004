@@ -532,6 +532,56 @@ mod http {
                 v_bool(input, "guild_phone_valid"),
                 v_bool(input, "main_phone_valid"),
             ),
+            "simulated_order" => cs::simulated_order_revenue(&cs::SimulatedOrderCase {
+                is_test: v_bool(input, "is_test"),
+                test_flag: v_bool(input, "test_flag"),
+                test_mode: v_bool(input, "test_mode"),
+                is_test_int: v_i64(input, "is_test_int"),
+                order_ref: v_str(input, "order_ref"),
+                payment_method: v_str(input, "payment_method"),
+                test_reason: v_str(input, "test_reason"),
+                voucher_codes: input
+                    .get("voucher_codes")
+                    .and_then(Value::as_array)
+                    .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default(),
+                order_status: v_str(input, "order_status"),
+                refunded: v_bool(input, "refunded"),
+                paid_satang: v_i64(input, "paid_satang"),
+                price_satang: v_i64(input, "price_satang"),
+            }),
+            "entitlement_simulated_gate" => {
+                let items: Vec<cs::PackItem> = input
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .map(|i| cs::PackItem {
+                                product_id: v_str(i, "product_id"),
+                                kind: v_str(i, "kind"),
+                                monthly_token_limit: v_i64(i, "monthly_token_limit"),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let codes: Vec<String> = input
+                    .get("voucher_codes")
+                    .and_then(Value::as_array)
+                    .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default();
+                cs::entitlement_simulated_gate(
+                    v_bool(input, "has_ref"),
+                    &v_str(input, "order_status"),
+                    v_bool(input, "refunded"),
+                    v_i64(input, "price_satang"),
+                    v_i64(input, "paid_satang"),
+                    &items,
+                    &v_str(input, "slip_ref"),
+                    &v_str(input, "payment_method"),
+                    &codes,
+                    v_bool(input, "is_test"),
+                )
+            }
             _ => return None,
         };
         Some(verdict)
@@ -1033,6 +1083,22 @@ mod http {
                         "observed": {"ok": true, "amount_satang": 60,
                                      "secondary_satang": 120, "status": "rare_plus_guaranteed"}
                     },
+                    {
+                        "domain": "simulated_order",
+                        "input": {"is_test": true, "order_ref": "MV-1",
+                                  "order_status": "delivered",
+                                  "paid_satang": 14900, "price_satang": 14900},
+                        "observed": {"ok": false, "amount_satang": 0,
+                                     "secondary_satang": 14900, "status": "simulated"}
+                    },
+                    {
+                        "domain": "entitlement_simulated_gate",
+                        "input": {"has_ref": true, "order_status": "delivered",
+                                  "price_satang": 14900, "paid_satang": 14900,
+                                  "items": [{"product_id": "plan_pro_30d", "kind": "plan"}],
+                                  "slip_ref": "TEST-SLIP-MV1", "payment_method": "promptpay"},
+                        "observed": {"ok": false, "amount_satang": 0, "status": "simulated"}
+                    },
                     {"domain": "ไม่รู้จัก", "input": {}, "observed": {"ok": true}}
                 ]
             });
@@ -1042,7 +1108,7 @@ mod http {
             let (status, body) = call(&app, "POST", "/v1/shadow/commerce", Some(TEST_TOKEN), Some(payload)).await;
             assert_eq!(status, StatusCode::OK);
             assert_eq!(body["decidesMoney"], json!(false));
-            assert_eq!(body["matched"], json!(3));
+            assert_eq!(body["matched"], json!(5));
             assert_eq!(body["mismatched"], json!(2));
             assert_eq!(body["results"][0]["clean"], json!(true));
             assert_eq!(body["results"][1]["diffs"][0]["field"], json!("amount_satang"));
@@ -1052,6 +1118,9 @@ mod http {
                 json!("coupon_rights_held_by_unpaid_reservations"));
             assert_eq!(body["results"][2]["clean"], json!(true));
             assert_eq!(body["results"][3]["clean"], json!(true));
+            // ใบจำลองแยกยอดจริง และสลิปจำลองไม่เปิดสิทธิ์ ผลต่างศูนย์ทั้งคู่
+            assert_eq!(body["results"][4]["clean"], json!(true));
+            assert_eq!(body["results"][5]["clean"], json!(true));
         }
 
         #[tokio::test]

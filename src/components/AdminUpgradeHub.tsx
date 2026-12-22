@@ -739,7 +739,7 @@ export const AdminUpgradeHub: React.FC<AdminUpgradeHubProps> = ({
                       <div key={o.ref} className="flex items-center justify-between gap-2 py-2 text-xs">
                         <span className="font-mono text-pink-300">{o.ref}</span>
                         <span className="truncate flex-1 text-zinc-200">{thaiInternalText(o.title)}</span>
-                        <span className="font-mono text-emerald-300">฿{o.paidAmount || o.price}</span>
+                        <span className="font-mono text-emerald-300">{o.isTest || /^TEST-/i.test(String(o.ref || '')) || /^TEST-SLIP-/i.test(String(o.slipRef || '')) ? 'จำลอง ฿0 จริง' : `฿${o.paidAmount || o.price}`}</span>
                         <span className="text-zinc-400">{ORDER_STATUS_THAI[o.status] || thaiInternalText(o.status)}</span>
                       </div>
                     ))}

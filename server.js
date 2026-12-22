@@ -57,6 +57,7 @@ import { aiRouter } from './lib/aiRouter.js';
 import { createMeovvAiService } from './lib/meovvAi.js';
 import { registerAgentSeaEndpoints } from './lib/agentSeaEndpoints.js';
 import { createAdminGuard } from './lib/adminGuard.js';
+import { isSimulatedOrder } from './lib/simulatedOrder.js';
 import { listTemplates, blueprintFromSentence, createDemoState, demoReducer, demoView } from './lib/onboarding.js';
 import { createPublicShop, buildPublicShopPage, staticCacheControlForPath } from './lib/publicShop.js';
 import { collectProofStats } from './lib/proofStats.js';
@@ -3785,7 +3786,10 @@ app.get('/api/admin/export/orders.csv', (req, res) => {
   const actor = auth.getActorInfo(req);
   if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
   // ไฟล์ส่งออกต้องแยกใบจำลองออกจากใบจริง แอดมินรวมยอดจากไฟล์จะได้ไม่ปนกัน
-  const rows = store.readWebOrders().map(o => ({ ref: o.ref, kind: o.isTest ? 'จำลอง' : 'จริง', product: o.title, price: o.price, paid: o.paidAmount, status: o.status, createdAt: o.createdAt }));
+  const rows = store.readWebOrders().map(o => {
+    const simulated = isSimulatedOrder(o);
+    return { ref: o.ref, kind: simulated ? 'จำลอง ไม่นับยอดขายจริง' : 'จริง', product: o.title, price: o.price, paid: simulated ? 0 : o.paidAmount, simulatedPaid: simulated ? (Number(o.paidAmount) || Number(o.price) || 0) : 0, status: o.status, createdAt: o.createdAt };
+  });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="meovv-orders.csv"');
   res.send(adminGuard.toCsv(rows));
@@ -4285,7 +4289,10 @@ app.get('/api/bot/guild-orders', (req, res) => {
   const guildId = String(req.query.guildId || '').trim();
   const gate = requireAdminOrGuildManager(req, res, guildId);
   if (!gate.ok) return;
-  const orders = store.listGuildOrders(guildId).map(o => ({
+  res.setHeader('Cache-Control', 'no-store');
+  // มีคำค้นให้ค้นจากฐานตรง ๆ ใบจำลองเก่าที่หลุดรายการล่าสุดต้องเจอ
+  const query = String(req.query.q || '').trim().slice(0, 80);
+  const orders = store.listGuildOrders(guildId, query).map(o => ({
     ...o,
     receiptSecret: o.receiptSecret ? maskStockKey(o.receiptSecret) : '',
     receiptSecretMasked: true,
@@ -4294,6 +4301,41 @@ app.get('/api/bot/guild-orders', (req, res) => {
       : o.deliveredItem
   }));
   res.json({ ok: true, orders });
+});
+
+// ปุ่มสลิปจำลองในหน้าเซิร์ฟ: แอดมินเซิร์ฟตัดสินใบจำลองของเซิร์ฟตัวเองได้
+// จากเว็บเลย ไม่ต้องกลับไปกดปุ่มบนข้อความใน Discord อย่างเดียว
+// เซิร์ฟเจ้าของใบตัดสินจากใบจริงในฐาน ไม่เชื่อ guildId ที่หน้าเว็บส่งมา
+function guildSimulatedSlipGate(req, res) {
+  const existing = store.findSimulatedOrderForAdmin(req.params.ref);
+  if (!existing) {
+    res.status(404).json({ ok: false, error: 'ไม่พบออเดอร์จำลองนี้' });
+    return null;
+  }
+  const guildId = String(existing.guildId || '').trim();
+  if (!/^\d{15,22}$/.test(guildId)) {
+    res.status(400).json({ ok: false, error: 'ออเดอร์จำลองใบนี้ไม่มีเซิร์ฟเวอร์เจ้าของ จัดการจากหน้าแอดมินร้านหลัก' });
+    return null;
+  }
+  const gate = requireAdminOrGuildManager(req, res, guildId, 'orders');
+  if (!gate.ok) return null;
+  if (!gate.isShopAdmin && !isAllowedRequestOrigin(req.headers.origin)) {
+    res.status(403).json({ ok: false, error: 'Forbidden origin' });
+    return null;
+  }
+  return guildId;
+}
+
+app.post('/api/bot/guild-orders/:ref/simulated-slip', (req, res) => {
+  const guildId = guildSimulatedSlipGate(req, res);
+  if (!guildId) return;
+  return handleSimulatedSlipForAdmin(req, res, { action: 'submit', guildId });
+});
+
+app.post('/api/bot/guild-orders/:ref/simulated-slip/decide', (req, res) => {
+  const guildId = guildSimulatedSlipGate(req, res);
+  if (!guildId) return;
+  return handleSimulatedSlipForAdmin(req, res, { action: 'decide', guildId });
 });
 
 app.post('/api/bot/guild-orders/:ref/status', (req, res) => {
@@ -5230,6 +5272,57 @@ app.post('/api/admin/orders/:ref/test-flag', auth.requirePermission('orders'), (
     return res.status(400).json({ ok: false, error: err.message });
   }
 });
+
+// สลิปจำลองจากปุ่มเว็บแอดมิน: ใบเว็บและใบจำลอง Discord เดินทางเดียวกัน
+// ตัดสินสำเร็จครั้งเดียวเท่านั้นที่แจ้งห้องและทัก DM กดซ้ำถูกปฏิเสธจาก
+// สถานะในฐาน จึงไม่มี DM ใบที่สอง และยอดขายจริงไม่ขยับเพราะใบจำลอง
+// ไม่เคยเข้ากองยอดจริงตั้งแต่ต้น
+async function handleSimulatedSlipForAdmin(req, res, { action, guildId = '' } = {}) {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (action === 'decide' && typeof req.body?.approve !== 'boolean') {
+      return res.status(400).json({ ok: false, error: 'เลือกอนุมัติหรือปฏิเสธสลิปจำลองก่อน' });
+    }
+    const approve = req.body?.approve === true;
+    const sessionUserId = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME])?.user?.id || '';
+    const actorId = String(sessionUserId || req.adminActor?.actorId || auth.getActorInfo(req)?.actorId || '');
+    const out = action === 'submit'
+      ? store.submitSimulatedSlipForAdmin(req.params.ref, { actorId, guildId })
+      : store.decideSimulatedSlipForAdmin(req.params.ref, { approve, actorId, guildId });
+    const headline = action === 'submit'
+      ? '🧾 ส่งสลิปจำลองแล้ว (ไม่ใช่เงินจริง)'
+      : approve
+        ? '✅ อนุมัติสลิปจำลองและส่งจำลองแล้ว ไม่มอบสิทธิ์จริง'
+        : '✖️ ปฏิเสธสลิปจำลองแล้ว ออเดอร์กลับไปรอส่งใหม่';
+    auditFromReq(req,
+      action === 'submit' ? 'submit_simulated_slip' : approve ? 'approve_simulated_slip' : 'reject_simulated_slip',
+      'order', out.order.ref, `${headline} ${out.order.ref}`);
+    bot.notifyWebOrder(out.dmOrder, headline);
+    const dmSent = bot.sendCustomerOrderDm(out.dmOrder, headline);
+    broadcastOrderUpdate(out.order.ref);
+    return res.json({
+      ok: true,
+      order: out.order,
+      simulated: true,
+      simulatedDelivered: Boolean(out.simulatedDelivered),
+      simulatedDeliveryPending: Boolean(out.simulatedDeliveryPending),
+      delivered: false,
+      grantedRole: false,
+      realMoneyMoved: false,
+      dmSent: Boolean(dmSent)
+    });
+  } catch (err) {
+    const message = String(err?.message || 'สลิปจำลองไม่สำเร็จ');
+    const status = /ไม่พบออเดอร์/.test(message) ? 404 : 409;
+    return res.status(status).json({ ok: false, error: message });
+  }
+}
+
+app.post('/api/admin/orders/:ref/simulated-slip', auth.requirePermission('orders'), (req, res) =>
+  handleSimulatedSlipForAdmin(req, res, { action: 'submit' }));
+
+app.post('/api/admin/orders/:ref/simulated-slip/decide', auth.requirePermission('orders'), (req, res) =>
+  handleSimulatedSlipForAdmin(req, res, { action: 'decide' }));
 
 app.post('/api/admin/orders/:ref/refund', auth.requirePermission('refunds'), (req, res) => {
   try {
