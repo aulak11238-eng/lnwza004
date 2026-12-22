@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineAtOf, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh, voucherLinkLiveErrorTh } from './orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineAtOf, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh, voucherLinkLiveErrorTh } from './orderPay.ts';
 
 // หน้าเช็กออเดอร์ต้องมีทางกลับไปจ่ายใบเดิม ลิงก์จ่ายต้องเปิดใบนั้นตรง ๆ
 // เลขในลิงก์เป็นเลขเดียวกับที่แอดมินเห็น รหัสใบเสร็จไม่เคยอยู่ในลิงก์
@@ -207,6 +207,18 @@ test('วางลิงก์ซองมั่วเตือนใต้ช�
   assert.match(checkout, /setVoucherError\(voucherLinkLiveErrorTh\(e\.target\.value\)\)/);
   const store = read('src/pages/StorePage.tsx');
   assert.match(store, /setTopupVoucherError\(voucherLinkLiveErrorTh\(e\.target\.value\)\)/);
+});
+
+test('ออกจากช่องซองว่างหรือลิงก์ยังไม่ครบ เตือนใต้ช่องทันทีทั้งหน้าจ่ายและเติมเงิน', () => {
+  const checkout = read('src/components/CheckoutModal.tsx');
+  assert.match(checkout, /onBlur=\{e => \{ const err = voucherLinkErrorTh\(e\.target\.value, 'ยืนยัน'\); if \(err\) setVoucherError\(err\); \}\}/);
+  // เปิดหน้าจ่ายรอบใหม่ไม่ค้างคำเตือนของใบก่อนใต้ช่องว่าง
+  assert.match(checkout, /setVoucherUrl\(''\);\s*setVoucherError\(''\);/);
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /onBlur=\{e => \{ const err = voucherLinkErrorTh\(e\.target\.value, 'เติมเงิน'\); if \(err\) setTopupVoucherError\(err\); \}\}/);
+  // ช่องว่างคือเตือน ช่องลิงก์ถูกครบคือไม่เตือน
+  assert.match(voucherLinkErrorTh('', 'ยืนยัน'), /วางลิงก์ซองอั่งเปาก่อนกดยืนยัน/);
+  assert.equal(voucherLinkErrorTh('https://gift.truemoney.com/campaign/?v=AbC123xYz789', 'ยืนยัน'), '');
 });
 
 test('ทุกช่องทางโชว์เส้นตายจ่ายและคำเตือนซองค้างใต้ช่อง', () => {

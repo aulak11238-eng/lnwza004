@@ -1546,7 +1546,7 @@ test('สายไฟบอท: ภาพหัวทุกทางเคลื
     // ภาพเจ้าของตั้งเองคงเดิมทั้งหน้าร้าน ร้านในแชท และหน้า /meovv
     const home = fs.readFileSync(path.join(__dirname, 'XM_EM', 'XM_HoMe.js'), 'utf8');
     assert.match(home, /ownerHomeImageUrl\(\) \|\| ANIMATED_SHOP_HEADER_URL/);
-    assert.match(home, /configured === fallback/);
+    assert.match(home, /ownerPanelImageUrl/);
     const store = fs.readFileSync(path.join(__dirname, 'XM_SYSTEM', 'DiscordStoreV2.js'), 'utf8');
     assert.match(store, /return ownerHomeImageUrl\(\);/);
     assert.match(src, /ownerHomeImageUrl\(\) \|\| ANIMATED_HEADER_URLS\.main/);

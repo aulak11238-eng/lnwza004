@@ -40,21 +40,60 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
   const { auth, startDiscordOAuth } = useApp();
   const [cmd, setCmd] = useState<CmdKey>('/meovv');
   const [botTag, setBotTag] = useState('meovv');
-  const [statusLabel, setStatusLabel] = useState('พร้อมเชิญเข้าเซิร์ฟเวอร์');
+  // สถานะบอทจากเซิร์ฟเวอร์จริงเท่านั้น ยังไม่รู้ผลบอกว่ากำลังเช็ก
+  // บอทล้มหรือเช็กไม่ได้ต้องบอกตรง ไม่โชว์เขียวเหมือนปกติ
+  const [botState, setBotState] = useState<'checking' | 'online' | 'offline' | 'unknown'>('checking');
+  const [statusLabel, setStatusLabel] = useState('กำลังเช็กสถานะบอท…');
+  const [statusNote, setStatusNote] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
   const [previewBanner, setPreviewBanner] = useState(BRAND_COVER_URL);
 
   useEffect(() => {
-    fetch('/api/invite-config')
-      .then(r => r.json())
-      .then(d => {
-        if (!d?.ok) return;
-        if (d.botTag) setBotTag(d.botTag);
-        if (d.status === 'online') setStatusLabel('บอทกำลังออนไลน์');
-        if (d.inviteUrl) setInviteUrl(d.inviteUrl);
-        if (d.homeImage) setPreviewBanner(d.homeImage);
-      })
-      .catch(() => {});
+    let alive = true;
+    const load = () => {
+      fetch('/api/invite-config', { cache: 'no-store' })
+        .then(r => r.json().catch(() => null))
+        .then(d => {
+          if (!alive) return;
+          if (!d?.ok) {
+            setBotState('unknown');
+            setStatusLabel('เช็กสถานะบอทไม่ได้ตอนนี้');
+            setStatusNote('เซิร์ฟเวอร์ไม่ตอบเรื่องสถานะบอท ลองโหลดหน้าใหม่ ถ้ายังเช็กไม่ได้ให้ถือว่าบอทยังไม่พร้อมก่อน');
+            return;
+          }
+          if (d.botTag) setBotTag(d.botTag);
+          if (d.inviteUrl) setInviteUrl(d.inviteUrl);
+          if (d.homeImage) setPreviewBanner(d.homeImage);
+          const live = d.botStatus && typeof d.botStatus === 'object' ? d.botStatus : null;
+          if (live?.online === true || d.status === 'online') {
+            setBotState('online');
+            setStatusLabel(String(live?.labelTh || 'บอทกำลังออนไลน์'));
+            setStatusNote('');
+          } else {
+            setBotState('offline');
+            setStatusLabel(String(live?.labelTh || 'บอทยังไม่ออนไลน์ตอนนี้'));
+            setStatusNote(
+              String(live?.messageTh || '') ||
+                'เชิญบอทเข้าเซิร์ฟไว้ก่อนได้ พอบอทกลับมาออนไลน์จะเริ่มทำงานในเซิร์ฟให้เอง คำสั่งใน Discord ใช้ไม่ได้จนกว่าบอทจะกลับมา'
+            );
+          }
+        })
+        .catch(() => {
+          if (!alive) return;
+          setBotState('unknown');
+          setStatusLabel('เช็กสถานะบอทไม่ได้ตอนนี้');
+          setStatusNote('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองโหลดหน้าใหม่ ถ้ายังเช็กไม่ได้ให้ถือว่าบอทยังไม่พร้อมก่อน');
+        });
+    };
+    load();
+    // เปิดค้างไว้แล้วบอทล้มต้องเห็นเอง โหลดสถานะซ้ำทุกครึ่งนาทีตอนเห็นหน้า
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 30_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
   }, []);
 
   const current = COMMAND_PREVIEWS[cmd];
@@ -65,10 +104,23 @@ export function InvitePage({ embedded = false }: { embedded?: boolean }) {
         {/* Left: Invite CTA */}
         <section className="lg:col-span-6 flex flex-col gap-5">
           <div className="space-y-3">
-            <div className="text-xs text-zinc-300">
+            <div className="text-xs text-zinc-300" role="status" aria-live="polite">
               <span className="font-semibold text-white">{botTag}</span>
               <span aria-hidden="true"> · </span>
-              <span className="text-emerald-300 font-semibold">{statusLabel}</span>
+              <span
+                className={`font-semibold ${
+                  botState === 'online'
+                    ? 'text-emerald-300'
+                    : botState === 'checking'
+                      ? 'text-zinc-300'
+                      : 'text-amber-300'
+                }`}
+              >
+                {statusLabel}
+              </span>
+              {statusNote && (
+                <p className="mt-1.5 max-w-md leading-relaxed text-amber-200/90">{statusNote}</p>
+              )}
             </div>
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.18] [text-wrap:balance]">
               เชิญบอทครั้งเดียว จัดเซิร์ฟ ขายของ และดูแลห้องติดต่อทีมงานได้ทันที

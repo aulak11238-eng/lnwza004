@@ -18,6 +18,15 @@
 // เห็นโต้ตอบล้มเหลวทั้งที่ผลขึ้นตามมา
 
 const IS_COMPONENTS_V2 = 32768; // 1 << 15
+// แบนเนอร์เมืองลอยฟ้า Luma Drift จากทะเบียนภาพฟรีมีสิทธิ์
+// (balloonCity ใน lib/freeImages.js ภาพ Hot Air Balloon Flying in Sky
+// โดย FranDany สิทธิ์ Pexels License) ขนาด 1200×400 พอดีแถบหัวแผง
+// GIF อิโมจิ Google Noto กว้าง 512 จุดภาพ ขยายเต็มแถบแล้วเบลอเป็น
+// อิโมจิยักษ์ แผงเก่าที่ยังส่งอิโมจิเป็นภาพใหญ่มาจึงถูกสลับเป็น
+// แบนเนอร์ใบนี้ที่ตัวแปลงกลาง อิโมจิย้ายไปอยู่รูปย่อเล็กแทน
+const PANEL_BANNER_URL = 'https://images.pexels.com/photos/26131289/pexels-photo-26131289/free-photo-of-hot-air-balloon-flying-in-sky.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+const NOTO_EMOJI_RE = /fonts\.gstatic\.com\/s\/e\/notoemoji\//i;
+const isNotoEmojiUrl = url => NOTO_EMOJI_RE.test(String(url || ''));
 const EPHEMERAL = 64;
 const MAX_TEXT_CHARS = 4000;
 const MAX_COMPONENTS = 40;
@@ -183,7 +192,12 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
     headingParts.push(`## ${linked}`);
   }
   const description = textOf(raw.description);
-  const thumbnailUrl = mediaUrlOf(raw.thumbnail, fileNames);
+  const rawImageUrl = mediaUrlOf(raw.image, fileNames);
+  // ภาพใหญ่เป็น GIF อิโมจิ แทนด้วยแบนเนอร์เมืองลอยฟ้า อิโมจิตัวนั้น
+  // ย้ายไปเป็นรูปย่อเล็กข้างหัวข้อแทนถ้ายังไม่มีรูปย่อ ขยับเหมือนเดิม
+  // แต่ไม่เบลอ ส่วนภาพใหญ่ของเจ้าของที่ตั้งเองคงตามเดิมทุกใบ
+  const giantEmojiUrl = isNotoEmojiUrl(rawImageUrl) ? rawImageUrl : '';
+  const thumbnailUrl = mediaUrlOf(raw.thumbnail, fileNames) || giantEmojiUrl;
   const headText = headingParts.join('\n');
   if (thumbnailUrl && (headText || description)) {
     const texts = [];
@@ -204,7 +218,7 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
       });
     }
   }
-  const imageUrl = mediaUrlOf(raw.image, fileNames);
+  const imageUrl = giantEmojiUrl ? PANEL_BANNER_URL : rawImageUrl;
   if (imageUrl) {
     children.push({ type: 12, items: [{ media: { url: imageUrl } }] });
   }
@@ -223,8 +237,7 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
   let footerText = textOf(raw.footer?.text);
   // ภาพหัวจาก Google Noto ต้องมีเครดิตในแผงเดียวกันเสมอ
   // แผงที่ลืมใส่เครดิต ตัวแปลงเติมให้ ไม่ปล่อยหลุดไปทั้งที่ภาพขยับ
-  const usesNoto = [imageUrl, thumbnailUrl]
-    .some(url => /fonts\.gstatic\.com\/s\/e\/notoemoji\//.test(url || ''));
+  const usesNoto = [rawImageUrl, thumbnailUrl].some(isNotoEmojiUrl);
   if (usesNoto && !/CC BY 4\.0/.test(footerText)) {
     footerText = [footerText,
       'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0']
@@ -249,6 +262,29 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
   return container;
 }
 
+// แผงที่ประกอบเป็น Components V2 มาเองแล้วก็ต้องไม่วาง GIF อิโมจิ
+// เป็นภาพใหญ่ในแกลเลอรี รูปย่อเล็ก (type 11) คงไว้ตามเดิม
+// แก้เฉพาะโหนดธรรมดา โหนดแบบ builder ของ discord.js ไม่แตะ
+function sanitizeV2Gallery(payload) {
+  const seen = new WeakSet();
+  const walk = node => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.type === 12 && Array.isArray(node.items)) {
+      for (const item of node.items) {
+        if (item?.media && isNotoEmojiUrl(item.media.url)) {
+          item.media = { ...item.media, url: PANEL_BANNER_URL };
+        }
+      }
+    }
+    if (Array.isArray(node.components)) node.components.forEach(walk);
+    if (node.accessory) walk(node.accessory);
+  };
+  walk(payload?.components || []);
+  return payload;
+}
+
 function isAlreadyV2(payload) {
   return Boolean(payload && typeof payload === 'object'
     && (flagsOf(payload.flags) & IS_COMPONENTS_V2) !== 0);
@@ -257,7 +293,7 @@ function isAlreadyV2(payload) {
 // แปลงข้อความแผงให้เป็น Components V2 คืนข้อความเดิมถ้าไม่ควรแตะ
 function toComponentsV2(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
-  if (isAlreadyV2(payload)) return payload;
+  if (isAlreadyV2(payload)) return sanitizeV2Gallery(payload);
   // โพลกับสติกเกอร์อยู่ร่วมกับ Components V2 ไม่ได้ ปล่อยแบบเดิม
   if (payload.poll || payload.stickers?.length) return payload;
   const embeds = Array.isArray(payload.embeds) ? payload.embeds.filter(Boolean) : [];
@@ -601,6 +637,7 @@ function installComponentsV2(discord) {
 
 module.exports = {
   IS_COMPONENTS_V2,
+  PANEL_BANNER_URL,
   toComponentsV2,
   installComponentsV2,
   countComponents,

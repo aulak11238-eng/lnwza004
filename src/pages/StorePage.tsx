@@ -1274,8 +1274,9 @@ export function StorePage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pt-2 sm:pt-4 md:pt-7 pb-24 md:pb-16 space-y-3 sm:space-y-5 md:space-y-7">
-      <div>
+    <div className="max-w-6xl mx-auto px-4 pt-1 sm:pt-4 md:pt-7 pb-24 md:pb-16 space-y-2 sm:space-y-5 md:space-y-7">
+      {/* มือถือมีแถบเมนูล่างกับโลโก้บนสุดอยู่แล้ว ซ่อนปุ่มย้อนกลับ สินค้าจะได้ขึ้นจอแรก */}
+      <div className="hidden sm:block">
         <button
           type="button"
           onClick={goBackFromStore}
@@ -1345,15 +1346,15 @@ export function StorePage() {
       )}
 
       {/* ส่วนหัวหน้าแรก: วางบนพื้นตรง ๆ ไม่มีกล่องซ้อน ลดปุ่มที่แย่งกัน */}
-      <section className="luma-hero relative pt-1 sm:pt-8 pb-4 sm:pb-7">
+      <section className="luma-hero relative pt-1 sm:pt-8 pb-3 sm:pb-7">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left: Headline, Primary CTA & Quiet Search */}
-          <div className="lg:col-span-7 space-y-3 sm:space-y-5">
+          <div className="lg:col-span-7 space-y-2 sm:space-y-5">
             <div className="space-y-1.5 sm:space-y-3">
-              <p className="star-chip">
+              <p className="star-chip max-sm:px-2.5 max-sm:py-0.5 max-sm:text-[11px]">
                 เมืองลอยฟ้าเก็บแสงดาว · ร้านและเครื่องมือ Discord
               </p>
-              <h1 className="text-[27px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.22] sm:leading-[1.2] tracking-tight text-white [text-wrap:balance]">
+              <h1 className="text-[25px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.22] sm:leading-[1.2] tracking-tight text-white [text-wrap:balance]">
                 พิมพ์บอก AI
                 <br />
                 ได้เซิร์ฟ Discord{' '}
@@ -1361,7 +1362,7 @@ export function StorePage() {
                   พร้อมขาย
                 </span>
               </h1>
-              <p className="text-[13px] sm:text-base text-zinc-300 leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-none">
+              <p className="text-[13px] sm:text-base text-zinc-300 leading-snug sm:leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-none">
                 บอกว่าอยากได้เซิร์ฟแบบไหน ระบบจัดห้อง ยศ และร้านให้ดูตัวอย่างก่อนสร้าง กดยืนยันเองได้ ย้อนกลับได้
               </p>
             </div>
@@ -1409,7 +1410,7 @@ export function StorePage() {
                 placeholder="ค้นหาสินค้า คีย์ หรือบริการ…"
                 aria-label="ค้นหาสินค้า คีย์ หรือบริการ"
                 autoComplete="off"
-                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-1.5 sm:py-2 pr-2"
+                className="w-full min-w-0 bg-transparent border-0 outline-none text-sm text-white placeholder:text-zinc-400 py-1 sm:py-2 pr-2"
               />
               {query && (
                 <button
@@ -1543,8 +1544,8 @@ export function StorePage() {
 
       {/* หมวดสินค้าและรายการสินค้า อยู่ต่อจากส่วนหัวทันที */}
       {/* แถบหมวดหมู่แบบเส้นใต้ อ่านง่าย ไม่แย่งปุ่มสั่งซื้อ */}
-      <div id="store-catalog-section" className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 scroll-mt-20">
-        <div className="flex items-center gap-1 overflow-x-auto chip-row pr-6" role="tablist" aria-label="หมวดหมู่สินค้า">
+      <div id="store-catalog-section" className="flex flex-row items-end justify-between gap-2 sm:gap-3 border-b border-white/10 scroll-mt-20">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto chip-row pr-6" role="tablist" aria-label="หมวดหมู่สินค้า">
           {[
             { id: 'all' as CategoryFilter, label: `ทั้งหมด${loading ? '' : ` (${products.length} รายการ)`}` },
             { id: 'digital' as CategoryFilter, label: 'คีย์ดิจิทัล' },
@@ -1582,7 +1583,7 @@ export function StorePage() {
         <button
           type="button"
           onClick={() => setTab(tab === 'orders' ? 'catalog' : 'orders')}
-          className={`relative shrink-0 px-3 sm:px-3.5 py-2.5 sm:py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors self-start sm:self-auto ${
+          className={`relative shrink-0 px-3 sm:px-3.5 py-2.5 sm:py-3 text-sm font-semibold whitespace-nowrap cursor-pointer transition-colors ${
             tab === 'orders' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
@@ -2231,6 +2232,7 @@ export function StorePage() {
                   aria-describedby={topupVoucherError ? 'wallet-topup-voucher-error' : undefined}
                   value={topupVoucher}
                   onChange={e => { setTopupVoucher(e.target.value); setTopupVoucherError(voucherLinkLiveErrorTh(e.target.value)); }}
+                  onBlur={e => { const err = voucherLinkErrorTh(e.target.value, 'เติมเงิน'); if (err) setTopupVoucherError(err); }}
                   placeholder="วางลิงก์ซอง TrueMoney…"
                   className="glass-input flex-1 min-w-0 rounded-full px-4 py-2.5 text-xs"
                 />

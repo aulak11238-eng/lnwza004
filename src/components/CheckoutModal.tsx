@@ -235,6 +235,7 @@ export function CheckoutModal({
         : null);
       setPayTab('voucher');
       setVoucherUrl('');
+      setVoucherError('');
       setSlipRawQr('');
       setSlipPreview('');
       setSlipProofUrl('');
@@ -1214,17 +1215,21 @@ export function CheckoutModal({
                       : 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน เลยยังรับซองอั่งเปาไม่ได้ตอนนี้ จ่ายด้วยยอดกระเป๋าในเว็บแทนได้เลย'}
                   </div>
                 )}
-                <label className="block text-xs text-zinc-300">
+                <label htmlFor="checkout-voucher-url" className="block text-xs text-zinc-300">
                   วางลิงก์ซองอั่งเปา TrueMoney{activePhone ? ` (ส่งเข้าเบอร์ ${formatPhoneDisplay(activePhone)} ปิดบางส่วนไว้)` : ''}
                 </label>
                 <input
                   id="checkout-voucher-url"
                   type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
                   aria-label="ลิงก์ซองอั่งเปา TrueMoney"
                   aria-invalid={Boolean(voucherError)}
                   aria-describedby={voucherError ? 'checkout-voucher-error' : undefined}
                   value={voucherUrl}
                   onChange={e => { setVoucherUrl(e.target.value); setVoucherError(voucherLinkLiveErrorTh(e.target.value)); }}
+                  onBlur={e => { const err = voucherLinkErrorTh(e.target.value, 'ยืนยัน'); if (err) setVoucherError(err); }}
                   placeholder="https://gift.truemoney.com/campaign/?v=..."
                   className="glass-input w-full rounded-full px-4 py-2.5 text-xs"
                 />
