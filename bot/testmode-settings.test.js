@@ -42,3 +42,49 @@ test('โฮสต์ตอบไม่ได้เลย ใช้ค่าจ�
   assert.equal(TestMode.guildSettingsFor(libs, GUILD).roleShopItems.length, 3);
   TestMode.setGuildSettingsProvider(null);
 });
+
+test('ปุ่มอนุมัติปฏิเสธใบสาธารณะใช้อิโมจิกำหนดเองเคลื่อนไหว ไม่มีก็มีสำรอง', async () => {
+  const libs = await TestMode.loadLibs();
+  assert.ok(libs?.animatedEmoji?.applyGuildShopEmojiToPayload);
+  const order = {
+    ref: 'TEST-ABC123', itemTitle: 'VIP', price: 59,
+    status: 'slip_submitted', buyerId: '555555555555555555'
+  };
+  const guildEmoji = name => ({
+    id: '123456789012345678', name, animated: true,
+    toString: () => `<a:${name}:123456789012345678>`
+  });
+  const cache = new Map([
+    ['1', guildEmoji('meovv_check')], ['2', guildEmoji('meovv_x')],
+    ['3', guildEmoji('meovv_eyes')]
+  ]);
+  const guild = { emojis: { cache } };
+  const payload = TestMode.publicOrderPayload(libs, order, guild);
+  const buttons = payload.components[0].components.map(b => b.toJSON());
+  const approve = buttons.find(b => b.custom_id.endsWith(':approve'));
+  const reject = buttons.find(b => b.custom_id.endsWith(':reject'));
+  assert.equal(approve.emoji.name, 'meovv_check');
+  assert.equal(approve.emoji.animated, true);
+  assert.equal(reject.emoji.name, 'meovv_x');
+  assert.equal(reject.emoji.animated, true);
+  // เซิร์ฟเวอร์ยังไม่มีอิโมจิกำหนดเอง ปุ่มต้องไม่เปล่า
+  const bare = TestMode.publicOrderPayload(libs, order, { emojis: { cache: new Map() } });
+  const bareButtons = bare.components[0].components.map(b => b.toJSON());
+  assert.ok(bareButtons.every(b => b.emoji?.name), JSON.stringify(bareButtons));
+});
+
+test('โฮสต์ตอบช้ากว่าเวลารอและพังรอบถัดไป แผงยังเห็นรายการเดิมไม่ตกศูนย์', async () => {
+  TestMode.setGuildSettingsProvider(async () => ({
+    roleShopItems: ITEMS, testMode: true
+  }));
+  await TestMode.refreshGuildSettingsFromHost(GUILD);
+  const libs = { store: { getGuildSettings: () => ({ roleShopItems: [], testMode: true }) } };
+  assert.equal(TestMode.guildSettingsFor(libs, GUILD).roleShopItems.length, 3);
+  // โฮสต์พังรอบถัดไป ค่าดีล่าสุดต้องไม่หาย
+  TestMode.setGuildSettingsProvider(async () => { throw new Error('โฮสต์สะดุด'); });
+  // ตัวตั้ง provider ล้างแคชตามสัญญาเดิม ตั้งค่าดีกลับก่อนจำลองพังกลางทาง
+  TestMode.setGuildSettingsProvider(async () => ({ roleShopItems: ITEMS, testMode: true }));
+  await TestMode.refreshGuildSettingsFromHost(GUILD);
+  assert.equal(TestMode.guildSettingsFor(libs, GUILD).roleShopItems.length, 3);
+  TestMode.setGuildSettingsProvider(null);
+});

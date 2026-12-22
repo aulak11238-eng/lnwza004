@@ -1776,6 +1776,12 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
       order: {
         ref: order.ref,
         receiptSecret: order.receiptSecret,
+        source: order.source,
+        guildId: order.guildId || guildId,
+        channelTh: 'ซื้อผ่านหน้าร้านประจำเซิร์ฟ',
+        isTest: Boolean(order.isTest),
+        testReason: order.testReason || '',
+        ...orderPayInfo(order),
         title: order.title,
         category: order.category,
         items: order.items,
@@ -1866,6 +1872,9 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   }
   const banMsg = assertNotStoreBanned(session.user.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
+  if (!String(req.body?.voucherUrl || '').trim()) {
+    return res.status(400).json({ ok: false, error: 'วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน' });
+  }
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   if (!/^0\d{9}$/.test(String(cfg.WalletPhone || '')) || cfg.WalletPhone === '0800000000') {
     return res.status(400).json({
@@ -2412,6 +2421,11 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
     const session = getDiscordSession(sid);
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
     const body = { ...(req.body || {}) };
+    // ธงจำลองตัดสินฝั่งเซิร์ฟเวอร์เท่านั้น ลูกค้าส่งเองแล้วใบจริงจะกลายเป็น
+    // ใบจำลอง ไม่มีปุ่มจ่ายต่อและถูกกวาดด้วยเวลาใบจำลอง
+    delete body.isTest;
+    delete body.testMode;
+    delete body.testReason;
     if (session?.user?.id) {
       body.discordUserId = String(session.user.id);
       body.verifiedDiscord = true;
@@ -2475,6 +2489,12 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       order: {
         ref: order.ref,
         receiptSecret: order.receiptSecret,
+        source: order.source || '',
+        guildId: order.guildId || '',
+        channelTh: order.source === 'guild_role' ? 'ซื้อผ่านหน้าร้านประจำเซิร์ฟ' : 'ซื้อผ่านหน้าร้านเว็บ',
+        isTest: Boolean(order.isTest),
+        testReason: order.testReason || '',
+        ...orderPayInfo(order),
         title: order.title,
         category: order.category,
         items: order.items,
@@ -2695,6 +2715,9 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
   const banMsg = assertNotStoreBanned(session?.user?.id) || assertNotStoreBanned(check.order?.discordUserId);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
+  if (!String(req.body?.voucherUrl || '').trim()) {
+    return res.status(400).json({ ok: false, error: 'วางลิงก์ซองอั่งเปาก่อนกดยืนยัน' });
+  }
   const targetPhone = resolveOrderWalletPhone(check.order);
   if (!/^0\d{9}$/.test(targetPhone)) {
     // ยังไม่ตั้งเบอร์ (หรือตั้งเป็นเลขพร้อมเพย์บัตรอย่างเดียว) ห้ามแตะซองลูกค้าเลย

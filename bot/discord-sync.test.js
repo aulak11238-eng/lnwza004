@@ -1131,17 +1131,18 @@ test('สายไฟบอท: อิโมจิต้องมีสิทธ
     assert.match(src, /CreateGuildExpressions/);
     assert.match(src, /PermissionFlagsBits\.CreateGuildExpressions/);
     assert.match(src, /9897014324242/);
-    // GIF ตั๋วต้นฉบับใหญ่เกิน 256 KiB ใช้ WebP เคลื่อนไหวต้นฉบับแทน
+    // อัปโหลดอิโมจิตั๋ว GIF ต้นฉบับใหญ่เกิน 256 KiB ใช้ WebP เคลื่อนไหวแทน
+    // ส่วนภาพหัวแผงตั๋วใช้ GIF ต้นฉบับตรง ๆ เพดานอิโมจิไม่เกี่ยวกับภาพหัว
     assert.match(src, /1f39f\/512\.webp/);
-    assert.doesNotMatch(src, /1f39f\/512\.gif/);
+    assert.match(src, /ticket: 'https:\/\/fonts\.gstatic\.com\/s\/e\/notoemoji\/latest\/1f39f\/512\.gif'/);
     assert.match(src, /if \(!created\.animated\)/);
     assert.match(src, /ช่องอิโมจิเคลื่อนไหวยังว่าง/);
     // ห้องระบบและห้องซ้ำซ่อมสิทธิ์รายห้องก่อนอ่านประวัติและแก้แผง
     assert.match(src, /provenSystemRoom\(room\)\) await repairRoomAccess\(room\)/);
     assert.match(src, /const repair = await repairRoomAccess\(room\);/);
     assert.match(src, /room\.permissionsFor\(room\.guild\?\.members\?\.me \|\| botUserId\)/);
-    // คู่มือใช้รูปหัวจากทะเบียนภาพแจกฟรีและรูปย่อเคลื่อนไหว Google Noto
-    assert.match(src, /bannerUrl: panelBannerUrl\(\),\s*thumbnailUrl: panelThumbnailUrl\(\)/);
+    // คู่มือใช้ภาพหัวหลอดไฟเคลื่อนไหวและรูปย่อแมวเคลื่อนไหว Google Noto
+    assert.match(src, /bannerUrl: ANIMATED_HEADER_URLS\.guide,\s*thumbnailUrl: panelThumbnailUrl\(\)/);
 });
 
 // อาการจริง 2.49.0: ข้อความออเดอร์จำลองเก่าซ้ำในห้องหน้าร้าน ใบหนึ่ง

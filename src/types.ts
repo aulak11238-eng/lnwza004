@@ -164,6 +164,7 @@ export interface WebOrder {
   discordUserId?: string;
   note?: string;
   createdAt: string;
+  expiresAt?: string;
   isTest?: boolean;
   testReason?: string;
   // ข้อมูลกลับไปจ่ายใบเดิม เซิร์ฟเวอร์แนบมากับหน้าเช็กออเดอร์

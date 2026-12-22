@@ -324,6 +324,7 @@ export function StorePage() {
   const [lookupResult, setLookupResult] = useState<WebOrder | null>(null);
   const [loyaltyProfile, setLoyaltyProfile] = useState<LoyaltyProfile | null>(null);
   const [topupVoucher, setTopupVoucher] = useState('');
+  const [topupVoucherError, setTopupVoucherError] = useState('');
   const [topupBusy, setTopupBusy] = useState(false);
 
   const [reviews, setReviews] = useState<StoreReviewItem[]>([]);
@@ -444,7 +445,15 @@ export function StorePage() {
       .then(({ status, data }) => {
         if (!isCurrentReq()) return;
         if (data?.ok && Array.isArray(data.orders)) {
-          setMyOrders(data.orders);
+          // คำตอบเซิร์ฟเวอร์รอบเดียวห้ามลบใบค้างจ่ายที่เครื่องนี้พิสูจน์
+          // ความเป็นเจ้าของแล้ว (มีรหัสใบเสร็จเก็บไว้) ออกจากประวัติ
+          // ใบพวกนั้นจะถูกดึงสถานะล่าสุดซ้ำจากตัวรวมใบในเครื่องต่อเอง
+          setMyOrders(prev => {
+            const serverRefs = new Set(data.orders.map((o: WebOrder) => o.ref));
+            const kept = prev.filter(o => !serverRefs.has(o.ref)
+              && o.receiptSecret && !o.isTest && isPayableOrder(o));
+            return kept.length ? [...kept, ...data.orders] : data.orders;
+          });
           setMyOrdersLoaded(true);
           setMyOrdersError('');
           setMyOrdersPartial(Boolean(data.partial));
@@ -607,6 +616,9 @@ export function StorePage() {
       fetchMyOrders();
       refreshWallet();
       setRecentOrders(loadRecentOrderRefs());
+      // ตัวกรองค้างจากรอบก่อนห้ามซ่อนใบค้างจ่ายจริง เปิดแท็บออเดอร์
+      // เมื่อไรเห็นทั้งหมดก่อนเสมอ ใบจ่ายต่ออยู่บนสุดอยู่แล้ว
+      setMyOrderStatusFilter('all');
     }
   }, [tab, fetchMyOrders, refreshWallet]);
 
@@ -1044,6 +1056,7 @@ export function StorePage() {
   // รหัสใบเสร็จหยิบจากที่เครื่องนี้เคยบันทึกไว้ หรือที่แผงเช็กออเดอร์ฝากไว้
   // ชั่วคราวในแท็บเดียวกัน ไม่เคยอยู่ในลิงก์
   const [payLinkDone, setPayLinkDone] = useState(false);
+  const payLinkTriedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (payLinkDone) return;
     setPayLinkDone(true);
@@ -1076,12 +1089,41 @@ export function StorePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payLinkDone]);
 
+  // เปิดลิงก์จ่ายตอนยังไม่ล็อกอินหรือประวัติยังโหลดไม่เสร็จ รอบแรกค้นใบ
+  // ไม่เจอเพราะยังไม่มีสิทธิ์ ล็อกอินเสร็จหรือประวัติโหลดครบต้องลองค้น
+  // ใบเดิมอีกครั้งเอง ไม่ปล่อยให้ใบค้างจ่ายหายจากประวัติเฉย ๆ
+  useEffect(() => {
+    if (!payLinkDone || tab !== 'orders') return;
+    const { orderRef } = parseOrderPayLink(window.location.search);
+    if (!orderRef) return;
+    if (!auth?.authenticated && !myOrdersLoaded) return;
+    const key = `${auth?.user?.id || 'guest'}:${orderRef}:${myOrdersLoaded ? 'loaded' : 'auth'}`;
+    if (payLinkTriedRef.current.has(key)) return;
+    payLinkTriedRef.current.add(key);
+    if (myOrders.some(o => o.ref === orderRef)) return;
+    let secret = '';
+    try {
+      const recent = loadRecentOrderRefs().find(item => item.ref === orderRef);
+      secret = recent?.receiptSecret || '';
+    } catch {}
+    void performLookupOrder(orderRef, secret, { quiet: true, mergeOnly: true });
+    // performLookupOrder อ่านค่าปัจจุบันของรอบนี้พอ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payLinkDone, tab, auth?.authenticated, auth?.user?.id, myOrdersLoaded, myOrders]);
+
   const handleTopupWallet = async () => {
     if (!auth?.authenticated) {
       openAuthModal('เข้าสู่ระบบ Discord ก่อนเติมเงินเข้ากระเป๋า');
       return;
     }
-    if (!topupVoucher.trim()) return;
+    if (!topupVoucher.trim()) {
+      // กดเติมตอนช่องว่างต้องเตือนชัด ไม่เงียบหาย ผู้ใช้จะได้รู้ว่าขาดอะไร
+      setTopupVoucherError('วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน');
+      showToast('วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน', 'warn');
+      document.getElementById('wallet-topup-voucher')?.focus();
+      return;
+    }
+    setTopupVoucherError('');
     setTopupBusy(true);
     try {
       const res = await fetch('/api/store/wallet/topup', {
@@ -2154,13 +2196,16 @@ export function StorePage() {
               </p>
               <div className="flex gap-2">
                 <input
+                  id="wallet-topup-voucher"
                   type="url"
                   inputMode="url"
                   autoComplete="off"
                   spellCheck={false}
                   aria-label="ลิงก์ซองอั่งเปา TrueMoney"
+                  aria-invalid={Boolean(topupVoucherError)}
+                  aria-describedby={topupVoucherError ? 'wallet-topup-voucher-error' : undefined}
                   value={topupVoucher}
-                  onChange={e => setTopupVoucher(e.target.value)}
+                  onChange={e => { setTopupVoucher(e.target.value); if (topupVoucherError) setTopupVoucherError(''); }}
                   placeholder="วางลิงก์ซอง TrueMoney…"
                   className="glass-input flex-1 min-w-0 rounded-full px-4 py-2.5 text-xs"
                 />
@@ -2174,6 +2219,11 @@ export function StorePage() {
                   {topupBusy ? 'กำลังเติม…' : 'เติมเงิน'}
                 </button>
               </div>
+              {topupVoucherError && (
+                <p id="wallet-topup-voucher-error" role="alert" className="text-xs font-bold text-amber-300">
+                  {topupVoucherError}
+                </p>
+              )}
             </div>
 
             <div className="pt-5 border-t border-white/[0.08] space-y-3">
@@ -2390,6 +2440,7 @@ export function StorePage() {
                       <button
                         key={f.id}
                         type="button"
+                        aria-pressed={myOrderStatusFilter === f.id}
                         onClick={() => setMyOrderStatusFilter(f.id)}
                         className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer ${
                           myOrderStatusFilter === f.id ? 'bg-white text-zinc-950' : 'text-zinc-300 hover:text-white'
@@ -2447,7 +2498,7 @@ export function StorePage() {
                       </button>
                     </div>
                   )}
-                <div className="space-y-2.5 max-h-72 overflow-y-auto">
+                <div className="space-y-2.5 max-h-72 overflow-y-auto" role="region" aria-label="รายการประวัติออเดอร์" tabIndex={0}>
                   {sortOrdersForHistory(myOrders)
                     .filter(o => {
                       if (myOrderStatusFilter === 'active') {
@@ -2495,6 +2546,11 @@ export function StorePage() {
                           {o.title}
                           {o.channelTh && <span className="text-zinc-500"> · {o.channelTh}</span>}
                         </div>
+                        {!o.isTest && o.status === 'pending_payment' && o.expiresAt && (
+                          <p className="text-[11px] font-semibold text-amber-300">
+                            จ่ายต่อก่อน {new Date(o.expiresAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} ไม่งั้นใบนี้หมดเวลาจองสต็อกและถูกยกเลิก
+                          </p>
+                        )}
                         {(o.isTest || o.planInfo) && (
                           <div className="flex flex-wrap gap-1.5">
                             {o.isTest && (

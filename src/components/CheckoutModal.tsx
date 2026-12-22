@@ -153,6 +153,7 @@ export function CheckoutModal({
   const [creating, setCreating] = useState(false);
   const [payTab, setPayTab] = useState<PayTab>('voucher');
   const [voucherUrl, setVoucherUrl] = useState('');
+  const [voucherError, setVoucherError] = useState('');
   const [slipRawQr, setSlipRawQr] = useState('');
   const [slipPreview, setSlipPreview] = useState('');
   const [slipProofUrl, setSlipProofUrl] = useState('');
@@ -482,7 +483,14 @@ export function CheckoutModal({
   };
 
   const submitVoucher = async () => {
-    if (!order || !voucherUrl.trim()) return;
+    if (!order) return;
+    if (!voucherUrl.trim()) {
+      setVoucherError('วางลิงก์ซองอั่งเปาก่อนกดยืนยัน');
+      showToast('วางลิงก์ซองอั่งเปาก่อนกดยืนยัน', 'warn');
+      document.getElementById('checkout-voucher-url')?.focus();
+      return;
+    }
+    setVoucherError('');
     setPaying(true);
     try {
       const res = await fetch(`/api/store/orders/${encodeURIComponent(order.ref)}/pay-voucher`, {
@@ -1198,15 +1206,25 @@ export function CheckoutModal({
                   วางลิงก์ซองอั่งเปา TrueMoney{activePhone ? ` (ส่งเข้าเบอร์ ${formatPhoneDisplay(activePhone)} ปิดบางส่วนไว้)` : ''}
                 </label>
                 <input
+                  id="checkout-voucher-url"
                   type="url"
+                  aria-label="ลิงก์ซองอั่งเปา TrueMoney"
+                  aria-invalid={Boolean(voucherError)}
+                  aria-describedby={voucherError ? 'checkout-voucher-error' : undefined}
                   value={voucherUrl}
-                  onChange={e => setVoucherUrl(e.target.value)}
+                  onChange={e => { setVoucherUrl(e.target.value); if (voucherError) setVoucherError(''); }}
                   placeholder="https://gift.truemoney.com/campaign/?v=..."
                   className="glass-input w-full rounded-full px-4 py-2.5 text-xs"
                 />
+                {voucherError && (
+                  <p id="checkout-voucher-error" role="alert" className="text-xs font-bold text-amber-300">
+                    {voucherError}
+                  </p>
+                )}
                 <button
                   type="button"
-                  disabled={paying || !voucherUrl.trim() || !activePhone}
+                  disabled={paying || !activePhone}
+                  aria-busy={paying}
                   onClick={submitVoucher}
                   className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
