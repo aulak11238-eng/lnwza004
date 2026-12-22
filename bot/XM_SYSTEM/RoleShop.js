@@ -172,7 +172,9 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             const desc = it.description ? `\n　↳ ${it.description}` : '';
             return `**${idx + 1}. ${it.title}** — <@&${it.roleId}>\n　\`฿${Number(it.price || 0).toLocaleString('th-TH')}\`${dur}${desc}`;
         })
-        : ['เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย'];
+        : [(Array.isArray(settings.roleShopBlockedItems) && settings.roleShopBlockedItems.length)
+            ? 'มีรายการยศตั้งไว้แล้ว แต่ยังขายไม่ได้ตอนนี้ ดูเหตุผลด้านล่าง เจ้าของแก้แล้วเมนูเลือกยศจะกลับมาเอง'
+            : 'เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย'];
 
     const embed = new EmbedBuilder()
         .setColor(embedColor)
@@ -203,6 +205,18 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             value: testMode
                 ? 'เลือกยศด้านล่างจ่ายจากยอดเงินในเซิร์ฟได้ หรือกดปุ่ม **ลองซื้อยศ** ใช้เครดิตจำลองแยกจากเงินจริง ปุ่มเติมซองจะเปิดเมื่อเจ้าของตั้งเบอร์รับเงิน'
                 : 'เลือกยศด้านล่างแล้วจ่ายจากยอดเงินในเซิร์ฟนี้ได้เลย ยอดยังไม่พอ กดปุ่ม **โอนจากกระเป๋าเว็บ** เอาเงินที่ค้างฝั่งเว็บเข้ามาได้ ปุ่มเติมซองจะเปิดเมื่อเจ้าของตั้งเบอร์รับเงิน'
+        });
+    }
+    const blockedItems = Array.isArray(settings.roleShopBlockedItems)
+        ? settings.roleShopBlockedItems : [];
+    if (blockedItems.length) {
+        // รายการที่ตั้งไว้แต่ขายไม่ได้ตอนนี้ต้องเห็นชื่อกับเหตุผลบนแผง
+        // เดิมถูกกรองออกเงียบ ๆ เมนูเลือกยศหายทั้งแผงโดยไม่มีคำอธิบาย
+        embed.addFields({
+            name: '⚠️ รายการที่รอเจ้าของแก้ก่อนขาย',
+            value: blockedItems.slice(0, 10).map(b =>
+                `**${String(b.title || 'ยศที่ตั้งไว้').slice(0, 80)}** — ${String(b.reason || 'ขายไม่ได้ตอนนี้').slice(0, 160)}`
+            ).join('\n').slice(0, 1024)
         });
     }
     if (testMode) {

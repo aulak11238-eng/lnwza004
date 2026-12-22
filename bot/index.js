@@ -250,16 +250,34 @@ function buildTicketOverwrites(guild, userId, botUserId, settings = {}) {
 async function partitionRoleShopItems(guild, items) {
     const safeItems = [];
     const blockedItems = [];
+    // ดึงยศจาก Discord ไม่สำเร็จชั่วคราวคือยังตรวจไม่ได้ ไม่ใช่ขายไม่ได้
+    // แยกจากยศหายจริง สิทธิ์สูงเกิน และลำดับยศต่ำกว่า ไม่งั้นแผงหลัก
+    // หักคะแนนพร้อมใช้ทั้งที่ของขายยังอยู่ครบ
+    const unknownItems = [];
     const me = guild?.members?.me
         || await guild?.members?.fetchMe?.().catch(() => null);
     const botHighest = Number(me?.roles?.highest?.position);
     for (const item of (Array.isArray(items) ? items : [])) {
         const roleId = String(item?.roleId || '').trim();
-        const role = /^\d{15,22}$/.test(roleId)
-            ? (guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null))
-            : null;
+        let role = null;
+        let fetchFailed = false;
+        if (/^\d{15,22}$/.test(roleId)) {
+            role = guild.roles.cache.get(roleId) || null;
+            if (!role) {
+                try {
+                    role = await guild.roles.fetch(roleId);
+                } catch (err) {
+                    // รหัสยศไม่รู้จักคือยศหายจริง แบบอื่นคือดึงไม่สำเร็จชั่วคราว
+                    if (Number(err?.code) !== 10011) fetchFailed = true;
+                }
+            }
+        }
         if (!role) {
-            blockedItems.push({ item, reason: 'ไม่พบยศนี้ในเซิร์ฟเวอร์' });
+            if (fetchFailed) {
+                unknownItems.push({ item, reason: 'ยังตรวจยศนี้กับ Discord ไม่ได้ตอนนี้ กดรีเฟรชอีกครั้ง' });
+            } else {
+                blockedItems.push({ item, reason: 'ไม่พบยศนี้ในเซิร์ฟเวอร์' });
+            }
             continue;
         }
         const guard = await checkGrantableRole(role, guild.id);
@@ -268,7 +286,7 @@ async function partitionRoleShopItems(guild, items) {
             blockedItems.push({ item, reason: 'ยศนี้อยู่สูงกว่ายศบอท บอทมอบให้ลูกค้าไม่ได้ ลากยศบอทขึ้นเหนือยศที่ขายก่อน' });
         } else safeItems.push(item);
     }
-    return { safeItems, blockedItems };
+    return { safeItems, blockedItems, unknownItems };
 }
 
 function callHostRpc(type, payload = {}, timeoutMs = 8000) {
@@ -635,6 +653,23 @@ async function pinPanelMessage(message) {
 // การ์ดแผงปัจจุบันทุกใบใช้รูปชัดจากทะเบียนภาพแจกฟรีและอิโมจิแมว
 // เคลื่อนไหว Google Noto ที่มีอยู่แล้ว ไม่สร้างรูปเอง แผงเก่าที่ถูกแก้
 // ทับจึงไม่ค้างรูปเบลอหรือลิงก์รูปที่แสดงไม่ได้จากรุ่นก่อน
+// ภาพหัวแผงเคลื่อนไหวต้นฉบับจาก Google Noto Animated Emoji
+// สัญญาอนุญาต CC BY 4.0 เครดิตอยู่ท้ายแผงและ docs/ASSET-REGISTRY.md
+// ไม่ได้สร้างรูปเอง ภาพหัวขยับจริงทุกแผง ไม่ใช่แค่รูปย่อแมว
+const ANIMATED_HEADER_URLS = {
+    verify: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f512/512.gif',
+    ticket: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f39f/512.gif',
+    cards: 'https://fonts.gstatic.com/s/e/notoemoji/latest/2728/512.gif',
+    welcome: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f496/512.gif',
+    shop: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.gif',
+    role_shop: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif',
+    simulated: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f3b2/512.gif',
+    guide: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a1/512.gif',
+    main: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4c8/512.gif'
+};
+const ANIMATED_EMOJI_CREDIT_TH =
+    'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0';
+
 function currentPanelEmbed(title, description, color = 0xe12d84) {
     // รูปใหญ่ตรงงานของแผงนั้นจากทะเบียนภาพแจกฟรี แผงตั๋วใช้ภาพ
     // โต๊ะช่วยเหลือกับอิโมจิตั๋วเคลื่อนไหว Google Noto แผงอื่นใช้
@@ -643,13 +678,18 @@ function currentPanelEmbed(title, description, color = 0xe12d84) {
     const kind = /ติดต่อทีมงาน|เปิด Ticket/.test(name) ? 'ticket'
         : /ยืนยันตัวตน/.test(name) ? 'verify'
         : /การ์ดลูมาดริฟต์/.test(name) ? 'cards'
+        : /โหมดจำลอง/.test(name) ? 'simulated'
+        : /ร้านค้ายศ|ร้านยศ/.test(name) ? 'role_shop'
         : /ยินดีต้อนรับ|ต้อนรับ/.test(name) ? 'welcome' : '';
     return new EmbedBuilder()
         .setColor(color)
         .setTitle(title)
         .setDescription(description)
-        .setImage(kind === 'ticket' ? ticketPanelImageUrl() : kind ? panelImageUrl(kind) : panelBannerUrl())
-        .setThumbnail(kind === 'ticket' ? ticketPanelThumbnailUrl() : panelThumbnailUrl());
+        // ภาพหัวเคลื่อนไหวประจำแผงทุกใบ แผงไม่เข้ากลุ่มใช้ภาพหลักเคลื่อนไหว
+        // เดิมภาพหัวเป็นภาพนิ่ง รูปย่อแมวขยับอย่างเดียว คนเลยยืนยันไม่ได้
+        .setImage(ANIMATED_HEADER_URLS[kind] || ANIMATED_HEADER_URLS.main)
+        .setThumbnail(kind === 'ticket' ? ticketPanelThumbnailUrl() : panelThumbnailUrl())
+        .setFooter({ text: ANIMATED_EMOJI_CREDIT_TH });
 }
 
 // แผงห้องต้อนรับประกอบที่เดียวทุกทาง ข้อความกับปุ่มจะได้ตรงกัน
@@ -3711,7 +3751,7 @@ function buildClient(withMembersIntent = true) {
         await Promise.all([controlPanelReady, onboardingReady]);
         // ชุดเดียวกับแผงขายยศและเว็บ โฮสต์ว่างหรือตอบไม่ได้ก็ยังเห็น
         // รายการเดิมจากสำเนาหรือแผงที่วางอยู่ ไม่ตัดสินจากค่าว่างรอบเดียว
-        const settings = await loadGuildSettingsForPanel(interaction.guild);
+        let settings = await loadGuildSettingsForPanel(interaction.guild);
         const webUrl = publicWebBase();
         // สถานะยืนยันตัวตนต้องตรงแผงจริง: หาห้องที่หัวข้อมีเครื่องหมายตัวติดตั้ง
         // หรือชื่อห้องยืนยันตัวตน แล้วดูว่ามีแผงปุ่ม meovv_verify วางอยู่ไหม
@@ -3744,7 +3784,9 @@ function buildClient(withMembersIntent = true) {
                 scanPanel(verifyRoom, 'meovv_verify', 'verify_panel'),
                 scanPanel(roomByKey('shop'), 'meovv_guild_bal', 'shop_panel'),
                 scanPanel(roomByKey('ticket'), 'meovv_ticket_open', 'ticket_panel'),
-                scanPanel(roomByKey('staff'), 'cp_template:', 'control_panel')
+                // แผงเลือกแบบเซิร์ฟเวอร์ไม่ใช่แผงหลัก ขั้นนี้เสร็จเมื่อคู่มือ
+                // ในห้องทีมงานมีปุ่มแผงหลักจริงตามที่คู่มือบอก
+                scanPanel(roomByKey('staff'), 'meovv_panel_main', 'control_panel')
             ]);
             if (verifyMsg !== undefined) {
                 verifyPanelPosted = Boolean(verifyMsg);
@@ -3796,12 +3838,31 @@ function buildClient(withMembersIntent = true) {
             }
             if (ticketMsg !== undefined) ticketPanelPosted = Boolean(ticketMsg);
             if (staffMsg !== undefined) controlPanelPosted = Boolean(staffMsg);
+            // ค่าชุดล่าสุดรายการยศว่าง แต่แผงขายยศที่วางอยู่โชว์รายการครบ
+            // กู้รายการจากแผงใบนั้นเข้าชุดค่าก่อนตัดสินสถานะ แผงหลักจะได้
+            // ไม่บอกไม่มีของขายสวนกับแผงที่ลูกค้าเห็นอยู่ตรงหน้า
+            if (!guildSettingsMerge.roleShopItemsOf(settings).length) {
+                const panelMsg = shopMsg || null;
+                const panelItems = panelMsg
+                    ? guildSettingsMerge.parseRoleShopPanelMessage(panelMsg) : [];
+                if (panelItems.length
+                    && guildSettingsMerge.canRecoverFromPanel(
+                        settings, panelMsg.editedTimestamp || panelMsg.createdTimestamp || 0)) {
+                    settings = await adoptRoleShopItems(
+                        interaction.guildId, settings, panelItems).catch(() => settings);
+                }
+            }
         } catch {}
         // งานค้างจริงจากโฮสต์: ตั๋วเปิดอยู่ สลิปรอตรวจ ออเดอร์จ่ายแล้วยังไม่ส่ง
         let pendingTasks = [];
         let hostAnswered = false;
         try {
-            const rpc = await callHostRpc('pending_tasks_ipc', { guildId: interaction.guildId }, 4000);
+            let rpc = await callHostRpc('pending_tasks_ipc', { guildId: interaction.guildId }, 4000);
+            if (!rpc?.ok) {
+                // โฮสต์ช้ารอบเดียวห้ามทำให้ซัพพอร์ตกับ AI กลายเป็นไม่ทราบ
+                // สถานะทั้งคู่ ลองถามซ้ำอีกครั้งก่อนตัดสิน
+                rpc = await callHostRpc('pending_tasks_ipc', { guildId: interaction.guildId }, 6000);
+            }
             if (rpc?.ok && Array.isArray(rpc.tasks)) { pendingTasks = rpc.tasks; hostAnswered = true; }
         } catch {}
         // สถานะการ์ดบนแผงต้องมาจากการลองเปิดฐานจริง ไม่ใช่ตั้งค่าห้องอย่างเดียว
@@ -3811,12 +3872,14 @@ function buildClient(withMembersIntent = true) {
         // ตรวจไม่ได้เลยปล่อยว่าง ให้ตัวตัดสินใช้จำนวนที่บันทึกไว้แทน
         let roleShopItemCount;
         let blockedRoleShopItemCount = 0;
+        let unknownRoleShopItemCount = 0;
         try {
             if (interaction.guild && Array.isArray(settings.roleShopItems)) {
                 const partitioned = await partitionRoleShopItems(
                     interaction.guild, settings.roleShopItems);
                 roleShopItemCount = partitioned.safeItems.length;
                 blockedRoleShopItemCount = partitioned.blockedItems.length;
+                unknownRoleShopItemCount = partitioned.unknownItems?.length || 0;
             }
         } catch {}
         const opts = {
@@ -3824,7 +3887,7 @@ function buildClient(withMembersIntent = true) {
             settings, extras: {
                 productCount: roleShopItemCount
                     ?? (Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0),
-                roleShopItemCount, blockedRoleShopItemCount,
+                roleShopItemCount, blockedRoleShopItemCount, unknownRoleShopItemCount,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
                 controlPanelPosted, setupBlocked, pendingTasks, catDbReady: cardDbStatus.ready,
                 // หลักฐานตรวจจริง ไม่เดาพร้อมใช้: ยศ/หมวด/ห้องแจ้งเตือน
@@ -3846,8 +3909,8 @@ function buildClient(withMembersIntent = true) {
             },
             isAdmin: canManageGuildPanel(interaction),
             webUrl,
-            // แบนเนอร์กับรูปเล็กข้างหัวข้อ ใช้ไฟล์แบรนด์ของเว็บเราเอง
-            bannerUrl: panelBannerUrl(),
+            // ภาพหัวแผงหลักเคลื่อนไหวต้นฉบับ Google Noto เครดิตท้ายแผง
+            bannerUrl: ANIMATED_HEADER_URLS.main,
             thumbnailUrl: panelThumbnailUrl()
         };
         return systemId && controlPanelApi
@@ -4066,6 +4129,28 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 }
             }
         }
+        // ผู้เรียกกรองยศขายไม่ได้ออกจนเหลือศูนย์ หรือส่งค่าว่างมา
+        // อ่านชุดเต็มล่าสุดมาตรวจเองก่อนวางแผง รายการที่ติดเงื่อนไข
+        // โชว์ชื่อกับเหตุผลบนแผง เมนูหายเฉพาะเมื่อขายไม่ได้จริงทุกใบ
+        // และแผงบอกทางแก้ชัด ไม่หายเงียบเหมือนเดิม
+        if (!guildSettingsMerge.roleShopItemsOf(settings).length
+            && settings.roleShopItemsBlockedOnly !== true && channel?.guild) {
+            const fresh = await loadGuildSettingsForPanel(channel.guild, guildId, true)
+                .catch(() => null);
+            const freshItems = fresh ? guildSettingsMerge.roleShopItemsOf(fresh) : [];
+            if (freshItems.length) {
+                const partitioned = await partitionRoleShopItems(channel.guild, freshItems);
+                settings = {
+                    ...guildSettingsMerge.mergeGuildSettings(settings, fresh),
+                    roleShopItems: partitioned.safeItems,
+                    roleShopBlockedItems: partitioned.blockedItems.map(b => ({
+                        title: b.item?.title || '', reason: b.reason
+                    })),
+                    roleShopItemsBlockedOnly:
+                        partitioned.safeItems.length === 0 && partitioned.blockedItems.length > 0
+                };
+            }
+        }
         const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
         const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || ''))
             && settings.walletPhone !== '0800000000';
@@ -4080,7 +4165,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         if (payload && Array.isArray(payload.embeds) && payload.embeds[0]) {
             const first = payload.embeds[0];
             const plain = typeof first.toJSON === 'function' ? first.toJSON() : { ...first };
-            plain.image = { url: panelBannerUrl() };
+            plain.image = { url: ANIMATED_HEADER_URLS.role_shop };
             plain.thumbnail = { url: panelThumbnailUrl() };
             payload = { ...payload, embeds: [plain, ...payload.embeds.slice(1)] };
         }
@@ -4242,7 +4327,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!channel?.isTextBased?.()) return null;
                 const result = await postOrUpdateRoleShopPanel(
                     channel, guild.id,
-                    { ...settings, roleShopItems: safeItems },
+                    {
+                        ...settings, roleShopItems: safeItems,
+                        roleShopBlockedItems: blockedItems.map(b => ({
+                            title: b.item?.title || '', reason: b.reason
+                        })),
+                        roleShopItemsBlockedOnly:
+                            safeItems.length === 0 && blockedItems.length > 0
+                    },
                     { createIfMissing: false, returnResult: true }
                 ).catch(() => null);
                 return result?.updated
@@ -4515,12 +4607,28 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             await ensureGuildAnimatedEmoji(guild, 'ticket').catch(() => null);
         } else if (kind === 'welcome' || kind === 'verify') {
             await ensureGuildAnimatedEmoji(guild, 'sparkles').catch(() => null);
-        } else if (kind === 'cards' || kind === 'faq' || kind === 'antiraid' || kind === 'cleanup' || kind === 'shop_home') {
+        } else if (kind === 'cards' || kind === 'faq' || kind === 'antiraid' || kind === 'cleanup' || kind === 'shop_home' || kind === 'testmode' || kind === 'guide' || kind === 'roleshop') {
             // แผงพวกนี้ใช้ปุ่มอิโมจิร้านค้าหลายตัว เตรียมทั้งชุดก่อนประกอบ
             // แผงเก่าที่ปุ่มยังนิ่งรีเฟรชแล้วปุ่มขยับทันทีในรอบเดียวกัน
             await ensureGuildShopEmojiSet(guild).catch(() => null);
         }
-        const settings = context.settings || loadGuildSettings(guild.id);
+        // แผงจำลอง/คู่มือ/ร้านยศต้องอ่านค่าชุดเดียวกับเว็บและแผงหลัก
+        // เดิมอ่านสำเนาในเครื่องอย่างเดียว สำเนาว่างรอบเดียวแผงจำลอง
+        // รีเฟรชแล้วรายการยศจาก 3 เหลือ 0 ทั้งที่เว็บยังมีครบ
+        let settings = context.settings
+            || (['testmode', 'guide', 'roleshop'].includes(kind)
+                ? await loadGuildSettingsForPanel(guild).catch(() => loadGuildSettings(guild.id))
+                : loadGuildSettings(guild.id));
+        // ค่าที่ผู้เรียกส่งมารายการยศว่าง แต่ชุดล่าสุดมีรายการจริง
+        // รวมด้วยกติกากลางก่อนประกอบแผง รีเฟรชต้องไม่ทำรายการหาย
+        if (['testmode', 'guide', 'roleshop'].includes(kind)
+            && !guildSettingsMerge.roleShopItemsOf(settings).length) {
+            const fresh = await loadGuildSettingsForPanel(guild, '', true)
+                .catch(() => null);
+            if (fresh && guildSettingsMerge.roleShopItemsOf(fresh).length) {
+                settings = guildSettingsMerge.mergeGuildSettings(settings, fresh);
+            }
+        }
         const ownerInteraction = {
             guild,
             guildId: guild.id,
@@ -4544,7 +4652,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             `สถานะโหมดจำลอง: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**`,
                             // รายการยศชุดเดียวกับแผงขายยศจริง อ่านค่าตั้งค่า
                             // ชุดเดียวกัน ไม่แยกนับจากที่เก็บคนละแห่ง
-                            `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0} รายการ**`,
+                            `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${guildSettingsMerge.roleShopItemsOf(settings).length} รายการ**`,
                             on
                                 ? 'กดปุ่มด้านล่างใช้ได้เลย เหรียญและออเดอร์จำลองแยกจากของจริงทั้งหมด อนุมัติแล้วก็ไม่มอบยศหรือของจริง'
                                 : 'โหมดจำลองปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดโหมดจำลองเพื่อเริ่มใช้',
@@ -4642,7 +4750,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 return controlPanelApi.buildStarterGuidePayload({
                     guide: autoSetupApi.buildStarterGuide(tpl.id, { guildName: guild.name }),
                     interestPacks: autoSetupApi.INTEREST_PACKS || [],
-                    bannerUrl: panelBannerUrl(),
+                    bannerUrl: ANIMATED_HEADER_URLS.guide,
                     thumbnailUrl: panelThumbnailUrl()
                 });
             }
@@ -4650,7 +4758,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!HomePanel) return null;
                 const payload = HomePanel(guild, animatedButtonEmoji);
                 if (payload?.embeds?.[0]?.setImage) {
-                    payload.embeds[0].setImage(panelBannerUrl());
+                    payload.embeds[0].setImage(ANIMATED_HEADER_URLS.shop);
                     payload.embeds[0].setThumbnail(panelThumbnailUrl());
                 }
                 return payload;
@@ -5302,7 +5410,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 autoRoleId: undefined, staffRoleId: undefined, welcomeChannelId: undefined
             });
         }
-        const nextSettings = rpc?.settings || { ...settings, ...patch };
+        // โฮสต์ตอบรายการยศว่างรอบเดียวห้ามทับชุดเดิมที่มีรายการจริง
+        // รวมด้วยกติกากลางก่อนวางแผงและรีเฟรชแผงเก่าทุกห้อง
+        const nextSettings = rpc?.settings
+            ? guildSettingsMerge.mergeGuildSettings(rpc.settings, { ...settings, ...patch })
+            : { ...settings, ...patch };
         if (rooms.welcome) {
             await onboardingReady;
             const welcomeEnabled = settings.welcomeChannelId ? Boolean(settings.welcomeEnabled) : true;
@@ -5365,7 +5477,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const guidePayload = controlPanelApi.buildStarterGuidePayload({
                 guide: autoSetupApi.buildStarterGuide(tpl.id, { guildName: guild.name }),
                 interestPacks: autoSetupApi.INTEREST_PACKS || [],
-                bannerUrl: panelBannerUrl(),
+                bannerUrl: ANIMATED_HEADER_URLS.guide,
                 thumbnailUrl: panelThumbnailUrl()
             });
             if (rooms.staff) await panelStep('คู่มือเริ่มต้น', () =>

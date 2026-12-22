@@ -43,12 +43,13 @@ function loadLibs() {
     if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [testMode, storeLib, catCards, discordSync, panelDedupe] = await Promise.all([
+            const [testMode, storeLib, catCards, discordSync, panelDedupe, animatedEmoji] = await Promise.all([
                 import('../../lib/testMode.js'),
                 import('../../lib/store.js'),
                 import('../../lib/catCards.js'),
                 import('../../lib/discordSync.js'),
-                import('../../lib/panelDedupe.js')
+                import('../../lib/panelDedupe.js'),
+                import('../../lib/animatedEmoji.js')
             ]);
             // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอยู่โฟลเดอร์เดียวกับที่แผงขายยศอ่าน
             // (guild_settings.json) และร้านในแชทใช้ตัดสินโหมดจำลอง
@@ -70,6 +71,7 @@ function loadLibs() {
                 testMode,
                 discordSync,
                 panelDedupe,
+                animatedEmoji,
                 catCards,
                 store: storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir }),
                 testStore: testMode.createTestModeStore({ dbPath: path.join(dataDir, 'cat_cards.db') })
@@ -116,7 +118,9 @@ const GUILD_SETTINGS_CACHE_MS = 5000;
 // รอโฮสต์ตอบค่าชุดเดียวให้ทันก่อนโชว์แผง เดิมรอแค่ 1.5 วิ โฮสต์ช้า
 // นิดเดียวแผงก็โชว์ค่าสำรองว่างเป็นศูนย์ทั้งที่รายการจริงมีอยู่
 // ปุ่มตอบรับไปก่อนแล้ว รอเพิ่มอีกนิดดีกว่าโชว์ตัวเลขผิด
-const GUILD_SETTINGS_WAIT_MS = 3500;
+// งบรอต้องมากกว่างบ RPC โฮสต์รวม (ถามค่า 4 วิ + บันทึกคืน 4 วิ + สแกนแผงกู้)
+// เดิมรอ 3.5 วิ โฮสต์ช้าเกินนั้นแผงแพ้ทุกครั้งแล้วโชว์ศูนย์ทั้งที่รายการมีจริง
+const GUILD_SETTINGS_WAIT_MS = 9000;
 let guildSettingsProvider = null;
 const guildSettingsCache = new Map();
 function setGuildSettingsProvider(fn) {
@@ -160,13 +164,19 @@ function refreshGuildSettingsFromHost(guildId, waitMs = GUILD_SETTINGS_WAIT_MS) 
             ? guildSettingsMerge.mergeGuildSettings(
                 raw, guildSettingsCache.get(id)?.settings || {})
             : null;
+        // คำตอบว่างหรือโหลดพังห้ามลบค่าดีล่าสุดที่เคยเห็น แผงต้องโชว์
+        // ชุดเดิมต่อ ไม่ตกไปศูนย์เพราะโฮสต์สะดุดรอบเดียว
         if (settings) guildSettingsCache.set(id, { settings, at: Date.now() });
-        else guildSettingsCache.delete(id);
-        return settings;
+        else if (guildSettingsCache.get(id)?.pending) {
+            const prev = guildSettingsCache.get(id);
+            guildSettingsCache.set(id, { settings: prev.settings || null, at: prev.at || 0 });
+        }
+        return settings || guildSettingsCache.get(id)?.settings || null;
     }).catch(err => {
         console.error(`[TestMode] อ่านค่าตั้งค่าเซิร์ฟเวอร์จากโฮสต์ไม่สำเร็จ: ${err.message}`);
-        guildSettingsCache.delete(id);
-        return null;
+        const prev = guildSettingsCache.get(id);
+        if (prev) guildSettingsCache.set(id, { settings: prev.settings || null, at: prev.at || 0 });
+        return prev?.settings || null;
     });
     guildSettingsCache.set(id, {
         settings: cached?.settings || null, at: cached?.at || 0, pending
@@ -255,8 +265,34 @@ function isGuildManager(interaction) {
     );
 }
 
-const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) =>
-    new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).setDisabled(disabled);
+// ปุ่มทุกใบมีอิโมจิสำรองติดตัวตั้งแต่ประกอบ เซิร์ฟเวอร์มีอิโมจิกำหนดเอง
+// เคลื่อนไหวตัวแปลงจะเปลี่ยนให้ตอนส่ง เซิร์ฟเวอร์ยังไม่มีปุ่มก็ไม่เปล่า
+const BUTTON_FALLBACK_EMOJI = [
+    ['meovv_test_decide:', null], // แยกอนุมัติ/ปฏิเสธจากค่าท้ายรหัส
+    ['meovv_test_slip', '👀'], ['meovv_test_cancel', '✖️'],
+    ['meovv_test_off', '⏹️'], ['meovv_test_on', '▶️'],
+    ['meovv_test_daily', '🎁'], ['meovv_test_pack', '✨'],
+    ['meovv_test_order', '🧾'], ['meovv_test_role_buy', '👑'],
+    ['meovv_test_grant', '🪙'], ['meovv_test_approve', '✅'],
+    ['meovv_test_reject', '✖️'], ['meovv_test_panel', '🔄'],
+    ['meovv_setup_phone', '💳'], ['cp:home:', '⬅️']
+];
+function fallbackEmojiFor(id) {
+    const text = String(id || '');
+    if (text.startsWith('meovv_test_decide:')) {
+        return text.endsWith(':reject') ? '✖️' : '✅';
+    }
+    const hit = BUTTON_FALLBACK_EMOJI.find(([prefix, emoji]) =>
+        emoji && (text === prefix || text.startsWith(prefix)));
+    return hit ? hit[1] : '';
+}
+const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) => {
+    const button = new ButtonBuilder().setCustomId(id).setLabel(label)
+        .setStyle(style).setDisabled(disabled);
+    const emoji = fallbackEmojiFor(id);
+    if (emoji) button.setEmoji(emoji);
+    return button;
+};
 const backRow = () => new ActionRowBuilder().addComponents(
     btn('meovv_test_panel', 'กลับไปแผงจำลอง', ButtonStyle.Primary)
 );
@@ -375,18 +411,33 @@ function orderPayload(order, note = '', sync = null) {
 
 // ข้อความออเดอร์จำลองในห้องสาธารณะ: ใบเดียวประจำออเดอร์ แก้ข้อความเดิม
 // ทุกขั้น (สร้าง/ส่งสลิป/อนุมัติ/ปฏิเสธ/ยกเลิก) สถานะเก่าจะได้ไม่ค้างในห้อง
-function publicOrderPayload(libs, order) {
+function publicOrderPayload(libs, order, guild = null) {
     const sync = libs?.discordSync;
     const content = sync?.buildPublicTestOrderText
         ? sync.buildPublicTestOrderText(order)
         : `🧪 ออเดอร์จำลอง \`${order.ref}\` · ${order.itemTitle}`;
-    return {
+    const payload = {
         content,
         components: orderActionRow(order, sync),
         allowedMentions: /^\d{15,22}$/.test(String(order.buyerId || ''))
             ? { users: [String(order.buyerId)] }
             : { parse: [] }
     };
+    // ปุ่มอนุมัติ/ปฏิเสธใบสาธารณะต้องใช้อิโมจิกำหนดเองเคลื่อนไหว
+    // ประจำเซิร์ฟเวอร์ เดิมทางส่งตรงไม่ผ่านตัวแปลง ปุ่มเลยไม่มีอิโมจิ
+    // กำหนดเองทั้งที่ตารางจับคู่มีครบแล้ว
+    if (guild?.emojis && libs?.animatedEmoji?.applyGuildShopEmojiToPayload) {
+        libs.animatedEmoji.applyGuildShopEmojiToPayload(payload, guild.emojis);
+    }
+    return payload;
+}
+
+// แคชอิโมจิว่างทั้งที่เซิร์ฟเวอร์อัปโหลดไว้แล้ว ดึงรายการจริงก่อนประกอบ
+async function preparePublicOrderPayload(libs, order, guild = null) {
+    if (guild?.emojis?.fetch && !(guild.emojis.cache?.size > 0)) {
+        await guild.emojis.fetch().catch(() => null);
+    }
+    return publicOrderPayload(libs, order, guild);
 }
 
 const publicSyncLocks = new Map();
@@ -641,8 +692,8 @@ function testOrderStatusText(libs, order) {
         : order.status;
 }
 
-function alertOrderPayload(libs, order) {
-    const base = publicOrderPayload(libs, order);
+function alertOrderPayload(libs, order, guild = null) {
+    const base = publicOrderPayload(libs, order, guild);
     return {
         ...base,
         content: `${base.content}\n-# ห้องแจ้งเตือนออเดอร์จำลอง กดปุ่มตัดสินจากใบนี้ได้เลย`
@@ -714,11 +765,14 @@ async function notifyTestOrderAlert(libs, client, order) {
     }
     testOrderAlertDone.add(doneKey);
     try {
+        if (channel.guild?.emojis?.fetch && !(channel.guild.emojis.cache?.size > 0)) {
+            await channel.guild.emojis.fetch().catch(() => null);
+        }
         if (existing && typeof existing.edit === 'function') {
-            await existing.edit(alertOrderPayload(libs, order));
+            await existing.edit(alertOrderPayload(libs, order, channel.guild));
             return 'edited';
         }
-        await channel.send(alertOrderPayload(libs, order));
+        await channel.send(alertOrderPayload(libs, order, channel.guild));
         return 'sent';
     } catch (err) {
         testOrderAlertDone.delete(doneKey);
@@ -1115,7 +1169,7 @@ async function sweepPublicTestOrderDuplicatesInner(libs, clientOrInteraction, ch
                 if (known) {
                     if (keeperNeedsEdit(libs, group, keeper, known)) {
                         if (typeof keeper.edit !== 'function') return { failed: true };
-                        const edited = await keeper.edit(publicOrderPayload(libs, known))
+                        const edited = await keeper.edit(await preparePublicOrderPayload(libs, known, channel.guild))
                             .then(() => true).catch(() => false);
                         if (!edited) return { failed: true };
                         result.edited += 1;
@@ -1245,7 +1299,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                         order = freshTestOrder(libs, order);
                         const shownStatus = order.status;
                         try {
-                            await existing.edit(publicOrderPayload(libs, order));
+                            await existing.edit(await preparePublicOrderPayload(libs, order, channel.guild));
                         } catch (err) {
                             if (classifyDiscordFetchError(err) === 'missing') {
                                 messageGone = true;
@@ -1310,7 +1364,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     // ไม่งั้นอาจเหลือใบสถานะเก่าเป็นใบเดียวในห้อง
                     let editError = null;
                     if (typeof keeper.edit === 'function') {
-                        await keeper.edit(publicOrderPayload(libs, order))
+                        await keeper.edit(await preparePublicOrderPayload(libs, order, channel.guild))
                             .catch(err => { editError = err; });
                     }
                     if (editError) {
@@ -1368,7 +1422,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
             try {
                 order = freshTestOrder(libs, order);
                 const shownStatus = order.status;
-                sent = await channel.send(publicOrderPayload(libs, order));
+                sent = await channel.send(await preparePublicOrderPayload(libs, order, channel.guild));
                 if (!sent?.id) throw new Error('โพสต์ข้อความสาธารณะแล้วไม่ได้เลขข้อความกลับมา');
                 const finished = libs.testStore.finishTestOrderPublicMessage(
                     order.ref, claimId, channel.id, sent.id);
@@ -1401,7 +1455,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     const adoptedOrder = freshTestOrder(libs, order);
                     let editError = null;
                     if (typeof earlier.edit === 'function') {
-                        await earlier.edit(publicOrderPayload(libs, adoptedOrder))
+                        await earlier.edit(await preparePublicOrderPayload(libs, adoptedOrder, channel.guild))
                             .catch(err => { editError = err; });
                     }
                     const adoptClaimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
@@ -1433,7 +1487,7 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                 let after = freshTestOrder(libs, finished.order || order);
                 if (after.status !== shownStatus && typeof sent.edit === 'function') {
                     // สถานะขยับระหว่างส่ง แก้ใบที่เพิ่งโพสต์ให้ตรงทันที
-                    await sent.edit(publicOrderPayload(libs, after)).catch(() => null);
+                    await sent.edit(await preparePublicOrderPayload(libs, after, channel.guild)).catch(() => null);
                     after = freshTestOrder(libs, after);
                 }
                 // ใบที่เพิ่งโพสต์เป็นใบหลัก กวาดใบซ้ำเก่าเลขเดียวกันทิ้ง
