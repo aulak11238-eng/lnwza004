@@ -141,14 +141,17 @@ function extractVoucherCode(text) {
 }
 
 function RoleShopPanel(guildId, overrideSettings = null) {
-    // ค่าที่ส่งมาไม่มีช่องรายการเลย เติมจากชุดเดียวในฐาน/สำเนา
-    // รายการว่างที่ผู้เรียกกรองยศขายไม่ได้ออกแล้วต้องว่างตามนั้น
-    // ไม่เติมรายการที่มอบไม่ได้กลับขึ้นแผง
+    // ค่าที่ส่งมารายการว่าง แต่ชุดที่บันทึกไว้มีรายการจริงและเจ้าของ
+    // ไม่ได้ลบเอง ใช้ชุดที่บันทึกแทน ห้ามวางแผงว่างทับแผงเดิมจน
+    // หลักฐานรายการชุดสุดท้ายหายไปพร้อมกัน ผู้เรียกที่กรองยศขาย
+    // ไม่ได้ออกหมดจริงต้องบอกชัดด้วย roleShopItemsBlockedOnly
+    // ลบหมดเองจริงมีเครื่องหมายลบกำกับ ค่าว่างนั้นเคารพตามเดิม
     const settings = !overrideSettings
         ? loadGuildSettings(guildId)
-        : overrideSettings.roleShopItems === undefined
-            ? guildSettingsMerge.mergeGuildSettings(overrideSettings, loadGuildSettings(guildId))
-            : overrideSettings;
+        : overrideSettings.roleShopItemsBlockedOnly === true
+            ? overrideSettings
+            : guildSettingsMerge.mergeGuildSettings(
+                overrideSettings, loadGuildSettings(guildId));
     const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
     const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || '')) && settings.walletPhone !== '0800000000';
     const testMode = settings.testMode === true;
@@ -776,8 +779,21 @@ async function Handle(interaction) {
     }
 
     if (interaction.isStringSelectMenu() && id === 'meovv_roleshop_pick') {
-        const settings = loadGuildSettings(guildId);
-        const item = (settings.roleShopItems || []).find(x => x.id === interaction.values[0]);
+        let settings = loadGuildSettings(guildId);
+        let item = (settings.roleShopItems || []).find(x => x.id === interaction.values[0]);
+        if (!item && interaction.message) {
+            // ฐานกับสำเนาว่างแต่แผงที่กดยังโชว์รายการอยู่ กู้จากแผงใบนี้
+            // เขียนกลับฐาน+สำเนาก่อน แล้วค่อยหารายการที่เลือกอีกครั้ง
+            const panelItems = guildSettingsMerge.parseRoleShopPanelMessage(interaction.message);
+            if (panelItems.length) {
+                settings = await adoptRecoveredItems(
+                    guildId, settings, panelItems,
+                    interaction.message.editedTimestamp
+                        || interaction.message.createdTimestamp || 0);
+                item = (settings.roleShopItems || [])
+                    .find(x => x.id === interaction.values[0]);
+            }
+        }
         if (!item) return interaction.reply({ content: '❌ ไม่พบรายการยศนี้แล้ว', flags: MessageFlags.Ephemeral });
 
         const bal = getGuildBalance(guildId, interaction.user.id);
@@ -988,8 +1004,100 @@ function loadPanelDedupe() {
     return panelDedupePromise;
 }
 
+// เขียนรายการที่กู้ได้กลับไฟล์สำเนา ใช้ตอนตัวจัดการร้านร่วมยังไม่พร้อม
+// เก็บเซิร์ฟอื่นไว้ครบ ค่าว่างของเซิร์ฟนี้ห้ามทับรายการที่เพิ่งกู้มา
+function writeRecoveredItemsToMirror(guildId, items) {
+    try {
+        let all = {};
+        try {
+            const parsed = JSON.parse(fs.readFileSync(GUILD_SETTINGS_PATH, 'utf8'));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) all = parsed;
+        } catch {}
+        const prev = all[guildId] && typeof all[guildId] === 'object' ? all[guildId] : {};
+        all[guildId] = {
+            ...prev,
+            roleShopItems: items,
+            roleShopClearedAt: '',
+            updatedAt: new Date().toISOString()
+        };
+        const tmp = `${GUILD_SETTINGS_PATH}.${process.pid}.${Date.now().toString(36)}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+        fs.renameSync(tmp, GUILD_SETTINGS_PATH);
+    } catch {}
+}
+
+// รับรายการที่กู้จากแผงเดิมเข้าชุดค่าจริง: เขียนกลับฐานและไฟล์สำเนา
+// ผ่านตัวจัดการร้านร่วม ตัวนั้นปฏิเสธเองถ้าเจ้าของลบหมดหลังวางแผง
+async function adoptRecoveredItems(guildId, settings, items, panelTimestampMs = 0) {
+    const current = settings && typeof settings === 'object'
+        ? settings : loadGuildSettings(guildId);
+    if (!items.length || guildSettingsMerge.roleShopItemsOf(current).length) {
+        return current;
+    }
+    if (!guildSettingsMerge.canRecoverFromPanel(current, panelTimestampMs)) {
+        return current;
+    }
+    try {
+        const storeManager = await require('./TestMode').getSharedStoreManager();
+        if (storeManager?.adoptRecoveredRoleShopItems) {
+            const saved = storeManager.adoptRecoveredRoleShopItems(
+                guildId, items, panelTimestampMs);
+            if (saved && guildSettingsMerge.roleShopItemsOf(saved).length) {
+                return guildSettingsMerge.mergeGuildSettings(saved, current);
+            }
+            if (saved) return saved;
+        }
+    } catch {}
+    writeRecoveredItemsToMirror(guildId, items);
+    return { ...current, roleShopItems: items, roleShopClearedAt: '' };
+}
+
+// ฐานกับสำเนาว่างหมดแต่แผงเดิมในห้องนี้ยังโชว์รายการครบ
+// อ่านรายการจากแผงเดิมกลับมาก่อนวางแผงใหม่ทุกครั้ง ไม่งั้นการรีเฟรช
+// แผงครั้งเดียวจะแก้แผงเดิมเป็นว่างและหลักฐานชุดสุดท้ายหายไปเลย
+async function recoverRoleShopItemsFromChannel(channel, guildId, settings = null) {
+    const current = settings && typeof settings === 'object'
+        ? guildSettingsMerge.mergeGuildSettings(settings, loadGuildSettings(guildId))
+        : loadGuildSettings(guildId);
+    if (guildSettingsMerge.roleShopItemsOf(current).length) return current;
+    if (!channel?.messages?.fetch) return current;
+    const dedupe = await loadPanelDedupe();
+    const botUserId = channel.client?.user?.id || '';
+    const markers = ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'];
+    const seen = new Set();
+    const candidates = [];
+    const collect = collection => {
+        if (!collection) return;
+        for (const message of collection.values()) {
+            if (seen.has(message.id)) continue;
+            seen.add(message.id);
+            const isPanel = dedupe?.isBotPanelMessage
+                ? dedupe.isBotPanelMessage(message, botUserId, markers)
+                : String(message.author?.id || '') === String(botUserId);
+            if (isPanel) candidates.push(message);
+        }
+    };
+    collect(await channel.messages.fetch({ limit: 50 }).catch(() => null));
+    if (typeof channel.messages.fetchPinned === 'function') {
+        collect(await channel.messages.fetchPinned().catch(() => null));
+    }
+    candidates.sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+    for (const message of candidates) {
+        const items = guildSettingsMerge.parseRoleShopPanelMessage(message);
+        if (items.length) {
+            return adoptRecoveredItems(
+                guildId, current, items,
+                message.editedTimestamp || message.createdTimestamp || 0);
+        }
+    }
+    return current;
+}
+
 async function postOrUpdatePanel(channel, guildId, settings = null) {
     if (!channel?.isTextBased?.()) return false;
+    // ชุดปัจจุบันว่างต้องกู้จากแผงเดิมในห้องนี้ก่อนแก้แผงเดิมเป็นว่าง
+    settings = await recoverRoleShopItemsFromChannel(channel, guildId, settings)
+        .catch(() => settings);
     const dedupe = await loadPanelDedupe();
     if (dedupe?.postPanelOnce) {
         // ตัวกลางเดียวกับแผงอื่น ตรวจสิทธิ์อ่านประวัติก่อนสรุปไม่มีแผงเดิม
@@ -1076,6 +1184,8 @@ function showGuildBalance(interaction) {
 module.exports = {
     RoleShopPanel,
     postOrUpdatePanel,
+    recoverRoleShopItemsFromChannel,
+    loadGuildSettings,
     Handle,
     getGuildBalance,
     showGuildBalance,

@@ -3866,6 +3866,27 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // เครื่องหมายแผงต้องตรง custom_id จริง (meovv_guild_bal) ไม่ใช่ชื่อเล่นระบบ
     async function postOrUpdateRoleShopPanel(channel, guildId, settings = {}, opts = {}) {
         await storeV2Ready;
+        // ชุดที่ส่งมาว่างและชุดที่บันทึกก็ว่าง แต่แผงเดิมในห้องนี้ยังโชว์
+        // รายการครบ กู้รายการจากแผงเดิมเขียนกลับฐานก่อนแก้แผงเป็นว่าง
+        // ไม่งั้นหลักฐานชุดสุดท้ายหายและรายการยศขายหายจริงทั้งระบบ
+        // กรณีกรองยศขายไม่ได้ออกหมด ชุดที่บันทึกยังมีรายการ จึงไม่เข้าทางนี้
+        if (!Array.isArray(settings.roleShopItems) || !settings.roleShopItems.length) {
+            const savedItems = loadGuildSettings(guildId)?.roleShopItems;
+            if ((!Array.isArray(savedItems) || !savedItems.length)
+                && settings.roleShopItemsBlockedOnly !== true
+                && RoleShop.recoverRoleShopItemsFromChannel) {
+                const recovered = await RoleShop
+                    .recoverRoleShopItemsFromChannel(channel, guildId, settings)
+                    .catch(() => null);
+                const recoveredItems = Array.isArray(recovered?.roleShopItems)
+                    ? recovered.roleShopItems : [];
+                if (recoveredItems.length && channel?.guild) {
+                    const { safeItems } = await partitionRoleShopItems(
+                        channel.guild, recoveredItems);
+                    settings = { ...settings, ...recovered, roleShopItems: safeItems };
+                }
+            }
+        }
         const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
         const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || ''))
             && settings.walletPhone !== '0800000000';

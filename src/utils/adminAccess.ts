@@ -100,6 +100,7 @@ export function customerMatchesQuery(user: CustomerSearchLike, query: string): b
 }
 
 export interface RoleShopItemLike {
+  id?: string;
   roleId: string;
   title?: string;
   price?: number;

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, CheckCircle2, AlertTriangle, XCircle, RefreshCw } from 'lucide-react';
+import { summarizeRuntime, type RuntimeSummary, type StatusRuntime } from './statusRuntime';
 
 interface StatusComponent {
   id: string;
@@ -43,7 +44,7 @@ function formatUpdatedAt(updatedAt: string): string {
   return Number.isNaN(at.getTime()) ? '' : statusDateFormat.format(at);
 }
 
-function OverallCard({ status, version }: { status: PublicStatus; version: string }) {
+function OverallCard({ status, runtime }: { status: PublicStatus; runtime: RuntimeSummary }) {
   const updatedTh = formatUpdatedAt(status.updatedAt);
   return (
     <div className="mt-5 flex items-center gap-3 rounded-3xl border border-white/12 bg-white/[0.04] px-5 py-4">
@@ -52,10 +53,63 @@ function OverallCard({ status, version }: { status: PublicStatus; version: strin
         <p className="font-bold text-balance text-white">{status.overallTh}</p>
         <p className="text-xs break-words text-zinc-400 tabular-nums">
           {updatedTh ? `อัปเดต ${updatedTh}` : 'เซิร์ฟเวอร์ไม่ได้บอกเวลาอัปเดต'}
-          {version ? ` · รุ่น ${version}` : ''}
+        </p>
+        <p className="mt-0.5 text-xs break-words text-zinc-300 tabular-nums">
+          บอทตัวที่ตอบ: {runtime.lineTh}
         </p>
       </div>
     </div>
+  );
+}
+
+// รุ่นเว็บ รุ่นบอท รหัสเครื่อง แยกบรรทัดให้เห็นชัด เทียบกับแผงหลัก
+// ใน Discord ได้ทันที รุ่นไม่ตรงมีแถบเตือนบอกทางแก้ ไม่เงียบ
+function RuntimeCard({ runtime }: { runtime: RuntimeSummary }) {
+  const rows = [
+    { label: 'รุ่นเว็บ', value: runtime.webVersion || 'ไม่ทราบ' },
+    { label: 'รุ่นบอทตัวที่ตอบ', value: runtime.botVersion || 'บอทยังไม่รายงานรุ่น' },
+    { label: 'รหัสเครื่อง', value: runtime.instanceId || 'ยังไม่มีรหัสเครื่อง' }
+  ];
+  return (
+    <section aria-label="รุ่นเว็บและบอท" className="mt-4">
+      {runtime.warningTh ? (
+        <p
+          role="alert"
+          className="mb-3 flex items-start gap-2 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 text-sm break-words text-amber-100"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{runtime.warningTh}</span>
+        </p>
+      ) : null}
+      <ul className="divide-y divide-white/[0.07] rounded-3xl border border-white/12 bg-white/[0.03]">
+        {rows.map(row => (
+          <li key={row.label} className="flex items-center justify-between gap-3 px-5 py-3">
+            <span className="text-sm text-zinc-400">{row.label}</span>
+            <span className="text-sm font-semibold break-words text-white tabular-nums">
+              {row.value}
+            </span>
+          </li>
+        ))}
+        <li className="flex items-center justify-between gap-3 px-5 py-3">
+          <span className="text-sm text-zinc-400">เทียบรุ่นเว็บกับบอท</span>
+          <span
+            className={`text-sm font-semibold ${
+              runtime.match === 'match'
+                ? 'text-emerald-300'
+                : runtime.match === 'mismatch'
+                  ? 'text-amber-300'
+                  : 'text-zinc-300'
+            }`}
+          >
+            {runtime.match === 'match'
+              ? 'ตรงกัน'
+              : runtime.match === 'mismatch'
+                ? 'ไม่ตรงกัน'
+                : 'ยังเทียบไม่ได้'}
+          </span>
+        </li>
+      </ul>
+    </section>
   );
 }
 
@@ -121,6 +175,7 @@ function ChangelogList({ changelog }: { changelog: PublicStatus['changelog'] }) 
 export function StatusPage() {
   const [status, setStatus] = useState<PublicStatus | null>(null);
   const [version, setVersion] = useState('');
+  const [runtime, setRuntime] = useState<StatusRuntime | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   // กันโหลดซ้ำซ้อนและผลเก่าเขียนทับผลใหม่: รอบโหลดที่กำลังวิ่งอยู่ใช้ร่วมกัน
@@ -158,6 +213,12 @@ export function StatusPage() {
                 ? statusJson.status.changelog
                 : []
             });
+            // รุ่นบอทกับรหัสเครื่องมากับ /api/status ชุดเดียวกับแผงหลัก
+            setRuntime(
+              statusJson.runtime && typeof statusJson.runtime === 'object'
+                ? (statusJson.runtime as StatusRuntime)
+                : null
+            );
             if (versionResult.status === 'fulfilled' && versionResult.value.ok) {
               const versionJson = await versionResult.value.json().catch(() => null);
               if (generation === generationRef.current) {
@@ -193,6 +254,8 @@ export function StatusPage() {
     }, 60_000);
     return () => clearInterval(timer);
   }, [load]);
+
+  const runtimeSummary = summarizeRuntime(runtime, version);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
@@ -244,7 +307,8 @@ export function StatusPage() {
 
       {status ? (
         <div aria-live="polite">
-          <OverallCard status={status} version={version} />
+          <OverallCard status={status} runtime={runtimeSummary} />
+          <RuntimeCard runtime={runtimeSummary} />
           <ComponentList components={status.components} />
           <ChangelogList changelog={status.changelog} />
         </div>
