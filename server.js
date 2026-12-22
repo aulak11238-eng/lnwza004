@@ -1713,11 +1713,12 @@ app.post('/api/public/guild-shop/:guildId/orders', orderLimiter, (req, res) => {
     });
     const gs = store.getGuildSettings(guildId);
     const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
-    if (!order.duplicate) {
-      bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
-      if (order.status === 'pending_payment') {
-        bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
-      }
+    // ใบเดิมที่ยังค้างจ่ายและถูกกดซ้ำ แจ้งเข้าห้องซ้ำเพื่อเติมข้อความ
+    // ที่รอบแรกส่งไม่ถึง ฝั่งบอทแก้ข้อความเดิมไม่โพสต์ซ้ำ ส่วน DM
+    // ส่งเฉพาะใบใหม่ ลูกค้าจะได้ไม่โดนทักซ้ำ
+    bot.notifyWebOrder(order, `ออเดอร์ยศเซิร์ฟ ${guildId}`);
+    if (!order.duplicate && order.status === 'pending_payment') {
+      bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
     }
     res.status(order.duplicate ? 200 : 201).json({
       ok: true,
@@ -2409,11 +2410,9 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       });
     }
     const order = store.createWebOrder(body);
-    if (!order.duplicate) {
-      bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
-      if (order.status === 'pending_payment') {
-        bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
-      }
+    bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
+    if (!order.duplicate && order.status === 'pending_payment') {
+      bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
     }
     res.status(order.duplicate ? 200 : 201).json({
       ok: true,

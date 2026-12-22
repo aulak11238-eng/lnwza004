@@ -27,11 +27,12 @@ function loadLibs() {
     if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [testMode, storeLib, catCards, discordSync] = await Promise.all([
+            const [testMode, storeLib, catCards, discordSync, panelDedupe] = await Promise.all([
                 import('../../lib/testMode.js'),
                 import('../../lib/store.js'),
                 import('../../lib/catCards.js'),
-                import('../../lib/discordSync.js')
+                import('../../lib/discordSync.js'),
+                import('../../lib/panelDedupe.js')
             ]);
             // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอยู่โฟลเดอร์เดียวกับที่แผงขายยศอ่าน
             // (guild_settings.json) และร้านในแชทใช้ตัดสินโหมดจำลอง
@@ -44,9 +45,15 @@ function loadLibs() {
                 baseDir: ROOT_DIR,
                 fallbackDir: path.join(BOT_DIR, 'XM_DATA')
             });
+            // ตั้งค่า/รีเฟรชแผงร้านในห้องหน้าร้านสำเร็จ กวาดข้อความ
+            // ออเดอร์จำลองซ้ำเก่าในห้องนั้นต่อเลยทุกครั้ง
+            panelDedupe.setShopPanelSweepHook?.((channel, botId) =>
+                sweepShopTestOrderDuplicates(
+                    channel, channel?.client || { user: { id: botId } }));
             return {
                 testMode,
                 discordSync,
+                panelDedupe,
                 catCards,
                 store: storeLib.createStoreManager(ROOT_DIR, BOT_DIR, { dataDir }),
                 testStore: testMode.createTestModeStore({ dbPath: path.join(dataDir, 'cat_cards.db') })
@@ -74,6 +81,84 @@ async function getSharedStoreManager() {
 let roleShopPanelRefresher = null;
 function setRoleShopPanelRefresher(fn) {
     roleShopPanelRefresher = typeof fn === 'function' ? fn : null;
+}
+
+// ค่าตั้งค่าเซิร์ฟเวอร์ชุดเดียวกับเว็บและแผงขายยศ: บอทหลักฉีดตัวอ่าน
+// จากโฮสต์เข้ามาให้ แผงจำลองจะได้ไม่นับยศเป็นศูนย์ทั้งที่เว็บมีรายการอยู่
+// เพราะเดิมไฟล์นี้อ่าน store ของตัวเองอย่างเดียว ตัวอ่านคืนค่าตรง ๆ หรือ
+// คืนคำสัญญาก็ได้ ค่าที่ได้แคชไว้สั้น ๆ โหลดไม่ทันหรือโหลดพังใช้ store
+// เดิมเป็นสำรอง แผงยังเปิดได้เสมอไม่ค้างรอโฮสต์
+const GUILD_SETTINGS_CACHE_MS = 5000;
+const GUILD_SETTINGS_WAIT_MS = 1500;
+let guildSettingsProvider = null;
+const guildSettingsCache = new Map();
+function setGuildSettingsProvider(fn) {
+    guildSettingsProvider = typeof fn === 'function' ? fn : null;
+    guildSettingsCache.clear();
+}
+function unwrapGuildSettings(value) {
+    if (!value || typeof value !== 'object') return null;
+    if (value.settings && typeof value.settings === 'object'
+        && value.roleShopItems === undefined && value.testMode === undefined) {
+        return value.settings;
+    }
+    return value;
+}
+function refreshGuildSettingsFromHost(guildId, waitMs = GUILD_SETTINGS_WAIT_MS) {
+    const id = String(guildId || '');
+    if (!guildSettingsProvider || !id) return Promise.resolve(null);
+    const cached = guildSettingsCache.get(id);
+    if (cached?.pending) {
+        return Promise.race([
+            cached.pending,
+            new Promise(resolve => setTimeout(() => resolve(null), waitMs))
+        ]);
+    }
+    let result;
+    try {
+        result = guildSettingsProvider(id);
+    } catch (err) {
+        console.error(`[TestMode] อ่านค่าตั้งค่าเซิร์ฟเวอร์จากโฮสต์ไม่สำเร็จ: ${err.message}`);
+        return Promise.resolve(null);
+    }
+    if (!result || typeof result.then !== 'function') {
+        const settings = unwrapGuildSettings(result);
+        if (settings) guildSettingsCache.set(id, { settings, at: Date.now() });
+        return Promise.resolve(settings);
+    }
+    const pending = result.then(value => {
+        const settings = unwrapGuildSettings(value);
+        if (settings) guildSettingsCache.set(id, { settings, at: Date.now() });
+        else guildSettingsCache.delete(id);
+        return settings;
+    }).catch(err => {
+        console.error(`[TestMode] อ่านค่าตั้งค่าเซิร์ฟเวอร์จากโฮสต์ไม่สำเร็จ: ${err.message}`);
+        guildSettingsCache.delete(id);
+        return null;
+    });
+    guildSettingsCache.set(id, {
+        settings: cached?.settings || null, at: cached?.at || 0, pending
+    });
+    return Promise.race([
+        pending,
+        new Promise(resolve => setTimeout(() => resolve(null), waitMs))
+    ]);
+}
+// ค่าที่ใช้จริงทุกจุดในไฟล์นี้: ค่าจากโฮสต์ทับ store เดิมเฉพาะช่องที่
+// โฮสต์ส่งมา ช่องที่โฮสต์ไม่มีใช้ store เดิมต่อ แคชเก่าเกินอายุสั่งโหลด
+// ใหม่เบื้องหลังแล้วใช้ค่าเดิมไปก่อน ไม่ให้การกดค้างรอ
+function guildSettingsFor(libs, guildId) {
+    const id = String(guildId || '');
+    const fallback = libs?.store?.getGuildSettings
+        ? libs.store.getGuildSettings(id) : {};
+    if (!guildSettingsProvider || !id) return fallback || {};
+    const cached = guildSettingsCache.get(id);
+    if (!cached?.settings || Date.now() - cached.at > GUILD_SETTINGS_CACHE_MS) {
+        void refreshGuildSettingsFromHost(id);
+    }
+    const host = guildSettingsCache.get(id)?.settings;
+    if (!host) return fallback || {};
+    return { ...(fallback || {}), ...host };
 }
 async function refreshRoleShopPanels(interaction, settings) {
     if (!roleShopPanelRefresher || !interaction?.guild) return;
@@ -146,7 +231,7 @@ const backRow = () => new ActionRowBuilder().addComponents(
 // ---------- แผงหลัก: สถานะชัด ปุ่มครบ ----------
 function panelPayload(libs, interaction, note = '') {
     const guildId = interaction.guildId;
-    const settings = libs.store.getGuildSettings(guildId);
+    const settings = guildSettingsFor(libs, guildId);
     const on = libs.testMode.isTestModeOn(settings);
     const manager = isGuildManager(interaction);
     const balance = libs.testStore.getTestBalance(guildId, interaction.user.id);
@@ -267,19 +352,25 @@ function publicOrderPayload(libs, order) {
 }
 
 const publicSyncLocks = new Map();
-function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = null) {
-    // กดสร้างพร้อมกันสองทางต้องโพสต์ข้อความสาธารณะใบเดียว:
-    // เรียงคิวต่อเลขอ้างอิง ทางที่มาทีหลังอ่านสถานะล่าสุดก่อนตัดสินใจ
-    const lockKey = String(order?.ref || '');
+// เรียงคิวต่อเลขอ้างอิง ตัวซิงก์สถานะกับตัวกวาดใบซ้ำใช้คิวเดียวกัน
+// จะได้ไม่แก้/ลบข้อความใบเดียวกันชนกันตอนกดพร้อมกันหลายทาง
+function syncPublicTestOrderMessageLock(ref, fn) {
+    const lockKey = String(ref || '');
     if (!lockKey) return Promise.resolve({ ok: false });
     const previous = publicSyncLocks.get(lockKey) || Promise.resolve();
-    const run = previous.catch(() => null)
-        .then(() => syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel));
+    const run = previous.catch(() => null).then(fn);
     publicSyncLocks.set(lockKey, run);
     run.finally(() => {
         if (publicSyncLocks.get(lockKey) === run) publicSyncLocks.delete(lockKey);
     }).catch(() => null);
     return run;
+}
+function syncPublicTestOrderMessage(libs, interaction, order, fallbackChannel = null) {
+    // กดสร้างพร้อมกันสองทางต้องโพสต์ข้อความสาธารณะใบเดียว:
+    // ทางที่มาทีหลังอ่านสถานะล่าสุดก่อนตัดสินใจ
+    if (!order?.ref) return Promise.resolve({ ok: false });
+    return syncPublicTestOrderMessageLock(order.ref, () =>
+        syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel));
 }
 
 // อ่านใบล่าสุดจากฐานข้อมูลเสมอ ข้อความเฉพาะตัวที่ตอบกลับต้องตรงสถานะ
@@ -363,25 +454,252 @@ function messageAllText(message) {
     return parts.join('\n');
 }
 
+function botIdOf(client, channel) {
+    return String(client?.user?.id || channel?.client?.user?.id || '');
+}
+
+// ข้อความที่สแกนเจอในห้องจะลบได้ต้องพิสูจน์ว่าเป็นของบอทตัวนี้เอง
+// ผู้เขียนไม่ชัดหรือเป็นคนอื่น ห้ามแตะเด็ดขาด ต่างจากใบที่เพิ่งส่งเอง
+function isScannedOwnBotMessage(message, client, channel) {
+    const botId = botIdOf(client, channel);
+    return Boolean(botId) && String(message?.author?.id || '') === botId;
+}
+
+// สแกนประวัติห้องแบบไล่หน้า เดิมอ่านแค่ห้าสิบข้อความล่าสุด ใบซ้ำเก่า
+// ที่อยู่ลึกกว่านั้นเลยไม่เคยเจอและค้างสถานะเก่าในห้องหน้าร้านตลอด
+// อ่านไม่ได้โยนออกไปให้ผู้เรียกตัดสิน ไม่คืนรายการว่างให้เดาว่าห้องว่าง
+async function scanChannelMessages(libs, channel, maxPages = 10) {
+    if (libs?.panelDedupe?.scanChannelMessages) {
+        return libs.panelDedupe.scanChannelMessages(channel, { maxPages });
+    }
+    if (!channel?.messages?.fetch) {
+        const err = new Error('อ่านประวัติห้องนี้ไม่ได้');
+        err.code = 50001;
+        throw err;
+    }
+    const found = [];
+    const seen = new Set();
+    let before;
+    for (let page = 0; page < maxPages; page += 1) {
+        const batch = await channel.messages.fetch({
+            limit: 100, ...(before ? { before } : {})
+        });
+        if (!batch) {
+            const err = new Error('อ่านประวัติห้องนี้ไม่ได้');
+            err.code = 50001;
+            throw err;
+        }
+        const values = typeof batch.values === 'function'
+            ? [...batch.values()] : (Array.isArray(batch) ? batch : []);
+        let added = 0;
+        for (const message of values) {
+            if (!message?.id || seen.has(String(message.id))) continue;
+            seen.add(String(message.id));
+            added += 1;
+            found.push(message);
+        }
+        const oldest = values.at(-1);
+        if (!oldest || values.length < 100 || added === 0) break;
+        before = oldest.id;
+    }
+    return found;
+}
+
+// เลขใบจากข้อความออเดอร์จำลองรูปแบบที่ระบบโพสต์เองเท่านั้น
+// ข้อความที่แค่พูดถึงเลขใบไม่นับ จะได้ไม่ลบข้อความอื่นของบอทหรือของคน
+function scannedTestOrderRef(libs, message, client, channel) {
+    const botId = botIdOf(client, channel);
+    if (!botId || String(message?.author?.id || '') !== botId) return '';
+    if (libs?.panelDedupe?.botTestOrderRef) {
+        return libs.panelDedupe.botTestOrderRef(message, botId);
+    }
+    const text = messageAllText(message);
+    const ref = text.match(/ออเดอร์จำลอง\s*`(TEST-[A-Z0-9]+)`/)?.[1] || '';
+    if (!ref) return '';
+    const hasStatusLine = text.split('\n').some(line => line.trim().startsWith('สถานะ:'));
+    return hasStatusLine || text.includes(`meovv_test_slip:${ref}`)
+        || text.includes(`meovv_test_cancel:${ref}`)
+        || text.includes(`meovv_test_decide:${ref}:`) ? ref : '';
+}
+
 // ค้นข้อความสาธารณะเลขใบเดียวกันในห้อง: บอทอีกเครื่องอาจโพสต์ใบนี้
 // ไปแล้วแต่ฐานข้อมูลเครื่องนี้ไม่รู้ เจอแล้วใช้ใบนั้น ไม่โพสต์ใบที่สอง
-async function findPublicOrderMessages(channel, ref, client) {
+// ไล่หน้าค้นจนลึกพอ ใบซ้ำเก่าเกินห้าสิบข้อความล่าสุดก็เจอ
+async function findPublicOrderMessages(channel, ref, client, libs = null) {
     if (!channel?.messages?.fetch || !ref) return [];
-    let fetched = null;
+    let list;
     try {
-        fetched = await channel.messages.fetch({ limit: 50 });
+        list = await scanChannelMessages(libs, channel, 10);
     } catch {
         return [];
     }
-    const list = typeof fetched?.values === 'function'
-        ? [...fetched.values()]
-        : (Array.isArray(fetched) ? fetched : []);
     return list
-        .filter(message => messageAllText(message).includes(ref)
-            && isOwnBotMessage(message, client, channel))
+        .filter(message => scannedTestOrderRef(libs, message, client, channel) === ref)
         .sort((a, b) => {
             try { return BigInt(a.id) < BigInt(b.id) ? -1 : 1; } catch { return 0; }
         });
+}
+
+// ลบใบซ้ำของบอทเองตามรายการที่วางแผนไว้ ตรวจผู้เขียนซ้ำก่อนลบทุกใบ
+async function deleteOwnDuplicateMessages(messages, client, channel) {
+    let removed = 0;
+    for (const message of messages) {
+        if (!isScannedOwnBotMessage(message, client, channel)) continue;
+        if (typeof message.delete !== 'function') continue;
+        const deleted = await message.delete().then(() => true).catch(() => false);
+        if (deleted) removed += 1;
+    }
+    return removed;
+}
+
+// หลังแก้ใบหลักให้ตรงสถานะจริงแล้ว กวาดใบซ้ำเลขใบเดียวกันในห้องทิ้ง
+// เดิมทางแก้ข้อความเดิมไม่เคยลบใบซ้ำ ใบหนึ่งยกเลิกแล้วอีกใบเลยยังค้าง
+// รอส่งสลิปอยู่ สแกนพลาดก็ไม่ทำให้การซิงก์หลักพัง รอบหน้าเก็บต่อได้
+async function cleanupDuplicateOrderMessages(libs, client, channel, order, keeperId) {
+    try {
+        const messages = await scanChannelMessages(libs, channel, 5);
+        const byId = new Map(messages.map(message => [String(message.id), message]));
+        const plan = libs?.panelDedupe?.planTestOrderMessageSweep
+            ? libs.panelDedupe.planTestOrderMessageSweep(messages, {
+                botUserId: botIdOf(client, channel), orders: [order]
+            })
+            : null;
+        const group = plan?.groups?.find(item => item.ref === order.ref);
+        const deleteIds = (group?.deleteIds || [])
+            .filter(id => String(id) !== String(keeperId));
+        return await deleteOwnDuplicateMessages(
+            deleteIds.map(id => byId.get(String(id))).filter(Boolean), client, channel);
+    } catch (err) {
+        // อ่านประวัติไม่ได้เพราะสิทธิ์/ห้องหาย ตัวซิงก์หลักตัดสินไปแล้ว
+        // ไม่ต้องบ่นซ้ำทุกขั้น รอบเปิดแผง/ตั้งค่าจะกวาดให้อีกครั้ง
+        if (classifyDiscordFetchError(err) === 'unknown') {
+            console.error(`[TestMode] กวาดข้อความออเดอร์จำลองซ้ำไม่สำเร็จ: ${err.message}`);
+        }
+        return 0;
+    }
+}
+
+const sweepLocks = new Map();
+function withChannelSweepLock(channelId, fn) {
+    const key = String(channelId || '');
+    const previous = sweepLocks.get(key) || Promise.resolve();
+    const run = previous.catch(() => null).then(fn);
+    sweepLocks.set(key, run);
+    run.finally(() => {
+        if (sweepLocks.get(key) === run) sweepLocks.delete(key);
+    }).catch(() => null);
+    return run;
+}
+
+// ใบหลักต้องแก้ไหม: สถานะบนข้อความไม่ตรงฐานข้อมูล หรือปุ่มทำรายการ
+// ไม่ตรงสถานะ (ใบปิดแล้วยังมีปุ่มส่งสลิปค้าง ใบเปิดอยู่ปุ่มหาย)
+function keeperNeedsEdit(libs, group, keeperMessage, order) {
+    if (group.needsEdit) return true;
+    const text = messageAllText(keeperMessage);
+    const actions = libs?.discordSync?.testOrderActions
+        ? libs.discordSync.testOrderActions(order.status) : [];
+    const hasSlipButton = text.includes(`meovv_test_slip:${order.ref}`);
+    const hasCancelButton = text.includes(`meovv_test_cancel:${order.ref}`);
+    const hasDecideButton = text.includes(`meovv_test_decide:${order.ref}:`);
+    return hasSlipButton !== actions.includes('slip')
+        || hasCancelButton !== actions.includes('cancel')
+        || hasDecideButton !== (actions.includes('approve') || actions.includes('reject'));
+}
+
+/**
+ * กวาดข้อความออเดอร์จำลองซ้ำเก่าทั้งห้องหน้าร้าน
+ * เรียกตอนเปิดแผงโหมดจำลอง ตอนตั้งค่า และตอนรีเฟรชแผงร้าน
+ * ออเดอร์ใบเดียวกันเหลือข้อความสาธารณะใบเดียว ใบหลักแก้ให้ตรงสถานะ
+ * จริงก่อน แล้วใบซ้ำของบอทเองที่เหลือค่อยถูกลบ แก้ใบหลักไม่สำเร็จ
+ * ไม่ลบใบซ้ำต่อ ข้อความของสมาชิกไม่แตะเลยสักใบ
+ */
+function sweepPublicTestOrderDuplicates(libs, clientOrInteraction, channel, options = {}) {
+    if (!channel?.id) return Promise.resolve({ ok: false, removed: 0, groups: 0 });
+    return withChannelSweepLock(channel.id, () =>
+        sweepPublicTestOrderDuplicatesInner(libs, clientOrInteraction, channel, options));
+}
+
+async function sweepPublicTestOrderDuplicatesInner(libs, clientOrInteraction, channel, { maxPages = 10 } = {}) {
+    const client = clientOrInteraction?.client || clientOrInteraction;
+    const result = {
+        ok: false, scanned: 0, groups: 0, edited: 0, removed: 0, failed: 0
+    };
+    try {
+        if (!libs?.testStore || !channel?.isTextBased?.() || !channel.guildId) return result;
+        if (!botIdOf(client, channel)) return result;
+        // ใบค้างเกินเวลาปิดเป็นหมดอายุก่อน ใบหลักจะได้แก้เป็นสถานะจบ
+        // ไม่ค้างรอสลิปทั้งที่ไม่มีใครเดินขั้นต่อได้แล้ว
+        try { libs.testStore.expireStaleTestOrders?.(); } catch { /* กวาดต่อได้ */ }
+        const messages = await scanChannelMessages(libs, channel, maxPages);
+        result.scanned = messages.length;
+        const orders = libs.testStore.listTestOrdersForGuild
+            ? libs.testStore.listTestOrdersForGuild(channel.guildId)
+            : [];
+        const plan = libs.panelDedupe?.planTestOrderMessageSweep
+            ? libs.panelDedupe.planTestOrderMessageSweep(messages, {
+                botUserId: botIdOf(client, channel), orders
+            })
+            : { groups: [] };
+        const byId = new Map(messages.map(message => [String(message.id), message]));
+        result.groups = plan.groups.length;
+        for (const group of plan.groups) {
+            // เรียงคิวกับตัวซิงก์สถานะของใบเดียวกัน จะได้ไม่แก้ชนกัน
+            // ระหว่างกวาดกับกดส่งสลิป/ยกเลิกพร้อมกัน
+            const outcome = await syncPublicTestOrderMessageLock(group.ref, async () => {
+                const keeper = byId.get(group.keeperId);
+                if (!keeper || !isScannedOwnBotMessage(keeper, client, channel)) {
+                    return { failed: true };
+                }
+                const order = freshTestOrder(libs, { ref: group.ref });
+                const known = order?.ref === group.ref && order?.guildId
+                    && String(order.guildId) === String(channel.guildId) ? order : null;
+                if (known) {
+                    if (keeperNeedsEdit(libs, group, keeper, known)) {
+                        if (typeof keeper.edit !== 'function') return { failed: true };
+                        const edited = await keeper.edit(publicOrderPayload(libs, known))
+                            .then(() => true).catch(() => false);
+                        if (!edited) return { failed: true };
+                        result.edited += 1;
+                    }
+                    // ฐานข้อมูลต้องชี้ใบหลักที่เก็บไว้จริงก่อนลบใบซ้ำ
+                    // ไม่งั้นรอบซิงก์หน้าไปแก้ใบที่หายแล้วโพสต์ซ้อนกลับมา
+                    if (String(known.publicMessageId || '') !== group.keeperId
+                        || String(known.publicChannelId || '') !== String(channel.id)) {
+                        const repointed = libs.testStore.repointTestOrderPublicMessage
+                            ? libs.testStore.repointTestOrderPublicMessage(
+                                group.ref, channel.id, group.keeperId,
+                                { expectedMessageId: known.publicMessageId || '' })
+                            : { ok: false };
+                        if (!repointed.ok) return { failed: true };
+                    }
+                }
+                const removed = await deleteOwnDuplicateMessages(
+                    group.deleteIds.map(id => byId.get(String(id))).filter(Boolean),
+                    client, channel);
+                return { removed };
+            });
+            if (outcome?.failed) result.failed += 1;
+            result.removed += outcome?.removed || 0;
+        }
+        result.ok = result.failed === 0;
+        return result;
+    } catch (err) {
+        console.error(`[TestMode] กวาดข้อความออเดอร์จำลองซ้ำในห้องไม่สำเร็จ: ${err.message}`);
+        return result;
+    }
+}
+
+// ทางลัดให้ตัวตั้งค่า/รีเฟรชแผงร้านฝั่งบอทหลักเรียกกวาดห้องหน้าร้าน
+// โหลดระบบเอง ไม่ต้องส่ง libs มา กวาดพลาดก็ไม่ทำให้งานตั้งค่าพัง
+async function sweepShopTestOrderDuplicates(channel, client) {
+    try {
+        const libs = await loadLibs();
+        if (!libs) return { ok: false, removed: 0, groups: 0 };
+        return await sweepPublicTestOrderDuplicates(libs, client, channel);
+    } catch (err) {
+        console.error(`[TestMode] กวาดข้อความออเดอร์จำลองซ้ำในห้องหน้าร้านไม่สำเร็จ: ${err.message}`);
+        return { ok: false, removed: 0, groups: 0 };
+    }
 }
 
 async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbackChannel = null) {
@@ -479,18 +797,27 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                         // ระหว่างแก้ อีกทางเปลี่ยนสถานะไปแล้ว แก้ซ้ำให้ตรง
                         // สถานะจริง ไม่ปล่อยสถานะเก่าค้างบนข้อความสาธารณะ
                         if (after.status === shownStatus) {
+                            // ใบหลักตรงสถานะจริงแล้ว กวาดใบซ้ำเก่าเลขใบ
+                            // เดียวกันทิ้งทุกสถานะ ไม่ให้ใบรอสลิปค้างคู่
+                            // กับใบที่ยกเลิก/ตัดสินไปแล้วอีก
+                            const removedDuplicates = await cleanupDuplicateOrderMessages(
+                                libs, client, channel, after, existing.id);
                             return {
-                                ok: true, edited: true,
-                                channelId: channel.id, messageId: existing.id, order: after
+                                ok: true, edited: true, removedDuplicates,
+                                channelId: channel.id, messageId: existing.id,
+                                order: freshTestOrder(libs, after)
                             };
                         }
                         order = after;
                     }
                     if (!messageGone) {
+                        const after = freshTestOrder(libs, order);
+                        const removedDuplicates = await cleanupDuplicateOrderMessages(
+                            libs, client, channel, after, existing.id);
                         return {
-                            ok: true, edited: true,
+                            ok: true, edited: true, removedDuplicates,
                             channelId: channel.id, messageId: existing.id,
-                            order: freshTestOrder(libs, order)
+                            order: freshTestOrder(libs, after)
                         };
                     }
                     replaceMessageId = plan.messageId;
@@ -502,28 +829,51 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
 
             // อีกเครื่องโพสต์ใบเลขเดียวกันไว้แล้ว ใช้ใบนั้นเลย
             if (!replaceMessageId) {
-                const alreadyPosted = await findPublicOrderMessages(channel, order.ref, client);
+                const alreadyPosted = await findPublicOrderMessages(channel, order.ref, client, libs);
                 if (alreadyPosted.length) {
-                    const keeper = alreadyPosted[0];
-                    const claimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
-                    const claim = libs.testStore.claimTestOrderPublicMessage(
-                        order.ref, channel.id, claimId, {});
-                    if (claim.ok) {
-                        libs.testStore.finishTestOrderPublicMessage(
-                            order.ref, claimId, channel.id, keeper.id);
-                    }
                     order = freshTestOrder(libs, order);
+                    // ใบหลักคือใบที่สถานะตรงฐานข้อมูลก่อน ไม่มีค่อยใบแรกสุด
+                    // ไม่เก็บใบรอสลิปเก่าไว้แล้วลบใบที่สถานะเดินไปแล้วทิ้ง
+                    const plan = libs.panelDedupe?.planTestOrderMessageSweep
+                        ? libs.panelDedupe.planTestOrderMessageSweep(alreadyPosted, {
+                            botUserId: botIdOf(client, channel), orders: [order]
+                        }) : null;
+                    const group = plan?.groups?.find(item => item.ref === order.ref);
+                    const keeper = alreadyPosted.find(
+                        message => String(message.id) === String(group?.keeperId || ''))
+                        || alreadyPosted[0];
+                    // แก้ใบหลักให้ตรงสถานะจริงก่อน แก้ไม่ได้ห้ามลบใบอื่น
+                    // ไม่งั้นอาจเหลือใบสถานะเก่าเป็นใบเดียวในห้อง
+                    let editError = null;
                     if (typeof keeper.edit === 'function') {
-                        await keeper.edit(publicOrderPayload(libs, order)).catch(() => null);
+                        await keeper.edit(publicOrderPayload(libs, order))
+                            .catch(err => { editError = err; });
                     }
-                    // ใบซ้ำของบอทตัวนี้เองที่เคยหลุดไป ลบเหลือใบแรกใบเดียว
-                    for (const extra of alreadyPosted.slice(1)) {
-                        if (isOwnBotMessage(extra, client, channel) && typeof extra.delete === 'function') {
-                            await extra.delete().catch(() => null);
-                        }
+                    if (editError) {
+                        return {
+                            ok: false,
+                            reason: classifyDiscordFetchError(editError),
+                            order: freshTestOrder(libs, order)
+                        };
+                    }
+                    // บันทึกใบหลักลงฐานข้อมูลก่อนลบใบซ้ำ บันทึกไม่ได้
+                    // (อีกทางกำลังโพสต์อยู่) ปล่อยใบซ้ำไว้ให้รอบกวาดเก็บ
+                    const current = freshTestOrder(libs, order);
+                    let recorded = String(current.publicMessageId || '') === String(keeper.id);
+                    if (!recorded && libs.testStore.repointTestOrderPublicMessage) {
+                        recorded = libs.testStore.repointTestOrderPublicMessage(
+                            order.ref, channel.id, keeper.id,
+                            { expectedMessageId: current.publicMessageId || '' }).ok;
+                    }
+                    let removedDuplicates = 0;
+                    if (recorded) {
+                        removedDuplicates = await deleteOwnDuplicateMessages(
+                            alreadyPosted.filter(
+                                message => String(message.id) !== String(keeper.id)),
+                            client, channel);
                     }
                     return {
-                        ok: true, edited: true, adopted: true,
+                        ok: true, edited: true, adopted: true, removedDuplicates,
                         channelId: channel.id, messageId: keeper.id,
                         order: freshTestOrder(libs, order)
                     };
@@ -578,28 +928,42 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     return { ok: false, order: after };
                 }
                 // อีกเครื่องโพสต์ใบเดียวกันตัดหน้าเสี้ยววินาที ใบแรกสุด
-                // เป็นใบจริง ลบใบที่เพิ่งส่งของตัวเองทิ้ง ไม่เหลือสองใบ
-                const posted = await findPublicOrderMessages(channel, order.ref, client);
+                // เป็นใบจริง แก้ใบนั้นให้ตรงสถานะและย้ายเลขหลักไปใบนั้น
+                // ก่อน แล้วค่อยลบใบที่เพิ่งส่งของตัวเองทิ้ง ไม่เหลือสองใบ
+                const posted = await findPublicOrderMessages(channel, order.ref, client, libs);
                 const earlier = posted.find(message => String(message.id) !== String(sent.id)
                     && (() => { try { return BigInt(message.id) < BigInt(sent.id); } catch { return false; } })());
                 if (earlier) {
-                    if (isOwnBotMessage(sent, client, channel) && typeof sent.delete === 'function') {
-                        await sent.delete().catch(() => null);
+                    const adoptedOrder = freshTestOrder(libs, order);
+                    let editError = null;
+                    if (typeof earlier.edit === 'function') {
+                        await earlier.edit(publicOrderPayload(libs, adoptedOrder))
+                            .catch(err => { editError = err; });
                     }
                     const adoptClaimId = `claim:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
                     const adoptClaim = libs.testStore.claimTestOrderPublicMessage(
                         order.ref, channel.id, adoptClaimId, { replaceMessageId: sent.id });
+                    let recorded = false;
                     if (adoptClaim.ok) {
-                        libs.testStore.finishTestOrderPublicMessage(
-                            order.ref, adoptClaimId, channel.id, earlier.id);
+                        recorded = libs.testStore.finishTestOrderPublicMessage(
+                            order.ref, adoptClaimId, channel.id, earlier.id).ok;
                     }
-                    const adoptedOrder = freshTestOrder(libs, order);
-                    if (typeof earlier.edit === 'function') {
-                        await earlier.edit(publicOrderPayload(libs, adoptedOrder)).catch(() => null);
+                    let removedDuplicates = 0;
+                    if (!editError && recorded) {
+                        if (isOwnBotMessage(sent, client, channel)
+                            && typeof sent.delete === 'function') {
+                            const deleted = await sent.delete()
+                                .then(() => true).catch(() => false);
+                            if (deleted) removedDuplicates += 1;
+                        }
+                        removedDuplicates += await cleanupDuplicateOrderMessages(
+                            libs, client, channel,
+                            freshTestOrder(libs, adoptedOrder), earlier.id);
                     }
                     return {
-                        ok: true, edited: true, adopted: true,
-                        channelId: channel.id, messageId: earlier.id, order: adoptedOrder
+                        ok: !editError, edited: true, adopted: true, removedDuplicates,
+                        channelId: channel.id, messageId: earlier.id,
+                        order: freshTestOrder(libs, adoptedOrder)
                     };
                 }
                 let after = freshTestOrder(libs, finished.order || order);
@@ -608,9 +972,13 @@ async function syncPublicTestOrderMessageInner(libs, interaction, order, fallbac
                     await sent.edit(publicOrderPayload(libs, after)).catch(() => null);
                     after = freshTestOrder(libs, after);
                 }
+                // ใบที่เพิ่งโพสต์เป็นใบหลัก กวาดใบซ้ำเก่าเลขเดียวกันทิ้ง
+                const removedDuplicates = await cleanupDuplicateOrderMessages(
+                    libs, client, channel, after, sent.id);
                 return {
-                    ok: true, edited: false,
-                    channelId: channel.id, messageId: sent.id, order: after
+                    ok: true, edited: false, removedDuplicates,
+                    channelId: channel.id, messageId: sent.id,
+                    order: freshTestOrder(libs, after)
                 };
             } catch (err) {
                 // ส่งไม่สำเร็จคืนเครื่องหมายจอง รอบถัดไปโพสต์แทนได้ทันที
@@ -747,7 +1115,7 @@ function adoptOrderFromMessage(libs, interaction, ref) {
 
 // สร้างออเดอร์จำลองจากรายการยศแรกของเซิร์ฟ (ไม่มีก็ใช้สินค้าจำลองทั่วไป)
 function createTestOrderFor(libs, interaction) {
-    const settings = libs.store.getGuildSettings(interaction.guildId);
+    const settings = guildSettingsFor(libs, interaction.guildId);
     const item = (settings.roleShopItems || [])[0];
     return libs.testStore.createTestOrder({
         guildId: interaction.guildId,
@@ -764,7 +1132,7 @@ function createTestOrderFor(libs, interaction) {
 // ลองซื้อยศ: ใช้รายการยศแรกของเซิร์ฟ ไม่มีรายการก็ใช้ยศจำลอง
 // ไม่สนเบอร์รับเงิน/สถานะเปิดร้าน/ยอดกระเป๋าจริง เครดิตจำลองแยกต่างหาก
 function buyTestRoleFor(libs, interaction, roundKey = '') {
-    const settings = libs.store.getGuildSettings(interaction.guildId);
+    const settings = guildSettingsFor(libs, interaction.guildId);
     const item = (settings.roleShopItems || [])[0];
     return libs.testStore.buyTestRole({
         guildId: interaction.guildId,
@@ -802,7 +1170,7 @@ function setMode(libs, interaction, on) {
 
 async function handleAction(interaction, libs, action, arg = '') {
     const guildId = interaction.guildId;
-    const settings = libs.store.getGuildSettings(guildId);
+    const settings = guildSettingsFor(libs, guildId);
     const on = libs.testMode.isTestModeOn(settings);
     const manager = isGuildManager(interaction);
     const reply = payload => (interaction.isButton?.() && isEphemeralMessage(interaction.message)
@@ -811,6 +1179,12 @@ async function handleAction(interaction, libs, action, arg = '') {
 
     switch (action) {
         case 'panel':
+            // เปิดแผง/กดรีเฟรชสถานะ อ่านค่าตั้งค่าล่าสุดจากโฮสต์ก่อน
+            // แผงจะได้นับยศตรงเว็บและแผงขายยศ โหลดไม่ทันใช้ค่าเดิมสำรอง
+            await refreshGuildSettingsFromHost(guildId);
+            // กวาดข้อความออเดอร์จำลองซ้ำเก่าในห้องนี้ก่อนโชว์แผง
+            // ใบสถานะเก่าจะได้ไม่ค้างคู่ใบปัจจุบัน
+            await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
             return reply(panelPayload(libs, interaction));
         case 'on':
         case 'off': {
@@ -818,6 +1192,22 @@ async function handleAction(interaction, libs, action, arg = '') {
             if (out.error) return reply(notePayload('🧪 โหมดจำลอง', out.error));
             // แผงขายยศสาธารณะต้องตรงสถานะใหม่ทันที ไม่ค้างป้ายโหมดเก่า
             await refreshRoleShopPanels(interaction, out.settings);
+            // อ่านค่าล่าสุดจากโฮสต์หลังสลับโหมด สถานะโหมดที่เพิ่งบันทึก
+            // ชนะค่าเก่าจากโฮสต์เสมอ แผงจะได้ไม่โชว์สถานะสวนทางกัน
+            guildSettingsCache.delete(String(guildId));
+            const hostSettings = await refreshGuildSettingsFromHost(guildId);
+            if (hostSettings && hostSettings.testMode !== (action === 'on')) {
+                guildSettingsCache.set(String(guildId), {
+                    settings: {
+                        ...hostSettings,
+                        testMode: action === 'on',
+                        testModeBy: interaction.user.id
+                    },
+                    at: Date.now()
+                });
+            }
+            // ตั้งค่าโหมดเสร็จ กวาดใบซ้ำเก่าในห้องนี้ด้วยรอบเดียวกัน
+            await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
             return reply(panelPayload(libs, interaction,
                 action === 'on'
                     ? '🟢 เปิดโหมดจำลองแล้ว เหรียญ/ออเดอร์จำลองแยกจากของจริง กดปุ่มด้านล่างเริ่มใช้ได้เลย'
@@ -840,6 +1230,8 @@ async function handleAction(interaction, libs, action, arg = '') {
                 `${lines.join('\n')}\n\nใช้เหรียญจำลอง ${out.cost} คงเหลือ **${out.balance}**\n-# การ์ดชุดนี้ไม่เข้าคอลเลกชันจริง และเหรียญแสงดาวจริงไม่ขยับ`));
         }
         case 'order': {
+            // รายการยศจากโฮสต์ชุดเดียวกับเว็บก่อนสร้างออเดอร์จำลอง
+            await refreshGuildSettingsFromHost(guildId);
             const out = createTestOrderFor(libs, interaction);
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
             const fresh = await syncedFreshOrder(libs, interaction, out.order);
@@ -850,10 +1242,17 @@ async function handleAction(interaction, libs, action, arg = '') {
                 libs.discordSync));
         }
         case 'role_buy': {
+            // รายการยศจากโฮสต์ชุดเดียวกับเว็บก่อนซื้อยศจำลอง
+            await refreshGuildSettingsFromHost(guildId);
             // กดรัวปุ่มเดิมได้ใบเดิมหักครั้งเดียว ปุ่มรอบใหม่ในผลลัพธ์ถึงจะเริ่มรอบใหม่
             const out = buyTestRoleFor(libs, interaction, arg === 'new' ? String(interaction.id || '') : '');
             if (!out.ok) return reply(panelPayload(libs, interaction, `❌ ${out.reason}`));
-            const order = out.order;
+            // ใบนี้มีข้อความสาธารณะอยู่แล้ว แก้ใบเดิมเป็นสถานะส่งจำลอง
+            // และกวาดใบซ้ำ ไม่ปล่อยใบรอสลิปเก่าค้างไว้ ใบที่ไม่มีข้อความ
+            // สาธารณะไม่โพสต์ใหม่ให้รกห้อง ผลลัพธ์เฉพาะตัวพอแล้ว
+            const order = out.order?.publicMessageId
+                ? await syncedFreshOrder(libs, interaction, out.order)
+                : freshTestOrder(libs, out.order);
             return reply(notePayload(
                 out.duplicate ? '👑 ซื้อยศจำลอง (ใบเดิม)' : '👑 ซื้อยศจำลองสำเร็จ',
                 [
@@ -899,8 +1298,10 @@ async function handleAction(interaction, libs, action, arg = '') {
                 return reply(notePayload('🧪 ส่งสลิปจำลอง', '❌ ออเดอร์จำลองนี้ไม่ใช่ของคุณ ส่งสลิปแทนกันไม่ได้'));
             }
             // แผงเก่าสถานะค้าง: ใบเดินไปขั้นอื่นแล้วโชว์สถานะล่าสุดแทนเปิดฟอร์ม
+            // และซิงก์ข้อความสาธารณะใบหลักพร้อมกวาดใบซ้ำเก่าไปด้วยเลย
             if (target.status !== 'awaiting_slip') {
-                return reply(orderPayload(freshTestOrder(libs, target),
+                const fresh = await syncedFreshOrder(libs, interaction, target);
+                return reply(orderPayload(fresh,
                     'สถานะล่าสุดของออเดอร์จำลองใบนี้ตามด้านล่าง', libs.discordSync));
             }
             return interaction.showModal(modal(`meovv_test_slip_modal:${arg}`, `🧾 ส่งสลิปจำลอง ${arg}`, [
@@ -1013,7 +1414,7 @@ async function Handle(interaction) {
         }
 
         if (isModal) {
-            const settings = libs.store.getGuildSettings(interaction.guildId);
+            const settings = guildSettingsFor(libs, interaction.guildId);
             const on = libs.testMode.isTestModeOn(settings);
             const reply = payload => (isEphemeralMessage(interaction.message) && typeof interaction.update === 'function'
                 ? interaction.update(payload).catch(() => interaction.reply({ ...payload, ...EPHEMERAL }))
@@ -1072,7 +1473,7 @@ async function Handle(interaction) {
         const sub = SUBCOMMAND_ALIASES[interaction.options.getSubcommand()] || '';
         if (sub === 'panel' || !sub) return handleAction(interaction, libs, 'panel');
         if (['on', 'off', 'daily', 'pack', 'order'].includes(sub)) return handleAction(interaction, libs, sub);
-        const settings = libs.store.getGuildSettings(interaction.guildId);
+        const settings = guildSettingsFor(libs, interaction.guildId);
         const on = libs.testMode.isTestModeOn(settings);
         if (sub === 'give') {
             if (!isGuildManager(interaction)) {
@@ -1143,6 +1544,10 @@ async function showPanel(interaction) {
     await ackInteraction(interaction, 'reply');
     const libs = await loadLibs();
     if (!libs) return interaction.reply({ content: DISABLED_MESSAGE, ...EPHEMERAL }).catch(() => null);
+    // ค่าตั้งค่าล่าสุดจากโฮสต์ก่อนโชว์แผง นับยศตรงเว็บและแผงขายยศ
+    await refreshGuildSettingsFromHost(interaction.guildId);
+    // เปิดแผงจากแผงหลักก็กวาดใบซ้ำเก่าในห้องนี้ก่อนเหมือนกัน
+    await sweepPublicTestOrderDuplicates(libs, interaction, interaction.channel);
     return interaction.reply({ ...panelPayload(libs, interaction), ...EPHEMERAL });
 }
 
@@ -1150,4 +1555,4 @@ async function showPanel(interaction) {
 // ตอบรับก่อนไม่ได้ ระบบจึงต้องพร้อมก่อนการกดครั้งแรกหลังรีสตาร์ท
 void loadLibs();
 
-module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher, messageAllText, findPublicOrderMessages };
+module.exports = { Handle, commands, SIMULATED_COMMAND_NAME, LEGACY_COMMAND_NAME, SUBCOMMAND_ALIASES, panelPayload, showPanel, adoptOrderFromMessage, orderPayload, publicOrderPayload, syncPublicTestOrderMessage, sweepPublicTestOrderDuplicates, sweepShopTestOrderDuplicates, classifyDiscordFetchError, freshTestOrder, isEphemeralMessage, loadLibs, getSharedStoreManager, isGuildManager, setRoleShopPanelRefresher, setGuildSettingsProvider, refreshGuildSettingsFromHost, messageAllText, findPublicOrderMessages };

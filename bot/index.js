@@ -295,34 +295,82 @@ function saveBotLocalSettings(guildId, patch) {
     } catch {}
 }
 
+// ค่าเฉพาะฝั่งบอท (แบบเซิร์ฟเวอร์ ห้องที่ตัวติดตั้งสร้าง ทะเบียนแผง)
+// เติมเฉพาะช่องที่ค่าหลักยังว่าง ห้ามทับรายการยศขาย โหมดจำลอง
+// และเบอร์รับเงินเด็ดขาด ค่าเก่าค้างในไฟล์นี้เคยทับชุดจริงจนแผงหลัก
+// บอกไม่มีของขายทั้งที่เว็บกับแผงขายยศเห็นรายการครบ
+const BOT_LOCAL_FILL_KEYS = [
+    'setupTemplateId', 'customerRoleId', 'adminAlertChannelId',
+    'setupRoomIds', 'setupCategoryIds', 'panelRegistry', 'roleShopPanels',
+    'autoRoleId', 'staffRoleId', 'welcomeChannelId',
+    'paymentLogChannelId', 'ticketLogChannelId'
+];
+function mergeBotLocalSettings(base, guildId) {
+    const local = loadBotLocalSettings(guildId);
+    const merged = { ...(base || {}) };
+    for (const key of BOT_LOCAL_FILL_KEYS) {
+        const current = merged[key];
+        const empty = current === undefined || current === null || current === ''
+            || (Array.isArray(current) && current.length === 0)
+            || (current && typeof current === 'object' && !Array.isArray(current)
+                && Object.keys(current).length === 0);
+        if (empty && local[key] !== undefined) merged[key] = local[key];
+    }
+    return merged;
+}
+
 function loadGuildSettings(guildId) {
     try {
         if (fs.existsSync(GUILD_SETTINGS_PATH)) {
             const all = JSON.parse(fs.readFileSync(GUILD_SETTINGS_PATH, 'utf8'));
-            if (all && all[guildId]) return { ...all[guildId], ...loadBotLocalSettings(guildId) };
+            if (all && all[guildId]) return mergeBotLocalSettings(all[guildId], guildId);
         }
     } catch {}
-    return { ...loadBotLocalSettings(guildId) };
+    return mergeBotLocalSettings({}, guildId);
+}
+
+// เขียนค่าชุดเดียวจากโฮสต์ลงไฟล์สำเนาให้แผงที่อ่านไฟล์ตรง ๆ
+// (แผงขายยศ) เห็นตรงกันทันที ไม่รอใครบันทึกครั้งต่อไป
+// เก็บเซิร์ฟอื่นกับคำตอบอัตโนมัติเดิมไว้ครบ เขียนไฟล์ชั่วคราวชื่อไม่ซ้ำ
+// กันสองโปรเซสเขียนชนกันจนไฟล์สำเนาเสียแล้วทุกแผงอ่านเป็นค่าว่าง
+function writeGuildSettingsMirrorEntry(guildId, settings) {
+    try {
+        let all = {};
+        try {
+            const parsed = JSON.parse(fs.readFileSync(GUILD_SETTINGS_PATH, 'utf8'));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) all = parsed;
+        } catch {}
+        const prev = all[guildId] && typeof all[guildId] === 'object' ? all[guildId] : {};
+        all[guildId] = { ...prev, ...settings, autoReplies: prev.autoReplies || [] };
+        const tmp = `${GUILD_SETTINGS_PATH}.${process.pid}.${Date.now().toString(36)}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+        fs.renameSync(tmp, GUILD_SETTINGS_PATH);
+    } catch {}
 }
 
 // ค่าตั้งค่าเซิร์ฟเวอร์ชุดเดียว: ถามฐานเว็บก่อนเสมอ ไฟล์สำเนาเป็นตัวสำรอง
-// ตอนโฮสต์ตอบไม่ได้เท่านั้น เดิมแผงหลักอ่านสำเนาอย่างเดียว สำเนาค้าง
-// รายการว่างเลยบอกไม่มีของขายทั้งที่แผงขายยศกับเว็บเห็น 3 รายการ
-// โฮสต์ตอบรายการว่างแต่สำเนามีรายการจริง เก็บรายการสำเนาไว้ก่อน
-// ไม่ให้แผงสาธารณะโดนรีเฟรชเป็น 0 รายการจากค่าที่ยังไม่ตรงกัน
+// ตอนโฮสต์ตอบไม่ได้เท่านั้น สองฝั่งเห็นไม่ตรงกันเมื่อไรซ่อมทันที:
+// โฮสต์มีรายการแต่สำเนาว่าง เขียนสำเนาให้ตรง โฮสต์ว่างแต่สำเนามีรายการจริง
+// ยกรายการเข้าฐานเว็บเลย แผงหลัก แผงจำลอง แผงขายยศ และเว็บ
+// จะได้เห็นชุดเดียวกันจริง ไม่ใช่แค่รอบนี้รอบเดียว
 async function loadGuildSettingsFresh(guildId) {
     const mirror = loadGuildSettings(guildId);
     try {
         const rpc = await callHostRpc('get_guild_settings_ipc', { guildId }, 4000);
         if (rpc?.ok && rpc.settings && typeof rpc.settings === 'object') {
-            const host = rpc.settings;
-            const merged = { ...mirror, ...host, ...loadBotLocalSettings(guildId) };
-            if (!Array.isArray(host.roleShopItems) || host.roleShopItems.length === 0) {
-                if (Array.isArray(mirror.roleShopItems) && mirror.roleShopItems.length) {
-                    merged.roleShopItems = mirror.roleShopItems;
-                }
+            let host = rpc.settings;
+            const hostItems = Array.isArray(host.roleShopItems) ? host.roleShopItems : [];
+            const mirrorItems = Array.isArray(mirror.roleShopItems) ? mirror.roleShopItems : [];
+            if (!hostItems.length && mirrorItems.length) {
+                const patch = { roleShopItems: mirrorItems };
+                if (!host.walletPhone && mirror.walletPhone) patch.walletPhone = mirror.walletPhone;
+                const saved = await callHostRpc(
+                    'save_guild_settings_ipc', { guildId, patch }, 4000).catch(() => null);
+                if (saved?.ok && saved.settings) host = saved.settings;
+                else host = { ...host, ...patch };
             }
-            return merged;
+            writeGuildSettingsMirrorEntry(guildId, host);
+            return mergeBotLocalSettings(host, guildId);
         }
     } catch {}
     return mirror;
@@ -3843,6 +3891,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // สลับโหมดจำลองจากแผงใน Discord ก็ต้องรีเฟรชแผงขายยศทุกห้องเหมือน
     // บันทึกจากเว็บ ไม่งั้นแผงสาธารณะค้างเขียนว่าเปิดโหมดอยู่ทั้งที่ปิดแล้ว
     TestMode.setRoleShopPanelRefresher((guild, settings) => refreshRoleShopPanel(guild, settings));
+    // แผงจำลองอ่านค่าชุดเดียวกับเว็บและแผงหลักผ่านตัวอ่านนี้
+    // ไม่นับยศจาก store ของตัวเองจนเห็นศูนย์ทั้งที่เว็บมีรายการอยู่
+    TestMode.setGuildSettingsProvider?.(guildId => loadGuildSettingsFresh(guildId));
 
     // ห้องซ้ำที่ระบบสร้างเอง: ลบได้เฉพาะเมื่อว่างหรือมีแต่ข้อความของบอท
     // มีข้อความของคนอยู่เก็บห้องไว้ แค่ตัดรหัสระบบออกจากหัวข้อให้อ่านรู้เรื่อง
@@ -6972,17 +7023,30 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
 
         if (msg.type === 'web_order_notify') {
+            // เรียงคิวต่อเลขออเดอร์และปลายทาง ข้อความที่มาพร้อมกันจะได้
+            // ไม่แข่งกันค้นใบเดิมแล้วโพสต์ซ้ำสองใบในห้องเดียวกัน
+            const notifyKey = `web-order:${msg.embed?.ref || ''}:${msg.channelId || msg.target || ''}:${msg.guildId || ''}`;
+            await withPanelLock(notifyKey, async () => {
             try {
                 let ch = msg.channelId
                     ? await client.channels.fetch(msg.channelId).catch(() => null)
                     : null;
+                // ออเดอร์ร้านหลักไม่มีเซิร์ฟติดมา บอทอยู่เซิร์ฟเดียวใช้
+                // เซิร์ฟนั้นหาห้องหน้าร้านและห้องแจ้งเตือนให้เอง อยู่หลาย
+                // เซิร์ฟไม่เดา รายละเอียดออเดอร์ต้องไม่หลุดไปผิดเซิร์ฟ
+                let notifyGuildId = String(msg.guildId || '');
+                if (!/^\d{15,22}$/.test(notifyGuildId) && msg.target) {
+                    const guilds = [...client.guilds.cache.values()];
+                    if (guilds.length === 1) notifyGuildId = guilds[0].id;
+                    else console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไม่ได้: ไม่รู้ว่าเป็นเซิร์ฟไหนและบอทอยู่ ${guilds.length} เซิร์ฟ ตั้งห้องแจ้งเตือนกับห้องหน้าร้านในแอดมินก่อน`);
+                }
                 // ยอดขายครั้งแรกหรือห้องแจ้งเตือนหาย: ตั้งห้องให้เองแล้วส่งลงห้องนั้น
                 // ไม่ปล่อยยอดขายหายเงียบเพราะยังไม่มีห้อง
                 if ((!ch || !ch.isTextBased()
-                    || (msg.guildId && String(ch.guildId || '') !== String(msg.guildId)))
-                    && /^\d{15,22}$/.test(String(msg.guildId || ''))) {
-                    const guild = client.guilds.cache.get(String(msg.guildId))
-                        || await client.guilds.fetch(String(msg.guildId)).catch(() => null);
+                    || (notifyGuildId && String(ch.guildId || '') !== notifyGuildId))
+                    && /^\d{15,22}$/.test(notifyGuildId)) {
+                    const guild = client.guilds.cache.get(notifyGuildId)
+                        || await client.guilds.fetch(notifyGuildId).catch(() => null);
                     if (guild && msg.target === 'shop') {
                         // ห้องหน้าร้านจากทะเบียนห้อง/แผงขายยศที่วางจริง
                         ch = findSetupRoom(guild, 'shop')
@@ -6999,7 +7063,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         if (alert?.channel) ch = alert.channel;
                     }
                 }
-                if (!ch || !ch.isTextBased()) return;
+                if (!ch || !ch.isTextBased()) {
+                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไม่ได้: หาห้องปลายทาง ${msg.target || msg.channelId || '-'} ไม่เจอหรือบอทส่งข้อความในห้องนั้นไม่ได้`);
+                    return;
+                }
                 const d = msg.embed || {};
                 const statusTh = {
                     pending_payment: 'รอจ่ายเงิน',
@@ -7065,9 +7132,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         return text.includes(refText) && /ออเดอร์/.test(text);
                     });
                 }
-                if (existing) await existing.edit(payload).catch(() => ch.send(payload).catch(() => null));
-                else await ch.send(payload).catch(() => null);
-            } catch {}
+                if (existing) await existing.edit(payload).catch(() => ch.send(payload));
+                else await ch.send(payload);
+            } catch (err) {
+                console.error(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} เข้าห้อง Discord ไม่สำเร็จ: ${err.message}`);
+            }
+            });
             return;
         }
 
