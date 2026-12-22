@@ -54,7 +54,10 @@ async function StockPanel(customColor) {
                 return `**${idx + 1}. ${p.title}**\n　\`฿${Number(p.price || 0).toLocaleString('th-TH')}\` · ${badge}${warranty}`;
             }).join('\n')
             : 'ยังไม่มีสินค้าในสต็อก เพิ่มสินค้าที่หน้าเว็บร้านก่อน')
-        .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งของอัตโนมัติ 24 ชม.` });
+        // ภาพหัวพัสดุเคลื่อนไหวต้นฉบับ Google Noto พร้อมเครดิต
+        .setImage('https://fonts.gstatic.com/s/e/notoemoji/latest/1f4e6/512.gif')
+        .setThumbnail('https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif')
+        .setFooter({ text: `สินค้าพร้อมส่ง ${available}/${items.length} รายการ · ส่งของอัตโนมัติ 24 ชม. · อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0` });
 
     const row = items.length ? new ActionRowBuilder().addComponents(
         new StringSelectMenuBuilder()

@@ -1231,6 +1231,10 @@ test('เปิดแผงโหมดจำลองกวาดข้อค�
         user: { id: BOT }, channels: { fetch: async () => channel }
     };
     await TestMode.Handle(press.interaction);
+    // แผงโชว์ก่อน กวาดใบซ้ำทำเบื้องหลัง รอผลกวาดสั้น ๆ ก่อนตรวจ
+    for (let i = 0; i < 50 && !stale.deleted; i += 1) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
     assert.equal(stale.deleted, true, 'ใบรอสลิปซ้ำเก่าต้องถูกลบตอนเปิดแผง');
     assert.equal(keeper.deleted, false, 'ใบหลักที่ยกเลิกแล้วต้องอยู่ต่อ');
     assert.match(keeper.content, /ยกเลิกแล้ว \(จำลอง\)/);
@@ -1517,4 +1521,36 @@ test('ออเดอร์จำลองแจ้งครบหน้าร�
     } finally {
         libs.store.saveGuildSettings(GUILD, { paymentLogChannelId: '' });
     }
+});
+
+// อาการกดจริง 2.56.0: ภาพหัวแผงหลัก/ร้านค้านิ่ง ปุ่มแผงจำลองเก่า
+// อิโมจิซ้ำ ต้นเหตุคือภาพตั้งต้นถูกนับเป็นภาพเจ้าของ ทางวางแผงหลาย
+// ทางยังใช้ภาพนิ่ง และชื่อปุ่มทางรีเฟรชฝังอิโมจิธรรมดาไว้
+test('สายไฟบอท: ภาพหัวทุกทางเคลื่อนไหว ภาพเจ้าของคงเดิม ชื่อปุ่มไม่ซ้ำ', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+    for (const kind of ['faq', 'antiraid', 'cleanup', 'template']) {
+        assert.match(src, new RegExp(`${kind}: 'https://fonts\\.gstatic\\.com/s/e/notoemoji/latest/`), kind);
+    }
+    assert.match(src, /\.setImage\(ANIMATED_HEADER_URLS\.faq\)/);
+    assert.match(src, /\.setImage\(ANIMATED_HEADER_URLS\.antiraid\)/);
+    assert.match(src, /\.setImage\(ANIMATED_HEADER_URLS\.cleanup\)/);
+    assert.match(src, /\.setImage\(ANIMATED_HEADER_URLS\.verify\)/);
+    assert.match(src, /\.setImage\(ANIMATED_HEADER_URLS\.ticket\)/);
+    assert.doesNotMatch(src, /\.setImage\(panelBannerUrl\(\)\)/);
+    assert.doesNotMatch(src, /\.setImage\(panelImageUrl\('verify'\)\)/);
+    assert.doesNotMatch(src, /\.setImage\(ticketPanelImageUrl\(\)\)/);
+    // ชื่อปุ่มแผงจำลองทางรีเฟรชไม่ฝังอิโมจิธรรมดาอีก
+    assert.doesNotMatch(src, /btn\('meovv_test_daily', '🎁/);
+    assert.doesNotMatch(src, /btn\('meovv_test_pack', '🐾/);
+    assert.match(src, /btn\('meovv_test_daily', 'รับเหรียญจำลองรายวัน'/);
+    // ภาพเจ้าของตั้งเองคงเดิมทั้งหน้าร้าน ร้านในแชท และหน้า /meovv
+    const home = fs.readFileSync(path.join(__dirname, 'XM_EM', 'XM_HoMe.js'), 'utf8');
+    assert.match(home, /ownerHomeImageUrl\(\) \|\| ANIMATED_SHOP_HEADER_URL/);
+    assert.match(home, /configured === fallback/);
+    const store = fs.readFileSync(path.join(__dirname, 'XM_SYSTEM', 'DiscordStoreV2.js'), 'utf8');
+    assert.match(store, /return ownerHomeImageUrl\(\);/);
+    assert.match(src, /ownerHomeImageUrl\(\) \|\| ANIMATED_HEADER_URLS\.main/);
+    const stock = fs.readFileSync(path.join(__dirname, 'XM_SYSTEM', 'Stock.js'), 'utf8');
+    assert.match(stock, /1f4e6\/512\.gif/);
+    assert.match(stock, /CC BY 4\.0/);
 });

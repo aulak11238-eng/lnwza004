@@ -527,7 +527,8 @@ test('ร้านยศ: เลือกจากเมนูแล้วได
         kind: 'select', customId: 'meovv_roleshop_pick', user, values: ['vip1']
     });
     await RoleShop.Handle(pick.interaction);
-    const buttons = pick.seen.replies[0].components[0].components.map(b => b.data.custom_id);
+    assert.equal(pick.seen.deferReplies.length, 1, 'เมนูเลือกยศต้องตอบรับทันทีก่อนงานหนัก');
+    const buttons = pick.seen.edits[0].components[0].components.map(b => b.data.custom_id);
     assert.ok(buttons.includes('meovv_roleshop_buy:vip1'));
     assert.ok(buttons.includes('meovv_roleshop_voucher:vip1'));
 
@@ -555,7 +556,8 @@ test('ร้านยศไม่มีเบอร์รับเงิน: เ
         kind: 'select', customId: 'meovv_roleshop_pick', user, values: ['vip1'], guild, member
     });
     await RoleShop.Handle(pick.interaction);
-    const buttons = pick.seen.replies[0].components[0].components.map(b => b.data.custom_id);
+    assert.equal(pick.seen.deferReplies.length, 1, 'เมนูเลือกยศต้องตอบรับทันทีก่อนงานหนัก');
+    const buttons = pick.seen.edits[0].components[0].components.map(b => b.data.custom_id);
     assert.ok(buttons.includes('meovv_roleshop_buy:vip1'));
     assert.ok(!buttons.some(id => id.startsWith('meovv_roleshop_voucher:')),
         'ไม่มีเบอร์ ปุ่มจ่ายซองต้องไม่โผล่');

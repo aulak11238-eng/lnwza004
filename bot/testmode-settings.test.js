@@ -88,3 +88,52 @@ test('โฮสต์ตอบช้ากว่าเวลารอและ�
   assert.equal(TestMode.guildSettingsFor(libs, GUILD).roleShopItems.length, 3);
   TestMode.setGuildSettingsProvider(null);
 });
+
+test('กดรีเฟรชแผงจำลอง โฮสต์ตอบช้า แผงโชว์ก่อนแล้วแก้ตามเป็น 3 รายการ', async () => {
+  const guildId = '666666666666666666';
+  TestMode.setGuildSettingsProvider(() => new Promise(resolve =>
+    setTimeout(() => resolve({ roleShopItems: ITEMS, testMode: true }), 2200)));
+  const t0 = Date.now();
+  const events = [];
+  const interaction = {
+    id: '777777777777777777', customId: 'meovv_test_panel', guildId,
+    user: { id: '555555555555555555' },
+    memberPermissions: { has: () => true },
+    guild: { id: guildId, ownerId: '555555555555555555' },
+    channel: { id: '888888888888888888', guildId, isTextBased: () => true },
+    client: { user: { id: '999999999999999999' } },
+    message: { flags: 0 },
+    isButton: () => true, isChatInputCommand: () => false,
+    isModalSubmit: () => false, isUserSelectMenu: () => false,
+    deferred: false, replied: false,
+    async deferReply() { this.deferred = true; events.push(['defer', Date.now() - t0]); },
+    async deferUpdate() { this.deferred = true; events.push(['defer', Date.now() - t0]); },
+    async reply(payload) { this.replied = true; events.push(['reply', Date.now() - t0, JSON.stringify(payload)]); },
+    async editReply(payload) { events.push(['edit', Date.now() - t0, JSON.stringify(payload)]); },
+    async followUp(payload) { events.push(['follow', Date.now() - t0, JSON.stringify(payload)]); },
+    async update(payload) { events.push(['update', Date.now() - t0, JSON.stringify(payload)]); }
+  };
+  await TestMode.Handle(interaction);
+  const firstPanel = events.find(e => e[0] === 'edit' || e[0] === 'reply');
+  assert.ok(firstPanel, 'แผงต้องโชว์ ไม่เงียบ');
+  assert.ok(events[0][1] < 1000, `ตอบรับปุ่มต้องเร็ว เห็น ${events[0][1]}ms`);
+  assert.ok(firstPanel[1] < 2100,
+    `แผงแรกต้องไม่รอโฮสต์จนครบ เห็น ${firstPanel[1]}ms`);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const all = events.map(e => e[2] || '').join('\n');
+  assert.match(all, /รายการยศที่ขาย: \*\*3 รายการ\*\*/,
+    'โฮสต์ตอบครบทีหลัง แผงต้องแก้ตามเป็น 3 รายการ ไม่ค้างศูนย์');
+  TestMode.setGuildSettingsProvider(null);
+});
+
+test('กู้รายการจากออเดอร์จำลอง ชื่อยศไม่มีป้ายจำลองติดท้าย', () => {
+  const merge = require('../lib/guildSettingsMerge.cjs');
+  const { items } = merge.roleShopItemsFromEvidence([
+    { roleId: '111111111111111111', title: 'ทีมดูแลชุมชน (จำลอง)', price: 59, durationDays: 30, atMs: 1 },
+    { roleId: '222222222222222222', title: 'นักสะสม (จำลอง)', price: 99, durationDays: 30, atMs: 2 },
+    { roleId: '333333333333333333', title: 'สมาชิกประจำ (จำลอง)', price: 149, durationDays: 30, atMs: 3 }
+  ]);
+  assert.deepEqual(items.map(i => [i.title, i.price]), [
+    ['ทีมดูแลชุมชน', 59], ['นักสะสม', 99], ['สมาชิกประจำ', 149]
+  ]);
+});

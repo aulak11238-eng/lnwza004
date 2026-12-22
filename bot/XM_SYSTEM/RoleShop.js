@@ -803,6 +803,10 @@ async function Handle(interaction) {
     }
 
     if (interaction.isStringSelectMenu() && id === 'meovv_roleshop_pick') {
+        // ตอบรับทันทีก่อนกู้รายการหรือโหลดระบบครั้งแรก งานหนักทำ
+        // หลังตอบรับ ผลลัพธ์แก้ใบรอเฉพาะคนกดใบเดิม
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+            .catch(() => null);
         let settings = loadGuildSettings(guildId);
         let item = (settings.roleShopItems || []).find(x => x.id === interaction.values[0]);
         if (!item && interaction.message) {
@@ -816,9 +820,21 @@ async function Handle(interaction) {
                         || interaction.message.createdTimestamp || 0);
                 item = (settings.roleShopItems || [])
                     .find(x => x.id === interaction.values[0]);
+                if (!item) {
+                    // รหัสรายการที่กู้มาไม่ตรงรหัสในเมนูเดิม (ชื่อบนแผง
+                    // เปลี่ยนไปจากตัวเลือก) ใช้ลำดับตัวเลือกเดิมจับคู่
+                    // รายการลำดับเดียวกันบนแผงใบเดียวกันแทน
+                    const evidence = guildSettingsMerge
+                        .parseRoleShopPanelEvidence(interaction.message);
+                    const index = evidence.options
+                        .findIndex(opt => opt.id === interaction.values[0]);
+                    if (index >= 0) {
+                        item = (settings.roleShopItems || [])[index] || null;
+                    }
+                }
             }
         }
-        if (!item) return interaction.reply({ content: '❌ ไม่พบรายการยศนี้แล้ว', flags: MessageFlags.Ephemeral });
+        if (!item) return interaction.editReply({ content: '❌ ไม่พบรายการยศนี้แล้ว' });
 
         const bal = getGuildBalance(guildId, interaction.user.id);
         const embedColor = /^#[0-9a-fA-F]{6}$/.test(String(settings.embedColor || '')) ? settings.embedColor : (config.Color || '#e12d84');
@@ -862,7 +878,7 @@ async function Handle(interaction) {
                     .setStyle(ButtonStyle.Primary)
             ] : [])
         );
-        return interaction.reply({ embeds: [embed], components: [row], flags: MessageFlags.Ephemeral });
+        return interaction.editReply({ embeds: [embed], components: [row] });
     }
 
     if (interaction.isButton() && id === 'meovv_guild_bal') {

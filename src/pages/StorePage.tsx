@@ -77,7 +77,7 @@ import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, sortOrdersForHistory } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh } from '../utils/orderPay';
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
@@ -326,6 +326,14 @@ export function StorePage() {
   const [topupVoucher, setTopupVoucher] = useState('');
   const [topupVoucherError, setTopupVoucherError] = useState('');
   const [topupBusy, setTopupBusy] = useState(false);
+  // เดินเวลาไว้โชว์เวลาเหลือก่อนเส้นตายจ่ายในประวัติ/ผลเช็กออเดอร์
+  const [deadlineNowMs, setDeadlineNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (tab !== 'orders') return;
+    setDeadlineNowMs(Date.now());
+    const timer = window.setInterval(() => setDeadlineNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, [tab]);
 
   const [reviews, setReviews] = useState<StoreReviewItem[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
@@ -1116,10 +1124,12 @@ export function StorePage() {
       openAuthModal('เข้าสู่ระบบ Discord ก่อนเติมเงินเข้ากระเป๋า');
       return;
     }
-    if (!topupVoucher.trim()) {
-      // กดเติมตอนช่องว่างต้องเตือนชัด ไม่เงียบหาย ผู้ใช้จะได้รู้ว่าขาดอะไร
-      setTopupVoucherError('วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน');
-      showToast('วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน', 'warn');
+    const linkError = voucherLinkErrorTh(topupVoucher, 'เติมเงิน');
+    if (linkError) {
+      // ช่องว่าง/ลิงก์ผิดรูปแบบเตือนใต้ช่องทันที ไม่เงียบ ไม่ยิงไปเซิร์ฟเวอร์
+      // ไม่หักเงิน ไม่สร้างรายการเติม และซองยังไม่ถูกใช้
+      setTopupVoucherError(linkError);
+      showToast(linkError, 'warn');
       document.getElementById('wallet-topup-voucher')?.focus();
       return;
     }
@@ -1134,6 +1144,8 @@ export function StorePage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
+        // คำเตือนจากเซิร์ฟเวอร์ค้างใต้ช่องด้วย ไม่หายไปกับข้อความชั่วคราว
+        setTopupVoucherError(data?.error || 'เติมเงินไม่สำเร็จ');
         showToast(data?.error || 'เติมเงินไม่สำเร็จ', 'error');
       } else {
         setTopupVoucher('');
@@ -2277,22 +2289,26 @@ export function StorePage() {
                   </div>
                   <div className="text-zinc-300">{lookupResult.title}</div>
                   {(() => {
-                    const expiresAt = (lookupResult as unknown as { expiresAt?: string }).expiresAt;
                     const durations = (lookupResult.items || [])
                       .map(item => item.durationDays)
                       .filter((d): d is number => Boolean(d && d > 0));
-                    if (!expiresAt && durations.length === 0) return null;
+                    const deadlineText = paymentDeadlineTextTh(lookupResult, deadlineNowMs);
+                    if (!deadlineText && durations.length === 0) return null;
                     return (
-                      <div className="flex flex-wrap gap-1.5">
-                        {durations.map((d, i) => (
-                          <span key={i} className="rounded-full bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
-                            แพ็กใช้งาน {d} วัน
-                          </span>
-                        ))}
-                        {expiresAt && (
-                          <span className="rounded-full bg-amber-500/12 border border-amber-400/30 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                            หมดอายุ {new Date(expiresAt).toLocaleDateString('th-TH', { dateStyle: 'medium' })}
-                          </span>
+                      <div className="space-y-1.5">
+                        {durations.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {durations.map((d, i) => (
+                              <span key={i} className="rounded-full bg-white/[0.05] border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
+                                แพ็กใช้งาน {d} วัน
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {deadlineText && (
+                          <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                            {deadlineText}
+                          </p>
                         )}
                       </div>
                     );
@@ -2546,9 +2562,9 @@ export function StorePage() {
                           {o.title}
                           {o.channelTh && <span className="text-zinc-500"> · {o.channelTh}</span>}
                         </div>
-                        {!o.isTest && o.status === 'pending_payment' && o.expiresAt && (
-                          <p className="text-[11px] font-semibold text-amber-300">
-                            จ่ายต่อก่อน {new Date(o.expiresAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} ไม่งั้นใบนี้หมดเวลาจองสต็อกและถูกยกเลิก
+                        {!o.isTest && paymentDeadlineTextTh(o, deadlineNowMs) && (
+                          <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                            {paymentDeadlineTextTh(o, deadlineNowMs)}
                           </p>
                         )}
                         {(o.isTest || o.planInfo) && (

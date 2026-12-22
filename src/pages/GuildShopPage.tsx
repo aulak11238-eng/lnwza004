@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL } from '../utils/brand';
 const CheckoutModal = lazy(() => import('../components/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
 import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
-import { isPayableOrder, orderDueAmount } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, paymentDeadlineTextTh } from '../utils/orderPay';
 import { formatBaht } from '../utils/money';
 import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
 
@@ -385,6 +385,11 @@ export function GuildShopPage() {
                     {lookedOrder.planInfo.expiresAt
                       ? ` · หมดอายุ ${new Date(lookedOrder.planInfo.expiresAt).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' })}${lookedOrder.planInfo.daysLeft ? ` (เหลือ ${lookedOrder.planInfo.daysLeft} วัน)` : ''}`
                       : ''}
+                  </p>
+                )}
+                {!lookedOrder.isTest && paymentDeadlineTextTh(lookedOrder) && (
+                  <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                    {paymentDeadlineTextTh(lookedOrder)}
                   </p>
                 )}
                 {isPayableOrder(lookedOrder) && (

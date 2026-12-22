@@ -93,7 +93,7 @@ import {
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
 import orderRefPkg from './lib/orderRef.cjs';
 
-const { orderPayPath, orderDueAmount, isPayableOrder } = orderRefPkg;
+const { orderPayPath, orderDueAmount, isPayableOrder, paymentDeadlineAt, voucherLinkErrorTh } = orderRefPkg;
 import { createCatCardStore, resolveCatCardDataDir, MAIN_CARDS } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
@@ -455,6 +455,9 @@ function orderPayInfo(order) {
     payable: isPayableOrder(order),
     dueAmount: orderDueAmount(order),
     payPath: orderPayPath(order?.ref),
+    // เส้นตายจ่ายใบจริงทุกทางเช็ก/สร้าง/ประวัติ หน้าเว็บโชว์วันเวลาไทย
+    // กับเวลาเหลือจากค่านี้ ใบจำลอง/จ่ายบางส่วน/ส่งสลิปแล้วเป็นค่าว่าง
+    paymentDeadlineAt: paymentDeadlineAt(order),
     payoutConfigured: info.payoutConfigured,
     walletPhoneMasked: info.walletPhoneMasked
   };
@@ -1872,8 +1875,10 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   }
   const banMsg = assertNotStoreBanned(session.user.id);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
-  if (!String(req.body?.voucherUrl || '').trim()) {
-    return res.status(400).json({ ok: false, error: 'วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน' });
+  // ลิงก์ว่าง/ผิดรูปแบบเตือนชัดก่อนเช็กเบอร์รับเงิน ไม่แตะซอง ไม่สร้างรายการ
+  const topupVoucherError = voucherLinkErrorTh(req.body?.voucherUrl, 'เติมเงิน');
+  if (topupVoucherError) {
+    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', error: topupVoucherError });
   }
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   if (!/^0\d{9}$/.test(String(cfg.WalletPhone || '')) || cfg.WalletPhone === '0800000000') {
@@ -2715,8 +2720,10 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
   const banMsg = assertNotStoreBanned(session?.user?.id) || assertNotStoreBanned(check.order?.discordUserId);
   if (banMsg) return res.status(403).json({ ok: false, error: banMsg });
 
-  if (!String(req.body?.voucherUrl || '').trim()) {
-    return res.status(400).json({ ok: false, error: 'วางลิงก์ซองอั่งเปาก่อนกดยืนยัน' });
+  // ลิงก์ว่าง/ผิดรูปแบบเตือนชัดก่อนเช็กเบอร์รับเงิน ไม่แตะซอง ไม่หักเงิน
+  const payVoucherError = voucherLinkErrorTh(req.body?.voucherUrl, 'ยืนยัน');
+  if (payVoucherError) {
+    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', error: payVoucherError });
   }
   const targetPhone = resolveOrderWalletPhone(check.order);
   if (!/^0\d{9}$/.test(targetPhone)) {
@@ -3777,7 +3784,8 @@ app.get('/api/admin/overview', (req, res) => {
 app.get('/api/admin/export/orders.csv', (req, res) => {
   const actor = auth.getActorInfo(req);
   if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
-  const rows = store.readWebOrders().map(o => ({ ref: o.ref, product: o.title, price: o.price, paid: o.paidAmount, status: o.status, createdAt: o.createdAt }));
+  // ไฟล์ส่งออกต้องแยกใบจำลองออกจากใบจริง แอดมินรวมยอดจากไฟล์จะได้ไม่ปนกัน
+  const rows = store.readWebOrders().map(o => ({ ref: o.ref, kind: o.isTest ? 'จำลอง' : 'จริง', product: o.title, price: o.price, paid: o.paidAmount, status: o.status, createdAt: o.createdAt }));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', 'attachment; filename="meovv-orders.csv"');
   res.send(adminGuard.toCsv(rows));

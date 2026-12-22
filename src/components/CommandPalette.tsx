@@ -21,7 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useLang } from '../context/LangContext';
 import type { PolicyTab } from './PolicyModal';
-import { isPayableOrder, orderDueAmount, orderPayPath } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, paymentDeadlineAtOf, paymentDeadlineTextTh } from '../utils/orderPay';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -45,6 +45,8 @@ interface TimelineResponse {
     payable?: boolean;
     dueAmount?: number;
     payPath?: string;
+    paymentDeadlineAt?: string;
+    isTest?: boolean;
   };
   timeline: {
     cancelled: boolean;
@@ -395,6 +397,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </div>
                   ))}
                 </div>
+                {paymentDeadlineTextTh(tlData.order) && (
+                  <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                    {lang === 'en' && paymentDeadlineAtOf(tlData.order)
+                      ? `Pay by ${new Date(paymentDeadlineAtOf(tlData.order)).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' })} (Thailand time). After that this order is cancelled and its reserved stock/coupon is released.`
+                      : paymentDeadlineTextTh(tlData.order)}
+                  </p>
+                )}
                 {isPayableOrder(tlData.order) ? (
                   <a
                     href={tlData.order.payPath || orderPayPath(tlData.order.ref)}
