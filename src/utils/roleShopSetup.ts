@@ -6,6 +6,7 @@ export interface RoleShopRoleLike {
   id: string;
   name: string;
   dangerous?: boolean;
+  managed?: boolean;
   position?: number;
   memberCount?: number;
   color?: string;
@@ -35,7 +36,7 @@ const PRICE_TIERS = [59, 99, 149];
 export function isSellableRole(role: RoleShopRoleLike): boolean {
   const name = String(role?.name || '').trim();
   if (!role?.id || !name || name === '@everyone') return false;
-  if (role.dangerous) return false;
+  if (role.dangerous || role.managed) return false;
   if (STAFF_NAME.test(name)) return false;
   return true;
 }
@@ -64,9 +65,14 @@ export function suggestRoleShopItemsWithWarnings(
     (existing || []).map(item => normalizeRoleName(item?.title || '')).filter(Boolean)
   );
   const candidates = (roles || []).filter(role => isSellableRole(role) && !takenIds.has(role.id));
+  // เรียงตามลำดับยศจากต่ำไปสูง ราคา 59/99/149 จะได้ตรงขั้นยศ
+  // ไม่สลับตามลำดับที่รายการยศส่งเข้ามา ยศไม่มีลำดับคงที่เดิมไว้
+  const byPosition = (a: RoleShopRoleLike, b: RoleShopRoleLike) =>
+    (typeof a.position === 'number' ? a.position : Number.MAX_SAFE_INTEGER)
+    - (typeof b.position === 'number' ? b.position : Number.MAX_SAFE_INTEGER);
   const ranked = [
-    ...candidates.filter(role => SELLABLE_NAME.test(role.name)),
-    ...candidates.filter(role => !SELLABLE_NAME.test(role.name))
+    ...candidates.filter(role => SELLABLE_NAME.test(role.name)).sort(byPosition),
+    ...candidates.filter(role => !SELLABLE_NAME.test(role.name)).sort(byPosition)
   ];
   const seenNames = new Map<string, RoleShopRoleLike>();
   const picked: RoleShopRoleLike[] = [];

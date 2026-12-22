@@ -73,7 +73,9 @@ test('status: /api/status ส่งรุ่นบอท รหัสเคร�
   assert.match(endpoint, /runtime: \{/);
   assert.match(endpoint, /appVersion: APP_VERSION/);
   assert.match(endpoint, /botVersion/);
-  assert.match(endpoint, /instanceId: bot\.runtime\.instanceId/);
+  assert.match(endpoint, /getRuntimeIdentity\(\)/);
+  assert.match(endpoint, /instanceId: identity\.answeringInstanceId/);
+  assert.match(endpoint, /ownInstanceId: identity\.ownInstanceId/);
   assert.match(endpoint, /versionMatch:/);
 
   const page = readFileSync(path.join(ROOT, 'src/pages/StatusPage.tsx'), 'utf8');
@@ -93,11 +95,20 @@ test('status: เจ้าของสิทธิ์ตอบปุ่มเป
     leaseOwner: false,
     leaseHolderInstanceId: 'bbbb2222',
     leaseHolderVersion: '2.52.0',
-    botOnline: false
+    answeringInstanceId: 'bbbb2222',
+    ownInstanceId: 'aaaa1111',
+    leaseFresh: true,
+    botOnline: true
   });
+  // รหัสที่โชว์คือตัวที่ตอบจริง ตัวเดียวกับแผงหลัก ไม่ใช่เครื่องเว็บนี้
+  assert.equal(out.instanceId, 'bbbb2222');
+  assert.equal(out.ownInstanceId, 'aaaa1111');
+  assert.match(out.lineTh, /เครื่อง bbbb2222/);
   assert.match(out.warningTh, /ถือสิทธิ์ตอบปุ่มอยู่/);
   assert.match(out.warningTh, /เครื่อง bbbb2222/);
   assert.match(out.warningTh, /เครื่องบนหน้านี้คือ aaaa1111/);
+  assert.match(out.warningTh, /คนละฐานข้อมูล/);
+  assert.match(out.warningTh, /เปลี่ยนกุญแจบอท/);
   assert.doesNotMatch(out.warningTh, /ทดสอบ/);
 });
 

@@ -740,21 +740,28 @@ app.get('/api/status', (_req, res) => {
   // รุ่นเว็บ รุ่นบอทตัวที่ตอบ และรหัสเครื่อง ชุดเดียวกับที่แผงหลักโชว์
   // หน้า /status เทียบได้เลยว่าเว็บกับบอทตรงรุ่นกันไหม มีบอทตัวเก่า
   // ค้างอยู่หรือเปล่า รหัสเครื่องเป็นเลขสั้นประจำรอบเริ่มบอท ไม่ใช่รหัสลับ
-  const botVersion = bot.runtime.botVersion || null;
+  // อ่านเจ้าของสิทธิ์ตอบปุ่มสดจากฐานกลางทุกครั้งที่โหลด ไม่ใช้ภาพจำ
+  // รหัสเครื่องที่โชว์คือตัวที่ตอบจริงตัวเดียวกับแผงหลักใน Discord
+  // เลขเครื่องเว็บนี้แยกส่งไปต่างหาก ไม่ให้สองเลขปนกันจนดูเหมือน
+  // รหัสเปลี่ยนทุกโหลดทั้งที่ตัวที่ตอบยังเป็นตัวเดิม
+  const identity = bot.getRuntimeIdentity();
+  const botVersion = identity.answeringVersion || null;
   res.json({
     ok: true,
     status: currentPublicStatus().status,
     runtime: {
       appVersion: APP_VERSION,
       botVersion,
-      instanceId: bot.runtime.instanceId || null,
+      instanceId: identity.answeringInstanceId || null,
+      answeringInstanceId: identity.answeringInstanceId || null,
+      ownInstanceId: identity.ownInstanceId || null,
       versionMatch: botVersion ? botVersion === APP_VERSION : null,
-      // เจ้าของสิทธิ์ตอบปุ่มในฐานกลาง แผงหลักโชว์รหัสเครื่องของตัวที่
-      // ตอบจริง สองเลขนี้ต้องตรงกัน ไม่ตรงแปลว่ามีบอทอีกตัวค้างอยู่
-      leaseOwner: bot.runtime.lease ? bot.runtime.lease.owner === true : null,
-      leaseHolderInstanceId: bot.runtime.lease?.holderInstanceId || null,
-      leaseHolderVersion: bot.runtime.lease?.holderVersion || null,
-      botOnline: bot.getBotStatus().online
+      leaseOwner: identity.leaseOwner,
+      leaseHolderInstanceId: identity.leaseHolderInstanceId || null,
+      leaseHolderVersion: identity.leaseHolderVersion || null,
+      leaseFresh: identity.leaseFresh,
+      leaseKnown: identity.leaseKnown,
+      botOnline: identity.answeringOnline
     }
   });
 });
@@ -1815,6 +1822,8 @@ app.get('/api/store/my-orders', (req, res) => {
     orders: history.orders.map(o => ({
       ...o,
       ...orderPayInfo(o),
+      // ใบจำลองห้ามมีปุ่มจ่ายเงินจริงในประวัติ ไม่ว่าสถานะค้างจ่ายแค่ไหน
+      payable: o.isTest ? false : isPayableOrder(o),
       postPayJobs: postPayQueue.listForOrder(o.ref)
     }))
   });

@@ -68,7 +68,10 @@ function RuntimeCard({ runtime }: { runtime: RuntimeSummary }) {
   const rows = [
     { label: 'รุ่นเว็บ', value: runtime.webVersion || 'ไม่ทราบ' },
     { label: 'รุ่นบอทตัวที่ตอบ', value: runtime.botVersion || 'บอทยังไม่รายงานรุ่น' },
-    { label: 'รหัสเครื่อง', value: runtime.instanceId || 'ยังไม่มีรหัสเครื่อง' }
+    { label: 'รหัสเครื่องตัวที่ตอบ', value: runtime.instanceId || 'ยังไม่มีรหัสเครื่อง' },
+    ...(runtime.ownInstanceId && runtime.ownInstanceId !== runtime.instanceId
+      ? [{ label: 'รหัสเครื่องเว็บหน้านี้', value: runtime.ownInstanceId }]
+      : [])
   ];
   return (
     <section aria-label="รุ่นเว็บและบอท" className="mt-4">

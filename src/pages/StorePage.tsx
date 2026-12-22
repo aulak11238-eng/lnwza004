@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Heart,
@@ -316,6 +316,8 @@ export function StorePage() {
   // โหลดประวัติพลาดหรือโหลดได้บางส่วน ต้องบอกตรง ๆ ไม่สรุปว่าไม่มีออเดอร์
   const [myOrdersError, setMyOrdersError] = useState('');
   const [myOrdersPartial, setMyOrdersPartial] = useState(false);
+  // เลขรอบโหลดประวัติ สลับบัญชีแล้วคำตอบรอบเก่าที่มาช้าห้ามทับประวัติบัญชีใหม่
+  const myOrdersReqRef = useRef(0);
   const [recentOrders, setRecentOrders] = useState<SavedRecentOrder[]>(() => loadRecentOrderRefs());
   const [lookupRef, setLookupRef] = useState('');
   const [lookupSecret, setLookupSecret] = useState('');
@@ -420,6 +422,8 @@ export function StorePage() {
   }, []);
 
   const fetchMyOrders = useCallback(async () => {
+    const reqSeq = ++myOrdersReqRef.current;
+    const isCurrentReq = () => myOrdersReqRef.current === reqSeq;
     if (!auth?.authenticated) {
       setMyOrders([]);
       setMyOrdersLoaded(false);
@@ -438,6 +442,7 @@ export function StorePage() {
     const ordersTask = fetch('/api/store/my-orders', { credentials: 'include', cache: 'no-store' })
       .then(async r => ({ status: r.status, data: await r.json().catch(() => null) }))
       .then(({ status, data }) => {
+        if (!isCurrentReq()) return;
         if (data?.ok && Array.isArray(data.orders)) {
           setMyOrders(data.orders);
           setMyOrdersLoaded(true);
@@ -454,9 +459,10 @@ export function StorePage() {
         }
       })
       .catch(() => {
+        if (!isCurrentReq()) return;
         setMyOrdersError('โหลดประวัติออเดอร์ไม่สำเร็จตอนนี้ ออเดอร์ของคุณยังอยู่ กดลองอีกครั้งได้เลย');
       })
-      .finally(() => setMyOrdersLoading(false));
+      .finally(() => { if (isCurrentReq()) setMyOrdersLoading(false); });
     const extra = (url: string) => fetch(url, { credentials: 'include' })
       .then(r => r.json().catch(() => null)).catch(() => null);
     const [loyData, refData, clData, chkData, roleData] = await Promise.all([
@@ -472,7 +478,7 @@ export function StorePage() {
     if (chkData?.ok) setCheckinStatus(chkData as CheckinStatus);
     if (roleData?.ok && Array.isArray(roleData.roles)) setMyRoles(roleData.roles);
     await ordersTask;
-  }, [auth?.authenticated]);
+  }, [auth?.authenticated, auth?.user?.id]);
 
   // จ่ายในหน้าจ่ายเงินแล้วประวัติต้องขยับทันที ไม่รอปิดหน้าต่างหรือโหลดใหม่
   const mergeMyOrder = useCallback((order: WebOrder) => {
@@ -1023,7 +1029,7 @@ export function StorePage() {
     if (secret) setLookupSecret(secret);
     void (async () => {
       const order = await performLookupOrder(orderRef, secret, { quiet: true });
-      if (order && isPayableOrder(order)) {
+      if (order && !order.isTest && isPayableOrder(order)) {
         openResumePay(order, secret);
       } else if (!order) {
         showToast(
@@ -2212,7 +2218,7 @@ export function StorePage() {
                       {lookupResult.deliveredItem}
                     </pre>
                   )}
-                  {isPayableOrder(lookupResult) && (
+                  {!lookupResult.isTest && isPayableOrder(lookupResult) && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
@@ -2468,7 +2474,7 @@ export function StorePage() {
                           </pre>
                         )}
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                          {isPayableOrder(o) && (
+                          {!o.isTest && isPayableOrder(o) && (
                             <>
                               <button
                                 type="button"
@@ -2491,7 +2497,7 @@ export function StorePage() {
                               ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ
                             </span>
                           )}
-                          {balanceDue > 0 && (
+                          {!o.isTest && balanceDue > 0 && (
                             <button
                               type="button"
                               disabled={payingBalanceRef === o.ref}

@@ -45,7 +45,7 @@ function loadGuildSettingsFromDb(guildId) {
         let row;
         try {
             row = settingsDb.prepare(
-                'SELECT wallet_phone, payment_log_channel_id, role_shop_json, embed_color, test_mode, role_shop_cleared_at FROM guild_settings WHERE guild_id = ?'
+                'SELECT wallet_phone, payment_log_channel_id, role_shop_json, embed_color, test_mode, role_shop_cleared_at, updated_at FROM guild_settings WHERE guild_id = ?'
             ).get(String(guildId || ''));
         } catch {
             // ฐานเก่ายังไม่มีช่องเครื่องหมายลบ อ่านช่องเดิมต่อได้
@@ -60,7 +60,9 @@ function loadGuildSettingsFromDb(guildId) {
             roleShopItems: guildSettingsMerge.validRoleShopItems(row.role_shop_json || '[]'),
             embedColor: row.embed_color || '',
             testMode: Boolean(row.test_mode),
-            roleShopClearedAt: row.role_shop_cleared_at || ''
+            roleShopClearedAt: row.role_shop_cleared_at || '',
+            // เวลาบันทึกใช้ตัดสินชุดไหนใหม่กว่าตอนฐานกับสำเนาแยกเครื่อง
+            updatedAt: row.updated_at || ''
         };
     } catch {
         settingsDb = null;
@@ -1087,6 +1089,38 @@ async function recoverRoleShopItemsFromChannel(channel, guildId, settings = null
         if (items.length) {
             return adoptRecoveredItems(
                 guildId, current, items,
+                message.editedTimestamp || message.createdTimestamp || 0);
+        }
+    }
+    // ข้อความรายการบนแผงเดิมโดนแก้เป็นว่างไปแล้ว แต่เมนูเลือกยศ
+    // หรือช่องจำนวนรายการยังเหลือ เป็นหลักฐานว่าเคยขายจริง
+    // ตั้งรายการเดิมกลับคู่กับยศจริงในเซิร์ฟเวอร์ ราคาเดิมจากเมนู
+    // หรือสามขั้น 59/99/149 บาท แผงว่างล้วนของเซิร์ฟใหม่ไม่มี
+    // หลักฐานนี้ จึงไม่ถูกเดารายการให้ เจ้าของลบหมดเองมี
+    // เครื่องหมายลบกำกับ ห้ามตั้งรายการกลับจากหลักฐานบนแผงเดิม
+    // แม้แผงใบนั้นถูกแก้ทีหลังจนเวลาบนแผงใหม่กว่าเวลาลบ
+    if (String(current.roleShopClearedAt || '').trim()) return current;
+    const guildRoles = [...(channel.guild?.roles?.cache?.values() || [])]
+        .map(role => ({
+            id: String(role.id || ''),
+            name: String(role.name || ''),
+            managed: Boolean(role.managed),
+            dangerous: [
+                PermissionFlagsBits.Administrator,
+                PermissionFlagsBits.ManageRoles,
+                PermissionFlagsBits.ManageGuild,
+                PermissionFlagsBits.BanMembers,
+                PermissionFlagsBits.KickMembers,
+                PermissionFlagsBits.ManageChannels
+            ].some(flag => Boolean(role.permissions?.has?.(flag)))
+        }));
+    for (const message of candidates) {
+        const evidence = guildSettingsMerge.parseRoleShopPanelEvidence(message);
+        const seeded = guildSettingsMerge
+            .seedRoleShopItemsFromPanelEvidence(evidence, guildRoles);
+        if (seeded.length) {
+            return adoptRecoveredItems(
+                guildId, current, seeded,
                 message.editedTimestamp || message.createdTimestamp || 0);
         }
     }
