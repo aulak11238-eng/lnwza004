@@ -56,7 +56,7 @@ function publicWebBase(env = process.env) {
 // แบนเนอร์หัวแผงจากทะเบียนภาพฟรีมีสิทธิ์ ธีมเมืองลอยฟ้า Luma Drift
 // ขนาด 1200×400 คมพอดีแถบหัวแผง ทะเบียนโหลดไม่ได้ใช้ลิงก์ใบเดียวกัน
 // ที่บันทึกไว้ตรงนี้ ไม่ตกไป GIF อิโมจิยักษ์เบลออีก
-const FALLBACK_BANNER_URL = 'https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+const FALLBACK_BANNER_URL = 'https://images.pexels.com/photos/16383427/pexels-photo-16383427/free-photo-of-a-cat-in-front-of-galaxy-background.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
 const panelBannerUrl = panel =>
     freeImages?.panelImageUrl?.(String(panel || 'main'), 1200, 400) || FALLBACK_BANNER_URL;
 // รูปย่อแผงใช้อิโมจิแมวเคลื่อนไหวต้นฉบับจาก Google Noto Animated Emoji

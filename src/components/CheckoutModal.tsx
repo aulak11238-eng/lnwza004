@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   QrCode,
@@ -850,7 +851,10 @@ export function CheckoutModal({
     </button>
   );
 
-  return (
+  // ติดกล่องที่ body ตรง ๆ ไม่วางไว้ในหน้า เพราะหน้าใต้ main มีแอนิเมชันค้าง
+  // transform ไว้ ตัว fixed จะอิงกล่องหน้าแทนจอจริง เลื่อนลงมาเปิดกล่องแล้ว
+  // หัวกล่องจะตัดเหนือจอ ติดที่ body กล่องอยู่กลางจอเสมอไม่ว่าหน้าเลื่อนไปไหน
+  return createPortal(
     <div
       className="checkout-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md"
       onClick={e => {
@@ -1487,6 +1491,7 @@ export function CheckoutModal({
 
         <div className="checkout-foot flex-none">{footerAction}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -168,3 +168,35 @@ test('ภาพใหญ่เป็นอิโมจิยักษ์ถู�
   });
   assert.match(JSON.stringify(own), /example\.com\/my-banner\.png/);
 });
+
+// รุ่น 2.58.3: แผงหลายระบบยังส่งอิโมจิยักษ์หรือภาพเมืองจริงเทาหม่น
+// เป็นภาพใหญ่มา ตัวแปลงกลางต้องสลับเป็นภาพแสงเหนือดาวประจำระบบนั้น
+// จากรหัสปุ่ม ไม่ใช่ภาพหลักใบเดียวกันทุกแผง ไม่งั้นตัวตรวจแผงเก่า
+// จะสั่งรีเฟรชวนไม่จบเพราะภาพไม่ตรงประจำระบบ
+test('2.58.3 ตัวแปลงกลางสลับภาพเก่าเป็นภาพประจำระบบจากรหัสปุ่ม', () => {
+  const { toComponentsV2 } = require('./componentsV2.js');
+  const galleryOf = payload => payload.components[0].components
+    .find(c => c.type === 12).items[0].media.url;
+  const verify = toComponentsV2({
+    embeds: [{ title: 'ยืนยันตัวตน',
+      image: { url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f512/512.gif' } }],
+    components: [{ type: 1, components: [{ type: 2, custom_id: 'meovv_verify', label: 'ยืนยัน' }] }]
+  });
+  assert.match(galleryOf(verify), /15048752/, 'แผงยืนยันตัวตนต้องได้แสงเหนือ auroraLake');
+  const ticket = toComponentsV2({
+    embeds: [{ title: 'ติดต่อทีมงาน',
+      image: { url: 'https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop' } }],
+    components: [{ type: 1, components: [{ type: 2, custom_id: 'meovv_ticket_open', label: 'เปิดตั๋ว' }] }]
+  });
+  assert.match(galleryOf(ticket), /6185081/, 'แผงตั๋วค้างเมืองจริงต้องได้หอนาฬิกาดาว clockStars');
+  assert.doesNotMatch(galleryOf(ticket), /32339581/);
+  const roleShop = toComponentsV2({
+    embeds: [{ title: 'ร้านยศ',
+      image: { url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif' } }],
+    components: [{ type: 1, components: [
+      { type: 2, custom_id: 'meovv_guild_bal', label: 'เช็กยอด' },
+      { type: 2, custom_id: 'meovv_test_panel', label: 'จำลอง' }
+    ] }]
+  });
+  assert.match(galleryOf(roleShop), /Colorful_aurora_borealis/, 'ร้านยศโหมดจำลองต้องได้ภาพร้านยศ ไม่ใช่ภาพจำลอง');
+});

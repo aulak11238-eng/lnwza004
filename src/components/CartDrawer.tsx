@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Plus, Minus, Trash2, ArrowLeft, ArrowRight, Store } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { resolveProductImage } from '../utils/productMedia';
@@ -92,7 +93,9 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const discount = appliedCoupon ? couponDiscount : autoBundleDiscount;
   const total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
 
-  return (
+  // ติดตะกร้าที่ body ตรง ๆ แบบเดียวกับกล่องจ่ายเงิน ตัว fixed จะได้อิงจอจริง
+  // เสมอ ไม่โดน transform ของชั้นที่ครอบอยู่ดึงตำแหน่งจนหัวหรือท้ายหลุดจอ
+  return createPortal(
     <div
       className="cart-drawer-overlay fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
       onClick={e => {
@@ -271,6 +274,7 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
           </div>
         )}
       </aside>
-    </div>
+    </div>,
+    document.body
   );
 }
