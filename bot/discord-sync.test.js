@@ -1143,3 +1143,241 @@ test('สายไฟบอท: อิโมจิต้องมีสิทธ
     // คู่มือใช้รูปหัวจากทะเบียนภาพแจกฟรีและรูปย่อเคลื่อนไหว Google Noto
     assert.match(src, /bannerUrl: panelBannerUrl\(\),\s*thumbnailUrl: panelThumbnailUrl\(\)/);
 });
+
+// อาการจริง 2.49.0: ข้อความออเดอร์จำลองเก่าซ้ำในห้องหน้าร้าน ใบหนึ่ง
+// ยกเลิกแล้วอีกใบยังค้างรอส่งสลิป เปิดแผงโหมดจำลองต้องกวาดใบซ้ำของ
+// บอทเองทิ้ง แก้ใบหลักให้ตรงสถานะจริง และไม่แตะข้อความของสมาชิก
+test('เปิดแผงโหมดจำลองกวาดข้อความออเดอร์จำลองซ้ำเก่า เหลือใบหลักใบเดียว', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const BOT = '999999999999999999';
+    const buyer = '161616161616161616';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:sweep-panel-1'
+    });
+    const ref = created.order.ref;
+    libs.testStore.cancelTestOrder({
+        ref, guildId: GUILD, actorId: buyer, testModeOn: true
+    });
+    const cancelled = libs.testStore.getTestOrder(ref);
+
+    const messages = new Map();
+    const addMessage = ({ id, authorId, content, components = [], at }) => {
+        const message = {
+            id, author: { id: authorId, bot: authorId === BOT },
+            content, components, createdTimestamp: at, deleted: false, edits: [],
+            edit: async payload => {
+                message.content = payload.content;
+                message.components = payload.components;
+                message.edits.push(payload);
+                return message;
+            },
+            delete: async () => { message.deleted = true; messages.delete(id); return message; }
+        };
+        messages.set(id, message);
+        return message;
+    };
+    const keeper = addMessage({
+        id: '700000000000000101', authorId: BOT, at: 1000,
+        content: libs.discordSync.buildPublicTestOrderText(cancelled)
+    });
+    // ใบซ้ำเก่าอยู่ลึกเกินห้าสิบข้อความล่าสุด ตัวค้นเดิมไม่เคยเจอใบนี้
+    const stale = addMessage({
+        id: '700000000000000102', authorId: BOT, at: 2000,
+        content: libs.discordSync.buildPublicTestOrderText(
+            { ...cancelled, status: 'awaiting_slip' }),
+        components: [{ type: 1, components: [
+            { type: 2, style: 1, custom_id: `meovv_test_slip:${ref}`, label: 'ส่งสลิปจำลอง' }
+        ] }]
+    });
+    const human = addMessage({
+        id: '700000000000000103', authorId: buyer, at: 3000,
+        content: `ใบ ${ref} ยกเลิกแล้วใช่ไหมครับ`
+    });
+    for (let index = 0; index < 120; index += 1) {
+        addMessage({
+            id: String(700000000000001000n + BigInt(index)),
+            authorId: buyer, at: 4000 + index, content: `คุยกัน ${index}`
+        });
+    }
+    assert.equal(libs.testStore.setTestOrderPublicMessage(
+        ref, CHANNEL_ID, keeper.id).ok, true);
+
+    const ordered = () => [...messages.values()]
+        .sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+    const channel = {
+        id: CHANNEL_ID, guildId: GUILD, name: '🛍️・หน้าร้าน',
+        client: { user: { id: BOT } },
+        isTextBased: () => true,
+        messages: {
+            fetch: async arg => {
+                if (typeof arg === 'string') return messages.get(arg) || null;
+                const list = ordered();
+                const start = arg?.before
+                    ? list.findIndex(message => message.id === String(arg.before)) + 1 : 0;
+                return new Map(list.slice(start, start + (arg?.limit || 100))
+                    .map(message => [message.id, message]));
+            }
+        },
+        send: async () => { throw new Error('เปิดแผงห้ามโพสต์ข้อความออเดอร์ใบใหม่'); }
+    };
+    const press = fakeInteraction({
+        customId: 'meovv_test_panel', userId: ADMIN, channel,
+        message: { id: '800000000000000101', flags: MessageFlags.Ephemeral }
+    });
+    press.interaction.client = {
+        user: { id: BOT }, channels: { fetch: async () => channel }
+    };
+    await TestMode.Handle(press.interaction);
+    assert.equal(stale.deleted, true, 'ใบรอสลิปซ้ำเก่าต้องถูกลบตอนเปิดแผง');
+    assert.equal(keeper.deleted, false, 'ใบหลักที่ยกเลิกแล้วต้องอยู่ต่อ');
+    assert.match(keeper.content, /ยกเลิกแล้ว \(จำลอง\)/);
+    assert.equal(human.deleted, false, 'ข้อความของสมาชิกห้ามแตะเด็ดขาด');
+    assert.equal(libs.testStore.getTestOrder(ref).publicMessageId, keeper.id);
+});
+
+// ยกเลิกออเดอร์ที่มีใบซ้ำค้างอยู่ ต้องแก้ใบหลักเป็นยกเลิกและลบใบรอสลิป
+// ในรอบเดียวกัน ไม่เหลือสองสถานะในห้องหน้าร้าน
+test('ยกเลิกออเดอร์จำลองกวาดใบซ้ำรอสลิปทิ้งในรอบเดียวกัน', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const BOT = '999999999999999999';
+    const buyer = '171717171717171717';
+    const created = libs.testStore.createTestOrder({
+        guildId: GUILD, buyerId: buyer, itemTitle: 'ยศจำลอง', price: 10,
+        testModeOn: true, idempotencyKey: 'interaction:sweep-cancel-1'
+    });
+    const ref = created.order.ref;
+    const messages = new Map();
+    const addMessage = (id, at) => {
+        const message = {
+            id, author: { id: BOT, bot: true }, createdTimestamp: at,
+            content: libs.discordSync.buildPublicTestOrderText(created.order),
+            components: [{ type: 1, components: [
+                { type: 2, style: 1, custom_id: `meovv_test_slip:${ref}`, label: 'ส่งสลิปจำลอง' },
+                { type: 2, style: 2, custom_id: `meovv_test_cancel:${ref}`, label: 'ยกเลิกออเดอร์จำลอง' }
+            ] }],
+            deleted: false,
+            edit: async payload => {
+                message.content = payload.content;
+                message.components = payload.components;
+                return message;
+            },
+            delete: async () => { message.deleted = true; messages.delete(id); return message; }
+        };
+        messages.set(id, message);
+        return message;
+    };
+    const keeper = addMessage('700000000000000201', 1000);
+    const stale = addMessage('700000000000000202', 2000);
+    assert.equal(libs.testStore.setTestOrderPublicMessage(
+        ref, CHANNEL_ID, keeper.id).ok, true);
+    const channel = {
+        id: CHANNEL_ID, guildId: GUILD, name: '🛍️・หน้าร้าน',
+        client: { user: { id: BOT } },
+        isTextBased: () => true, sent: [],
+        messages: {
+            fetch: async arg => {
+                if (typeof arg === 'string') return messages.get(arg) || null;
+                return new Map([...messages.values()].map(message => [message.id, message]));
+            }
+        },
+        send: async payload => { channel.sent.push(payload); throw new Error('ห้ามโพสต์ใบใหม่'); }
+    };
+    const cancel = fakeInteraction({
+        customId: `meovv_test_cancel:${ref}`, userId: buyer, channel,
+        message: { id: keeper.id, flags: 0 }
+    });
+    cancel.interaction.client = {
+        user: { id: BOT }, channels: { fetch: async () => channel }
+    };
+    await TestMode.Handle(cancel.interaction);
+    assert.match(keeper.content, /ยกเลิกแล้ว \(จำลอง\)/);
+    assert.deepEqual(keeper.components, [], 'ยกเลิกแล้วปุ่มบนใบหลักต้องหาย');
+    assert.equal(stale.deleted, true, 'ใบรอสลิปซ้ำต้องหายในรอบยกเลิกเดียวกัน');
+    assert.equal(channel.sent.length, 0, 'ห้ามโพสต์ข้อความสาธารณะใบใหม่');
+});
+
+// อาการจริง: แผงจำลองนับยศ 0 ไม่ตรงเว็บกับแผงขายยศ เพราะอ่าน store
+// ของตัวเอง บอทหลักฉีดตัวอ่านค่าจากโฮสต์เข้ามา แผงและจุดสร้างออเดอร์
+// จำลอง/ซื้อยศจำลองต้องใช้ค่าชุดนั้น โหลดไม่ทันใช้ store เดิมเป็นสำรอง
+test('ตัวอ่านค่าจากโฮสต์: แผงนับยศตรงเว็บ สร้างออเดอร์และซื้อยศใช้รายการจากโฮสต์', async () => {
+    const libs = await TestMode.loadLibs();
+    libs.store.saveGuildSettings(GUILD, { testMode: true, testModeBy: ADMIN });
+    const storeItemCount = (libs.store.getGuildSettings(GUILD).roleShopItems || []).length;
+    assert.notEqual(storeItemCount, 3, 'จำนวนใน store เดิมต้องต่างจากโฮสต์ เทสต์ถึงจะพิสูจน์ได้');
+    const hostItems = [
+        { title: 'ยศจากเว็บ', roleId: '222222222222222222', price: 59 },
+        { title: 'ยศที่สอง', roleId: '222222222222222223', price: 99 },
+        { title: 'ยศที่สาม', roleId: '222222222222222224', price: 129 }
+    ];
+    let providerCalls = 0;
+    TestMode.setGuildSettingsProvider(async guildId => {
+        providerCalls += 1;
+        assert.equal(guildId, GUILD);
+        return {
+            testMode: true, testModeBy: ADMIN,
+            roleShopItems: hostItems, walletPhone: '0800000001'
+        };
+    });
+    try {
+        const channel = fakeChannel();
+        const panel = fakeInteraction({
+            customId: 'meovv_test_panel', userId: ADMIN, channel,
+            message: { id: '800000000000000201', flags: MessageFlags.Ephemeral }
+        });
+        await TestMode.Handle(panel.interaction);
+        const panelText = payloadText(panel.calls.update[0] || panel.calls.reply[0]);
+        assert.match(panelText, /รายการยศที่ขาย: \*\*3 รายการ\*\*/,
+            'แผงจำลองต้องนับยศจากโฮสต์ ไม่ใช่ศูนย์จาก store ตัวเอง');
+        assert.match(panelText, /เบอร์รับเงินร้านยศ: \*\*🟢 ตั้งแล้ว\*\*/);
+        assert.ok(providerCalls >= 1);
+
+        // สร้างออเดอร์จำลองหยิบรายการแรกจากโฮสต์ ไม่ใช่สินค้าจำลองทั่วไป
+        const buyer = '181818181818181818';
+        const orderChannel = fakeChannel();
+        const created = fakeInteraction({
+            customId: 'meovv_test_order', userId: buyer, channel: orderChannel,
+            message: { id: '800000000000000202', flags: 0 },
+            id: '900000000000000401'
+        });
+        await TestMode.Handle(created.interaction);
+        assert.equal(orderChannel.sent.length, 1);
+        assert.match(orderChannel.sent[0].payload.content, /ยศจากเว็บ \(จำลอง\)/);
+        assert.match(orderChannel.sent[0].payload.content, /฿59/);
+        const ref = orderChannel.sent[0].payload.content.match(/TEST-[A-Z0-9]+/)[0];
+        libs.testStore.cancelTestOrder({
+            ref, guildId: GUILD, actorId: buyer, testModeOn: true
+        });
+
+        // ซื้อยศจำลองใช้รายการและราคาจากโฮสต์เหมือนกัน
+        const buy = fakeInteraction({
+            customId: 'meovv_test_role_buy', userId: buyer, channel: orderChannel,
+            message: { id: '800000000000000203', flags: MessageFlags.Ephemeral },
+            id: '900000000000000402'
+        });
+        await TestMode.Handle(buy.interaction);
+        const buyText = payloadText(buy.calls.update[0] || buy.calls.reply[0]);
+        assert.match(buyText, /ยศจากเว็บ \(จำลอง\)/);
+        assert.match(buyText, /หักเครดิตจำลอง \*\*59\*\*/);
+    } finally {
+        TestMode.setGuildSettingsProvider(null);
+    }
+
+    // โฮสต์โหลดพังหรือช้าเกินไป ใช้ store เดิมเป็นสำรอง แผงยังเปิดได้
+    TestMode.setGuildSettingsProvider(async () => { throw new Error('โฮสต์ล่มจำลอง'); });
+    try {
+        const channel = fakeChannel();
+        const panel = fakeInteraction({
+            customId: 'meovv_test_panel', userId: ADMIN, channel,
+            message: { id: '800000000000000204', flags: MessageFlags.Ephemeral }
+        });
+        await TestMode.Handle(panel.interaction);
+        const panelText = payloadText(panel.calls.update[0] || panel.calls.reply[0]);
+        assert.ok(panelText.includes(`รายการยศที่ขาย: **${storeItemCount} รายการ**`),
+            'โหลดจากโฮสต์พังต้องถอยไป store เดิม ไม่ใช่แผงพัง');
+    } finally {
+        TestMode.setGuildSettingsProvider(null);
+    }
+});
