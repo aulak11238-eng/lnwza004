@@ -4,6 +4,7 @@
 
 export interface PayableOrderLike {
   ref?: string;
+  source?: string;
   status?: string;
   price?: number;
   paidAmount?: number;
@@ -20,6 +21,9 @@ export function orderDueAmount(order: PayableOrderLike | null | undefined): numb
 // รอตรวจสลิป จ่ายครบ ยกเลิก ไม่โชว์ปุ่มจ่ายซ้ำ
 export function isPayableOrder(order: PayableOrderLike | null | undefined): boolean {
   if (!order || orderDueAmount(order) <= 0) return false;
+  // ใบจำลองจาก Discord กับใบที่จ่ายจบจากต้นทางไม่มีปุ่มจ่ายต่อบนเว็บ
+  // ประวัติรวมมาโชว์สถานะเฉย ๆ กันกดจ่ายเงินจริงผิดใบ
+  if (['discord_test', 'discord_wallet', 'discord_xm'].includes(String(order.source || ''))) return false;
   if (order.status === 'pending_payment') return true;
   return order.status === 'paid' && order.paymentPlan === 'deposit_50' && Boolean(order.depositPaid);
 }

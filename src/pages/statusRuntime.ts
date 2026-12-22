@@ -7,6 +7,9 @@ export interface StatusRuntime {
   botVersion?: string | null;
   instanceId?: string | null;
   versionMatch?: boolean | null;
+  leaseOwner?: boolean | null;
+  leaseHolderInstanceId?: string | null;
+  leaseHolderVersion?: string | null;
   botOnline?: boolean;
 }
 
@@ -44,12 +47,26 @@ export function summarizeRuntime(
     match = 'mismatch';
   }
 
-  const warningTh =
+  const holderId =
+    typeof runtime?.leaseHolderInstanceId === 'string'
+      ? runtime.leaseHolderInstanceId.trim().slice(0, 16) : '';
+  const holderVersion = cleanVersion(runtime?.leaseHolderVersion);
+  // เจ้าของสิทธิ์ตอบปุ่มไม่ใช่เครื่องนี้ แปลว่ามีบอทอีกตัวถือสิทธิ์อยู่
+  // แผงหลักใน Discord จะโชว์รหัสเครื่องของตัวนั้น ไม่ใช่เลขบนหน้านี้
+  const leaseWarningTh =
+    holderId && instanceId && holderId !== instanceId
+      ? `มีบอทอีกตัวถือสิทธิ์ตอบปุ่มอยู่ (รุ่น ${holderVersion || 'ไม่ทราบ'} เครื่อง ${holderId}) ` +
+        `เครื่องบนหน้านี้คือ ${instanceId} แผงหลักใน Discord ต้องโชว์เครื่อง ${holderId} ` +
+        'ถ้าแผงโชว์เลขอื่นอีก แปลว่ายังมีบอทตัวเก่าค้างอยู่ ให้ปิดโปรเซสตัวเก่าที่โฮสต์ก่อน'
+      : runtime?.leaseOwner === false
+        ? 'บอทเครื่องนี้ไม่ได้ถือสิทธิ์ตอบปุ่ม กำลังรอรับช่วงต่อจากบอทอีกตัว ปุ่มใน Discord ให้ตัวที่ถือสิทธิ์ตอบตัวเดียว'
+        : '';
+  const warningTh = leaseWarningTh || (
     match === 'mismatch'
       ? `รุ่นเว็บกับรุ่นบอทไม่ตรงกัน เว็บรุ่น ${webVersion || 'ไม่ทราบ'} บอทรุ่น ${botVersion}` +
         `${instanceId ? ` เครื่อง ${instanceId}` : ''} อาจมีบอทตัวเก่าค้างอยู่ ` +
         'รอสักครู่แล้วกดโหลดใหม่ ถ้ายังไม่ตรงกันให้รีสตาร์ทบอทหนึ่งรอบ'
-      : '';
+      : '');
 
   const parts = [
     webVersion ? `เว็บรุ่น ${webVersion}` : '',

@@ -749,6 +749,11 @@ app.get('/api/status', (_req, res) => {
       botVersion,
       instanceId: bot.runtime.instanceId || null,
       versionMatch: botVersion ? botVersion === APP_VERSION : null,
+      // เจ้าของสิทธิ์ตอบปุ่มในฐานกลาง แผงหลักโชว์รหัสเครื่องของตัวที่
+      // ตอบจริง สองเลขนี้ต้องตรงกัน ไม่ตรงแปลว่ามีบอทอีกตัวค้างอยู่
+      leaseOwner: bot.runtime.lease ? bot.runtime.lease.owner === true : null,
+      leaseHolderInstanceId: bot.runtime.lease?.holderInstanceId || null,
+      leaseHolderVersion: bot.runtime.lease?.holderVersion || null,
       botOnline: bot.getBotStatus().online
     }
   });
@@ -1802,9 +1807,12 @@ app.get('/api/store/my-orders', (req, res) => {
   if (!session?.user?.id) {
     return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord เพื่อดูประวัติคำสั่งซื้อ' });
   }
+  const history = store.listUserOrderHistory(session.user.id);
   res.json({
     ok: true,
-    orders: store.listUserWebOrders(session.user.id).map(o => ({
+    // โหลดบางแหล่งพลาดต้องบอกตรง ๆ หน้าเว็บจะได้ไม่สรุปว่าไม่มีออเดอร์
+    partial: Boolean(history.partial),
+    orders: history.orders.map(o => ({
       ...o,
       ...orderPayInfo(o),
       postPayJobs: postPayQueue.listForOrder(o.ref)

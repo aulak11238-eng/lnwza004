@@ -93,3 +93,24 @@ test('เซิร์ฟเวอร์แนบข้อมูลจ่าย�
   const bot = read('bot/index.js');
   assert.match(bot, /orderPayPath\(order\.ref\)/);
 });
+
+test('ใบจำลองจาก Discord และใบจ่ายจบจากต้นทางไม่มีปุ่มจ่ายต่อบนเว็บ', () => {
+  const pending = { status: 'pending_payment', price: 49, paidAmount: 0 };
+  assert.equal(isPayableOrder({ ...pending, source: 'discord_test' }), false);
+  assert.equal(isPayableOrder({ ...pending, source: 'discord_wallet' }), false);
+  assert.equal(isPayableOrder({ ...pending, source: 'discord_xm' }), false);
+  assert.equal(isPayableOrder({ ...pending, source: 'guild_role' }), true);
+  assert.equal(isPayableOrder({ ...pending, source: 'stock' }), true);
+});
+
+test('ประวัติออเดอร์ไม่สรุปว่าไม่มีออเดอร์ตอนโหลดหรือโหลดพลาด', () => {
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /myOrdersError/);
+  assert.match(store, /โหลดประวัติออเดอร์ไม่สำเร็จตอนนี้ ออเดอร์ของคุณยังอยู่/);
+  assert.match(store, /!myOrdersLoaded && !myOrdersError/);
+  assert.match(store, /ownerMatch\) mergeMyOrder/);
+  assert.match(store, /id: 'simulated', label: 'จำลอง'/);
+  const server = read('server.js');
+  assert.match(server, /listUserOrderHistory\(session\.user\.id\)/);
+  assert.match(server, /partial: Boolean\(history\.partial\)/);
+});

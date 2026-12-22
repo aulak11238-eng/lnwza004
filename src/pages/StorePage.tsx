@@ -313,6 +313,9 @@ export function StorePage() {
   const [myOrders, setMyOrders] = useState<WebOrder[]>([]);
   const [myOrdersLoading, setMyOrdersLoading] = useState(false);
   const [myOrdersLoaded, setMyOrdersLoaded] = useState(false);
+  // โหลดประวัติพลาดหรือโหลดได้บางส่วน ต้องบอกตรง ๆ ไม่สรุปว่าไม่มีออเดอร์
+  const [myOrdersError, setMyOrdersError] = useState('');
+  const [myOrdersPartial, setMyOrdersPartial] = useState(false);
   const [recentOrders, setRecentOrders] = useState<SavedRecentOrder[]>(() => loadRecentOrderRefs());
   const [lookupRef, setLookupRef] = useState('');
   const [lookupSecret, setLookupSecret] = useState('');
@@ -358,7 +361,7 @@ export function StorePage() {
   const [myRoles, setMyRoles] = useState<UserRoleGrant[]>([]);
   const [restockAlertIds, setRestockAlertIds] = useState<string[]>([]);
   const [restockBusyId, setRestockBusyId] = useState('');
-  const [myOrderStatusFilter, setMyOrderStatusFilter] = useState<'all' | 'active' | 'done'>('all');
+  const [myOrderStatusFilter, setMyOrderStatusFilter] = useState<'all' | 'active' | 'done' | 'simulated'>('all');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const fetchCatalog = useCallback(async () => {
@@ -420,6 +423,8 @@ export function StorePage() {
     if (!auth?.authenticated) {
       setMyOrders([]);
       setMyOrdersLoaded(false);
+      setMyOrdersError('');
+      setMyOrdersPartial(false);
       setLoyaltyProfile(null);
       setReferralProfile(null);
       setMyClaims([]);
@@ -431,14 +436,26 @@ export function StorePage() {
     // ประวัติออเดอร์แยกโหลดเดี่ยวและโชว์ทันทีที่ตอบ ไม่รอข้อมูลเสริมอีก
     // ห้าตัว ตัวใดพังก็ไม่ทิ้งประวัติที่โหลดสำเร็จไปด้วย
     const ordersTask = fetch('/api/store/my-orders', { credentials: 'include', cache: 'no-store' })
-      .then(r => r.json().catch(() => null))
-      .then(data => {
-        if (data?.ok) {
-          setMyOrders(Array.isArray(data.orders) ? data.orders : []);
+      .then(async r => ({ status: r.status, data: await r.json().catch(() => null) }))
+      .then(({ status, data }) => {
+        if (data?.ok && Array.isArray(data.orders)) {
+          setMyOrders(data.orders);
           setMyOrdersLoaded(true);
+          setMyOrdersError('');
+          setMyOrdersPartial(Boolean(data.partial));
+        } else {
+          // โหลดพลาดเก็บใบเดิมที่เคยเห็นไว้ และบอกว่าโหลดไม่สำเร็จ
+          // เดิมเงียบแล้วหน้าจอสรุปเองว่าบัญชีนี้ยังไม่มีออเดอร์
+          setMyOrdersError(
+            status === 401
+              ? 'เซสชันล็อกอินหมดอายุ เข้าสู่ระบบ Discord อีกครั้งแล้วประวัติจะกลับมา'
+              : 'โหลดประวัติออเดอร์ไม่สำเร็จตอนนี้ ออเดอร์ของคุณยังอยู่ กดลองอีกครั้งได้เลย'
+          );
         }
       })
-      .catch(() => null)
+      .catch(() => {
+        setMyOrdersError('โหลดประวัติออเดอร์ไม่สำเร็จตอนนี้ ออเดอร์ของคุณยังอยู่ กดลองอีกครั้งได้เลย');
+      })
       .finally(() => setMyOrdersLoading(false));
     const extra = (url: string) => fetch(url, { credentials: 'include' })
       .then(r => r.json().catch(() => null)).catch(() => null);
@@ -561,6 +578,9 @@ export function StorePage() {
 
   useEffect(() => {
     setMyOrders([]);
+    setMyOrdersLoaded(false);
+    setMyOrdersError('');
+    setMyOrdersPartial(false);
     setLookupResult(null);
     setMyClaims([]);
     setMyRoles([]);
@@ -953,6 +973,9 @@ export function StorePage() {
         return null;
       }
       setLookupResult(data.order);
+      // เปิดลิงก์ตรงแล้วใบเป็นของบัญชีที่ล็อกอินอยู่ รวมเข้าประวัติทันที
+      // ไม่ต้องรอโหลดประวัติรอบหน้า คนเปิดด้วยรหัสลับอย่างเดียวไม่รวม
+      if (data.order?.ownerMatch) mergeMyOrder(data.order as WebOrder);
       return data.order as WebOrder;
     } catch {
       if (!opts.quiet) showToast('ค้นหาออเดอร์ไม่สำเร็จ', 'error');
@@ -2313,7 +2336,8 @@ export function StorePage() {
                       [
                         { id: 'all', label: 'ทั้งหมด' },
                         { id: 'active', label: 'รออยู่' },
-                        { id: 'done', label: 'สำเร็จ' }
+                        { id: 'done', label: 'สำเร็จ' },
+                        { id: 'simulated', label: 'จำลอง' }
                       ] as const
                     ).map(f => (
                       <button
@@ -2342,11 +2366,37 @@ export function StorePage() {
                     เข้าสู่ระบบ
                   </button>
                 </div>
-              ) : myOrdersLoading && !myOrdersLoaded ? (
+              ) : !myOrdersLoaded && !myOrdersError ? (
                 <p className="text-xs text-zinc-400">กำลังโหลดประวัติออเดอร์…</p>
+              ) : myOrders.length === 0 && myOrdersError ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs text-amber-200">{myOrdersError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchMyOrders()}
+                    className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                  >
+                    ลองโหลดอีกครั้ง
+                  </button>
+                </div>
               ) : myOrders.length === 0 ? (
                 <p className="text-xs text-zinc-400">บัญชีนี้ยังไม่มีออเดอร์</p>
               ) : (
+                <div className="space-y-2.5">
+                  {(myOrdersError || myOrdersPartial) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] text-amber-200">
+                        {myOrdersError || 'ประวัติโหลดมาได้บางส่วน ใบจากบางช่องทางอาจยังไม่แสดง กดลองอีกครั้งได้เลย'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void fetchMyOrders()}
+                        className="btn-glass px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer"
+                      >
+                        ลองโหลดอีกครั้ง
+                      </button>
+                    </div>
+                  )}
                 <div className="space-y-2.5 max-h-72 overflow-y-auto">
                   {myOrders
                     .filter(o => {
@@ -2354,7 +2404,10 @@ export function StorePage() {
                         return o.status === 'pending_payment' || o.status === 'pending_review' || o.status === 'paid';
                       }
                       if (myOrderStatusFilter === 'done') {
-                        return o.status === 'delivered';
+                        return o.status === 'delivered' && !o.isTest;
+                      }
+                      if (myOrderStatusFilter === 'simulated') {
+                        return Boolean(o.isTest);
                       }
                       return true;
                     })
@@ -2384,11 +2437,14 @@ export function StorePage() {
                               </span>
                             )}
                             <span className="font-mono tabular-nums">
-                              ฿{o.price} · {ORDER_STATUS_THAI[o.status] || o.status}
+                              ฿{o.price} · {o.statusTh || ORDER_STATUS_THAI[o.status] || o.status}
                             </span>
                           </div>
                         </div>
-                        <div className="text-zinc-300">{o.title}</div>
+                        <div className="text-zinc-300">
+                          {o.title}
+                          {o.channelTh && <span className="text-zinc-500"> · {o.channelTh}</span>}
+                        </div>
                         {(o.isTest || o.planInfo) && (
                           <div className="flex flex-wrap gap-1.5">
                             {o.isTest && (
@@ -2465,6 +2521,7 @@ export function StorePage() {
                       </div>
                     );
                   })}
+                </div>
                 </div>
               )}
 
