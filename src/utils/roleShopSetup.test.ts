@@ -98,3 +98,15 @@ test('ตรวจร่างก่อนบันทึกเตือนช�
   assert.match(issues, /ยศชื่อเดียวกับรายการที่ 1/);
   assert.match(issues, /รหัสท้าย 2222/);
 });
+
+test('ร่างรายการเดิมไม่หยิบยศที่ระบบจัดการ และราคาเรียงตามลำดับยศ', () => {
+  const items = suggestRoleShopItems([
+    { id: '111111111111111111', name: 'VIP ทอง', dangerous: false, position: 9 },
+    { id: '222222222222222222', name: 'VIP เงิน', dangerous: false, position: 4 },
+    { id: '333333333333333333', name: 'Premium บอท', dangerous: false, managed: true, position: 2 },
+    { id: '444444444444444444', name: 'Premium ประจำ', dangerous: false, position: 6 }
+  ], []);
+  assert.deepEqual(items.map(i => [i.title, i.price]), [
+    ['VIP เงิน', 59], ['Premium ประจำ', 99], ['VIP ทอง', 149]
+  ]);
+});

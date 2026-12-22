@@ -66,3 +66,8 @@ bot/XM_DATA/*
 # ไฟล์สำรองฐานข้อมูลที่แอดมินดาวน์โหลด (เข้ารหัสแล้วก็ยังเป็นข้อมูลจริง)
 meovv-backup-*.encrypted.json
 *.bak
+
+# สกิลเอเจนต์ในเครื่อง ไฟล์เยอะ ไม่ push ขึ้น GitHub ทะเบียนอยู่ที่ skills-lock.json
+.agents/skills/
+agent/skills/
+.claude/skills/

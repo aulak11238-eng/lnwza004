@@ -261,7 +261,9 @@ function panelPayload(libs, interaction, note = '') {
     const balance = libs.testStore.getTestBalance(guildId, interaction.user.id);
     const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || ''))
         && settings.walletPhone !== '0800000000';
-    const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
+    // นับเฉพาะรายการยศที่ขายได้จริงชุดเดียวกับแผงขายยศและแผงหลัก
+    // รายการค้างที่ใช้ไม่ได้ห้ามทำให้ตัวเลขนับเกินของจริง
+    const items = guildSettingsMerge.roleShopItemsOf(settings);
 
     const embed = new EmbedBuilder()
         .setColor(on ? 0x22c55e : 0x94a3b8)

@@ -78,9 +78,11 @@ process.on('SIGINT', () => shutdownBot('ได้รับสัญญาณป�
 // ฐานอ่านไม่ได้หรือยังไม่มีแถวสิทธิ์ ไม่ตัดสินว่าต้องตาย ใช้ไฟล์ล็อก
 // ข้างโค้ดเป็นตัวสำรองสำหรับเครื่องเดียวกันเหมือนเดิม
 let botLeaseLost = false;
+let botLeaseCheckedAtMs = 0;
 const botLease = require('../lib/botLease.cjs');
 function checkBotLease() {
     if (botLeaseLost) return;
+    botLeaseCheckedAtMs = Date.now();
     let holder = null;
     try {
         const { DatabaseSync } = require('node:sqlite');
@@ -97,21 +99,42 @@ function checkBotLease() {
         shutdownBot(`เสียสิทธิ์ตอบปุ่มให้บอทอีกตัวแล้ว (รุ่น ${holder.version || 'ไม่ทราบ'} เครื่อง ${holder.instanceId})`);
         return;
     }
-    if (holder) return;
-    // ไม่มีแถวสิทธิ์ในฐาน ใช้ไฟล์ล็อกเครื่องเดียวกันตัดสินแทน
+    // ไฟล์ล็อกเครื่องเดียวกันชี้บอทลูกตัวอื่นที่ยังมีชีวิตอยู่ แปลว่า
+    // ตัวนี้คือรอบก่อนที่ค้างอยู่ รหัสเครื่องของโฮสต์คงเดิมตลอดอายุ
+    // โฮสต์ จึงต้องแยกตัวค้างด้วยเลขโปรเซสลูก ไม่ใช่รหัสเครื่อง
     try {
         const lock = JSON.parse(fs.readFileSync(
             path.join(__dirname, '.bot-instance.lock.json'), 'utf8'));
         const fresh = Date.now() - Number(lock.at || 0) < 90000;
+        const lockChildPid = Number(lock.childPid) || 0;
+        let lockChildAlive = false;
+        if (lockChildPid && lockChildPid !== process.pid) {
+            try { process.kill(lockChildPid, 0); lockChildAlive = true; } catch {}
+        }
+        if (fresh && lockChildAlive) {
+            botLeaseLost = true;
+            shutdownBot('มีบอทตัวใหม่ถือล็อกเครื่องนี้แล้ว');
+            return;
+        }
+        if (holder) return;
         if (fresh && lock.instanceId && lock.instanceId !== BOT_INSTANCE_ID) {
             botLeaseLost = true;
             shutdownBot('มีบอทตัวใหม่ถือล็อกเครื่องนี้แล้ว');
         }
     } catch {}
 }
-if (String(process.env.MEOVV_BOT_INSTANCE_ID || '').trim()) {
+const BOT_LEASE_MANAGED = Boolean(String(process.env.MEOVV_BOT_INSTANCE_ID || '').trim());
+if (BOT_LEASE_MANAGED) {
     const lockTimer = setInterval(checkBotLease, 10000);
     lockTimer.unref?.();
+}
+// เช็กสิทธิ์สดก่อนตอบปุ่ม หน่วงไม่เกินสองวินาที ตัวเก่าที่เพิ่งเสีย
+// สิทธิ์ให้รอบเผยแพร่ใหม่จะได้ไม่ตอบปุ่มซ้ำระหว่างรอรอบเช็กสิบวินาที
+function botLeaseStillMine() {
+    if (botLeaseLost) return false;
+    if (!BOT_LEASE_MANAGED) return true;
+    if (Date.now() - botLeaseCheckedAtMs >= 2000) checkBotLease();
+    return !botLeaseLost;
 }
 const BLUEPRINT_PATH = path.join(XM_DATA_DIR, 'blueprint.json');
 const GUILD_SETTINGS_PATH = path.join(XM_DATA_DIR, 'guild_settings.json');
@@ -669,6 +692,13 @@ async function postOrUpdatePanelMessage(channel, botUserId, markers, rawPayload,
     // กุญแจห้อง + ชนิดแผง: กดส่งพร้อมกันกี่ทางก็เรียงคิวทำทีละทาง
     // ทางหลังสแกนเห็นแผงของทางแรกแล้วแก้ใบเดิม ไม่โพสต์ซ้อนเวลาเดียวกัน
     await Promise.all([panelDedupeReady, animatedEmojiReady]);
+    // แคชอิโมจิว่างทั้งที่เซิร์ฟเวอร์มีตัวเคลื่อนไหวอยู่แล้ว (บอทเพิ่ง
+    // ขึ้นหรือตัวอื่นอัปโหลดไว้) ดึงรายการจริงก่อนวางแผง ไม่งั้นปุ่ม
+    // ค้างอิโมจิธรรมดาทั้งที่สรุปบอกมีอยู่แล้วครบทุกตัว
+    if (channel.guild?.emojis?.fetch
+        && !(channel.guild.emojis.cache?.size > 0)) {
+        await channel.guild.emojis.fetch().catch(() => null);
+    }
     // ปุ่มที่ใช้ิโมจิร้านค้าเปลี่ยนเป็นตัวเคลื่อนไหวที่อัปโหลดเข้า
     // เซิร์ฟเวอร์แล้ว แผงประกอบจากโมดูลไหนก็ขยับเหมือนกันทุกทาง
     if (animatedEmojiApi?.applyGuildShopEmojiToPayload && channel.guild?.emojis) {
@@ -1105,6 +1135,38 @@ function findGuildAnimatedEmojiByName(guild, name) {
             && String(e.name || '').toLowerCase() === String(name).toLowerCase()) || null;
 }
 
+// ตัวนิ่งชื่อเดียวกับทะเบียนร้านค้า เกิดจากรอบอัปโหลดเก่าที่ไฟล์ถูก
+// เก็บเป็นภาพนิ่ง ชื่อตรงแต่ปุ่มไม่ขยับ ต้องแทนด้วยตัวเคลื่อนไหว
+function findGuildStaticShopEmojiByName(guild, name) {
+    if (!guild?.emojis?.cache || !name) return [];
+    return [...guild.emojis.cache.values()]
+        .filter(e => e && !e.animated
+            && String(e.name || '').toLowerCase() === String(name).toLowerCase());
+}
+
+// เก็บตัวนิ่งชื่อเดิมออกหลังพิสูจน์แล้วว่ามีตัวเคลื่อนไหวชื่อเดียวกัน
+// ใช้แทนได้จริง แตะเฉพาะชื่อทะเบียน meovv_* ของร้านเราเอง ไม่แตะ
+// อิโมจิของคนอื่น ลบไม่ได้ก็นับไว้บอกเจ้าของ ไม่ทำให้งานตั้งค่าพัง
+async function repairStaticShopEmojiDuplicates(guild, entries) {
+    const out = { repairedStatic: 0, repairFailedStatic: 0 };
+    if (!guild?.emojis?.cache || !Array.isArray(entries)) return out;
+    for (const entry of entries) {
+        if (!findGuildAnimatedEmojiByName(guild, entry.name)) continue;
+        for (const stale of findGuildStaticShopEmojiByName(guild, entry.name)) {
+            if (typeof stale.delete !== 'function') {
+                out.repairFailedStatic++;
+                continue;
+            }
+            const deleted = await stale.delete(
+                'meovv แทนอิโมจินิ่งชื่อเดิมด้วยตัวเคลื่อนไหว Google Noto')
+                .then(() => true).catch(() => false);
+            if (deleted) out.repairedStatic++;
+            else out.repairFailedStatic++;
+        }
+    }
+    return out;
+}
+
 // อัปโหลดอิโมจิเคลื่อนไหวหนึ่งตัว คืนสถานะละเอียดให้ตัวอัปโหลดทั้งชุด
 // นับผลแยกได้: มีอยู่แล้ว / อัปโหลดใหม่ / ไม่มีสิทธิ์ / ช่องเต็ม / พัง
 // opts ใช้ตอนอัปโหลดทั้งชุด: ดึงรายการอิโมจิและตรวจสิทธิ์ครั้งเดียวพอ
@@ -1231,6 +1293,12 @@ function shopEmojiSummaryTh(summary) {
     if (summary.skippedFailed) {
         parts.push(`อัปโหลดไม่สำเร็จ ${summary.skippedFailed} ตัว`);
     }
+    if (summary.repairedStatic) {
+        parts.push(`แทนตัวนิ่งชื่อเดิม ${summary.repairedStatic} ตัว`);
+    }
+    if (summary.repairFailedStatic) {
+        parts.push(`ลบตัวนิ่งชื่อเดิมไม่ได้ ${summary.repairFailedStatic} ตัว`);
+    }
     let text = `อิโมจิร้านค้าเคลื่อนไหวจาก Google Noto (CC BY 4.0): ${parts.join(' ')}`;
     if (!summary.registryLoaded) {
         text += ' ทะเบียนอิโมจิร้านค้าโหลดไม่สำเร็จ รอบนี้เตรียมตัวหลัก ticket กับ sparkles ให้ก่อน';
@@ -1256,7 +1324,9 @@ const shopEmojiSetLocks = new Map();
 function ensureGuildShopEmojiSet(guild) {
     const empty = {
         total: 0, uploaded: 0, existing: 0, skippedFull: 0,
-        skippedNoPermission: 0, skippedFailed: 0, registryLoaded: false, textTh: ''
+        skippedNoPermission: 0, skippedFailed: 0,
+        repairedStatic: 0, repairFailedStatic: 0,
+        registryLoaded: false, textTh: ''
     };
     if (!guild?.emojis) return Promise.resolve(empty);
     const lockKey = String(guild.id || '');
@@ -1290,12 +1360,19 @@ async function ensureGuildShopEmojiSetInner(guild) {
     const summary = {
         total: ordered.length, uploaded: 0, existing: 0, skippedFull: 0,
         skippedNoPermission: 0, skippedFailed: 0,
+        repairedStatic: 0, repairFailedStatic: 0,
         registryLoaded: registry.loaded, textTh: ''
     };
     if (guild.emojis.fetch) await guild.emojis.fetch().catch(() => null);
     const missing = ordered.filter(entry => !findGuildAnimatedEmojiByName(guild, entry.name));
     summary.existing = ordered.length - missing.length;
     if (!missing.length) {
+        // มีตัวเคลื่อนไหวครบแล้วก็ยังต้องเก็บตัวนิ่งชื่อเดิมที่ค้างอยู่
+        // เดิมจบงานตรงนี้เลย สรุปบอกมีอยู่แล้ว 31 ตัว แต่ตัวนิ่งชื่อซ้ำ
+        // ยังอยู่ในเซิร์ฟเวอร์และหยิบใช้ผิดตัวได้
+        const repaired = await repairStaticShopEmojiDuplicates(guild, ordered);
+        summary.repairedStatic = repaired.repairedStatic;
+        summary.repairFailedStatic = repaired.repairFailedStatic;
         summary.textTh = shopEmojiSummaryTh(summary);
         return summary;
     }
@@ -1319,7 +1396,12 @@ async function ensureGuildShopEmojiSetInner(guild) {
             registry.entries.map(entry => ({ id: entry.id, guildName: entry.name })),
             [...(guild.emojis.cache?.values() || [])]
                 .filter(emoji => emoji?.animated).map(emoji => emoji.name),
-            { canCreate: true, slotsLeft })
+            {
+                canCreate: true, slotsLeft,
+                staticNames: [...(guild.emojis.cache?.values() || [])]
+                    .filter(emoji => emoji && !emoji.animated)
+                    .map(emoji => emoji.name)
+            })
         : null;
     const toUpload = plan
         ? plan.toUpload.map(item => missing.find(entry => entry.id === item.id)).filter(Boolean)
@@ -1350,6 +1432,10 @@ async function ensureGuildShopEmojiSetInner(guild) {
     if (summary.uploaded && guild.emojis.fetch) {
         await guild.emojis.fetch().catch(() => null);
     }
+    // อัปโหลดตัวเคลื่อนไหวแทนชื่อเดิมสำเร็จแล้ว เก็บตัวนิ่งออกให้จบ
+    const repaired = await repairStaticShopEmojiDuplicates(guild, ordered);
+    summary.repairedStatic = repaired.repairedStatic;
+    summary.repairFailedStatic = repaired.repairFailedStatic;
     summary.textTh = shopEmojiSummaryTh(summary);
     return summary;
 }
@@ -4172,7 +4258,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         if (!room?.messages?.fetch) {
             return {
                 hasBotPanel: false, hasHumanMessage: true, humanMessageCount: null,
-                historyKnown: false, scanned: 0,
+                historyKnown: false, scanned: 0, hasRoleShopItems: null,
                 hasBotOverwrite: roomHasBotOverwrite(room, client.user?.id || '')
             };
         }
@@ -4183,7 +4269,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         let hasBotPanel = false;
         let hasBotMessage = false;
         let hasHumanMessage = false;
+        let sawRoleShopPanel = false;
+        let hasRoleShopItems = false;
         let humanMessageCount = 0;
+        const inspectRoleShopPanel = message => {
+            if (!panelMarkers.includes('meovv_roleshop_pick')) return;
+            if (!panelMessageMatches(message, client.user.id, ['meovv_roleshop_pick', 'meovv_guild_bal', 'meovv_guild_topup'])) return;
+            sawRoleShopPanel = true;
+            try {
+                if (guildSettingsMerge.parseRoleShopPanelMessage(message).length) hasRoleShopItems = true;
+            } catch {}
+        };
         const countedHumanIds = new Set();
         let reachedEnd = false;
         const pinned = await room.messages.fetchPinned?.().catch(() => null);
@@ -4201,6 +4297,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     if (panelMarkers.length && panelMessageMatches(message, client.user.id, panelMarkers)) {
                         hasBotPanel = true;
                     }
+                    inspectRoleShopPanel(message);
                 }
             }
         }
@@ -4222,6 +4319,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     if (panelMarkers.length && panelMessageMatches(message, client.user.id, panelMarkers)) {
                         hasBotPanel = true;
                     }
+                    inspectRoleShopPanel(message);
                 }
             }
             if (batch.size < 100) { reachedEnd = true; break; }
@@ -4243,7 +4341,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             // บอทในห้องนั้นไม่ถูกลบ และห้องซ้ำค้างโดยไม่มีเหตุผลชัด
             // ชั้นวางแผนยังเก็บห้องที่มีข้อความคนไว้เสมอ ไม่ลบห้องทิ้ง
             historyKnown: reachedEnd,
-            scanned
+            scanned,
+            // เจอแผงขายยศและอ่านรายการได้คือมีของจริง เจอแผงแต่อ่านครบ
+            // แล้วไม่มีรายการคือแผงเปล่า อ่านไม่ครบและยังไม่เจอรายการ
+            // คงค่าไม่รู้ไว้ ตัววางแผนจะได้ไม่ลบหลักฐานชุดสุดท้าย
+            hasRoleShopItems: hasRoleShopItems ? true
+                : (sawRoleShopPanel && reachedEnd ? false : null)
         };
     }
 
@@ -6626,8 +6729,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     const seenInteractionIds = new Map();
     client.on('interactionCreate', async interaction => {
         // เสียสิทธิ์ตอบปุ่มให้ตัวอื่นแล้ว ไม่ตอบซ้ำเด็ดขาด
-        // ตัวที่ถือสิทธิ์จะเป็นคนตอบปุ่มนี้เอง
-        if (botLeaseLost) return;
+        // ตัวที่ถือสิทธิ์จะเป็นคนตอบปุ่มนี้เอง เช็กสดก่อนตอบทุกครั้ง
+        // แบบหน่วงสองวินาที ไม่รอรอบเช็กพื้นหลังอย่างเดียว
+        if (!botLeaseStillMine()) return;
         try {
             if (interaction.id) {
                 const now = Date.now();
@@ -6658,6 +6762,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             // เซิร์ฟเวอร์ที่อัปโหลดแล้ว ไม่ค้างอิโมจิธรรมดานิ่ง ๆ
             wrapInteractionReplies(interaction, async payload => {
                 await animatedEmojiReady;
+                if (interaction.guild?.emojis?.fetch
+                    && !(interaction.guild.emojis.cache?.size > 0)) {
+                    await interaction.guild.emojis.fetch().catch(() => null);
+                }
                 if (animatedEmojiApi?.applyGuildShopEmojiToPayload
                     && interaction.guild?.emojis && payload && typeof payload === 'object') {
                     animatedEmojiApi.applyGuildShopEmojiToPayload(payload, interaction.guild.emojis);

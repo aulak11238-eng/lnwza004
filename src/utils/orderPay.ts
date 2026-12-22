@@ -10,6 +10,10 @@ export interface PayableOrderLike {
   paidAmount?: number;
   paymentPlan?: string;
   depositPaid?: boolean;
+  isTest?: boolean;
+  payable?: boolean;
+  testReason?: string;
+  paymentMethod?: string;
 }
 
 export function orderDueAmount(order: PayableOrderLike | null | undefined): number {
@@ -21,6 +25,10 @@ export function orderDueAmount(order: PayableOrderLike | null | undefined): numb
 // รอตรวจสลิป จ่ายครบ ยกเลิก ไม่โชว์ปุ่มจ่ายซ้ำ
 export function isPayableOrder(order: PayableOrderLike | null | undefined): boolean {
   if (!order || orderDueAmount(order) <= 0) return false;
+  // ใบจำลองทุกช่องทางไม่มีปุ่มจ่ายเงินจริง ตัวกลางจุดเดียวคุมทุกหน้า
+  // รวมใบเก่าที่ธง isTest หายแต่ป้ายเหตุผลหรือวิธีจ่ายบอกว่าจำลอง
+  if (order.isTest === true || order.payable === false) return false;
+  if (/(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(`${order.testReason || ''} ${order.paymentMethod || ''}`)) return false;
   // ใบจำลองจาก Discord กับใบที่จ่ายจบจากต้นทางไม่มีปุ่มจ่ายต่อบนเว็บ
   // ประวัติรวมมาโชว์สถานะเฉย ๆ กันกดจ่ายเงินจริงผิดใบ
   if (['discord_test', 'discord_wallet', 'discord_xm'].includes(String(order.source || ''))) return false;

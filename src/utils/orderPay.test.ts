@@ -114,3 +114,30 @@ test('ประวัติออเดอร์ไม่สรุปว่า�
   assert.match(server, /listUserOrderHistory\(session\.user\.id\)/);
   assert.match(server, /partial: Boolean\(history\.partial\)/);
 });
+
+test('สลับบัญชีแล้วคำตอบประวัติรอบเก่าห้ามทับประวัติบัญชีใหม่', () => {
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /myOrdersReqRef/);
+  assert.match(store, /if \(!isCurrentReq\(\)\) return;/);
+  assert.match(store, /\}, \[auth\?\.authenticated, auth\?\.user\?\.id\]\);/);
+  assert.match(store, /cache: 'no-store'/);
+});
+
+test('ใบจำลองเว็บค้างจ่ายไม่มีปุ่มจ่ายเงินจริงในประวัติ', () => {
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /!o\.isTest && isPayableOrder\(o\)/);
+  assert.match(store, /!o\.isTest && balanceDue > 0/);
+  assert.match(store, /!lookupResult\.isTest && isPayableOrder\(lookupResult\)/);
+  assert.match(store, /!order\.isTest && isPayableOrder\(order\)/);
+  const server = read('server.js');
+  assert.match(server, /payable: o\.isTest \? false : isPayableOrder\(o\)/);
+});
+
+test('ตัวกลางจ่ายต่อกันใบจำลองเว็บทุกป้าย ไม่โชว์ปุ่มจ่ายเงินจริงหน้าไหน', () => {
+  const pending = { status: 'pending_payment', price: 59, paidAmount: 0, source: 'stock' };
+  assert.equal(isPayableOrder({ ...pending, isTest: true }), false);
+  assert.equal(isPayableOrder({ ...pending, payable: false }), false);
+  assert.equal(isPayableOrder({ ...pending, testReason: 'เครดิตจำลอง' }), false);
+  assert.equal(isPayableOrder({ ...pending, paymentMethod: 'TEST credit' }), false);
+  assert.equal(isPayableOrder({ ...pending, paymentMethod: 'wallet' }), true);
+});
