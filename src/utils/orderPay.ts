@@ -14,6 +14,7 @@ export interface PayableOrderLike {
   payable?: boolean;
   testReason?: string;
   paymentMethod?: string;
+  createdAt?: string;
 }
 
 export function orderDueAmount(order: PayableOrderLike | null | undefined): number {
@@ -54,4 +55,21 @@ export function parseOrderPayLink(search: string): { tab: 'orders' | null; order
   } catch {
     return { tab: null, orderRef: '' };
   }
+}
+
+// เรียงประวัติออเดอร์บนจอ: ใบค้างจ่ายจริงเห็นก่อน ไม่จมใต้ใบปิดแล้ว
+// หรือใบจำลองที่ใหม่กว่าในกล่องเลื่อน ลำดับเดียวกับฝั่งเซิร์ฟเวอร์
+// จ่ายต่อได้จริง > รอตรวจ/จ่ายแล้วรอส่งของ > จำลองที่ยังค้าง > ปิดแล้ว
+export function sortOrdersForHistory<T extends PayableOrderLike>(orders: T[] = []): T[] {
+  const rank = (order: T): number => {
+    if (isPayableOrder(order)) return 0;
+    const active = order.status === 'pending_payment' || order.status === 'pending_review'
+      || (order.status === 'paid' && orderDueAmount(order) > 0);
+    if (!order.isTest && active) return 1;
+    if (order.isTest && active) return 2;
+    return 3;
+  };
+  return [...(orders || [])].sort((a, b) =>
+    rank(a) - rank(b)
+    || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }

@@ -744,6 +744,9 @@ app.get('/api/status', (_req, res) => {
   // รหัสเครื่องที่โชว์คือตัวที่ตอบจริงตัวเดียวกับแผงหลักใน Discord
   // เลขเครื่องเว็บนี้แยกส่งไปต่างหาก ไม่ให้สองเลขปนกันจนดูเหมือน
   // รหัสเปลี่ยนทุกโหลดทั้งที่ตัวที่ตอบยังเป็นตัวเดิม
+  // เวลาเริ่มโปรเซสของตัวที่ตอบกับเวลาเซิร์ฟเวอร์ตอนตอบ ส่งไปด้วย
+  // เครื่องเก่าคนละฐานใช้ตัดสินว่าตัวบนโดเมนหลักใหม่กว่าและข้อมูลสด
+  // จริงไหม ข้อมูลเก่าหรือแคชจะได้ไม่ฆ่าตัวที่กำลังตอบอยู่
   const identity = bot.getRuntimeIdentity();
   const botVersion = identity.answeringVersion || null;
   res.json({
@@ -761,6 +764,11 @@ app.get('/api/status', (_req, res) => {
       leaseHolderVersion: identity.leaseHolderVersion || null,
       leaseFresh: identity.leaseFresh,
       leaseKnown: identity.leaseKnown,
+      leaseHeartbeatAtMs: identity.leaseHeartbeatAtMs || null,
+      answeringStartedAtMs: identity.answeringStartedAtMs || null,
+      ownStartedAtMs: identity.ownStartedAtMs || null,
+      canonicalYielded: identity.canonicalYielded,
+      serverTimeMs: Date.now(),
       botOnline: identity.answeringOnline
     }
   });

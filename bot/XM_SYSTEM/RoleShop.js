@@ -18,7 +18,14 @@ const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 const { newOrderRef, topupRefForCode } = require('../../lib/orderRef.cjs');
-const { panelImageUrl, panelThumbnailUrl } = require('../XM_EM/XM_HoMe');
+const { panelThumbnailUrl } = require('../XM_EM/XM_HoMe');
+// ภาพหัวแผงมงกุฎเคลื่อนไหวต้นฉบับจาก Google Noto Animated Emoji
+// ไฟล์ใหญ่เกินเพดานอัปโหลดอิโมจิ แต่วางเป็นภาพหัวแผง GIF ได้
+// สัญญาอนุญาต CC BY 4.0 เครดิตอยู่ท้ายแผงและ docs/ASSET-REGISTRY.md
+const ROLE_SHOP_PANEL_IMAGE_URL =
+    'https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif';
+const ANIMATED_EMOJI_CREDIT =
+    'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0';
 
 // ค่าตั้งค่าเซิร์ฟเวอร์ต้องอ่านจากโฟลเดอร์เดียวกับแผงโหมดจำลองเสมอ
 // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ไม่งั้นแผงสาธารณะเห็นค่าโหมดจำลอง
@@ -205,14 +212,15 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         });
     }
     embed
-        .setImage(panelImageUrl('shop'))
+        .setImage(ROLE_SHOP_PANEL_IMAGE_URL)
         .setThumbnail(panelThumbnailUrl())
         .setFooter({
-            text: !items.length
+            text: (!items.length
                 ? 'ยังไม่มียศเปิดขาย แอดมินเพิ่มยศขายเมื่อไร แผงนี้จะอัปเดตให้เลือกซื้อได้'
                 : hasPhone
                     ? 'เลือกยศด้านล่างหรือเติมซองอั่งเปาเพื่อรับยศอัตโนมัติ 24 ชม. ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม'
-                    : 'เลือกยศซื้อด้วยยอดเงินในเซิร์ฟได้เลย เติมซองรอเจ้าของตั้งเบอร์รับเงินก่อน ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม'
+                    : 'เลือกยศซื้อด้วยยอดเงินในเซิร์ฟได้เลย เติมซองรอเจ้าของตั้งเบอร์รับเงินก่อน ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม')
+                + ` · ${ANIMATED_EMOJI_CREDIT}`
         });
 
     const components = [];
@@ -235,25 +243,25 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId('meovv_guild_topup')
-                .setLabel('🧧 เติมซองอั่งเปา')
+                .setLabel('เติมซองอั่งเปา')
                 .setStyle(ButtonStyle.Success)
                 .setDisabled(!hasPhone),
             new ButtonBuilder()
                 .setCustomId('meovv_guild_bal')
-                .setLabel('👛 เช็กยอดเงิน')
+                .setLabel('เช็กยอดเงิน')
                 .setStyle(ButtonStyle.Secondary),
             new ButtonBuilder()
                 .setCustomId('meovv_guild_xfer')
-                .setLabel('↪️ โอนจากกระเป๋าเว็บ')
+                .setLabel('โอนจากกระเป๋าเว็บ')
                 .setStyle(ButtonStyle.Primary),
             ...(testMode ? [
                 new ButtonBuilder()
                     .setCustomId('meovv_test_role_buy')
-                    .setLabel('👑 ลองซื้อยศ (เครดิตจำลอง)')
+                    .setLabel('ลองซื้อยศ (เครดิตจำลอง)')
                     .setStyle(ButtonStyle.Primary),
                 new ButtonBuilder()
                     .setCustomId('meovv_test_order')
-                    .setLabel('🧪 สร้างออเดอร์จำลอง')
+                    .setLabel('สร้างออเดอร์จำลอง')
                     .setStyle(ButtonStyle.Secondary)
             ] : [])
         )
@@ -264,7 +272,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId('meovv_roleorder_admin')
-                .setLabel('🛠 แอดมิน: ออเดอร์ยศค้าง')
+                .setLabel('แอดมิน: ออเดอร์ยศค้าง')
                 .setStyle(ButtonStyle.Secondary)
         )
     );
@@ -509,11 +517,11 @@ function adminPendingPayload(guildId) {
     components.push(new ActionRowBuilder().addComponents(
         new ButtonBuilder()
             .setCustomId('meovv_roleorder_find')
-            .setLabel('🔎 ค้นด้วยเลขอ้างอิง')
+            .setLabel('ค้นด้วยเลขอ้างอิง')
             .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
             .setCustomId('meovv_roleorder_refresh')
-            .setLabel('🔄 รีเฟรชรายการ')
+            .setLabel('รีเฟรชรายการ')
             .setStyle(ButtonStyle.Secondary)
     ));
     return {
@@ -528,18 +536,18 @@ function adminOrderDetailPayload(order) {
         components.push(new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`meovv_roleorder_close:${order.ref}`)
-                .setLabel('✅ ปิดออเดอร์ มอบยศให้เลย')
+                .setLabel('ปิดออเดอร์ มอบยศให้เลย')
                 .setStyle(ButtonStyle.Success),
             new ButtonBuilder()
                 .setCustomId(`meovv_roleorder_refund:${order.ref}`)
-                .setLabel(`↩️ คืนเงิน ${order.price}฿ เข้ากระเป๋าเซิร์ฟ`)
+                .setLabel(`คืนเงิน ${order.price}฿ เข้ากระเป๋าเซิร์ฟ`)
                 .setStyle(ButtonStyle.Danger)
         ));
     }
     components.push(new ActionRowBuilder().addComponents(
         new ButtonBuilder()
             .setCustomId('meovv_roleorder_refresh')
-            .setLabel('⬅️ กลับไปรายการออเดอร์ค้าง')
+            .setLabel('กลับไปรายการออเดอร์ค้าง')
             .setStyle(ButtonStyle.Secondary)
     ));
     return {
@@ -690,7 +698,7 @@ async function Handle(interaction) {
             const backRow = new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
                     .setCustomId('meovv_roleorder_refresh')
-                    .setLabel('🛠 ดูรายการออเดอร์ค้างต่อ')
+                    .setLabel('ดูรายการออเดอร์ค้างต่อ')
                     .setStyle(ButtonStyle.Secondary)
             );
             if (closing) {
@@ -758,9 +766,9 @@ async function Handle(interaction) {
                 ].join('\n'),
                 components: [new ActionRowBuilder().addComponents(
                     new ButtonBuilder().setCustomId('meovv_setup_send_panel')
-                        .setLabel('👑 ส่งแผงร้านยศใหม่เข้าห้องนี้').setStyle(ButtonStyle.Success),
+                        .setLabel('ส่งแผงร้านยศใหม่เข้าห้องนี้').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId('meovv_test_panel')
-                        .setLabel('🧪 เปิดแผงโหมดจำลอง').setStyle(ButtonStyle.Secondary)
+                        .setLabel('เปิดแผงโหมดจำลอง').setStyle(ButtonStyle.Secondary)
                 )]
             });
         } catch (err) {
@@ -827,16 +835,16 @@ async function Handle(interaction) {
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`meovv_roleshop_buy:${item.id}`)
-                .setLabel(activeGrant ? `💳 ต่ออายุด้วยยอดเงิน (${item.price}฿)` : `💳 ซื้อด้วยยอดเงิน (${item.price}฿)`)
+                .setLabel(activeGrant ? `ต่ออายุด้วยยอดเงิน (${item.price}฿)` : `ซื้อด้วยยอดเงิน (${item.price}฿)`)
                 .setStyle(ButtonStyle.Success),
             new ButtonBuilder()
                 .setCustomId('meovv_guild_xfer')
-                .setLabel('↪️ โอนจากกระเป๋าเว็บ')
+                .setLabel('โอนจากกระเป๋าเว็บ')
                 .setStyle(ButtonStyle.Secondary),
             ...(hasPhone ? [
                 new ButtonBuilder()
                     .setCustomId(`meovv_roleshop_voucher:${item.id}`)
-                    .setLabel('🧧 จ่ายด้วยซองอั่งเปาทันที')
+                    .setLabel('จ่ายด้วยซองอั่งเปาทันที')
                     .setStyle(ButtonStyle.Primary)
             ] : [])
         );
@@ -1207,7 +1215,7 @@ function showGuildBalance(interaction) {
         components: [new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId('meovv_guild_xfer')
-                .setLabel('↪️ โอนจากกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟนี้')
+                .setLabel('โอนจากกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟนี้')
                 .setStyle(ButtonStyle.Primary)
                 .setDisabled(!(webBal > 0))
         )],

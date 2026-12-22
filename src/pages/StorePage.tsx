@@ -77,7 +77,7 @@ import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, sortOrdersForHistory } from '../utils/orderPay';
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
@@ -962,7 +962,7 @@ export function StorePage() {
   const performLookupOrder = async (
     refInput: string,
     secretInput: string,
-    opts: { quiet?: boolean } = {}
+    opts: { quiet?: boolean; mergeOnly?: boolean } = {}
   ): Promise<WebOrder | null> => {
     if (!refInput.trim()) return null;
     try {
@@ -972,16 +972,25 @@ export function StorePage() {
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setLookupResult(null);
+        if (!opts.mergeOnly) setLookupResult(null);
         if (!opts.quiet) {
           showToast(data?.error || 'ไม่พบออเดอร์หรือรหัสใบเสร็จไม่ถูกต้อง', 'warn');
         }
         return null;
       }
-      setLookupResult(data.order);
+      if (!opts.mergeOnly) setLookupResult(data.order);
       // เปิดลิงก์ตรงแล้วใบเป็นของบัญชีที่ล็อกอินอยู่ รวมเข้าประวัติทันที
-      // ไม่ต้องรอโหลดประวัติรอบหน้า คนเปิดด้วยรหัสลับอย่างเดียวไม่รวม
+      // ใบสร้างแบบไม่ล็อกอินหรือซื้อด้วยบัญชีอื่น แต่เครื่องนี้มีรหัสใบเสร็จ
+      // เก็บไว้ ก็รวมเข้าประวัติพร้อมป้ายบอกที่มา จะได้เห็นใบค้างจ่าย
+      // กับปุ่มจ่ายต่อใบเดิม ไม่ต้องค้นเลขเองทุกครั้งที่เปิดหน้านี้
       if (data.order?.ownerMatch) mergeMyOrder(data.order as WebOrder);
+      else if (data.order?.authorized && secretInput.trim()) {
+        mergeMyOrder({
+          ...(data.order as WebOrder),
+          channelTh: (data.order as WebOrder).channelTh || 'ใบที่บันทึกไว้ในเครื่องนี้',
+          receiptSecret: secretInput.trim()
+        });
+      }
       return data.order as WebOrder;
     } catch {
       if (!opts.quiet) showToast('ค้นหาออเดอร์ไม่สำเร็จ', 'error');
@@ -1003,6 +1012,31 @@ export function StorePage() {
   const handleLookupOrder = async () => {
     await performLookupOrder(lookupRef, lookupSecret);
   };
+
+  // ใบที่เครื่องนี้บันทึกเลขกับรหัสใบเสร็จไว้ แต่ประวัติบัญชีไม่เห็น
+  // (สร้างแบบไม่ล็อกอิน หรือซื้อด้วยบัญชีอื่น) ดึงมาโชว์ในประวัติให้เอง
+  // ครั้งเดียวต่อบัญชีต่อใบ เซิร์ฟเวอร์ตรวจรหัสใบเสร็จก่อนคืนข้อมูลเสมอ
+  const recentMergeTriedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (tab !== 'orders' || !auth?.authenticated || !myOrdersLoaded) return;
+    // ใบเข้าประวัติแล้วล้างตัวจำไว้ โหลดประวัติรอบหน้าถ้าใบหายไป
+    // เพราะคำตอบจากเซิร์ฟเวอร์ทับรายการ จะได้ดึงกลับมาโชว์อีกครั้ง
+    for (const item of recentOrders) {
+      if (myOrders.some(o => o.ref === item.ref)) {
+        recentMergeTriedRef.current.delete(`${auth.user?.id || ''}:${item.ref}`);
+      }
+    }
+    const missing = recentOrders.filter(item =>
+      item.ref && item.receiptSecret && !myOrders.some(o => o.ref === item.ref));
+    for (const item of missing) {
+      const key = `${auth.user?.id || ''}:${item.ref}`;
+      if (recentMergeTriedRef.current.has(key)) continue;
+      recentMergeTriedRef.current.add(key);
+      void performLookupOrder(item.ref, item.receiptSecret, { quiet: true, mergeOnly: true });
+    }
+    // performLookupOrder อ่านค่าปัจจุบันของรอบนี้พอ ไม่ต้องผูกเป็นตัวกระตุ้นซ้ำ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, auth?.authenticated, auth?.user?.id, myOrdersLoaded, myOrders, recentOrders]);
 
   // ลิงก์จ่ายจาก Discord/ห้องส่งของ: /store?tab=orders&order=MV-…
   // เดิมหน้าร้านไม่อ่านค่านี้เลย กดลิงก์จ่ายแล้วไปโผล่หน้ารวมสินค้า
@@ -2335,7 +2369,14 @@ export function StorePage() {
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-white">ประวัติออเดอร์และรายการโปรด</h2>
+                <h2 className="text-sm font-bold text-white">
+                  ประวัติออเดอร์และรายการโปรด
+                  {auth?.authenticated && auth.user?.username && (
+                    <span className="ml-2 text-[11px] font-semibold text-zinc-400">
+                      ประวัติของ {auth.user.username}
+                    </span>
+                  )}
+                </h2>
                 {myOrders.length > 0 && (
                   <div className="flex items-center gap-1 p-1 rounded-full bg-white/[0.04] border border-white/10 text-[11px]">
                     {(
@@ -2386,7 +2427,10 @@ export function StorePage() {
                   </button>
                 </div>
               ) : myOrders.length === 0 ? (
-                <p className="text-xs text-zinc-400">บัญชีนี้ยังไม่มีออเดอร์</p>
+                <p className="text-xs text-zinc-400">
+                  บัญชีนี้ยังไม่มีออเดอร์ ถ้าสั่งซื้อด้วยบัญชีอื่นหรือแบบไม่ล็อกอิน
+                  ใบจะไม่ผูกกับบัญชีนี้ ใส่เลขออเดอร์กับรหัสใบเสร็จด้านบนเพื่อเปิดใบเดิมและจ่ายต่อได้เลย
+                </p>
               ) : (
                 <div className="space-y-2.5">
                   {(myOrdersError || myOrdersPartial) && (
@@ -2404,7 +2448,7 @@ export function StorePage() {
                     </div>
                   )}
                 <div className="space-y-2.5 max-h-72 overflow-y-auto">
-                  {myOrders
+                  {sortOrdersForHistory(myOrders)
                     .filter(o => {
                       if (myOrderStatusFilter === 'active') {
                         return o.status === 'pending_payment' || o.status === 'pending_review' || o.status === 'paid';
@@ -2495,6 +2539,16 @@ export function StorePage() {
                           {o.status === 'pending_review' && (
                             <span className="text-[11px] text-amber-200">
                               ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ
+                            </span>
+                          )}
+                          {o.source === 'discord_xm' && o.status === 'pending_payment' && (
+                            <span className="text-[11px] text-zinc-300">
+                              จ่ายด้วยกระเป๋าแล้ว กำลังส่งของ ไม่ต้องจ่ายซ้ำ
+                            </span>
+                          )}
+                          {o.source === 'discord_wallet' && o.status === 'paid' && (
+                            <span className="text-[11px] text-zinc-300">
+                              หักกระเป๋าเซิร์ฟแล้ว รอมอบยศ ไม่ต้องจ่ายซ้ำ
                             </span>
                           )}
                           {!o.isTest && balanceDue > 0 && (
