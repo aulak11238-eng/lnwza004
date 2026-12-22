@@ -22,6 +22,7 @@ import { formatBaht } from '../utils/money';
 import { paymentDeadlineTextTh, voucherLinkErrorTh, voucherLinkLiveErrorTh } from '../utils/orderPay';
 import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
 import { CouponField, useCouponField } from './CouponField';
+import { useOverlayScrollLock } from './CartDrawer';
 import {
   appliedCouponForScope,
   computeAppliedCouponDiscount,
@@ -174,6 +175,21 @@ export function CheckoutModal({
     setDeadlineNowMs(Date.now());
     const timer = window.setInterval(() => setDeadlineNowMs(Date.now()), 30000);
     return () => window.clearInterval(timer);
+  }, [open]);
+  // เปิดกล่องจ่ายแล้วหน้าเว็บข้างหลังห้ามเลื่อนตาม กล่องติดจอเสมอ เนื้อหากลางเลื่อนในกล่องเอง
+  useOverlayScrollLock(open);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // โฟกัสเข้ากล่องทันทีที่เปิด กด Tab/Esc ทำงานในกล่อง ไม่หลุดไปหน้าเว็บข้างหลัง
+    panelRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // onClose เปลี่ยนทุกเรนเดอร์จากฝั่งแม่ ผูกครั้งเดียวต่อการเปิดหนึ่งรอบพอ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   // ยอดกระเป๋าเซิร์ฟของร้านยศนี้ null = ยังโหลดไม่เสร็จหรือยังไม่ล็อกอิน
   // ออเดอร์ยศหักยอดนี้ ไม่ใช่กระเป๋าเว็บ โชว์ผิดฝั่งลูกค้าจะเข้าใจว่าเงินหาย
@@ -705,15 +721,151 @@ export function CheckoutModal({
     Number(order.price - (order.paidAmount || 0)) > 0
   );
 
+  // ปุ่มยืนยันหลักของแต่ละขั้นอยู่ท้ายกล่องนอกพื้นที่เลื่อนเสมอ
+  // เนื้อหายาวแค่ไหนหรือจอเตี้ยแค่ไหน ปุ่มจ่ายก็ติดล่างจอ กดถึงตลอด ไม่ต้องเลื่อนหา
+  const footerAction = !order ? (
+    <button
+      type="button"
+      disabled={creating || guildCreateBlocked}
+      onClick={createOrder}
+      className="btn-glow-white w-full min-h-[52px] py-3 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+    >
+      {creating && <Loader2 className="w-4 h-4 animate-spin" />}
+      <span>
+        {guildCreateBlocked
+          ? 'ยอดกระเป๋ายังไม่พอ และเซิร์ฟยังไม่ตั้งเบอร์รับเงิน'
+          : hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
+            ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
+            : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
+      </span>
+    </button>
+  ) : !isPartialDeposit && (order.status === 'delivered' || order.status === 'paid') ? (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const ok = downloadReceiptImage(order, deliveredMsg || order.deliveredItem || '');
+          if (ok) showToast('บันทึกภาพใบเสร็จแล้ว', 'success');
+        }}
+        className="btn-glass min-h-[48px] px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>บันทึกใบเสร็จ (.png)</span>
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="btn-glow-white flex-1 min-h-[48px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+      >
+        เสร็จ
+      </button>
+    </div>
+  ) : order.status === 'pending_review' ? (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => {
+          const ok = downloadReceiptImage(order);
+          if (ok) showToast('บันทึกภาพใบเสร็จแล้ว', 'success');
+        }}
+        className="btn-glass min-h-[48px] px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>บันทึกใบเสร็จ (.png)</span>
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="btn-glow-white flex-1 min-h-[48px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+      >
+        ปิดหน้าต่าง
+      </button>
+    </div>
+  ) : payTab === 'voucher' ? (
+    <button
+      type="button"
+      disabled={paying || !activePhone}
+      aria-busy={paying}
+      onClick={submitVoucher}
+      className="btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+    >
+      {paying ? 'กำลังเช็กซอง…' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
+    </button>
+  ) : payTab === 'promptpay' ? (
+    promptPayState === 'unconfigured' ? (
+      <button
+        type="button"
+        onClick={() => setPayTab('wallet')}
+        className="btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+      >
+        จ่ายด้วยยอดกระเป๋าแทน
+      </button>
+    ) : slipNoQrFallback && slipProofUrl ? (
+      <button
+        type="button"
+        disabled={paying}
+        onClick={() => submitSlipQr('', slipProofUrl, true)}
+        className="btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+      >
+        {paying ? 'กำลังส่งรูปสลิป…' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินเช็ก`}
+      </button>
+    ) : (
+      <label
+        htmlFor="checkout-slip-file"
+        aria-disabled={scanningSlip || paying}
+        className={`btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer ${scanningSlip || paying ? 'opacity-50 pointer-events-none' : ''}`}
+      >
+        <Upload className="w-4 h-4" />
+        <span>{scanningSlip ? 'กำลังอ่านคิวอาร์จากสลิป…' : `เลือกรูปสลิปโอนเงิน ฿${formatBaht(dueAmount)}`}</span>
+      </label>
+    )
+  ) : auth?.authenticated ? (
+    <div className="space-y-2">
+      {guildShopId && (guildWalletBalance ?? 0) < dueAmount && walletBalance > 0 && (
+        <button
+          type="button"
+          disabled={transferring || paying}
+          onClick={transferWebToGuild}
+          className="btn-glass w-full min-h-[48px] py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
+        >
+          {transferring ? 'กำลังโอน…' : `โอนจากกระเป๋าเว็บ ฿${formatBaht(Math.min(walletBalance, Math.max(0, dueAmount - (guildWalletBalance ?? 0))))} เข้ากระเป๋าเซิร์ฟนี้`}
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={paying || (guildShopId ? guildWalletBalance === null || guildWalletBalance < dueAmount : walletBalance < dueAmount)}
+        onClick={submitWalletPay}
+        className="btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
+      >
+        {paying ? 'กำลังหักยอด…' : `หัก${guildShopId ? 'กระเป๋าเซิร์ฟ' : 'กระเป๋าเว็บ'} ฿${formatBaht(dueAmount)} จ่ายเลย`}
+      </button>
+    </div>
+  ) : (
+    <button
+      type="button"
+      onClick={() => openAuthModal('เข้าสู่ระบบด้วย Discord เพื่อหักยอดกระเป๋า')}
+      className="btn-glow-white w-full min-h-[52px] py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
+    >
+      เข้าสู่ระบบด้วย Discord
+    </button>
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md overflow-y-auto"
+      className="checkout-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md"
       onClick={e => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="glass-panel-elevated w-full max-w-lg rounded-3xl p-6 space-y-5 my-auto">
-        <div className="checkout-sticky-head">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={order ? `จ่ายเงินออเดอร์ ${order.ref}` : 'สรุปรายการสั่งซื้อ'}
+        tabIndex={-1}
+        className="checkout-panel glass-panel-elevated w-full max-w-lg rounded-3xl flex flex-col min-h-0 overflow-hidden outline-none"
+      >
+        <div className="checkout-head flex-none">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-extrabold text-white">
@@ -757,6 +909,9 @@ export function CheckoutModal({
         )}
         </div>
 
+        {/* เนื้อหากลางเลื่อนในกล่องนี้เอง หัวกล่องกับท้ายกล่องอยู่นอกพื้นที่เลื่อน ติดจอตลอด */}
+        <div className="checkout-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div className="px-5 py-5 sm:px-6">
         {!order ? (
           <div className="space-y-4">
             <div className="rounded-2xl bg-white/[0.04] border border-white/10 divide-y divide-white/[0.07]">
@@ -1008,22 +1163,6 @@ export function CheckoutModal({
                 )}
               </div>
             )}
-
-            <button
-              type="button"
-              disabled={creating || guildCreateBlocked}
-              onClick={createOrder}
-              className="btn-glow-white w-full py-3 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {creating && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>
-                {guildCreateBlocked
-                  ? 'ยอดกระเป๋ายังไม่พอ และเซิร์ฟยังไม่ตั้งเบอร์รับเงิน'
-                  : hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
-                    ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
-                    : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
-              </span>
-            </button>
           </div>
         ) : !isPartialDeposit && (order.status === 'delivered' || order.status === 'paid') ? (
           <div className="space-y-4">
@@ -1056,27 +1195,6 @@ export function CheckoutModal({
                 </pre>
               </div>
             )}
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const ok = downloadReceiptImage(order, deliveredMsg || order.deliveredItem || '');
-                  if (ok) showToast('บันทึกภาพใบเสร็จแล้ว', 'success');
-                }}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>บันทึกใบเสร็จ (.png)</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="btn-glow-white flex-1 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
-              >
-                เสร็จ
-              </button>
-            </div>
           </div>
         ) : order.status === 'pending_review' ? (
           <div className="space-y-4">
@@ -1093,27 +1211,6 @@ export function CheckoutModal({
                 ) : null}{' '}
                 มาเช็กทีหลังก็ได้ ไม่ต้องจ่ายซ้ำ
               </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const ok = downloadReceiptImage(order);
-                  if (ok) showToast('บันทึกภาพใบเสร็จแล้ว', 'success');
-                }}
-                className="btn-glass px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>บันทึกใบเสร็จ (.png)</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="btn-glow-white flex-1 py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
-              >
-                ปิดหน้าต่าง
-              </button>
             </div>
           </div>
         ) : (
@@ -1237,17 +1334,7 @@ export function CheckoutModal({
                   <p id="checkout-voucher-error" role="alert" className="text-xs font-bold text-amber-300">
                     {voucherError}
                   </p>
-                )}
-                <button
-                  type="button"
-                  disabled={paying || !activePhone}
-                  aria-busy={paying}
-                  onClick={submitVoucher}
-                  className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                >
-                  {paying ? 'กำลังเช็กซอง…' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
-                </button>
-              </div>
+                )}              </div>
             )}
 
             {payTab === 'promptpay' && (
@@ -1311,6 +1398,7 @@ export function CheckoutModal({
                 <>
                 <label className="flex flex-col items-center justify-center gap-2 p-4 rounded-2xl border border-dashed border-white/25 bg-white/[0.03] hover:bg-white/[0.06] cursor-pointer transition-colors">
                   <input
+                    id="checkout-slip-file"
                     type="file"
                     accept="image/*"
                     onChange={e => handleSlipFileChange(e.target.files?.[0] || null)}
@@ -1331,16 +1419,7 @@ export function CheckoutModal({
                   <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 space-y-2.5">
                     <p className="text-[11px] text-amber-100/90 leading-relaxed">
                       หารหัส QR บนรูปนี้ไม่เจอ (รูปอาจโดนครอปหรือไม่ชัด) แต่อัปโหลดรูปสลิปแล้ว ส่งให้แอดมินตรวจยอดได้เลย
-                    </p>
-                    <button
-                      type="button"
-                      disabled={paying}
-                      onClick={() => submitSlipQr('', slipProofUrl, true)}
-                      className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                    >
-                      {paying ? 'กำลังส่งรูปสลิป…' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินเช็ก`}
-                    </button>
-                  </div>
+                    </p>                  </div>
                 )}
 
                 <details className="rounded-2xl bg-white/[0.025] border border-white/[0.08] p-3">
@@ -1394,42 +1473,19 @@ export function CheckoutModal({
                           ? 'ยอดกระเป๋าเซิร์ฟยังไม่พอ โอนจากกระเป๋าเว็บเข้ามาก่อน แล้วกดหักกระเป๋าเซิร์ฟจ่ายได้เลย ไม่ต้องรอเบอร์รับเงิน'
                           : 'ยอดในกระเป๋ายังไม่พอกับยอดที่ต้องจ่าย เติมเงินก่อน หรือจ่ายด้วยซองอั่งเปา/PromptPay แทนได้เลย'}
                       </p>
-                    )}
-                    {guildShopId && (guildWalletBalance ?? 0) < dueAmount && walletBalance > 0 && (
-                      <button
-                        type="button"
-                        disabled={transferring || paying}
-                        onClick={transferWebToGuild}
-                        className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
-                      >
-                        {transferring ? 'กำลังโอน…' : `โอนจากกระเป๋าเว็บ ฿${formatBaht(Math.min(walletBalance, Math.max(0, dueAmount - (guildWalletBalance ?? 0))))} เข้ากระเป๋าเซิร์ฟนี้`}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={paying || (guildShopId ? guildWalletBalance === null || guildWalletBalance < dueAmount : walletBalance < dueAmount)}
-                      onClick={submitWalletPay}
-                      className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
-                    >
-                      {paying ? 'กำลังหักยอด…' : `หัก${guildShopId ? 'กระเป๋าเซิร์ฟ' : 'กระเป๋าเว็บ'} ฿${formatBaht(dueAmount)} จ่ายเลย`}
-                    </button>
-                  </>
+                    )}                  </>
                 ) : (
                   <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2.5 text-xs text-zinc-300">
-                    <p>กระเป๋าเงินผูกกับบัญชี Discord เข้าสู่ระบบก่อนถึงจะเห็นยอดและหักจ่ายได้</p>
-                    <button
-                      type="button"
-                      onClick={() => openAuthModal('เข้าสู่ระบบด้วย Discord เพื่อหักยอดกระเป๋า')}
-                      className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
-                    >
-                      เข้าสู่ระบบด้วย Discord
-                    </button>
-                  </div>
+                    <p>กระเป๋าเงินผูกกับบัญชี Discord เข้าสู่ระบบก่อนถึงจะเห็นยอดและหักจ่ายได้</p>                  </div>
                 )}
               </div>
             )}
           </div>
         )}
+          </div>
+        </div>
+
+        <div className="checkout-foot flex-none">{footerAction}</div>
       </div>
     </div>
   );

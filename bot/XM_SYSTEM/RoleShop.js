@@ -1272,10 +1272,70 @@ function showGuildBalance(interaction) {
     });
 }
 
+// หลักฐานออเดอร์เดิมสำหรับกู้รายการยศขายเมื่อแผงกับฐานว่างหมด:
+// ออเดอร์จริงซื้อยศด้วยกระเป๋าเซิร์ฟ (guild_role_orders) กับออเดอร์
+// จำลอง (test_orders ใน cat_cards.db และใบรุ่นเก่าใน meovv.db)
+// คืนเฉพาะชื่อยศ ราคา รหัสยศ อายุ และสถานะ เรียงใหม่สุดก่อน
+// ไม่คืนข้อมูลผู้ซื้อหรือยอดเงิน ตัวตัดสินว่าใบไหนใช้เป็นหลักฐานได้
+// อยู่ที่ตัววางแผนกู้กลาง (lib/autoSetup.js) ที่เดียว
+function loadRoleShopOrderEvidence(guildId) {
+    const gid = String(guildId || '').trim();
+    if (!/^\d{15,22}$/.test(gid)) return [];
+    const out = [];
+    try {
+        for (const order of store.ListGuildRoleOrders(gid, 300) || []) {
+            out.push({
+                roleTitle: order.roleTitle || '',
+                price: Number(order.price) || 0,
+                roleId: order.roleId || '',
+                durationDays: Number(order.durationDays) || 0,
+                status: order.status || '',
+                isTest: false,
+                createdAt: order.createdAt || ''
+            });
+        }
+    } catch {}
+    for (const file of ['cat_cards.db', 'meovv.db']) {
+        let db = null;
+        try {
+            const dbPath = path.join(DATA_DIR, file);
+            if (!fs.existsSync(dbPath)) continue;
+            const { DatabaseSync } = require('node:sqlite');
+            db = new DatabaseSync(dbPath, { readOnly: true });
+            db.exec('PRAGMA busy_timeout = 2000;');
+            const hasTable = db.prepare(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'test_orders'"
+            ).get();
+            if (!hasTable) continue;
+            const rows = db.prepare(
+                `SELECT item_title, role_id, price, status, created_at
+                 FROM test_orders WHERE guild_id = ?
+                 ORDER BY created_at DESC LIMIT 300`
+            ).all(gid);
+            for (const row of rows) {
+                out.push({
+                    roleTitle: row.item_title || '',
+                    price: Number(row.price) || 0,
+                    roleId: row.role_id || '',
+                    durationDays: 0,
+                    status: row.status || '',
+                    isTest: true,
+                    createdAt: row.created_at || ''
+                });
+            }
+        } catch {} finally {
+            try { db?.close(); } catch {}
+        }
+    }
+    return out.sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
 module.exports = {
     RoleShopPanel,
     postOrUpdatePanel,
     recoverRoleShopItemsFromChannel,
+    loadRoleShopOrderEvidence,
     loadGuildSettings,
     Handle,
     getGuildBalance,

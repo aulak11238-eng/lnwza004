@@ -16,6 +16,38 @@ interface CartDrawerProps {
   onCheckout?: (couponCode: string, discountAmount: number) => void;
 }
 
+// ล็อกการเลื่อนของหน้าเว็บข้างหลังตอนกล่องลอยเปิดอยู่ ใช้ร่วมกันตะกร้ากับกล่องจ่ายเงิน
+// นับชั้นไว้เพราะสองกล่องสลับกันเปิด/ปิดได้ (ตะกร้า -> จ่ายเงิน) ชั้นสุดท้ายปิดค่อยคืนค่าเดิม
+// ไม่งั้นกล่องหนึ่งปิดแล้วปลดล็อกทั้งที่อีกกล่องยังเปิดอยู่ หน้าเว็บข้างหลังจะเลื่อนหนี
+let overlayScrollLockCount = 0;
+let overlayScrollLockPrev: { bodyOverflow: string; bodyOverscroll: string; htmlOverflow: string } | null = null;
+
+export function useOverlayScrollLock(locked: boolean) {
+  useEffect(() => {
+    if (!locked) return;
+    if (overlayScrollLockCount === 0) {
+      overlayScrollLockPrev = {
+        bodyOverflow: document.body.style.overflow,
+        bodyOverscroll: document.body.style.overscrollBehavior,
+        htmlOverflow: document.documentElement.style.overflow
+      };
+      document.body.style.overflow = 'hidden';
+      document.body.style.overscrollBehavior = 'none';
+      document.documentElement.style.overflow = 'hidden';
+    }
+    overlayScrollLockCount += 1;
+    return () => {
+      overlayScrollLockCount = Math.max(0, overlayScrollLockCount - 1);
+      if (overlayScrollLockCount === 0 && overlayScrollLockPrev) {
+        document.body.style.overflow = overlayScrollLockPrev.bodyOverflow;
+        document.body.style.overscrollBehavior = overlayScrollLockPrev.bodyOverscroll;
+        document.documentElement.style.overflow = overlayScrollLockPrev.htmlOverflow;
+        overlayScrollLockPrev = null;
+      }
+    };
+  }, [locked]);
+}
+
 export function CartDrawer({ onCheckout }: CartDrawerProps) {
   const {
     route,
@@ -37,6 +69,17 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
     if (cart.length === 0 && appliedCoupon) couponFieldStore.clear();
   }, [cart.length, appliedCoupon]);
 
+  // เปิดตะกร้าแล้วหน้าเว็บข้างหลังห้ามเลื่อนตาม กด Esc ปิดได้เหมือนกล่องลอยอื่น
+  useOverlayScrollLock(cartDrawerOpen);
+  useEffect(() => {
+    if (!cartDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCartDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cartDrawerOpen, setCartDrawerOpen]);
+
   if (!cartDrawerOpen) return null;
 
   const subtotal = Math.round(cart.reduce((sum, item) => sum + item.price * item.qty, 0) * 100) / 100;
@@ -51,16 +94,18 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
+      className="cart-drawer-overlay fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
       onClick={e => {
         if (e.target === e.currentTarget) setCartDrawerOpen(false);
       }}
     >
       <aside
+        role="dialog"
+        aria-modal="true"
         aria-label="ตะกร้าสินค้า"
-        className="glass-panel-elevated w-full max-w-md h-full max-h-dvh flex flex-col p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-6"
+        className="cart-drawer-panel glass-panel-elevated w-full max-w-md flex flex-col min-h-0 overflow-hidden"
       >
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+        <div className="flex-none flex items-center justify-between pb-4 border-b border-white/10">
           <h2 className="text-base font-extrabold text-white min-w-0 break-words">
             ตะกร้าสินค้า ({cart.reduce((s, i) => s + i.qty, 0)})
           </h2>
@@ -77,13 +122,13 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
         <button
           type="button"
           onClick={() => setCartDrawerOpen(false)}
-          className="btn-glass mt-3 inline-flex min-h-[44px] items-center justify-center gap-2 self-start rounded-full px-4 py-2 text-[13px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
+          className="btn-glass mt-3 flex-none inline-flex min-h-[44px] items-center justify-center gap-2 self-start rounded-full px-4 py-2 text-[13px] font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-300"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>กลับไปเลือกสินค้า</span>
         </button>
 
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 space-y-3">
+        <div className="cart-drawer-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 space-y-3">
           {cart.length === 0 ? (
             <div className="text-center py-14 space-y-4">
               <div className="text-sm text-zinc-400">
@@ -104,7 +149,8 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
               </button>
             </div>
           ) : (
-            cart.map(item => (
+            <>
+            {cart.map(item => (
               <div
                 key={item.productId}
                 className="flex items-center gap-2.5 sm:gap-3 p-3 rounded-2xl bg-white/[0.04] border border-white/10"
@@ -157,14 +203,15 @@ export function CartDrawer({ onCheckout }: CartDrawerProps) {
                   </button>
                 </div>
               </div>
-            ))
+            ))}
+            {/* ช่องคูปองอยู่ในพื้นที่เลื่อน ไม่กินที่ท้ายกล่อง จอเตี้ยแค่ไหนยอดรวมกับปุ่มจ่ายก็ยังติดล่างเห็นเสมอ */}
+            <CouponField subtotal={subtotal} />
+            </>
           )}
         </div>
 
         {cart.length > 0 && (
-          <div className="pt-4 border-t border-white/10 space-y-3">
-            <CouponField subtotal={subtotal} />
-
+          <div className="flex-none pt-4 border-t border-white/10 space-y-3">
             <div className="space-y-1 text-xs">
               <div className="flex justify-between text-zinc-400">
                 <span>รวมสินค้า</span>
