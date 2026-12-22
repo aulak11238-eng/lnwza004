@@ -1010,6 +1010,32 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     if (subTab === 'owner') loadOwnerConsole();
   }, [subTab, loadOwnerConsole]);
 
+  // ค้นเลขออเดอร์ให้ถามฐานตรง ๆ ใบจำลองเพิ่งสร้างใน Discord จะได้เจอ
+  // ทันที ไม่ต้องรีเฟรชหน้าเพราะรายการบนจอโหลดมาก่อนใบนั้นเกิด
+  useEffect(() => {
+    const q = adminOrderQuery.trim();
+    if (subTab !== 'owner' || q.length < 3) return;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/admin/orders?q=${encodeURIComponent(q)}`, {
+        headers: adminHeaders(),
+        credentials: 'include',
+        cache: 'no-store'
+      })
+        .then(r => r.json().catch(() => null))
+        .then(data => {
+          if (!data?.ok || !Array.isArray(data.orders)) return;
+          setAdminOrders(prev => {
+            const byRef = new Map(prev.map(o => [o.ref, o]));
+            for (const order of data.orders) byRef.set(order.ref, order);
+            return [...byRef.values()].sort((a, b) =>
+              String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+          });
+        })
+        .catch(() => null);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [adminOrderQuery, subTab, adminHeaders]);
+
   // สถานะบอทต้องสด: เช็กซ้ำทุก 15 วินาทีเฉพาะตอนอยู่แท็บเจ้าของร้าน
   // บอทหลุดหรือกลับมาออนไลน์จะเห็นเอง ไม่ต้องรีเฟรชหน้า
   useEffect(() => {
@@ -1104,7 +1130,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ ...settings, guildId: selectedGuildId })
+        body: JSON.stringify({
+          ...settings,
+          guildId: selectedGuildId,
+          // ลบยศขายหมดเองจริงเท่านั้นถึงส่งธงล้าง จอโหลดไม่ครบจะไม่ล้างรายการจริง
+          clearRoleShopItems: settings.roleShopItems.length === 0 && savedRoleShopItems.length > 0
+        })
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
@@ -3061,9 +3092,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   const filteredAdminOrders = useMemo(() => adminOrders.filter(o => {
-    if (adminOrderFilter === 'service' && o.category !== 'service') return false;
-    if (adminOrderFilter !== 'all' && adminOrderFilter !== 'service' && o.status !== adminOrderFilter) return false;
     const q = adminOrderQuery.trim().toLowerCase();
+    // พิมพ์เลขค้นแล้วต้องเจอใบนั้นเลย ตัวกรองสถานะที่ค้างอยู่ห้ามบัง
+    if (!q && adminOrderFilter === 'service' && o.category !== 'service') return false;
+    if (!q && adminOrderFilter !== 'all' && adminOrderFilter !== 'service' && o.status !== adminOrderFilter) return false;
     if (!q) return true;
     return [o.ref, o.title, o.contact, o.discordUserId, o.slipRef, o.giftDiscordId]
       .filter(Boolean)

@@ -305,6 +305,29 @@ function loadGuildSettings(guildId) {
     return { ...loadBotLocalSettings(guildId) };
 }
 
+// ค่าตั้งค่าเซิร์ฟเวอร์ชุดเดียว: ถามฐานเว็บก่อนเสมอ ไฟล์สำเนาเป็นตัวสำรอง
+// ตอนโฮสต์ตอบไม่ได้เท่านั้น เดิมแผงหลักอ่านสำเนาอย่างเดียว สำเนาค้าง
+// รายการว่างเลยบอกไม่มีของขายทั้งที่แผงขายยศกับเว็บเห็น 3 รายการ
+// โฮสต์ตอบรายการว่างแต่สำเนามีรายการจริง เก็บรายการสำเนาไว้ก่อน
+// ไม่ให้แผงสาธารณะโดนรีเฟรชเป็น 0 รายการจากค่าที่ยังไม่ตรงกัน
+async function loadGuildSettingsFresh(guildId) {
+    const mirror = loadGuildSettings(guildId);
+    try {
+        const rpc = await callHostRpc('get_guild_settings_ipc', { guildId }, 4000);
+        if (rpc?.ok && rpc.settings && typeof rpc.settings === 'object') {
+            const host = rpc.settings;
+            const merged = { ...mirror, ...host, ...loadBotLocalSettings(guildId) };
+            if (!Array.isArray(host.roleShopItems) || host.roleShopItems.length === 0) {
+                if (Array.isArray(mirror.roleShopItems) && mirror.roleShopItems.length) {
+                    merged.roleShopItems = mirror.roleShopItems;
+                }
+            }
+            return merged;
+        }
+    } catch {}
+    return mirror;
+}
+
 
 // ---------- แผงประจำห้อง: ใช้ของเดิม อัปเดตเดิม เก็บกวาดตัวซ้ำของบอทเอง ----------
 // หัวข้อห้องเป็นภาษาไทยล้วน ไม่เขียนรหัสระบบให้สมาชิกเห็น ตัวตนห้องเก็บจาก
@@ -3376,7 +3399,7 @@ function buildClient(withMembersIntent = true) {
 
     async function controlPanelPayload(interaction, systemId = '') {
         await Promise.all([controlPanelReady, onboardingReady]);
-        const settings = loadGuildSettings(interaction.guildId);
+        const settings = await loadGuildSettingsFresh(interaction.guildId);
         const webUrl = publicWebBase();
         // สถานะยืนยันตัวตนต้องตรงแผงจริง: หาห้องที่หัวข้อมีเครื่องหมายตัวติดตั้ง
         // หรือชื่อห้องยืนยันตัวตน แล้วดูว่ามีแผงปุ่ม meovv_verify วางอยู่ไหม
@@ -3750,6 +3773,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // เจอแผงเดิมแก้ข้อความเดิม ไม่เจอแผงก็ไม่สร้างแผงใหม่เอง
     async function refreshRoleShopPanel(guild, settings = {}) {
         await discordSyncReady;
+        // ค่าที่ส่งมารายการว่างแต่ค่าชุดเดียวจากโฮสต์/สำเนามีรายการจริง
+        // ห้ามรีเฟรชแผงสาธารณะเป็น 0 รายการ สลับโหมดจำลองอย่างเดียว
+        // ต้องไม่ทำให้ยศขายหายจากแผง
+        if (!Array.isArray(settings.roleShopItems) || settings.roleShopItems.length === 0) {
+            const fresh = await loadGuildSettingsFresh(guild.id);
+            if (Array.isArray(fresh.roleShopItems) && fresh.roleShopItems.length) {
+                settings = { ...fresh, ...settings, roleShopItems: fresh.roleShopItems };
+            }
+        }
         const storedShopId = loadBotLocalSettings(guild.id).setupRoomIds?.shop || '';
         const registry = loadRoleShopPanelRegistry(guild.id);
         const channels = [...guild.channels.cache.values()]
@@ -5476,7 +5508,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const embed = new EmbedBuilder()
                 .setColor(guildColor)
                 .setTitle('✨ meovv — Discord Studio & Web Store')
-                .setDescription('ออกแบบโครงสร้างเซิร์ฟเวอร์ การ์ดประกาศ แบนเนอร์ คลังสินค้าดิจิทัล และตั้งค่าบอทเฉพาะเซิร์ฟเวอร์ได้ในที่เดียว\n\nปุ่มเชิญบอทขอสิทธิ์เท่าที่ใช้ทำงาน: เห็นห้อง ส่งข้อความ ฝังการ์ด แนบไฟล์ อ่านประวัติแชท จัดการข้อความ/ห้อง/ยศ เปลี่ยนชื่อเล่นตัวเอง ดูแลสมาชิก และเตะบัญชีผิดเกณฑ์กัน raid — ไม่ขอสิทธิ์ผู้ดูแลสูงสุด ไม่ขอแบนสมาชิก ตัวเลขยาวในลิงก์เชิญคือผลรวมของสิทธิ์ชุดนี้');
+                .setDescription('จัดห้องกับยศ ทำการ์ดประกาศ ขายของในเซิร์ฟ และตั้งค่าบอท กดปุ่มทำได้เลย\n\nปุ่มเชิญบอทขอสิทธิ์เท่าที่ใช้ทำงาน ไม่ขอสิทธิ์ผู้ดูแลสูงสุดและไม่ขอแบนสมาชิก');
             embed.setImage(resolveImageUrl(config.HomeImage) || panelBannerUrl());
 
             const row = new ActionRowBuilder();
@@ -6951,7 +6983,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     && /^\d{15,22}$/.test(String(msg.guildId || ''))) {
                     const guild = client.guilds.cache.get(String(msg.guildId))
                         || await client.guilds.fetch(String(msg.guildId)).catch(() => null);
-                    if (guild) {
+                    if (guild && msg.target === 'shop') {
+                        // ห้องหน้าร้านจากทะเบียนห้อง/แผงขายยศที่วางจริง
+                        ch = findSetupRoom(guild, 'shop')
+                            || loadRoleShopPanelRegistry(guild.id)
+                                .map(entry => guild.channels.cache.get(entry.channelId))
+                                .find(room => room?.isTextBased?.())
+                            || guild.channels.cache.find(room => room?.isTextBased?.()
+                                && /หน้าร้าน|ร้านยศ|ร้านค้า|shop|store/i.test(room.name || ''))
+                            || null;
+                    }
+                    if (guild && !ch && msg.target !== 'shop') {
                         const alert = await ensureAdminAlertChannel(guild, { reason: 'first-sale' })
                             .catch(() => null);
                         if (alert?.channel) ch = alert.channel;
@@ -6959,13 +7001,23 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 }
                 if (!ch || !ch.isTextBased()) return;
                 const d = msg.embed || {};
+                const statusTh = {
+                    pending_payment: 'รอจ่ายเงิน',
+                    pending_review: 'ส่งสลิปแล้ว รอตรวจยอด',
+                    paid: 'จ่ายเงินแล้ว',
+                    delivered: 'ส่งของแล้ว',
+                    cancelled: 'ยกเลิกแล้ว'
+                }[d.status] || String(d.status || '-');
                 const fields = [
                     { name: 'เลขออเดอร์', value: `\`${d.ref || '-'}\``, inline: true },
                     { name: 'ยอดเงิน', value: `฿${d.paidAmount || 0} / ฿${d.price || 0}`, inline: true },
-                    { name: 'สถานะ', value: String(d.status || '-'), inline: true },
+                    { name: 'สถานะ', value: statusTh, inline: true },
                     { name: 'สินค้า', value: String(d.item || '-') },
                     { name: 'ผู้สั่ง (Discord)', value: d.discordUserId ? `${d.contact || '-'} (<@${d.discordUserId}>)` : String(d.contact || '-') }
                 ];
+                if (d.status === 'pending_payment' && /^https:\/\//.test(String(d.payUrl || ''))) {
+                    fields.push({ name: 'จ่ายต่อใบเดิม', value: String(d.payUrl) });
+                }
                 if (d.deliveredItem) {
                     fields.push({ name: 'การส่งของ', value: 'ส่งของให้ลูกค้าทาง DM/หน้าออเดอร์แล้ว (ไม่แสดงของในห้องนี้)' });
                 }
@@ -6975,6 +7027,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     .addFields(fields)
                     .setTimestamp();
                 const components = [];
+                if (d.status === 'pending_payment' && /^https:\/\//.test(String(d.payUrl || ''))) {
+                    components.push(new ActionRowBuilder().addComponents(
+                        new ButtonBuilder()
+                            .setLabel('จ่ายต่อใบนี้')
+                            .setEmoji(animatedButtonEmoji(ch.guild, 'money', '💸'))
+                            .setStyle(ButtonStyle.Link)
+                            .setURL(String(d.payUrl))
+                    ));
+                }
                 if (d.status === 'pending_review' && /^MV-[A-Z0-9]{4,12}$/.test(String(d.ref || ''))) {
                     components.push(
                         new ActionRowBuilder().addComponents(
@@ -6995,10 +7056,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 const refText = String(d.ref || '');
                 let existing = null;
                 if (refText) {
+                    // แผงแบบใหม่ข้อความอยู่ในคอมโพเนนต์ ไม่ใช่ embeds
+                    // เดิมค้น embeds อย่างเดียวหาใบเดิมไม่เจอ โพสต์ซ้ำทุกอัปเดต
                     const recent = await ch.messages.fetch({ limit: 50 }).catch(() => null);
-                    existing = recent && [...recent.values()].find(m => m.author?.id === client.user.id
-                        && JSON.stringify(m.embeds || []).includes(refText)
-                        && /ออเดอร์/.test(JSON.stringify(m.embeds || [])));
+                    existing = recent && [...recent.values()].find(m => {
+                        if (m.author?.id !== client.user.id) return false;
+                        const text = `${m.content || ''}\n${JSON.stringify(m.embeds || [])}\n${JSON.stringify(m.components || [])}`;
+                        return text.includes(refText) && /ออเดอร์/.test(text);
+                    });
                 }
                 if (existing) await existing.edit(payload).catch(() => ch.send(payload).catch(() => null));
                 else await ch.send(payload).catch(() => null);
@@ -7147,7 +7212,18 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (d.deliveredItem) {
                     embed.addFields({ name: 'สินค้า / รหัสที่ได้รับ', value: `\`\`\`${String(d.deliveredItem).slice(0, 900)}\`\`\`` });
                 }
-                await user.send({ embeds: [embed] }).catch(() => null);
+                const dmComponents = /^https:\/\//.test(String(d.payUrl || ''))
+                    ? [new ActionRowBuilder().addComponents(
+                        new ButtonBuilder()
+                            .setLabel('จ่ายต่อใบนี้')
+                            .setStyle(ButtonStyle.Link)
+                            .setURL(String(d.payUrl))
+                    )]
+                    : [];
+                if (dmComponents.length) {
+                    embed.addFields({ name: 'จ่ายต่อใบเดิม', value: String(d.payUrl) });
+                }
+                await user.send({ embeds: [embed], components: dmComponents }).catch(() => null);
             } catch {}
             return;
         }
