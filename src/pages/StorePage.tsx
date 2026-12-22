@@ -77,6 +77,7 @@ import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
+import { isPayableOrder, orderDueAmount, parseOrderPayLink } from '../utils/orderPay';
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
@@ -302,6 +303,9 @@ export function StorePage() {
   const [checkoutItems, setCheckoutItems] = useState<CartItem[]>([]);
   const [checkoutCoupon, setCheckoutCoupon] = useState('');
   const [checkoutFromCart, setCheckoutFromCart] = useState(false);
+  // ออเดอร์ใบเดิมที่กดจ่ายต่อจากหน้าเช็กออเดอร์ เปิดหน้าจ่ายใบนั้นตรง ๆ
+  const [resumeOrder, setResumeOrder] = useState<WebOrder | null>(null);
+  const [resumeSecret, setResumeSecret] = useState('');
 
   const [guideOpen, setGuideOpen] = useState(false);
   const [showHomeExtras, setShowHomeExtras] = useState(false);
@@ -589,6 +593,8 @@ export function StorePage() {
     setCheckoutItems(pendingCartCheckout.items);
     setCheckoutCoupon(pendingCartCheckout.couponCode || savedGameCoupon);
     setCheckoutFromCart(true);
+    setResumeOrder(null);
+    setResumeSecret('');
     setCheckoutOpen(true);
     clearPendingCartCheckout();
   }, [pendingCartCheckout, savedGameCoupon, clearPendingCartCheckout]);
@@ -699,9 +705,9 @@ export function StorePage() {
     setCloudSyncing(true);
     try {
       const user = await (await loadCloud()).signInWithGoogleCloud(auth?.user?.id || '');
-      showToast(`เชื่อมต่อ Cloud Sync (${user.email}) แล้ว`, 'success');
+      showToast(`เชื่อมบัญชีเก็บใบเสร็จ (${user.email}) แล้ว`, 'success');
     } catch {
-      showToast('เข้าสู่ระบบ Cloud Sync ไม่สำเร็จ', 'error');
+      showToast('เชื่อมบัญชีเก็บใบเสร็จไม่สำเร็จ', 'error');
     } finally {
       setCloudSyncing(false);
     }
@@ -794,6 +800,8 @@ export function StorePage() {
     ]);
     setCheckoutCoupon(savedGameCoupon);
     setCheckoutFromCart(false);
+    setResumeOrder(null);
+    setResumeSecret('');
     setCheckoutOpen(true);
   };
 
@@ -817,6 +825,8 @@ export function StorePage() {
     ]);
     setCheckoutCoupon(savedGameCoupon);
     setCheckoutFromCart(false);
+    setResumeOrder(null);
+    setResumeSecret('');
     setCheckoutOpen(true);
   };
 
@@ -901,8 +911,12 @@ export function StorePage() {
     }
   };
 
-  const performLookupOrder = async (refInput: string, secretInput: string) => {
-    if (!refInput.trim()) return;
+  const performLookupOrder = async (
+    refInput: string,
+    secretInput: string,
+    opts: { quiet?: boolean } = {}
+  ): Promise<WebOrder | null> => {
+    if (!refInput.trim()) return null;
     try {
       const qs = secretInput.trim() ? `?secret=${encodeURIComponent(secretInput.trim())}` : '';
       const res = await fetch(`/api/store/orders/${encodeURIComponent(refInput.trim().toUpperCase())}${qs}`, {
@@ -911,18 +925,71 @@ export function StorePage() {
       const data = await res.json();
       if (!res.ok || !data.ok) {
         setLookupResult(null);
-        showToast(data?.error || 'ไม่พบออเดอร์หรือรหัสใบเสร็จไม่ถูกต้อง', 'warn');
-      } else {
-        setLookupResult(data.order);
+        if (!opts.quiet) {
+          showToast(data?.error || 'ไม่พบออเดอร์หรือรหัสใบเสร็จไม่ถูกต้อง', 'warn');
+        }
+        return null;
       }
+      setLookupResult(data.order);
+      return data.order as WebOrder;
     } catch {
-      showToast('ค้นหาออเดอร์ไม่สำเร็จ', 'error');
+      if (!opts.quiet) showToast('ค้นหาออเดอร์ไม่สำเร็จ', 'error');
+      return null;
     }
+  };
+
+  // กดจ่ายต่อ: เปิดหน้าจ่ายเงินด้วยออเดอร์ใบเดิม ไม่สร้างใบใหม่
+  // ออเดอร์ยศของเซิร์ฟส่งรหัสเซิร์ฟไปด้วย เงินเข้ากระเป๋าเซิร์ฟนั้นเหมือนเดิม
+  const openResumePay = (order: WebOrder, secret = '') => {
+    setResumeOrder(order);
+    setResumeSecret(secret.trim());
+    setCheckoutItems([]);
+    setCheckoutCoupon('');
+    setCheckoutFromCart(false);
+    setCheckoutOpen(true);
   };
 
   const handleLookupOrder = async () => {
     await performLookupOrder(lookupRef, lookupSecret);
   };
+
+  // ลิงก์จ่ายจาก Discord/ห้องส่งของ: /store?tab=orders&order=MV-…
+  // เดิมหน้าร้านไม่อ่านค่านี้เลย กดลิงก์จ่ายแล้วไปโผล่หน้ารวมสินค้า
+  // ตอนนี้เปิดแท็บออเดอร์ ค้นใบนั้นให้ และถ้ายังรอจ่ายก็เปิดหน้าจ่ายต่อเลย
+  // รหัสใบเสร็จหยิบจากที่เครื่องนี้เคยบันทึกไว้ หรือที่แผงเช็กออเดอร์ฝากไว้
+  // ชั่วคราวในแท็บเดียวกัน ไม่เคยอยู่ในลิงก์
+  const [payLinkDone, setPayLinkDone] = useState(false);
+  useEffect(() => {
+    if (payLinkDone) return;
+    setPayLinkDone(true);
+    const { tab: linkTab, orderRef } = parseOrderPayLink(window.location.search);
+    if (!linkTab) return;
+    setTab('orders');
+    if (!orderRef) return;
+    setLookupRef(orderRef);
+    let secret = '';
+    try {
+      secret = sessionStorage.getItem(`meovv_resume_secret_${orderRef}`) || '';
+      sessionStorage.removeItem(`meovv_resume_secret_${orderRef}`);
+    } catch {}
+    if (!secret) {
+      secret = loadRecentOrderRefs().find(item => item.ref === orderRef)?.receiptSecret || '';
+    }
+    if (secret) setLookupSecret(secret);
+    void (async () => {
+      const order = await performLookupOrder(orderRef, secret, { quiet: true });
+      if (order && isPayableOrder(order)) {
+        openResumePay(order, secret);
+      } else if (!order) {
+        showToast(
+          `ออเดอร์ ${orderRef} ใส่รหัสใบเสร็จด้านล่าง หรือเข้าสู่ระบบบัญชีที่สั่งซื้อ แล้วกดจ่ายต่อได้เลย`,
+          'warn'
+        );
+      }
+    })();
+    // ทำครั้งเดียวตอนเปิดหน้า ค่าที่ใช้เป็นค่าตั้งต้นของรอบนี้
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payLinkDone]);
 
   const handleTopupWallet = async () => {
     if (!auth?.authenticated) {
@@ -1051,7 +1118,7 @@ export function StorePage() {
       ? [{ value: String(stats.totalProducts || products.length), label: 'สินค้าพร้อมขาย' }]
       : []),
     ...(stats.completedOrders > 0
-      ? [{ value: String(stats.completedOrders), label: 'คำสั่งซื้อสำเร็จ' }]
+      ? [{ value: String(stats.completedOrders), label: 'ออเดอร์สำเร็จ' }]
       : []),
     ...(stats.guildsConfigured > 0
       ? [{ value: String(stats.guildsConfigured), label: 'เซิร์ฟเวอร์ที่ใช้บอท' }]
@@ -2044,7 +2111,7 @@ export function StorePage() {
                   aria-label="รหัสใบเสร็จ"
                   value={lookupSecret}
                   onChange={e => setLookupSecret(e.target.value)}
-                  placeholder="รหัสใบเสร็จ (Receipt Secret)"
+                  placeholder="รหัสใบเสร็จที่ได้ตอนสั่งซื้อ"
                   className="glass-input min-w-0 rounded-full px-4 py-2.5 text-xs font-mono"
                 />
               </div>
@@ -2099,6 +2166,26 @@ export function StorePage() {
                     <pre className="mt-2 p-3 rounded-xl bg-black/50 font-mono text-emerald-200 whitespace-pre-wrap break-all">
                       {lookupResult.deliveredItem}
                     </pre>
+                  )}
+                  {isPayableOrder(lookupResult) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openResumePay(lookupResult, lookupSecret)}
+                        className="btn-glow-white min-h-[40px] px-5 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>จ่ายต่อใบนี้ ฿{formatBaht(orderDueAmount(lookupResult))}</span>
+                      </button>
+                      <span className="text-[11px] text-zinc-400">
+                        ใบเดิมเลขเดิม ไม่ต้องสั่งซื้อใหม่
+                      </span>
+                    </div>
+                  )}
+                  {lookupResult.status === 'pending_review' && (
+                    <p className="text-[11px] text-amber-200">
+                      ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ
+                    </p>
                   )}
                   <button
                     type="button"
@@ -2161,7 +2248,7 @@ export function StorePage() {
                     <span>ตัวแทนชวนเพื่อนซื้อ รับค่าคอมฯ 5% เข้ากระเป๋าเว็บ</span>
                   </span>
                   <span className="font-mono text-emerald-300 font-bold">
-                    {referralProfile.totalInvites} คำสั่งซื้อ · +฿{referralProfile.totalEarned.toLocaleString('th-TH')}
+                    {referralProfile.totalInvites} ออเดอร์ · +฿{referralProfile.totalEarned.toLocaleString('th-TH')}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -2234,7 +2321,7 @@ export function StorePage() {
                   </button>
                 </div>
               ) : myOrders.length === 0 ? (
-                <p className="text-xs text-zinc-400">ยังไม่มีประวัติคำสั่งซื้อในบัญชีนี้</p>
+                <p className="text-xs text-zinc-400">บัญชีนี้ยังไม่มีออเดอร์</p>
               ) : (
                 <div className="space-y-2.5 max-h-72 overflow-y-auto">
                   {myOrders
@@ -2299,6 +2386,21 @@ export function StorePage() {
                           </pre>
                         )}
                         <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                          {o.status === 'pending_payment' && isPayableOrder(o) && (
+                            <button
+                              type="button"
+                              onClick={() => openResumePay(o)}
+                              className="btn-glow-white min-h-[40px] px-4 py-1.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>จ่ายต่อ ฿{formatBaht(orderDueAmount(o))}</span>
+                            </button>
+                          )}
+                          {o.status === 'pending_review' && (
+                            <span className="text-[11px] text-amber-200">
+                              ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ
+                            </span>
+                          )}
                           {balanceDue > 0 && (
                             <button
                               type="button"
@@ -2421,7 +2523,7 @@ export function StorePage() {
                         >
                           <div className="min-w-0">
                             <div className="text-white font-medium truncate">
-                              {tx.note || (tx.kind === 'topup' ? 'เติมเงินด้วยอั่งเปา' : 'จ่ายคำสั่งซื้อ')}
+                              {tx.note || (tx.kind === 'topup' ? 'เติมเงินด้วยอั่งเปา' : 'จ่ายออเดอร์')}
                             </div>
                             <div className="text-[10px] text-zinc-400 font-mono">
                               {tx.ref ? `${tx.ref} · ` : ''}คงเหลือ ฿{Number(tx.balanceAfter || 0).toLocaleString('th-TH')}
@@ -2462,12 +2564,12 @@ export function StorePage() {
               </div>
             )}
 
-            {/* Google Cloud Sync for Receipts & Backups */}
+            {/* เก็บใบเสร็จไว้เปิดเครื่องอื่น */}
             <div className="pt-4 border-t border-white/[0.08] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                   <Cloud className="w-4 h-4 text-sky-300" />
-                  <span>ซิงก์ใบเสร็จข้ามอุปกรณ์ (Cloud Sync)</span>
+                  <span>เก็บใบเสร็จไว้เปิดเครื่องอื่น</span>
                 </div>
                 {cloudUser && (
                   <button
@@ -2490,7 +2592,7 @@ export function StorePage() {
                     onClick={handleCloudConnect}
                     className="btn-glass px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    {cloudSyncing ? 'กำลังเชื่อมต่อ...' : 'เชื่อมต่อ Cloud Sync'}
+                    {cloudSyncing ? 'กำลังเชื่อม…' : 'เชื่อมบัญชีเก็บใบเสร็จ'}
                   </button>
                 </div>
               ) : (
@@ -2749,10 +2851,10 @@ export function StorePage() {
               </div>
               <div className="inline-flex items-center gap-2 text-sm font-extrabold text-white">
                 <Headphones className="w-4 h-4 text-sky-300" />
-                <span>ต้องการความช่วยเหลือด่วน</span>
+                <span>มีปัญหาตรงไหน ทักมาได้เลย</span>
               </div>
               <p className="text-xs text-zinc-300 leading-relaxed">
-                พบปัญหาสลิปค้างตรวจ อยากสอบถามคิวงานจัดเซิร์ฟ หรือขอรับลิงก์เชิญเข้าห้องบริการของเรา ติดต่อทีมงานได้ทันที
+                สลิปค้างตรวจ คีย์ใช้ไม่ได้ หรืออยากถามคิวงานจัดเซิร์ฟ ทักแอดมินมาได้เลย
               </p>
             </div>
             <div className="space-y-2">
@@ -2761,7 +2863,7 @@ export function StorePage() {
                 onClick={() => setSupportOpen(true)}
                 className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer"
               >
-                ช่องทางติดต่อแอดมินและช่วยเหลือ
+                ทักแอดมิน
               </button>
               <button
                 type="button"
@@ -3114,7 +3216,7 @@ export function StorePage() {
                 aria-label="รหัสใบเสร็จ"
                 value={revSecret}
                 onChange={e => setRevSecret(e.target.value)}
-                placeholder="รหัสใบเสร็จ (Receipt Secret)"
+                placeholder="รหัสใบเสร็จที่ได้ตอนสั่งซื้อ"
                 className="glass-input w-full rounded-full px-4 py-2.5 font-mono"
               />
               <input
@@ -3177,11 +3279,11 @@ export function StorePage() {
         >
           <div className="glass-panel-elevated w-full max-w-md rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-white">ช่องทางติดต่อทีมงานและช่วยเหลือด่วน</h2>
+              <h2 className="text-base font-extrabold text-white">ทักแอดมินร้าน</h2>
               <button
                 type="button"
                 onClick={() => setSupportOpen(false)}
-                aria-label="ปิดหน้าต่างติดต่อทีมงาน"
+                aria-label="ปิดหน้าต่างทักแอดมิน"
                 className="btn-glass w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -3194,10 +3296,10 @@ export function StorePage() {
             <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
                 <div className="font-bold text-white">1. แจ้งสลิปค้างตรวจ หรือคีย์มีปัญหา</div>
-                <p>เตรียมเลขออเดอร์ (ขึ้นต้นด้วย <span className="font-mono text-white">MV-...</span>) และภาพใบเสร็จ แล้วเปิด Ticket ในเซิร์ฟเวอร์ Discord ของร้านเพื่อรับการดูแลทันที</p>
+                <p>จดเลขออเดอร์ (ขึ้นต้นด้วย <span className="font-mono text-white">MV-</span>) กับภาพใบเสร็จไว้ แล้วเปิดตั๋วในเซิร์ฟ Discord ของร้าน แอดมินจะดูให้</p>
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-1.5">
-                <div className="font-bold text-white">2. เช็กเบอร์รับจ่ายทางการ</div>
+                <div className="font-bold text-white">2. เบอร์รับเงินของร้าน</div>
                 {storePhone ? (
                   <div className="space-y-1 pt-1">
                     <span className="font-mono text-white font-bold">{formatPhoneDisplay(storePhone)}</span>
@@ -3328,11 +3430,25 @@ export function StorePage() {
         items={checkoutItems}
         couponCode={checkoutCoupon}
         fromCart={checkoutFromCart}
+        existingOrder={resumeOrder}
+        existingOrderSecret={resumeSecret}
+        guildShopId={
+          resumeOrder?.source === 'guild_role' && resumeOrder.guildId
+            ? resumeOrder.guildId
+            : undefined
+        }
+        guildWalletPhone={resumeOrder?.walletPhoneMasked || ''}
+        guildPayoutConfigured={resumeOrder?.payoutConfigured}
         onClose={() => {
           setCheckoutOpen(false);
+          setResumeOrder(null);
+          setResumeSecret('');
           fetchCatalog();
           fetchMyOrders();
           setRecentOrders(loadRecentOrderRefs());
+          if (lookupRef.trim()) {
+            void performLookupOrder(lookupRef, lookupSecret, { quiet: true });
+          }
         }}
         onSuccessClearCart={usedCouponCode => {
           if (checkoutFromCart) clearCart();

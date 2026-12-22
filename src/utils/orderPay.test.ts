@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink } from './orderPay';
+
+// หน้าเช็กออเดอร์ต้องมีทางกลับไปจ่ายใบเดิม ลิงก์จ่ายต้องเปิดใบนั้นตรง ๆ
+// เลขในลิงก์เป็นเลขเดียวกับที่แอดมินเห็น รหัสใบเสร็จไม่เคยอยู่ในลิงก์
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (rel: string) => readFileSync(path.join(ROOT, rel), 'utf8');
+
+test('ใบรอจ่ายค้างยอดจ่ายต่อได้ ใบรอตรวจสลิปและจ่ายครบไม่มีปุ่มจ่ายซ้ำ', () => {
+  assert.equal(isPayableOrder({ status: 'pending_payment', price: 99, paidAmount: 0 }), true);
+  assert.equal(isPayableOrder({ status: 'pending_payment', price: 99, paidAmount: 40 }), true);
+  assert.equal(orderDueAmount({ price: 99, paidAmount: 40 }), 59);
+  assert.equal(isPayableOrder({ status: 'pending_review', price: 99, paidAmount: 0 }), false);
+  assert.equal(isPayableOrder({ status: 'paid', price: 99, paidAmount: 99 }), false);
+  assert.equal(isPayableOrder({ status: 'delivered', price: 99, paidAmount: 99 }), false);
+  assert.equal(isPayableOrder({ status: 'cancelled', price: 99, paidAmount: 0 }), false);
+  assert.equal(isPayableOrder(null), false);
+});
+
+test('ใบมัดจำจ่ายครึ่งแล้วเหลืองวดสุดท้าย จ่ายต่อได้', () => {
+  const deposit = {
+    status: 'paid',
+    price: 200,
+    paidAmount: 100,
+    paymentPlan: 'deposit_50',
+    depositPaid: true
+  };
+  assert.equal(isPayableOrder(deposit), true);
+  assert.equal(orderDueAmount(deposit), 100);
+  assert.equal(isPayableOrder({ ...deposit, depositPaid: false }), false);
+});
+
+test('ลิงก์จ่ายพาเลขออเดอร์ไปแท็บออเดอร์ ไม่มีรหัสใบเสร็จในลิงก์', () => {
+  assert.equal(orderPayPath('MV-ABCDEF1234'), '/store?tab=orders&order=MV-ABCDEF1234');
+  assert.equal(orderPayPath(' mv-abcdef1234 '), '/store?tab=orders&order=MV-ABCDEF1234');
+  assert.equal(orderPayPath(''), '/store?tab=orders');
+  assert.equal(orderPayPath('MV-ABCDEF1234').includes('secret'), false);
+});
+
+test('หน้าร้านอ่านลิงก์จ่าย: เปิดแท็บออเดอร์พร้อมเลขใบ เลขแปลกทิ้งไป', () => {
+  assert.deepEqual(parseOrderPayLink('?tab=orders&order=MV-ABCDEF1234'), {
+    tab: 'orders',
+    orderRef: 'MV-ABCDEF1234'
+  });
+  assert.deepEqual(parseOrderPayLink('?tab=orders'), { tab: 'orders', orderRef: '' });
+  assert.deepEqual(parseOrderPayLink('?order=mv-abcdef1234'), {
+    tab: 'orders',
+    orderRef: 'MV-ABCDEF1234'
+  });
+  assert.deepEqual(parseOrderPayLink('?tab=orders&order=<script>'), {
+    tab: 'orders',
+    orderRef: ''
+  });
+  assert.deepEqual(parseOrderPayLink(''), { tab: null, orderRef: '' });
+});
+
+test('ทุกหน้าเช็กออเดอร์มีปุ่มจ่ายต่อใบเดิม ไม่สร้างออเดอร์ใหม่', () => {
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /จ่ายต่อใบนี้/);
+  assert.match(store, /parseOrderPayLink\(window\.location\.search\)/);
+  assert.match(store, /existingOrder=\{resumeOrder\}/);
+  assert.match(store, /ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ/);
+
+  const palette = read('src/components/CommandPalette.tsx');
+  assert.match(palette, /จ่ายต่อใบนี้/);
+  assert.match(palette, /meovv_resume_secret_/);
+
+  const guild = read('src/pages/GuildShopPage.tsx');
+  assert.match(guild, /จ่ายต่อใบนี้/);
+  assert.match(guild, /existingOrder=\{resumeOrder\}/);
+
+  const checkout = read('src/components/CheckoutModal.tsx');
+  assert.match(checkout, /existingOrder\?: WebOrder \| null/);
+  assert.match(checkout, /ใบเดิมของคุณ จ่ายต่อได้เลย ไม่ต้องสร้างออเดอร์ใหม่/);
+});
+
+test('เซิร์ฟเวอร์แนบข้อมูลจ่ายต่อ และลิงก์จากบอทพาเลขออเดอร์ไปด้วย', () => {
+  const server = read('server.js');
+  assert.match(server, /function orderPayInfo\(order\)/);
+  assert.match(server, /\.\.\.orderPayInfo\(order\)/);
+  assert.match(server, /\.\.\.orderPayInfo\(raw\)/);
+  assert.match(server, /path: orderPayPath\(order\.ref\)/);
+
+  const botStore = read('bot/XM_SYSTEM/DiscordStoreV2.js');
+  assert.match(botStore, /orderPayPath\(order\?\.ref\)/);
+  assert.equal(botStore.includes('/store?tab=orders`'), false);
+
+  const bot = read('bot/index.js');
+  assert.match(bot, /orderPayPath\(order\.ref\)/);
+});

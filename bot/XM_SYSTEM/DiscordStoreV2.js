@@ -134,7 +134,7 @@ const commands = [
         .addStringOption(o => o.setName('รหัสแนะนำ').setDescription('รหัสแนะนำของเพื่อน (ใช้รหัสตัวเองไม่ได้)').setRequired(false)),
     new SlashCommandBuilder().setName('pay-slip')
         .setDescription('🧾 แนบรูปสลิป PromptPay เพื่อจ่ายออเดอร์ร้านในแชท')
-        .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จากหน้าเช็กเอาต์ เช่น MV-XXXXXX').setRequired(true))
+        .addStringOption(o => o.setName('เลขออเดอร์').setDescription('เลขออเดอร์จากหน้าจ่ายเงิน เช่น MV-XXXXXX').setRequired(true))
         .addAttachmentOption(o => o.setName('รูปสลิป').setDescription('รูปสลิปจากแอปธนาคาร (.png .jpg .webp ไม่เกิน 5 MB)').setRequired(true))
 ];
 
@@ -556,13 +556,15 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
         ownerId: interaction.user.id,
         promptPayPayload,
         qrImageUrl: qrFile ? 'attachment://promptpay-qr.png' : '',
-        webOrderUrl: base ? `${base}/store?tab=orders` : '',
+        // ลิงก์จ่ายบนเว็บพาเลขออเดอร์ไปด้วย เปิดแล้วเจอใบนี้พร้อมปุ่มจ่ายต่อเลย
+        // ไม่ใส่รหัสลับใบเสร็จในลิงก์ คนกดต้องล็อกอินเจ้าของใบก่อนจ่าย
+        webOrderUrl: base ? `${base}${require('../../lib/orderRef.cjs').orderPayPath(order?.ref)}` : '',
         accentColor: accentColor(),
         testMode: guildTestModeOn(libs, interaction.guildId)
     });
     const message = { ...payload, ...(qrFile ? { files: [qrFile] } : {}) };
-    // กดสร้างออเดอร์จากตะกร้า: แก้แผงตะกร้าเดิมเป็นหน้าเช็กเอาต์เลย
-    // จ่ายบางส่วนแล้วส่งหน้าเช็กเอาต์ตามหลังข้อความสถานะ: ใบใหม่ส่วนตัว
+    // กดสร้างออเดอร์จากตะกร้า: แก้แผงตะกร้าเดิมเป็นหน้าจ่ายเงินเลย
+    // จ่ายบางส่วนแล้วส่งหน้าจ่ายเงินตามหลังข้อความสถานะ: ใบใหม่ส่วนตัว
     if (replacePanel) return interaction.reply(message);
     if (interaction.deferred || interaction.replied) return interaction.followUp(message);
     return interaction.reply(message);
@@ -941,7 +943,7 @@ async function Handle(interaction) {
                 return handlePaymentSubmit(interaction, libs, arg, 'wallet');
             case 'slip':
             case 'voucher': {
-                // ปุ่มเก่าบนแผงเช็กเอาต์เดิม: อ่านออเดอร์ปัจจุบันก่อนเปิดฟอร์ม
+                // ปุ่มเก่าบนแผงจ่ายเงินเดิม: อ่านออเดอร์ปัจจุบันก่อนเปิดฟอร์ม
                 // จ่ายครบ/ยกเลิกไปแล้วโชว์สถานะล่าสุด ไม่เปิดฟอร์มค้างให้กรอกฟรี
                 const order = libs.store.getOrderRaw(arg);
                 if (!order) return replyError(interaction, 'ไม่พบออเดอร์นี้');

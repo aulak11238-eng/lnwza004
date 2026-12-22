@@ -815,6 +815,14 @@ test('ตัวติดตั้งไม่โชว์รหัสระบ�
     assert.match(source, /สต็อกร้านหลักของ meovv \(ใช้ร่วมทุกเซิร์ฟเวอร์/);
     assert.match(source, /ensureChannelMentionSafe\(interaction\.channel\)/);
     assert.match(source, /fixMentionPayloadForGuild/);
+    // สถานะร้านบนแผงหลักตัดสินจากแผงที่วางจริงทุกห้อง ไม่ใช่ห้อง
+    // หน้าร้านห้องเดียว เจอห้องไหนบันทึกทะเบียนไว้ซิงก์รอบต่อไป
+    // และรีเฟรชแผงขายยศต้องไล่ทุกห้อง ไม่ค้างสถานะจำลองชุดเก่า
+    assert.match(source, /const otherRooms = /);
+    assert.match(source, /recordRoleShopPanelChannel\(\s*interaction\.guildId, foundRoom\.id/);
+    assert.match(source, /source: 'any-room'/);
+    // ยศขายได้จริงต้องมอบได้จริง ยศอยู่สูงกว่ายศบอทไม่นับเป็นของขาย
+    assert.match(source, /ยศนี้อยู่สูงกว่ายศบอท/);
 });
 
 test('ฐานข้อมูลการ์ดเปิดพลาดชั่วคราวแล้วลองเปิดใหม่เอง ไม่ปิดค้างจนรีสตาร์ท', async () => {

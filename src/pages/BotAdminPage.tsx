@@ -3086,7 +3086,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         o.title,
         o.category || 'digital',
         o.fullPrice || o.price,
-        o.paidAmount || o.price,
+        // ใบจำลองจ่ายจริงเป็นศูนย์เสมอ ไม่หยิบราคามาแทนยอดจ่าย
+        o.isTest ? 0 : (o.paidAmount || o.price),
         o.status,
         o.serviceStatus || '',
         o.discordUserId || '',
@@ -3156,7 +3157,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           banned: bannedCustomerIds.has(id)
         };
       row.orders += 1;
-      if (o.status === 'paid' || o.status === 'delivered') row.spent += Number(o.paidAmount || o.price || 0);
+      // ใบจำลองโชว์ในรายการได้ แต่ยอดซื้อจริงของลูกค้าห้ามนับใบจำลอง
+      if (!o.isTest && (o.status === 'paid' || o.status === 'delivered')) {
+        row.spent += Number(o.paidAmount || o.price || 0);
+      }
       if (!row.statuses.includes(o.status)) row.statuses.push(o.status);
       if ((o.createdAt || '') >= row.lastAt) {
         row.lastAt = o.createdAt || '';
@@ -4488,8 +4492,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               ) : (
                 <div className="space-y-2.5">
                   {guildOrders.map(o => {
-                    const st = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || 'ไม่ทราบสถานะ', cls: 'text-zinc-300' };
+                    const baseSt = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || 'ไม่ทราบสถานะ', cls: 'text-zinc-300' };
+                    // ใบจำลองโชว์สถานะจำลองของตัวเอง ไม่ใช้คำของใบจริง
+                    const st = o.isTest && o.statusTh ? { ...baseSt, label: o.statusTh } : baseSt;
                     const fromDiscordWallet = o.channel === 'discord_wallet' || o.source === 'discord_wallet';
+                    const fromDiscordTest = o.channel === 'discord_test' || o.source === 'discord_test';
                     const deliverBlockReason =
                       o.status === 'pending_payment'
                         ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
@@ -4547,7 +4554,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           {fromDiscordWallet && o.status === 'claimed' && (
                             <span className="text-[11px] text-amber-300">ใบค้างจัดการจากปุ่มออเดอร์ยศค้างบนแผงร้านยศใน Discord</span>
                           )}
-                          {!fromDiscordWallet && o.status !== 'delivered' && o.status !== 'cancelled' && (
+                          {fromDiscordTest && (
+                            <span className="text-[11px] text-amber-300">ใบจำลองจัดการจากปุ่มบนข้อความออเดอร์ใน Discord</span>
+                          )}
+                          {!fromDiscordWallet && !fromDiscordTest && o.status !== 'delivered' && o.status !== 'cancelled' && (
                             <>
                               <span className="inline-flex flex-col items-start gap-1">
                                 <button
@@ -6674,7 +6684,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       </tr>
                     )}
                     {pagedAdminOrders.map(o => {
-                      const st = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || o.status, cls: 'text-zinc-300' };
+                      const baseSt = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || o.status, cls: 'text-zinc-300' };
+                      const st = o.isTest && o.statusTh ? { ...baseSt, label: o.statusTh } : baseSt;
                       // ใบจาก Discord ทางอื่นโชว์เลขเดียวกันให้ค้นเจอ แต่จัดการจากช่องทางเดิมของมัน
                       const fromOtherChannel = ['discord_wallet', 'discord_xm', 'discord_test'].includes(o.source || '');
                       const deliverBlockReason =

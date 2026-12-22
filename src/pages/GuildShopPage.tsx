@@ -4,6 +4,8 @@ import { useApp } from '../context/AppContext';
 import { BRAND_AVATAR_URL } from '../utils/brand';
 const CheckoutModal = lazy(() => import('../components/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
 import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
+import { isPayableOrder, orderDueAmount } from '../utils/orderPay';
+import { formatBaht } from '../utils/money';
 import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
 
 // หน้าร้านสาธารณะต้องไม่โชว์เบอร์รับเงินเต็มเลย ปิดบางส่วนเสมอ
@@ -39,6 +41,7 @@ export function GuildShopPage() {
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkoutItems, setCheckoutItems] = useState<CartItem[]>([]);
+  const [resumeOrder, setResumeOrder] = useState<WebOrder | null>(null);
 
   const [recentRefs, setRecentRefs] = useState<SavedRecentOrder[]>([]);
   const [lookupRef, setLookupRef] = useState('');
@@ -93,6 +96,7 @@ export function GuildShopPage() {
         qty: 1
       }
     ]);
+    setResumeOrder(null);
     setCheckoutOpen(true);
   };
 
@@ -142,7 +146,7 @@ export function GuildShopPage() {
       const data = await res.json();
       if (!res.ok || !data.ok) {
         setLookedOrder(null);
-        showToast(data?.error || 'ไม่พบคำสั่งซื้อนี้', 'warn');
+        showToast(data?.error || 'ไม่พบออเดอร์นี้', 'warn');
         return;
       }
       setLookedOrder(data.order);
@@ -299,7 +303,7 @@ export function GuildShopPage() {
           <section className="glass-panel rounded-[26px] p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-white">เช็กสถานะคำสั่งซื้อยศในร้านนี้</h2>
+                <h2 className="text-sm font-bold text-white">เช็กออเดอร์ยศในร้านนี้</h2>
                 <p className="text-xs text-zinc-400">ดูว่าสลิปได้รับการอนุมัติและมอบยศเข้าตัวแล้วหรือยัง</p>
               </div>
               {recentRefs.length > 0 && (
@@ -344,7 +348,7 @@ export function GuildShopPage() {
                 className="btn-glow-white sm:col-span-3 px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Search className="w-3.5 h-3.5" />
-                <span>{lookupLoading ? 'กำลังค้น...' : 'เช็กสถานะ'}</span>
+                <span>{lookupLoading ? 'กำลังค้น…' : 'เช็กสถานะ'}</span>
               </button>
             </div>
 
@@ -383,6 +387,25 @@ export function GuildShopPage() {
                       : ''}
                   </p>
                 )}
+                {isPayableOrder(lookedOrder) && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResumeOrder(lookedOrder);
+                        setCheckoutItems([]);
+                        setCheckoutOpen(true);
+                      }}
+                      className="btn-glow-white min-h-[40px] px-5 py-2 rounded-full text-xs font-extrabold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    >
+                      จ่ายต่อใบนี้ ฿{formatBaht(orderDueAmount(lookedOrder))}
+                    </button>
+                    <span className="text-[11px] text-zinc-400">ใบเดิมเลขเดิม ไม่ต้องซื้อยศใหม่</span>
+                  </div>
+                )}
+                {lookedOrder.status === 'pending_review' && (
+                  <p className="text-[11px] text-amber-200">ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ</p>
+                )}
                 {lookedOrder.deliveredItem && (
                   <p className="text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 rounded-xl px-3 py-2">
                     {lookedOrder.deliveredItem}
@@ -401,7 +424,13 @@ export function GuildShopPage() {
             guildShopId={shop.guildId}
             guildWalletPhone={maskedWalletPhone}
             guildPayoutConfigured={payoutConfigured}
-            onClose={() => setCheckoutOpen(false)}
+            existingOrder={resumeOrder}
+            existingOrderSecret={lookupSecret}
+            onClose={() => {
+              setCheckoutOpen(false);
+              setResumeOrder(null);
+              if (lookedOrder?.ref) void handleLookupOrder(lookedOrder.ref, lookupSecret);
+            }}
           />
             </Suspense>
           )}

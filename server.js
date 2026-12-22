@@ -91,6 +91,9 @@ import {
   verifyClaimProofViewToken
 } from './lib/claimProofStorage.js';
 import { canonicalRedirectPath, classifyFallbackPath, renderNotFoundHtml } from './lib/httpFallback.js';
+import orderRefPkg from './lib/orderRef.cjs';
+
+const { orderPayPath, orderDueAmount, isPayableOrder } = orderRefPkg;
 import { createCatCardStore, resolveCatCardDataDir, MAIN_CARDS } from './lib/catCards.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
@@ -425,6 +428,22 @@ async function sendLowStockAlertIfNeeded(force = false) {
   return { ok: false, error: 'ส่งแจ้งเตือนเข้าห้องแอดมินไม่สำเร็จ' };
 }
 
+// ข้อมูลกลับไปจ่ายใบเดิม แนบไปกับทุกทางเช็กออเดอร์ หน้าเว็บจะได้โชว์
+// ปุ่มจ่ายต่อพร้อมยอดค้างและลิงก์ที่เปิดใบนี้ตรง ๆ เลขในลิงก์เป็นเลขเดียว
+// กับที่แอดมินเห็น เบอร์รับเงินปิดบางส่วนเสมอ ไม่ส่งเบอร์เต็มฝั่งลูกค้า
+function orderPayInfo(order) {
+  const info = publicReceiverPhoneInfo(resolveOrderWalletPhone(order), {
+    guild: order?.source === 'guild_role'
+  });
+  return {
+    payable: isPayableOrder(order),
+    dueAmount: orderDueAmount(order),
+    payPath: orderPayPath(order?.ref),
+    payoutConfigured: info.payoutConfigured,
+    walletPhoneMasked: info.walletPhoneMasked
+  };
+}
+
 app.get('/api/store/orders/:ref/timeline', (req, res) => {
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
   const session = getDiscordSession(sid);
@@ -438,11 +457,16 @@ app.get('/api/store/orders/:ref/timeline', (req, res) => {
       ref: order.ref,
       title: order.title,
       category: order.category,
+      source: order.source || '',
+      guildId: order.guildId || '',
       price: Number(order.price || 0),
       paidAmount: Number(order.paidAmount || 0),
+      paymentPlan: order.paymentPlan || 'full',
+      depositPaid: Boolean(order.depositPaid),
       status: order.status,
       serviceStatus: order.serviceStatus || '',
-      createdAt: order.createdAt
+      createdAt: order.createdAt,
+      ...orderPayInfo(order)
     },
     timeline: buildOrderTimelineSteps(order)
   });
@@ -1741,7 +1765,14 @@ app.get('/api/store/my-orders', (req, res) => {
   if (!session?.user?.id) {
     return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord เพื่อดูประวัติคำสั่งซื้อ' });
   }
-  res.json({ ok: true, orders: store.listUserWebOrders(session.user.id).map(o => ({ ...o, postPayJobs: postPayQueue.listForOrder(o.ref) })) });
+  res.json({
+    ok: true,
+    orders: store.listUserWebOrders(session.user.id).map(o => ({
+      ...o,
+      ...orderPayInfo(o),
+      postPayJobs: postPayQueue.listForOrder(o.ref)
+    }))
+  });
 });
 
 app.get('/api/store/wallet', (req, res) => {
@@ -2521,7 +2552,7 @@ async function runPostPayJob(order, job) {
     const guildId = String(job.payload?.guildId || order.guildId || order.items?.[0]?.guildId || '');
     if (!/^\d{15,22}$/.test(guildId)) {
       // ออเดอร์เว็บล้วนไม่มีเซิร์ฟเวอร์ ห้องส่งมอบคือหน้าของที่ฉันซื้อบนเว็บ
-      return { room: 'my_orders', path: '/store?tab=orders' };
+      return { room: 'my_orders', path: orderPayPath(order.ref) };
     }
     if (job.kind === 'key_send' && !order.deliveredItem) {
       return { defer: true, retryAfterMs: 5 * 60_000, reason: 'ของยังไม่พร้อมส่ง รอรอบหน้า' };
@@ -3300,7 +3331,9 @@ app.get('/api/store/orders/:ref', (req, res) => {
   if (!raw) return;
   const order = store.getPublicOrderByRef(raw.ref, secret, session?.user?.id || '');
   // เจ้าของร้านที่ปลดล็อกแล้วเช็กได้โดยไม่ต้องมี secret ของลูกค้า
-  res.json({ ok: true, order: order?.authorized ? order : { ...order, authorized: true } });
+  // แนบข้อมูลจ่ายต่อจากใบจริง เลขและยอดตรงกับที่แอดมินเห็นเป๊ะ
+  const withPay = { ...order, ...orderPayInfo(raw) };
+  res.json({ ok: true, order: order?.authorized ? withPay : { ...withPay, authorized: true } });
 });
 
 app.get('/api/store/orders/:ref/stream', (req, res) => {
