@@ -171,7 +171,11 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
   const headingParts = [];
   if (content) headingParts.push(content);
   const authorName = textOf(raw.author?.name);
-  if (authorName) headingParts.push(`-# ${authorName}`);
+  // ป้ายธีมเดียวกันทุกแผง เมืองลอยฟ้า Luma Drift อ่านแล้วรู้ว่าเป็น
+  // ร้านเดียวกันทั้งเซิร์ฟ ไม่ใช่แผงคนละชุดแปะรวมกัน
+  headingParts.push(authorName && /luma drift/i.test(authorName)
+    ? `-# ${authorName}`
+    : `-# LUMA DRIFT · เมืองลอยฟ้า${authorName ? ` · ${authorName}` : ''}`);
   const title = textOf(raw.title);
   if (title) {
     const linked = /^https:\/\//i.test(textOf(raw.url))
@@ -205,6 +209,9 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
     children.push({ type: 12, items: [{ media: { url: imageUrl } }] });
   }
   const fields = Array.isArray(raw.fields) ? raw.fields.filter(Boolean) : [];
+  if (fields.length && children.length) {
+    children.push({ type: 14, divider: true, spacing: 1 });
+  }
   if (fields.length) {
     const lines = fields.map(field => {
       const name = textOf(field.name);
@@ -213,7 +220,16 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
     });
     children.push({ type: 10, content: lines.join('\n\n') });
   }
-  const footerText = textOf(raw.footer?.text);
+  let footerText = textOf(raw.footer?.text);
+  // ภาพหัวจาก Google Noto ต้องมีเครดิตในแผงเดียวกันเสมอ
+  // แผงที่ลืมใส่เครดิต ตัวแปลงเติมให้ ไม่ปล่อยหลุดไปทั้งที่ภาพขยับ
+  const usesNoto = [imageUrl, thumbnailUrl]
+    .some(url => /fonts\.gstatic\.com\/s\/e\/notoemoji\//.test(url || ''));
+  if (usesNoto && !/CC BY 4\.0/.test(footerText)) {
+    footerText = [footerText,
+      'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0']
+      .filter(Boolean).join(' · ');
+  }
   const stamp = raw.timestamp ? new Date(raw.timestamp) : null;
   const stampText = stamp && !Number.isNaN(stamp.getTime())
     ? `<t:${Math.floor(stamp.getTime() / 1000)}:f>`

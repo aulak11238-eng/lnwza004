@@ -35,9 +35,10 @@ const CatCards = require('./XM_SYSTEM/CatCards');
 const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const TestMode = require('./XM_SYSTEM/TestMode');
 const { resolveWebOrderGuild } = require('./webOrderNotify.js');
+const { armInteractionWatchdog } = require('../lib/interactionWatchdog.cjs');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix } = require('./studioCardButtons.js');
-const { resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ownerHomeImageUrl, HomePanel } = require('./XM_EM/XM_HoMe');
+const { resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ownerHomeImageUrl, ownerPanelImageUrl, HomePanel } = require('./XM_EM/XM_HoMe');
 const { GetApiBalance } = require('./XM_API/XM_Balance');
 // meovv AI: บอทไม่เรียกโมเดลเองและไม่ถือ API key — ส่ง host RPC
 // meovv_ai_chat / meovv_ai_image / meovv_ai_quota ไปให้โฮสต์ (lib/botManager.js)
@@ -287,6 +288,23 @@ async function partitionRoleShopItems(guild, items) {
         } else safeItems.push(item);
     }
     return { safeItems, blockedItems, unknownItems };
+}
+
+// ชุดค่าที่ส่งเข้าแผงร้านยศ: ใบขายได้อยู่ในเมนู ใบติดเงื่อนไขยังอยู่
+// บนแผงครบพร้อมราคาเดิมและเหตุผล หลักฐานกู้คืนจึงไม่หายตอนรีเฟรช
+// เดิมทุกทางส่งเฉพาะใบขายได้ แผงเลยโชว์ศูนย์และหลักฐานหายทั้งชุด
+function roleShopPanelSettings(settings, partitioned) {
+    const safeItems = partitioned?.safeItems || [];
+    const blockedItems = partitioned?.blockedItems || [];
+    return {
+        ...(settings || {}),
+        roleShopItems: safeItems,
+        roleShopBlockedItems: blockedItems.map(b => ({
+            ...(b.item || {}), title: b.item?.title || '', reason: b.reason
+        })),
+        roleShopItemsBlockedOnly:
+            safeItems.length === 0 && blockedItems.length > 0
+    };
 }
 
 function callHostRpc(type, payload = {}, timeoutMs = 8000) {
@@ -666,8 +684,8 @@ const ANIMATED_HEADER_URLS = {
     simulated: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f3b2/512.gif',
     guide: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a1/512.gif',
     main: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4c8/512.gif',
-    faq: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f4a1/512.gif',
-    antiraid: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f512/512.gif',
+    faq: 'https://fonts.gstatic.com/s/e/notoemoji/latest/2757/512.gif',
+    antiraid: 'https://fonts.gstatic.com/s/e/notoemoji/latest/26a0/512.gif',
     cleanup: 'https://fonts.gstatic.com/s/e/notoemoji/latest/274c/512.gif',
     template: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f680/512.gif'
 };
@@ -2013,11 +2031,17 @@ function buildWelcomePayload(memberOrUser, guild, settings) {
         ? memberOrUser.displayAvatarURL({ size: 256 })
         : null;
     if (avatar) eb.setThumbnail(avatar);
-    // รูปการ์ดต้องเป็นลิงก์เต็มที่ Discord โหลดได้เสมอ รูปที่ตั้งไว้ใช้ไม่ได้
-    // (พาธสั้น ไฟล์ SVG ลิงก์เสีย) ใช้ปกแบรนด์ของเว็บแทน ไม่ปล่อยรูปพังในการ์ด
-    const img = resolveImageUrl(settings.welcomeImage || config.HomeImage)
-        || panelBannerUrl();
-    if (img) eb.setImage(img);
+    // ภาพเจ้าของตั้งเองจริงใช้ตามเดิม ค่าตั้งต้นและค่าภาพเก่าของระบบ
+    // ใช้หัวใจเคลื่อนไหวต้นฉบับ Google Noto พร้อมเครดิตท้ายการ์ด
+    // เดิมค่าภาพเก่าแปลงเป็นภาพแมวกาแล็กซีนิ่ง การ์ดเลยนิ่งทุกใบ
+    const ownerWelcomeImage = ownerPanelImageUrl(settings.welcomeImage)
+        || ownerHomeImageUrl();
+    eb.setImage(ownerWelcomeImage || ANIMATED_HEADER_URLS.welcome);
+    if (!ownerWelcomeImage) {
+        eb.setFooter({
+            text: `สมาชิกคนที่ #${guild.memberCount || 1} · ขอให้สนุกกับคอมมูนิตี้ครับ · ${ANIMATED_EMOJI_CREDIT_TH}`
+        });
+    }
     return { embeds: [eb] };
 }
 
@@ -3774,6 +3798,9 @@ function buildClient(withMembersIntent = true) {
         let verifyPanelPosted;
         let verifyRoleId = '';
         let shopPanelPosted;
+        // แผงขายยศที่เจอจริงไม่ว่าห้องไหน เก็บไว้ใช้กู้รายการต่อ
+        // เดิมแผงห้องอื่นใช้แค่บอกว่าวางแล้ว ไม่ได้อ่านรายการจากใบนั้น
+        let shopPanelMessage = null;
         let ticketPanelPosted;
         let controlPanelPosted;
         // ห้องมีอยู่จริงแต่สแกนไม่ได้ คือบอทขาดสิทธิ์ในห้องนั้น
@@ -3810,6 +3837,7 @@ function buildClient(withMembersIntent = true) {
                 if (match) verifyRoleId = match[1];
             }
             if (shopMsg !== undefined) shopPanelPosted = Boolean(shopMsg);
+            if (shopMsg) shopPanelMessage = shopMsg;
             if (shopPanelPosted !== true) {
                 // แผงขายยศวางห้องไหนก็คือวางแล้ว ไม่ใช่เฉพาะห้องหน้าร้าน
                 // ของตัวติดตั้ง ไล่ห้องในทะเบียนแผงก่อน ยังไม่เจอค่อยไล่
@@ -3869,6 +3897,7 @@ function buildClient(withMembersIntent = true) {
                 }
                 if (foundRoom) {
                     shopPanelPosted = true;
+                    shopPanelMessage = foundMessage || shopPanelMessage;
                     delete setupBlocked.shop_panel;
                     await recordRoleShopPanelChannel(
                         interaction.guildId, foundRoom.id, foundMessage?.id || '')
@@ -3881,11 +3910,13 @@ function buildClient(withMembersIntent = true) {
             // กู้รายการจากแผงใบนั้นเข้าชุดค่าก่อนตัดสินสถานะ แผงหลักจะได้
             // ไม่บอกไม่มีของขายสวนกับแผงที่ลูกค้าเห็นอยู่ตรงหน้า
             if (!guildSettingsMerge.roleShopItemsOf(settings).length) {
-                const panelMsg = shopMsg || null;
+                const panelMsg = shopPanelMessage || shopMsg || null;
                 let panelItems = panelMsg
                     ? guildSettingsMerge.parseRoleShopPanelMessage(panelMsg) : [];
                 if (!panelItems.length && panelMsg
-                    && !String(settings.roleShopClearedAt || '').trim()) {
+                    && guildSettingsMerge.canSeedFromPanelEvidence(
+                        settings,
+                        panelMsg.editedTimestamp || panelMsg.createdTimestamp || 0)) {
                     // บรรทัดรายการหายแต่เมนูหรือจำนวนรายการยังอยู่บนแผง
                     // ตั้งรายการเดิมคู่ยศจริง แผงหลักจะได้ไม่ค้างบอกไม่มี
                     // ของขายทั้งที่หลักฐานว่าเคยขายยังอยู่ตรงหน้า
@@ -3908,6 +3939,18 @@ function buildClient(withMembersIntent = true) {
                     settings = await adoptRoleShopItems(
                         interaction.guildId, settings, panelItems).catch(() => settings);
                 }
+                // แผงห้องหน้าร้านว่างหรือไม่มีแผงห้องนั้น แต่แผงใบอื่น
+                // ในทะเบียนหรือห้องอื่นยังโชว์รายการอยู่ ไล่กู้ทุกห้อง
+                // ก่อนตัดสิน แผงหลักจะได้ไม่ค้างพร้อมใช้เจ็ดจากแปด
+                // ทั้งที่หลักฐานรายการยังวางอยู่ห้องอื่น
+                if (!guildSettingsMerge.roleShopItemsOf(settings).length && guild
+                    && shopPanelPosted === true) {
+                    settings = await recoverRoleShopItemsFromPanel(
+                        guild, settings, true).catch(() => settings);
+                    if (guildSettingsMerge.roleShopItemsOf(settings).length) {
+                        shopPanelPosted = true;
+                    }
+                }
             }
         } catch {}
         // งานค้างจริงจากโฮสต์: ตั๋วเปิดอยู่ สลิปรอตรวจ ออเดอร์จ่ายแล้วยังไม่ส่ง
@@ -3929,6 +3972,7 @@ function buildClient(withMembersIntent = true) {
         let roleShopItemCount;
         let blockedRoleShopItemCount = 0;
         let unknownRoleShopItemCount = 0;
+        let roleShopBlockedReasons = [];
         try {
             if (interaction.guild && Array.isArray(settings.roleShopItems)) {
                 const partitioned = await partitionRoleShopItems(
@@ -3936,6 +3980,8 @@ function buildClient(withMembersIntent = true) {
                 roleShopItemCount = partitioned.safeItems.length;
                 blockedRoleShopItemCount = partitioned.blockedItems.length;
                 unknownRoleShopItemCount = partitioned.unknownItems?.length || 0;
+                roleShopBlockedReasons = partitioned.blockedItems
+                    .map(b => `${b.item?.title || 'ยศที่ตั้งไว้'}: ${b.reason}`);
             }
         } catch {}
         const opts = {
@@ -3943,7 +3989,7 @@ function buildClient(withMembersIntent = true) {
             settings, extras: {
                 productCount: roleShopItemCount
                     ?? (Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0),
-                roleShopItemCount, blockedRoleShopItemCount, unknownRoleShopItemCount,
+                roleShopItemCount, blockedRoleShopItemCount, unknownRoleShopItemCount, roleShopBlockedReasons,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
                 controlPanelPosted, setupBlocked, pendingTasks, catDbReady: cardDbStatus.ready,
                 // หลักฐานตรวจจริง ไม่เดาพร้อมใช้: ยศ/หมวด/ห้องแจ้งเตือน
@@ -4179,9 +4225,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 const recoveredItems = Array.isArray(recovered?.roleShopItems)
                     ? recovered.roleShopItems : [];
                 if (recoveredItems.length && channel?.guild) {
-                    const { safeItems } = await partitionRoleShopItems(
+                    const partitioned = await partitionRoleShopItems(
                         channel.guild, recoveredItems);
-                    settings = { ...settings, ...recovered, roleShopItems: safeItems };
+                    settings = roleShopPanelSettings(
+                        { ...settings, ...recovered }, partitioned);
                 }
             }
         }
@@ -4196,15 +4243,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const freshItems = fresh ? guildSettingsMerge.roleShopItemsOf(fresh) : [];
             if (freshItems.length) {
                 const partitioned = await partitionRoleShopItems(channel.guild, freshItems);
-                settings = {
-                    ...guildSettingsMerge.mergeGuildSettings(settings, fresh),
-                    roleShopItems: partitioned.safeItems,
-                    roleShopBlockedItems: partitioned.blockedItems.map(b => ({
-                        title: b.item?.title || '', reason: b.reason
-                    })),
-                    roleShopItemsBlockedOnly:
-                        partitioned.safeItems.length === 0 && partitioned.blockedItems.length > 0
-                };
+                settings = roleShopPanelSettings(
+                    guildSettingsMerge.mergeGuildSettings(settings, fresh),
+                    partitioned);
             }
         }
         const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
@@ -4213,7 +4254,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         let payload = RoleShop.RoleShopPanel(guildId, settings);
         if (storeV2Api?.fixRoleShopPanelPayload) {
             payload = storeV2Api.fixRoleShopPanelPayload(payload, {
-                items, hasPhone, testMode: settings.testMode === true
+                items, hasPhone, testMode: settings.testMode === true,
+                blockedItems: settings.roleShopBlockedItems || []
             });
         }
         // รูปแผงร้านใช้รูปชัดจากทะเบียนภาพแจกฟรีเสมอ แผงเก่ารูปเบลอ
@@ -4252,23 +4294,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     async function scanRoleShopPanelItems(channel) {
         if (!channel?.messages?.fetch) return null;
         const markers = ['meovv_roleshop_pick', 'meovv_guild_bal', 'meovv_guild_topup'];
-        const seen = new Set();
-        const candidates = [];
-        const collect = collection => {
-            if (!collection) return;
-            for (const message of collection.values()) {
-                if (seen.has(message.id)) continue;
-                seen.add(message.id);
-                if (panelMessageMatches(message, client.user.id, markers)) {
-                    candidates.push(message);
-                }
-            }
-        };
-        collect(await channel.messages.fetch({ limit: 50 }).catch(() => null));
-        if (typeof channel.messages.fetchPinned === 'function') {
-            collect(await channel.messages.fetchPinned().catch(() => null));
-        }
-        candidates.sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+        // อ่านลึกเท่าตัวแก้แผงประจำห้อง เดิมอ่านแค่ 50 ข้อความล่าสุด
+        // แผงจมลึกในห้องหน้าร้านเลยไม่เจอ แล้วตัวรีเฟรชแก้แผงใบนั้น
+        // เป็นว่าง หลักฐานชุดสุดท้ายหาย รายการค้างศูนย์ซ้ำทุกรุ่น
+        const { candidates, readAny } = await guildSettingsMerge
+            .fetchPanelCandidateMessages(channel, message =>
+                panelMessageMatches(message, client.user.id, markers));
         for (const message of candidates) {
             const items = guildSettingsMerge.parseRoleShopPanelMessage(message);
             if (items.length) {
@@ -4296,14 +4327,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 };
             }
         }
-        return null;
+        // อ่านห้องได้จริงแต่ไม่มีแผงหลักฐาน บอกผู้เรียกแยกจากอ่านไม่ได้
+        // ผลว่างจากรอบที่อ่านไม่ได้ห้ามจำไว้กันการกู้รอบหน้า
+        return readAny ? { items: [], evidence: null, readAny: true } : null;
     }
 
     async function recoverRoleShopItemsFromPanel(guild, settings, force = false) {
         if (!guild || guildSettingsMerge.roleShopItemsOf(settings).length) return settings;
         const cached = roleShopRecoveryCache.get(guild.id);
         if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) return settings;
-        const registryRooms = loadRoleShopPanelRegistry(guild.id)
+        const registryEntries = loadRoleShopPanelRegistry(guild.id);
+        const registryRooms = registryEntries
             .map(entry => guild.channels.cache.get(entry.channelId))
             .filter(Boolean);
         const shopRoom = findSetupRoom(guild, 'shop');
@@ -4323,19 +4357,67 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             .forEach(pushRoom);
         [...guild.channels.cache.values()].slice(0, 60).forEach(pushRoom);
         let found = null;
-        for (let i = 0; i < ordered.length && !found; i += 12) {
-            const results = await Promise.all(
-                ordered.slice(i, i + 12).map(room => scanRoleShopPanelItems(room).catch(() => null)));
-            found = results.find(result => result?.items?.length)
-                || results.find(Boolean) || null;
+        // ทะเบียนรู้เลขข้อความแผงอยู่แล้ว ดึงใบนั้นตรง ๆ ก่อนไล่ประวัติ
+        // แผงจมลึกเกินเพดานสแกนในห้องคุยเยอะก็ยังเจอหลักฐานใบเดิม
+        for (const entry of registryEntries) {
+            if (found || !entry.messageId) continue;
+            const room = guild.channels.cache.get(entry.channelId);
+            if (!room?.messages?.fetch) continue;
+            const message = await room.messages.fetch(entry.messageId)
+                .catch(() => null);
+            if (!message || !panelMessageMatches(message, client.user.id,
+                ['meovv_roleshop_pick', 'meovv_guild_bal', 'meovv_guild_topup'])) {
+                continue;
+            }
+            const items = guildSettingsMerge.parseRoleShopPanelMessage(message);
+            const evidence = items.length ? null
+                : guildSettingsMerge.parseRoleShopPanelEvidence(message);
+            if (items.length || evidence?.options?.length
+                || evidence?.declaredCount > 0) {
+                found = {
+                    items,
+                    evidence,
+                    channelId: room.id,
+                    messageId: message.id,
+                    timestampMs: message.editedTimestamp
+                        || message.createdTimestamp || 0
+                };
+            }
         }
-        roleShopRecoveryCache.set(guild.id, { at: Date.now(), found: Boolean(found) });
+        let scannedKnownRoom = Boolean(found);
+        let scannedAllRooms = ordered.length > 0;
+        const knownRoomIds = new Set([
+            ...registryRooms.map(room => room.id),
+            ...(shopRoom ? [shopRoom.id] : [])
+        ]);
+        for (let i = 0; i < ordered.length && !found; i += 12) {
+            const batchRooms = ordered.slice(i, i + 12);
+            const results = await Promise.all(
+                batchRooms.map(room => scanRoleShopPanelItems(room).catch(() => null)));
+            results.forEach((result, index) => {
+                if (result?.readAny || result?.items?.length || result?.evidence) {
+                    if (knownRoomIds.has(batchRooms[index].id)) scannedKnownRoom = true;
+                } else {
+                    scannedAllRooms = false;
+                }
+            });
+            found = results.find(result => result?.items?.length)
+                || results.find(result => result?.evidence) || null;
+        }
+        // จำผลว่างเฉพาะรอบที่อ่านห้องแผงจริงหรืออ่านครบทุกห้อง
+        // บอทเพิ่งขึ้นห้องยังเข้าแคชไม่ครบหรืออ่านประวัติไม่ได้
+        // ผลว่างรอบนั้นห้ามกันการกู้รอบหน้าไปอีกห้านาที
+        if (found || scannedKnownRoom || scannedAllRooms) {
+            roleShopRecoveryCache.set(guild.id, { at: Date.now(), found: Boolean(found) });
+        }
         if (!found) return settings;
         if (!found.items.length && found.evidence) {
-            // หลักฐานเมนู/จำนวนอย่างเดียวตั้งรายการกลับได้เฉพาะเมื่อ
-            // ไม่มีเครื่องหมายเจ้าของลบเอง เซิร์ฟใหม่แผงว่างล้วนไม่มี
-            // หลักฐานนี้ จึงไม่ถูกเดารายการให้
-            if (String(settings.roleShopClearedAt || '').trim()) return settings;
+            // หลักฐานเมนู/จำนวนบนแผงที่แก้หลังเครื่องหมายลบเก่า
+            // คือรายการกลับมาขายอีกจริง กู้ได้กติกาเดียวกับบรรทัด
+            // รายการ เซิร์ฟใหม่แผงว่างล้วนไม่มีหลักฐานนี้ ไม่เดาให้
+            // เจ้าของลบหลังวางแผง ตัวตรวจเวลาข้างล่างปฏิเสธเอง
+            if (!guildSettingsMerge.canSeedFromPanelEvidence(
+                settings, found.timestampMs)) return settings;
             const guildRoles = [...guild.roles.cache.values()].map(role => ({
                 id: String(role.id || ''),
                 name: String(role.name || ''),
@@ -4419,14 +4501,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!channel?.isTextBased?.()) return null;
                 const result = await postOrUpdateRoleShopPanel(
                     channel, guild.id,
-                    {
-                        ...settings, roleShopItems: safeItems,
-                        roleShopBlockedItems: blockedItems.map(b => ({
-                            title: b.item?.title || '', reason: b.reason
-                        })),
-                        roleShopItemsBlockedOnly:
-                            safeItems.length === 0 && blockedItems.length > 0
-                    },
+                    roleShopPanelSettings(settings, { safeItems, blockedItems }),
                     { createIfMissing: false, returnResult: true }
                 ).catch(() => null);
                 return result?.updated
@@ -4939,11 +5014,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 try {
                     const refreshOnce = async () => {
                         if (item.kind === 'roleshop') {
-                            const { safeItems } = await partitionRoleShopItems(
+                            const partitioned = await partitionRoleShopItems(
                                 guild, context.settings?.roleShopItems);
                             return postOrUpdateRoleShopPanel(
                                 room, guild.id,
-                                { ...(context.settings || {}), roleShopItems: safeItems },
+                                roleShopPanelSettings(context.settings || {}, partitioned),
                                 { createIfMissing: false, returnResult: true }
                             );
                         }
@@ -5259,7 +5334,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     async function autoSetupGuildInner(guild, templateId = '') {
         await Promise.all([controlPanelReady, autoSetupReady]);
         if (!guild || !autoSetupApi) throw new Error('ระบบตั้งค่าอัตโนมัติยังโหลดไม่เสร็จ');
-        const settings = loadGuildSettings(guild.id);
+        // อ่านค่าชุดเดียวกับแผงหลักก่อนวางแผงทุกใบ โฮสต์ ไฟล์สำเนา
+        // และแผงขายยศเดิมที่วางอยู่ เดิมอ่านไฟล์สำเนาอย่างเดียว
+        // เครื่องใหม่สำเนาว่างเลยวางแผงร้านว่างและรีเฟรชแผงเก่า
+        // ทุกห้องเป็นว่างตาม ทั้งที่แผงเดิมยังโชว์รายการครบ
+        // หลักฐานชุดสุดท้ายหายตอนกดตั้งค่าทั้งหมดนี่เอง
+        const freshSettings = await loadGuildSettingsForPanel(guild, '', true)
+            .catch(() => null);
+        const settings = freshSettings
+            ? guildSettingsMerge.mergeGuildSettings(
+                freshSettings, loadGuildSettings(guild.id))
+            : loadGuildSettings(guild.id);
         // ไม่ระบุแบบ = ใช้แบบปัจจุบันของเซิร์ฟเวอร์ ไม่เด้งกลับไปร้านค้าเอง
         const tpl = autoSetupApi.SETUP_TEMPLATES[templateId]
             || autoSetupApi.SETUP_TEMPLATES[settings.setupTemplateId]
@@ -5530,8 +5615,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             }, { pin: true }));
         if (rooms.shop) {
             await panelStep('แผงร้าน', async () => {
-                const { safeItems } = await partitionRoleShopItems(guild, nextSettings.roleShopItems);
-                return postOrUpdateRoleShopPanel(rooms.shop, guild.id, { ...nextSettings, roleShopItems: safeItems }, { returnResult: true });
+                const partitioned = await partitionRoleShopItems(guild, nextSettings.roleShopItems);
+                return postOrUpdateRoleShopPanel(rooms.shop, guild.id, roleShopPanelSettings(nextSettings, partitioned), { returnResult: true });
             });
         }
         if (rooms.ticket) await panelStep('แผงเปิดตั๋ว', () =>
@@ -5721,9 +5806,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 made.push(`<#${room.id}>`);
                 let panelResult = null;
                 if (roomDef.key === 'shop') {
-                    const { safeItems } = await partitionRoleShopItems(interaction.guild, settings.roleShopItems);
+                    const partitioned = await partitionRoleShopItems(interaction.guild, settings.roleShopItems);
                     panelResult = await postOrUpdateRoleShopPanel(room, interaction.guildId,
-                        { ...settings, roleShopItems: safeItems }, { returnResult: true });
+                        roleShopPanelSettings(settings, partitioned), { returnResult: true });
                 } else if (roomDef.key === 'ticket') {
                     await ensureGuildAnimatedEmoji(interaction.guild, 'ticket').catch(() => null);
                     panelResult = await postPanelIfMissing(room, ['meovv_ticket_open', 'meovv_ticket_select'], {
@@ -5923,10 +6008,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         interaction.guild, panelSettings.roleShopItems);
                     result = await postOrUpdateRoleShopPanel(
                         targetChannel, interaction.guildId,
-                        { ...panelSettings, roleShopItems: safeItems },
+                        roleShopPanelSettings(panelSettings, { safeItems, blockedItems }),
                         { returnResult: true });
                     if (blockedItems.length && !result.error) {
-                        result = { ...result, noteTh: `ตัดยศสิทธิ์ผู้ดูแลออก ${blockedItems.length} รายการ` };
+                        result = { ...result, noteTh: `มีรายการรอเจ้าของแก้ก่อนขาย ${blockedItems.length} รายการ ดูเหตุผลบนแผงร้านยศ` };
                     }
                     await ensureAdminAlertChannel(interaction.guild, { reason: 'shop-panel' }).catch(() => null);
                 } else if (key === 'ticket.post_panel') {
@@ -6201,12 +6286,13 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
 
         if (interaction.commandName === 'stock') {
+            await interaction.deferReply({ flags });
             await storeV2Ready;
             let payload = await Stock.StockPanel(getGuildEmbedColor(interaction.guildId));
             if (storeV2Api?.fixStockPanelPayload) {
                 payload = storeV2Api.fixStockPanelPayload(payload, { guildName: interaction.guild?.name || '' });
             }
-            return interaction.reply({ ...payload, flags });
+            return interaction.editReply(payload);
         }
 
         if (interaction.commandName === 'role_shop') {
@@ -6216,13 +6302,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (!canManage) {
                 return interaction.reply({ content: '```❌ เฉพาะแอดมินหรือผู้มีสิทธิ์ Manage Server เท่านั้น```', flags });
             }
+            await interaction.deferReply({ flags });
             const shopSettings = loadGuildSettings(interaction.guildId);
             const { safeItems, blockedItems } = await partitionRoleShopItems(interaction.guild, shopSettings.roleShopItems);
-            await postOrUpdateRoleShopPanel(interaction.channel, interaction.guildId, { ...shopSettings, roleShopItems: safeItems });
+            await postOrUpdateRoleShopPanel(interaction.channel, interaction.guildId, roleShopPanelSettings(shopSettings, { safeItems, blockedItems }));
             await ensureAdminAlertChannel(interaction.guild, { reason: 'shop-panel' }).catch(() => null);
-            return interaction.reply({
+            return interaction.editReply({
                 content: blockedItems.length
-                    ? `✅ วางแผงขายยศแล้ว (มีแผงเดิมจะอัปเดตแผงเดิม ไม่โพสต์ซ้อน) แต่ตัดยศสิทธิ์ผู้ดูแลออก ${blockedItems.length} รายการ (ห้ามขายยศแอดมินเด็ดขาด)`
+                    ? `✅ วางแผงขายยศแล้ว (มีแผงเดิมจะอัปเดตแผงเดิม ไม่โพสต์ซ้อน) รายการตั้งไว้ครบ ${safeItems.length + blockedItems.length} รายการ กดซื้อได้ ${safeItems.length} ใบ รอเจ้าของแก้ ${blockedItems.length} ใบ ดูเหตุผลใต้ชื่อยศบนแผง`
                     : safeItems.length
                         ? '✅ วางแผงขายยศของเซิร์ฟเวอร์นี้แล้ว มีแผงเดิมอยู่จะอัปเดตแผงเดิม ไม่โพสต์ซ้อน'
                         : '✅ วางแผงขายยศแล้ว แต่ตอนนี้ยังไม่มียศเปิดขาย (0 รายการ) แผงจะบอกสถานะว่างและปิดปุ่มเติมซองไว้ก่อน เพิ่มรายการยศแล้วกดวางแผงอีกครั้งได้เลย',
@@ -6532,17 +6619,18 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if (!canManage) {
                 return interaction.reply({ content: '❌ เฉพาะเจ้าของเซิร์ฟเวอร์หรือแอดมินเท่านั้น', flags: MessageFlags.Ephemeral });
             }
+            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             const shopSettings = loadGuildSettings(interaction.guildId);
             const { safeItems, blockedItems } = await partitionRoleShopItems(interaction.guild, shopSettings.roleShopItems);
             const posted = await postOrUpdateRoleShopPanel(
-                interaction.channel, interaction.guildId, { ...shopSettings, roleShopItems: safeItems }
+                interaction.channel, interaction.guildId, roleShopPanelSettings(shopSettings, { safeItems, blockedItems })
             );
             await ensureAdminAlertChannel(interaction.guild, { reason: 'shop-panel' }).catch(() => null);
-            return interaction.reply({
+            return interaction.editReply({
                 content: [
                     posted ? '✅ วางแผงร้านยศเข้าห้องนี้แล้ว' : '✅ อัปเดตแผงร้านยศเดิมในห้องนี้แล้ว ไม่ได้โพสต์ซ้อน และเก็บกวาดแผงซ้ำของบอทให้แล้ว',
-                    safeItems.length ? '' : 'ตอนนี้ยังไม่มียศเปิดขาย (0 รายการ) แผงบอกสถานะว่างและปิดปุ่มเติมซองไว้ก่อน เพิ่มรายการยศแล้วกดวางแผงอีกครั้งได้เลย',
-                    blockedItems.length ? `ตัดยศสิทธิ์ผู้ดูแลออก ${blockedItems.length} รายการ (ห้ามขายยศแอดมิน)` : ''
+                    safeItems.length || blockedItems.length ? '' : 'ตอนนี้ยังไม่มียศเปิดขาย (0 รายการ) แผงบอกสถานะว่างและปิดปุ่มเติมซองไว้ก่อน เพิ่มรายการยศแล้วกดวางแผงอีกครั้งได้เลย',
+                    blockedItems.length ? `รายการรอเจ้าของแก้ก่อนขาย ${blockedItems.length} ใบ ดูเหตุผลใต้ชื่อยศบนแผง รายการเดิมไม่หาย` : ''
                 ].filter(Boolean).join('\n'),
                 flags: MessageFlags.Ephemeral
             });
@@ -6961,6 +7049,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
 
     // interaction เดียวกันถูกส่งซ้ำ (เชื่อมต่อซ้ำ/บอทรับสองทาง) ทำครั้งเดียวพอ
     const seenInteractionIds = new Map();
+    const emojiFetchKicked = new Set();
     client.on('interactionCreate', async interaction => {
         // เสียสิทธิ์ตอบปุ่มให้ตัวอื่นแล้ว ไม่ตอบซ้ำเด็ดขาด
         // ตัวที่ถือสิทธิ์จะเป็นคนตอบปุ่มนี้เอง เช็กสดก่อนตอบทุกครั้ง
@@ -6996,9 +7085,16 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             // เซิร์ฟเวอร์ที่อัปโหลดแล้ว ไม่ค้างอิโมจิธรรมดานิ่ง ๆ
             wrapInteractionReplies(interaction, async payload => {
                 await animatedEmojiReady;
+                // แคชอิโมจิว่างดึงเบื้องหลังครั้งเดียว ไม่รอในทางตอบปุ่ม
+                // เดิมรอ fetch ไม่มีเพดานเวลา ปุ่มตอบช้าเกินสามวินาที
+                // เป็นครั้งคราวทั้งที่งานหลักเสร็จแล้ว ใช้แคชที่มีก่อน
                 if (interaction.guild?.emojis?.fetch
-                    && !(interaction.guild.emojis.cache?.size > 0)) {
-                    await interaction.guild.emojis.fetch().catch(() => null);
+                    && !(interaction.guild.emojis.cache?.size > 0)
+                    && !emojiFetchKicked.has(interaction.guild.id)) {
+                    emojiFetchKicked.add(interaction.guild.id);
+                    interaction.guild.emojis.fetch()
+                        .catch(() => null)
+                        .finally(() => emojiFetchKicked.delete(interaction.guild.id));
                 }
                 if (animatedEmojiApi?.applyGuildShopEmojiToPayload
                     && interaction.guild?.emojis && payload && typeof payload === 'object') {
@@ -7039,6 +7135,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     return originalShowModal(modal);
                 };
             }
+            // ตัวเฝ้าตอบปุ่ม: ตัวจัดการช้าเกิน 2 วินาทีตอบรับให้ก่อน
+            // คนกดไม่เห็นโต้ตอบล้มเหลว คำตอบจริงตามมาถูกส่งต่อให้เอง
+            const disarmWatchdog = armInteractionWatchdog(interaction, { modalShown: () => modalShown });
             const handlers = [Commands, StudioActions, Admin.Handle, Wallet.Handle, RoleShop.Handle, Stock.Handle, Shop.Handle, CatCards.Handle, DiscordStoreV2.Handle, TestMode.Handle, CatActivity.Handle]
                 // ปุ่มส่งแผงร้านยศจัดการใน StudioActions แล้ว ไม่ให้ชั้นร้านยศเดิมวางซ้ำ/ทับข้อความสถานะว่าง
                 .filter(handle => !(customId === 'meovv_setup_send_panel' && handle === RoleShop.Handle));
@@ -7068,6 +7167,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     flags: MessageFlags.Ephemeral
                 }).catch(() => null);
             }
+            disarmWatchdog();
         } catch (error) {
             console.error('Interaction', error);
             const payload = { content: 'ทำรายการนี้ไม่สำเร็จ ลองกดอีกครั้ง ถ้ายังไม่ได้แจ้งแอดมินเซิร์ฟเวอร์พร้อมบอกว่ากดปุ่มไหนนะ', flags: MessageFlags.Ephemeral };
@@ -8146,7 +8246,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (blockedItems.length) {
                     console.warn(`⛔ ตัดยศอันตรายออกจากแผงร้านยศ ${blockedItems.length} รายการ: ${blockedItems.map(b => b.reason).join(' | ')}`);
                 }
-                const panel = await postOrUpdateRoleShopPanel(ch, guild.id, { ...settings, roleShopItems: safeItems }, { returnResult: true });
+                const panel = await postOrUpdateRoleShopPanel(ch, guild.id, roleShopPanelSettings(settings, { safeItems, blockedItems }), { returnResult: true });
                 // ส่งแผงร้านครั้งแรกต้องมีห้องแจ้งเตือนยอดขายพร้อมเลย ไม่รอขายก่อน
                 const alert = await ensureAdminAlertChannel(guild, { reason: 'shop-panel' }).catch(() => null);
                 return replyRpc(true, {

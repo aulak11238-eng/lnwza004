@@ -60,7 +60,7 @@ function PageLoading() {
         </div>
       </div>
       <div className="mt-4 h-1.5 w-44 max-w-full overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-        <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-[#e12d84] to-[#5865f2] animate-pulse" />
+        <div className="h-full w-2/5 rounded-full bg-gradient-to-r from-emerald-300 via-sky-400 to-pink-400 animate-pulse" />
       </div>
     </div>
   );
@@ -144,7 +144,7 @@ function Shell() {
       </a>
       <TopBar />
 
-      <main id="main" className="flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <main key={route} id="main" className="page-rise flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-0">
         <Suspense fallback={<PageLoading />}>
           {route === 'store' && <StorePage />}
           {route === 'builder' && <ServerBuilderPage />}
@@ -161,8 +161,9 @@ function Shell() {
       </main>
 
       <footer className="max-w-6xl w-full mx-auto px-3 sm:px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-10 pt-8">
-        <div className="border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-300">
-          <span className="text-zinc-400 font-medium">{t('meovv · Discord Studio & Store', 'meovv · Discord Studio & Store')}</span>
+        <div className="relative border-t border-white/10 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-300">
+          <span aria-hidden="true" className="absolute -top-px left-0 h-px w-40 bg-gradient-to-r from-emerald-300 via-sky-400 to-pink-400" />
+          <span className="text-zinc-300 font-semibold">{t('meovvverse · เมืองลอยฟ้าเก็บแสงดาว', 'meovvverse · Luma Drift')}</span>
           <div className="flex items-center justify-center gap-x-1 gap-y-1 flex-wrap">
             <button type="button" onClick={() => openPalette('timeline')} className="inline-flex min-h-[40px] items-center px-2.5 hover:text-white transition-colors cursor-pointer">
               {t('เช็กออเดอร์', 'Orders')}
