@@ -168,6 +168,8 @@ export interface WebOrder {
   testReason?: string;
   // ข้อมูลกลับไปจ่ายใบเดิม เซิร์ฟเวอร์แนบมากับหน้าเช็กออเดอร์
   // เบอร์รับเงินเป็นแบบปิดบางส่วนเสมอ ไม่มีเบอร์เต็มฝั่งลูกค้า
+  // ใบนี้เป็นของบัญชี Discord ที่ล็อกอินอยู่จริง ไม่ใช่เปิดด้วยรหัสลับอย่างเดียว
+  ownerMatch?: boolean;
   payable?: boolean;
   dueAmount?: number;
   payPath?: string;

@@ -59,7 +59,8 @@ export function AnimatedEmoji({
       loading="lazy"
       decoding="async"
       onError={() => setFailedSrc(src)}
-      className={`inline-block shrink-0 motion-reduce:hidden ${className}`}
+      data-animated-emoji={item.id}
+      className={`inline-block shrink-0 ${className}`}
       style={{ width: size, height: size }}
     />
   );

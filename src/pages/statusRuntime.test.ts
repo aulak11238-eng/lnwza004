@@ -83,3 +83,34 @@ test('status: /api/status ส่งรุ่นบอท รหัสเคร�
   assert.match(page, /รหัสเครื่อง/);
   assert.match(page, /runtime\.warningTh/);
 });
+
+test('status: เจ้าของสิทธิ์ตอบปุ่มเป็นอีกเครื่อง เตือนชัดทั้งสองรหัส', () => {
+  const out = summarizeRuntime({
+    appVersion: '2.52.0',
+    botVersion: '2.52.0',
+    instanceId: 'aaaa1111',
+    versionMatch: true,
+    leaseOwner: false,
+    leaseHolderInstanceId: 'bbbb2222',
+    leaseHolderVersion: '2.52.0',
+    botOnline: false
+  });
+  assert.match(out.warningTh, /ถือสิทธิ์ตอบปุ่มอยู่/);
+  assert.match(out.warningTh, /เครื่อง bbbb2222/);
+  assert.match(out.warningTh, /เครื่องบนหน้านี้คือ aaaa1111/);
+  assert.doesNotMatch(out.warningTh, /ทดสอบ/);
+});
+
+test('status: เครื่องนี้ถือสิทธิ์เอง ไม่มีคำเตือนเรื่องบอทซ้อน', () => {
+  const out = summarizeRuntime({
+    appVersion: '2.52.0',
+    botVersion: '2.52.0',
+    instanceId: 'aaaa1111',
+    versionMatch: true,
+    leaseOwner: true,
+    leaseHolderInstanceId: 'aaaa1111',
+    leaseHolderVersion: '2.52.0',
+    botOnline: true
+  });
+  assert.equal(out.warningTh, '');
+});

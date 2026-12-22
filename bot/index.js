@@ -72,21 +72,45 @@ if (typeof process.send === 'function') {
 }
 process.on('SIGTERM', () => shutdownBot('ได้รับสัญญาณปิดจากโฮสต์'));
 process.on('SIGINT', () => shutdownBot('ได้รับสัญญาณปิด'));
-// อีกตัวถือล็อกเครื่องเดียวกันแทนแล้ว ตัวเก่าถอยเอง ไม่แย่งตอบซ้ำ
-// เช็กเฉพาะตอนโฮสต์ออกรหัสเครื่องให้ ล็อกอ่านไม่ได้ไม่ตัดสินว่าต้องตาย
+// สิทธิ์ตอบปุ่มเป็นของบอทตัวเดียวในฐานกลาง เสียสิทธิ์เมื่อไร
+// หยุดตอบปุ่มทันทีและปิดตัวเอง ไม่แย่งตอบซ้ำกับตัวที่รับช่วงต่อ
+// เช็กจากฐานชุดเดียวกับร้านในโฟลเดอร์ข้อมูล อ่านอย่างเดียว
+// ฐานอ่านไม่ได้หรือยังไม่มีแถวสิทธิ์ ไม่ตัดสินว่าต้องตาย ใช้ไฟล์ล็อก
+// ข้างโค้ดเป็นตัวสำรองสำหรับเครื่องเดียวกันเหมือนเดิม
+let botLeaseLost = false;
+const botLease = require('../lib/botLease.cjs');
+function checkBotLease() {
+    if (botLeaseLost) return;
+    let holder = null;
+    try {
+        const { DatabaseSync } = require('node:sqlite');
+        const dbPath = path.join(XM_DATA_DIR, 'meovv.db');
+        if (fs.existsSync(dbPath)) {
+            const leaseDb = new DatabaseSync(dbPath, { readOnly: true });
+            try { holder = botLease.readBotLease(leaseDb); }
+            finally { leaseDb.close(); }
+        }
+    } catch { holder = null; }
+    if (holder && holder.instanceId !== BOT_INSTANCE_ID
+        && holder.leaseUntilMs > Date.now()) {
+        botLeaseLost = true;
+        shutdownBot(`เสียสิทธิ์ตอบปุ่มให้บอทอีกตัวแล้ว (รุ่น ${holder.version || 'ไม่ทราบ'} เครื่อง ${holder.instanceId})`);
+        return;
+    }
+    if (holder) return;
+    // ไม่มีแถวสิทธิ์ในฐาน ใช้ไฟล์ล็อกเครื่องเดียวกันตัดสินแทน
+    try {
+        const lock = JSON.parse(fs.readFileSync(
+            path.join(__dirname, '.bot-instance.lock.json'), 'utf8'));
+        const fresh = Date.now() - Number(lock.at || 0) < 90000;
+        if (fresh && lock.instanceId && lock.instanceId !== BOT_INSTANCE_ID) {
+            botLeaseLost = true;
+            shutdownBot('มีบอทตัวใหม่ถือล็อกเครื่องนี้แล้ว');
+        }
+    } catch {}
+}
 if (String(process.env.MEOVV_BOT_INSTANCE_ID || '').trim()) {
-    const lockPath = path.join(__dirname, '.bot-instance.lock.json');
-    let lockMismatch = 0;
-    const lockTimer = setInterval(() => {
-        try {
-            const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-            const fresh = Date.now() - Number(lock.at || 0) < 90000;
-            if (fresh && lock.instanceId && lock.instanceId !== BOT_INSTANCE_ID) {
-                lockMismatch += 1;
-                if (lockMismatch >= 2) shutdownBot('มีบอทตัวใหม่ถือล็อกเครื่องนี้แล้ว');
-            } else lockMismatch = 0;
-        } catch { lockMismatch = 0; }
-    }, 15000);
+    const lockTimer = setInterval(checkBotLease, 10000);
     lockTimer.unref?.();
 }
 const BLUEPRINT_PATH = path.join(XM_DATA_DIR, 'blueprint.json');
@@ -1115,27 +1139,47 @@ async function ensureGuildAnimatedEmojiDetailed(guild, kind = 'ticket', opts = {
         return { emoji: null, status, reasonTh: `${def.label || def.id}: ${reasonTh}` };
     };
     try {
-        let buffer = null;
+        // ลอง GIF ก่อน WebP เสมอ GIF เป็นรูปแบบเคลื่อนไหวที่ Discord
+        // รับชัวร์ ตัวที่ GIF เกินเพดานค่อยใช้ WebP ต้นฉบับตัวเดียวกัน
+        const candidates = animatedEmojiApi?.animatedEmojiUploadCandidates
+            ? animatedEmojiApi.animatedEmojiUploadCandidates(def.id)
+            : [{ format: def.url.endsWith('.webp') ? 'webp' : 'gif', url: def.url }];
+        let attachment = '';
         let lastFetchError = '';
-        for (let attempt = 0; attempt < 2 && !buffer; attempt++) {
-            try {
-                const res = await fetch(def.url, { signal: AbortSignal.timeout(15000) });
-                if (!res.ok) {
-                    lastFetchError = `Google ตอบ ${res.status}`;
-                    continue;
+        for (const candidate of candidates) {
+            for (let attempt = 0; attempt < 2 && !attachment; attempt++) {
+                try {
+                    const res = await fetch(candidate.url, { signal: AbortSignal.timeout(15000) });
+                    if (!res.ok) {
+                        lastFetchError = `Google ตอบ ${res.status}`;
+                        continue;
+                    }
+                    const got = Buffer.from(await res.arrayBuffer());
+                    if (!got.length || got.length > SHOP_EMOJI_MAX_BYTES) {
+                        lastFetchError = `ไฟล์ ${candidate.format} ขนาด ${got.length} ไบต์ เกินเพดาน Discord`;
+                        break;
+                    }
+                    // ส่งเป็น data URI ชนิดไฟล์ตรงเนื้อจริง ห้ามส่ง Buffer ดิบ
+                    // discord.js ติดป้าย image/jpg ให้ Buffer ทุกก้อน
+                    // Discord เลยเก็บเป็นภาพนิ่ง ปุ่มไม่ขยับมาตลอด
+                    attachment = animatedEmojiApi?.animatedEmojiDataUri
+                        ? animatedEmojiApi.animatedEmojiDataUri(got)
+                        : `data:image/${candidate.format};base64,${got.toString('base64')}`;
+                    if (!attachment) {
+                        lastFetchError = `ไฟล์ ${candidate.format} จาก Google ไม่เคลื่อนไหว`;
+                        break;
+                    }
+                } catch (err) {
+                    lastFetchError = String(err?.message || err || 'โหลดไฟล์ไม่ได้').slice(0, 120);
                 }
-                const got = Buffer.from(await res.arrayBuffer());
-                if (got.length && got.length <= SHOP_EMOJI_MAX_BYTES) buffer = got;
-                else lastFetchError = `ไฟล์ขนาด ${got.length} ไบต์ เกินเพดาน Discord`;
-            } catch (err) {
-                lastFetchError = String(err?.message || err || 'โหลดไฟล์ไม่ได้').slice(0, 120);
             }
+            if (attachment) break;
         }
-        if (!buffer) return fail('failed', `โหลดไฟล์ต้นฉบับจาก Google ไม่ได้ (${lastFetchError})`);
+        if (!attachment) return fail('failed', `โหลดไฟล์ต้นฉบับจาก Google ไม่ได้ (${lastFetchError})`);
         let created = null;
         try {
             created = await guild.emojis.create({
-                attachment: buffer,
+                attachment,
                 name: def.name,
                 reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
             });
@@ -2348,6 +2392,27 @@ function buildClient(withMembersIntent = true) {
                     .catch(err => console.error('[adminAlert]', g.id, err.message));
             }
         }
+        // กู้รายการยศทุกเซิร์ฟทันทีที่บอทพร้อม ไม่รอใครกดแผงก่อน
+        // ฐานกับสำเนาว่างแต่แผงเดิมหรือออเดอร์เดิมยังอยู่ รายการต้อง
+        // กลับมาเองครบ เว็บ แผงจำลอง แผงหลัก และแผงขายยศเห็นตรงกัน
+        // กู้ได้แล้วรีเฟรชแผงขายยศที่โดนแก้เป็นว่างให้กลับมามีรายการ
+        void (async () => {
+            for (const g of client.guilds.cache.values()) {
+                try {
+                    const before = guildSettingsMerge
+                        .roleShopItemsOf(loadGuildSettings(g.id)).length;
+                    const settings = await loadGuildSettingsForPanel(g, '', true);
+                    const items = guildSettingsMerge
+                        .roleShopItemsOf(settings).length;
+                    if (items && !before) {
+                        console.log(`[roleShop] กู้รายการยศ ${items} รายการกลับเองตอนบอทพร้อม เซิร์ฟ ${g.id} รุ่น ${BOT_VERSION} เครื่อง ${BOT_INSTANCE_ID}`);
+                        await refreshRoleShopPanel(g, settings).catch(() => null);
+                    }
+                } catch (err) {
+                    console.error('[roleShop] กู้รายการยศตอนบอทพร้อมไม่สำเร็จ', g.id, err.message);
+                }
+            }
+        })();
 
         // Throttled Server Stats Channel Counters (updates only existing named counter channels)
         const refreshStatsChannels = async () => {
@@ -6560,6 +6625,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     // interaction เดียวกันถูกส่งซ้ำ (เชื่อมต่อซ้ำ/บอทรับสองทาง) ทำครั้งเดียวพอ
     const seenInteractionIds = new Map();
     client.on('interactionCreate', async interaction => {
+        // เสียสิทธิ์ตอบปุ่มให้ตัวอื่นแล้ว ไม่ตอบซ้ำเด็ดขาด
+        // ตัวที่ถือสิทธิ์จะเป็นคนตอบปุ่มนี้เอง
+        if (botLeaseLost) return;
         try {
             if (interaction.id) {
                 const now = Date.now();
