@@ -200,3 +200,65 @@ test('2.58.3 ตัวแปลงกลางสลับภาพเก่า�
   });
   assert.match(galleryOf(roleShop), /Colorful_aurora_borealis/, 'ร้านยศโหมดจำลองต้องได้ภาพร้านยศ ไม่ใช่ภาพจำลอง');
 });
+
+// รุ่น 2.58.4: แผงต้อนรับ ยืนยัน ติดต่อ การ์ด และห้องใช้งานค้างภาพ
+// แมวกรุงเทพฯ (30728872) ใบเดียวกันและไม่มีเครดิตภาพหัว เพราะตัวแปลง
+// สลับเฉพาะภาพเลิกใช้ชุดเดิมและเติมเฉพาะเครดิตอิโมจิ ต้องสลับเป็นภาพ
+// แฟนตาซีแสงเหนือประจำแผงคนละภาพ พร้อมเครดิตชื่อภาพ ผู้สร้าง สิทธิ์
+test('2.58.4 แผงค้างภาพกรุงเทพฯ ได้ภาพแสงเหนือคนละภาพพร้อมเครดิต', () => {
+  const { toComponentsV2, IS_COMPONENTS_V2: V2 } = require('./componentsV2.js');
+  const bangkokCat = 'https://images.pexels.com/photos/30728872/pexels-photo-30728872/free-photo-of-street-cat-walking-at-night-in-bangkok.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+  const cases = [
+    ['welcome', 'meovv_welcome_info', /Lofoten/, /Johannes Groll \(CC0 1\.0\)/],
+    ['verify', 'meovv_verify', /15048752/, /stein egil liland \(Pexels License\)/],
+    ['ticket', 'meovv_ticket_open', /6185081/, /John Fernald \(Pexels License\)/],
+    ['cards', 'cc_open', /32961169/, /Zelch Csaba \(Pexels License\)/],
+    ['cleanup', 'gc:open', /Aleks_Dahlberg/, /Aleks Dahlberg \(CC0 1\.0\)/]
+  ];
+  const urls = new Set();
+  for (const [kind, customId, imageRe, creditRe] of cases) {
+    const payload = toComponentsV2({
+      embeds: [{ title: kind, image: { url: bangkokCat },
+        footer: { text: 'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0' } }],
+      components: [{ type: 1, components: [{ type: 2, custom_id: customId, label: 'เปิด' }] }]
+    });
+    const gallery = payload.components[0].components.find(c => c.type === 12);
+    assert.match(gallery.items[0].media.url, imageRe, kind);
+    assert.doesNotMatch(gallery.items[0].media.url, /30728872/, kind);
+    urls.add(gallery.items[0].media.url);
+    assert.match(JSON.stringify(payload), creditRe, `${kind} ต้องมีเครดิตภาพหัว`);
+    assert.match(JSON.stringify(payload), /ภาพหัว /, kind);
+  }
+  assert.equal(urls.size, cases.length, 'ภาพหัวห้าแผงต้องคนละภาพ');
+
+  // แผง V2 สำเร็จรูปค้างภาพกรุงเทพฯ ก็สลับและเติมเครดิตครั้งเดียว
+  const direct = {
+    flags: V2,
+    components: [{ type: 17, components: [
+      { type: 12, items: [{ media: { url: bangkokCat } }] },
+      { type: 10, content: 'ยืนยันตัวตน' },
+      { type: 1, components: [{ type: 2, custom_id: 'meovv_verify', label: 'ยืนยัน' }] }
+    ] }]
+  };
+  toComponentsV2(direct);
+  toComponentsV2(direct);
+  const directText = JSON.stringify(direct);
+  assert.doesNotMatch(directText, /30728872/);
+  assert.equal(directText.split('ภาพหัว Aurora Borealis on Night Sky').length - 1, 1,
+    'เครดิตภาพหัวต้องไม่ซ้ำเมื่อส่งซ้ำ');
+
+  // ภาพเจ้าของนอกทะเบียนคงเดิมและไม่แต่งเครดิตให้
+  const owner = toComponentsV2({
+    embeds: [{ title: 'ยืนยันตัวตน', image: { url: 'https://example.com/my-banner.png' } }],
+    components: [{ type: 1, components: [{ type: 2, custom_id: 'meovv_verify', label: 'ยืนยัน' }] }]
+  });
+  assert.match(JSON.stringify(owner), /example\.com\/my-banner\.png/);
+  assert.doesNotMatch(JSON.stringify(owner), /ภาพหัว /);
+
+  // ปุ่มเปิดซองส่วนตัวไม่ใช่แผงการ์ด ไม่โดนภาพหัวแผงแปะไป
+  const personal = toComponentsV2({
+    embeds: [{ title: 'เปิดซอง' }],
+    components: [{ type: 1, components: [{ type: 2, custom_id: 'cc_open:123456789012345678', label: 'เปิดอีกซอง' }] }]
+  });
+  assert.doesNotMatch(JSON.stringify(personal), /32961169/);
+});
