@@ -3410,6 +3410,24 @@ function buildClient(withMembersIntent = true) {
                 if (match) verifyRoleId = match[1];
             }
             if (shopMsg !== undefined) shopPanelPosted = Boolean(shopMsg);
+            if (shopPanelPosted !== true) {
+                // แผงขายยศวางห้องอื่นนอกห้องหน้าร้านของตัวติดตั้งก็คือวางแล้ว
+                // ทะเบียนแผงบันทึกทุกห้องที่ส่งแผงไปจริง สแกนห้องพวกนั้นด้วย
+                // เดิมดูห้องหน้าร้านห้องเดียว แผงอยู่ห้องอื่นเลยโดนบอกยังไม่วาง
+                // ร้านรอตั้งค่าทั้งที่ลูกค้าเห็นแผงอยู่ตรงหน้า
+                const registryRooms = loadRoleShopPanelRegistry(interaction.guildId)
+                    .map(entry => guild?.channels?.cache?.get(entry.channelId))
+                    .filter(room => room?.messages?.fetch)
+                    .slice(0, 5);
+                const registryFound = await Promise.all(registryRooms.map(room =>
+                    scanPanelMessages(room, client.user.id,
+                        ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'])
+                        .catch(() => null)));
+                if (registryFound.some(found => found?.length)) {
+                    shopPanelPosted = true;
+                    delete setupBlocked.shop_panel;
+                }
+            }
             if (ticketMsg !== undefined) ticketPanelPosted = Boolean(ticketMsg);
             if (staffMsg !== undefined) controlPanelPosted = Boolean(staffMsg);
         } catch {}
@@ -3422,10 +3440,25 @@ function buildClient(withMembersIntent = true) {
         } catch {}
         // สถานะการ์ดบนแผงต้องมาจากการลองเปิดฐานจริง ไม่ใช่ตั้งค่าห้องอย่างเดียว
         const cardDbStatus = await CatCards.getCardDbStatus().catch(() => ({ ready: false }));
+        // สถานะร้านนับยศที่ขายได้จริงในเซิร์ฟนี้ ยศที่ถูกลบหรือสิทธิ์สูงเกิน
+        // ถูกตัดออกจากแผงขายอยู่แล้ว แผงหลักต้องไม่นับพวกนั้นเป็นของขาย
+        // ตรวจไม่ได้เลยปล่อยว่าง ให้ตัวตัดสินใช้จำนวนที่บันทึกไว้แทน
+        let roleShopItemCount;
+        let blockedRoleShopItemCount = 0;
+        try {
+            if (interaction.guild && Array.isArray(settings.roleShopItems)) {
+                const partitioned = await partitionRoleShopItems(
+                    interaction.guild, settings.roleShopItems);
+                roleShopItemCount = partitioned.safeItems.length;
+                blockedRoleShopItemCount = partitioned.blockedItems.length;
+            }
+        } catch {}
         const opts = {
             guildName: interaction.guild?.name || '', ownerId: interaction.user.id,
             settings, extras: {
-                productCount: Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0,
+                productCount: roleShopItemCount
+                    ?? (Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0),
+                roleShopItemCount, blockedRoleShopItemCount,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
                 controlPanelPosted, setupBlocked, pendingTasks, catDbReady: cardDbStatus.ready,
                 // หลักฐานตรวจจริง ไม่เดาพร้อมใช้: ยศ/หมวด/ห้องแจ้งเตือน
@@ -5265,7 +5298,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             await RoleShop.showGuildBalance(interaction);
         } else if (key === 'shop.manage_items') {
             await interaction.reply({ content: 'จัดการสินค้า สต็อก และคูปองที่หน้าแอดมินเว็บ กดปุ่มด้านล่างได้เลย', components: [new ActionRowBuilder().addComponents(
-                new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('เปิดหน้าแอดมินร้าน').setURL(`${(/^https:\/\//i.test(process.env.WEB_URL || '') ? process.env.WEB_URL.replace(/\/+$/, '') : 'https://meovvverse.ai.studio')}/admin`))], flags: MessageFlags.Ephemeral });
+                new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('เปิดหน้าแอดมินร้าน').setURL(`${publicWebBase()}/admin`))], flags: MessageFlags.Ephemeral });
         } else if (key === 'verify.pick_role' || key === 'ticket.pick_staff_role' || key === 'settings.roles') {
             const kind = key === 'verify.pick_role' ? 'verify_role' : key === 'ticket.pick_staff_role' ? 'staff_role' : 'welcome_role';
             await interaction.reply({ content: 'เลือกยศจากเมนูด้านล่าง บันทึกให้ทันที', components: [new ActionRowBuilder().addComponents(
@@ -5394,7 +5427,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const flags = MessageFlags.Ephemeral;
 
         if (interaction.commandName === 'meovv') {
-            const webUrl = (process.env.WEB_URL || '').trim().replace(/\/+$/, '');
+            const webUrl = publicWebBase();
             const guildColor = getGuildEmbedColor(interaction.guildId);
             const embed = new EmbedBuilder()
                 .setColor(guildColor)
@@ -5475,7 +5508,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const logCh = interaction.options.getChannel('ห้องแจ้งเตือน');
             if (!phoneInp && !logCh) {
                 const cur = loadGuildSettings(interaction.guildId);
-                const webUrl = (process.env.WEB_URL || '').trim().replace(/\/+$/, '');
+                const webUrl = publicWebBase();
                 const setupLink = /^https?:\/\//i.test(webUrl) ? `\n• ตั้งค่ารายการยศ & ปรับแต่งเพิ่มได้ที่: ${webUrl}/?view=security&autostart=1` : '';
                 return interaction.reply({
                     content: `⚙️ **ตั้งค่าร้านขายยศของเซิร์ฟนี้**\n• เบอร์รับเงินปัจจุบัน: \`${RoleShop.maskPhone(cur.walletPhone)}\`\n• ห้องแจ้งเตือนออเดอร์: ${cur.paymentLogChannelId ? `<#${cur.paymentLogChannelId}>` : 'ยังไม่ได้ตั้ง'}\n• รายการยศที่เปิดขาย: **${Array.isArray(cur.roleShopItems) ? cur.roleShopItems.length : 0} รายการ**\n\n💡 เปลี่ยนเบอร์รับเงินได้จากปุ่มตั้งค่าในแผงหลัก หรือกดปุ่มด้านล่างส่งแผงขายยศเข้าห้องนี้${setupLink}`,

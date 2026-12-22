@@ -243,14 +243,14 @@ export function GuildShopPage() {
 
           {payoutConfigured === false && (
             <section className="rounded-3xl border border-amber-400/35 bg-amber-500/12 p-5 space-y-3 text-xs text-amber-100 leading-relaxed">
-              <h2 className="text-sm font-bold text-amber-50">ร้านยศนี้ยังไม่เปิดขาย</h2>
-              <p>เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้อย่างเดียว จะไม่ส่งไปบัญชีร้านหลักแทน</p>
+              <h2 className="text-sm font-bold text-amber-50">จ่ายด้วยกระเป๋าได้เลย</h2>
+              <p>เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงิน สลิปกับซองอั่งเปาเลยยังปิดอยู่ แต่ซื้อยศด้วยยอดในกระเป๋าเซิร์ฟได้ เงินเว็บโอนเข้ากระเป๋าเซิร์ฟได้ในหน้าจ่ายเงิน</p>
               <div className="flex flex-wrap gap-2">
                 <a href="/admin" className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer inline-flex items-center">
                   แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน
                 </a>
               </div>
-              <p className="text-amber-200/80">ถ้าคุณเป็นลูกค้า แจ้งแอดมินเซิร์ฟเวอร์ให้ตั้งเบอร์ก่อน แล้วค่อยกลับมาซื้อ</p>
+              <p className="text-amber-200/80">เจ้าของเซิร์ฟตั้งเบอร์เมื่อไร สลิปกับซองอั่งเปาจะเปิดตาม</p>
             </section>
           )}
 
@@ -284,12 +284,11 @@ export function GuildShopPage() {
                     </div>
                     <button
                       type="button"
-                      disabled={payoutConfigured === false}
                       onClick={() => handleBuyRole(item)}
                       className="btn-glow-white px-5 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>{payoutConfigured === false ? 'ยังไม่เปิดขาย' : 'ซื้อยศนี้'}</span>
+                      <span>ซื้อยศนี้</span>
                     </button>
                   </div>
                 </article>

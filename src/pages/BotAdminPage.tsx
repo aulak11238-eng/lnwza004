@@ -6674,9 +6674,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       </tr>
                     )}
                     {pagedAdminOrders.map(o => {
-                      const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
+                      const st = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || o.status, cls: 'text-zinc-300' };
+                      // ใบจาก Discord ทางอื่นโชว์เลขเดียวกันให้ค้นเจอ แต่จัดการจากช่องทางเดิมของมัน
+                      const fromOtherChannel = ['discord_wallet', 'discord_xm', 'discord_test'].includes(o.source || '');
                       const deliverBlockReason =
-                        o.status === 'pending_payment'
+                        fromOtherChannel
+                          ? 'ใบนี้จัดการจากช่องทางที่สั่งซื้อ'
+                          : o.status === 'pending_payment'
                           ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
                           : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
                             ? 'ไม่พบหลักฐานสลิป อนุมัติไม่ได้'
@@ -6687,6 +6691,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                 : '';
                       const canRefund =
                         hasPerm('refunds') &&
+                        !fromOtherChannel &&
                         (o.status === 'paid' || o.status === 'delivered') &&
                         !o.refundedAt &&
                         Boolean(o.discordUserId);
@@ -6694,6 +6699,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                         <tr key={o.ref} className="hover:bg-white/[0.02] transition-colors">
                           <td className="py-3 pr-3 font-mono text-white align-top">
                             <div>{o.ref}</div>
+                            {o.channelTh && (
+                              <div className="mt-1 font-sans text-xs text-sky-300">{o.channelTh}</div>
+                            )}
+                            {o.isTest && (
+                              <div className="mt-1 font-sans text-xs font-semibold text-amber-300">ออเดอร์จำลอง ไม่นับยอดขายจริง</div>
+                            )}
                             {o.paymentPlan === 'deposit_50' && (
                               <span className="inline-block mt-1 px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 text-xs">
                                 มัดจำ 50% (฿{o.paidAmount}/{o.fullPrice})
@@ -6769,7 +6780,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                   </span>
                                 )}
                               </span>
-                              {o.isTest && o.status === 'pending_payment' && (
+                              {o.isTest && !fromOtherChannel && o.status === 'pending_payment' && (
                                 <button
                                   type="button"
                                   onClick={() => void handleSimulatedSlip(o, 'submit')}
@@ -6811,7 +6822,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               )}
                               <button
                                 type="button"
-                                disabled={o.status === 'cancelled' || o.status === 'delivered'}
+                                disabled={fromOtherChannel || o.status === 'cancelled' || o.status === 'delivered'}
                                 title={
                                   o.status === 'cancelled'
                                     ? 'ยกเลิกไปแล้ว'
