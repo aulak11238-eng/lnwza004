@@ -129,7 +129,7 @@ test('duplicate guild names are separated by the id tail', () => {
   ];
   assert.equal(
     guildOptionLabel(guilds[0], guilds),
-    'ร้านของฉัน · รหัสท้าย 1111 · บอทพร้อมใช้งาน'
+    'ร้านของฉัน · รหัสท้าย 1111 · มีบอทในเซิร์ฟแล้ว'
   );
   assert.equal(
     guildOptionLabel(guilds[1], guilds),

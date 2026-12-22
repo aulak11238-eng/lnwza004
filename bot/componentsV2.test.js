@@ -139,3 +139,32 @@ test('update แผงสาธารณะเก่า ตอบใบเฉพ
   assert.ok(interaction.calls.reply[0].flags & EPHEMERAL);
   assert.ok(interaction.calls.reply[0].flags & IS_COMPONENTS_V2);
 });
+
+// อาการเดิม: ภาพหัวแผงเป็น GIF อิโมจิ Google Noto ขยายเต็มแถบเบลอ
+// ตัวแปลงกลางต้องสลับภาพใหญ่เป็นแบนเนอร์เมืองลอยฟ้า 1200×400
+// อิโมจิย้ายไปรูปย่อเล็ก เครดิต CC BY 4.0 ยังอยู่ในแผงเดียวกัน
+test('ภาพใหญ่เป็นอิโมจิยักษ์ถูกสลับเป็นแบนเนอร์ อิโมจิไปรูปย่อเล็ก', () => {
+  const { toComponentsV2, PANEL_BANNER_URL } = require('./componentsV2.js');
+  const payload = toComponentsV2({
+    embeds: [{
+      title: 'ร้านยศ',
+      description: 'เลือกยศที่อยากได้',
+      image: { url: 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f451/512.gif' },
+      footer: { text: 'ร้านของเรา' }
+    }]
+  });
+  const text = JSON.stringify(payload);
+  assert.ok(text.includes(PANEL_BANNER_URL.replace(/&/g, '&')));
+  assert.match(text, /w=1200&h=400/);
+  assert.match(text, /1f451\/512\.gif/);
+  assert.match(text, /CC BY 4\.0/);
+  const gallery = payload.components[0].components.find(c => c.type === 12);
+  assert.doesNotMatch(gallery.items[0].media.url, /notoemoji/);
+  const section = payload.components[0].components.find(c => c.type === 9);
+  assert.match(section.accessory.media.url, /1f451\/512\.gif$/);
+  // ภาพใหญ่ของเจ้าของที่ตั้งเองคงตามเดิม ไม่ถูกสลับ
+  const own = toComponentsV2({
+    embeds: [{ title: 'ร้าน', image: { url: 'https://example.com/my-banner.png' } }]
+  });
+  assert.match(JSON.stringify(own), /example\.com\/my-banner\.png/);
+});

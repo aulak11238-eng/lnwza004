@@ -249,7 +249,7 @@ export function guildOptionLabel(
   guilds: { id: string; name: string }[]
 ): string {
   const backendLabel = String(guild.label || '').trim();
-  const status = guild.botPresent ? ' · บอทพร้อมใช้งาน' : ' · ยังไม่มีบอทในเซิร์ฟ';
+  const status = guild.botPresent ? ' · มีบอทในเซิร์ฟแล้ว' : ' · ยังไม่มีบอทในเซิร์ฟ';
   if (backendLabel) return backendLabel;
   const dupes = sameNameOptions(guild, guilds);
   const base = dupes.length > 1 ? `${guild.name} · รหัสท้าย ${optionIdTail(guild.id)}` : guild.name;
@@ -941,6 +941,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           bj.versionMatch === false ? `เว็บรุ่น ${bj.appVersion || ''} ไม่ตรงกัน` : ''
         ].filter(Boolean).join(' · '));
         if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
+      } else if (isOwner) {
+        setBotRunning(null);
+        setBotStatus({
+          state: 'unknown',
+          labelTh: 'เช็กสถานะไม่ได้',
+          messageTh: 'เชื่อมต่อเซิร์ฟเวอร์เพื่อเช็กสถานะบอทไม่ได้ตอนนี้ อย่าเพิ่งเชื่อว่าบอทปกติ ลองโหลดหน้าใหม่',
+          online: false,
+          canRetry: false
+        });
       }
       if (cj?.ok && cj.config) {
         setShopConfig({
@@ -1051,7 +1060,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       fetch('/api/bot/status', { headers: adminHeaders(), credentials: 'include' })
         .then(r => r.json().catch(() => null))
         .then(bj => {
-          if (!bj || typeof bj.running !== 'boolean') return;
+          if (!bj || typeof bj.running !== 'boolean') {
+            setBotRunning(null);
+            setBotStatus({
+              state: 'unknown',
+              labelTh: 'เช็กสถานะไม่ได้',
+              messageTh: 'เชื่อมต่อเซิร์ฟเวอร์เพื่อเช็กสถานะบอทไม่ได้ตอนนี้ สถานะล่าสุดอาจไม่ตรงแล้ว ลองโหลดหน้าใหม่',
+              online: false,
+              canRetry: false
+            });
+            return;
+          }
           setBotRunning(Boolean(bj.running));
           setBotTag(String(bj.botTag || ''));
           setBotIdentity([
@@ -1061,7 +1080,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           ].filter(Boolean).join(' · '));
           if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
         })
-        .catch(() => null);
+        .catch(() => {
+          setBotRunning(null);
+          setBotStatus({
+            state: 'unknown',
+            labelTh: 'เช็กสถานะไม่ได้',
+            messageTh: 'เชื่อมต่อเซิร์ฟเวอร์เพื่อเช็กสถานะบอทไม่ได้ตอนนี้ สถานะล่าสุดอาจไม่ตรงแล้ว ลองโหลดหน้าใหม่',
+            online: false,
+            canRetry: false
+          });
+        });
     };
     const timer = window.setInterval(tick, 15000);
     return () => window.clearInterval(timer);
@@ -5401,11 +5429,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       )}
                     </div>
                     <span
+                      role="status"
+                      aria-live="polite"
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
                         botStatus?.online ? 'text-emerald-300' : botStatus ? 'text-amber-300' : 'text-zinc-400'
                       }`}
                     >
-                      <CheckCircle2 className="w-4 h-4" />
+                      {botStatus?.online ? (
+                        <CheckCircle2 aria-hidden="true" className="w-4 h-4" />
+                      ) : (
+                        <AlertTriangle aria-hidden="true" className="w-4 h-4" />
+                      )}
                       <span>{botStatus ? botStatus.labelTh : botRunning === null ? 'กำลังตรวจ…' : botRunning ? 'กำลังทำงาน' : 'หยุดทำงาน'}</span>
                     </span>
                   </div>

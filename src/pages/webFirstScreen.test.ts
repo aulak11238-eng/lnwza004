@@ -22,8 +22,13 @@ test('หัวหน้า AI ไม่บอก 0 โมเดลระหว�
 
 test('ฮีโร่หน้าร้านบนมือถือสั้นลง สินค้าใบแรกขึ้นจอแรก', () => {
   const store = read('src/pages/StorePage.tsx');
-  assert.match(store, /relative pt-1 sm:pt-8 pb-4 sm:pb-7/);
-  assert.match(store, /text-\[27px\] sm:text-\[48px\]/);
+  assert.match(store, /relative pt-1 sm:pt-8 pb-3 sm:pb-7/);
+  assert.match(store, /text-\[25px\] sm:text-\[48px\]/);
+  // ปุ่มย้อนกลับซ่อนบนมือถือ (มีแถบเมนูล่างอยู่แล้ว) จอใหญ่ยังเห็นเหมือนเดิม
+  assert.match(store, /hidden sm:block">[\s\S]{0,400}ย้อนกลับ/);
+  // แถบหมวดกับปุ่มออเดอร์อยู่แถวเดียวกันบนมือถือ ไม่ซ้อนสองแถวดันสินค้าตกจอ
+  assert.match(store, /id="store-catalog-section" className="flex flex-row items-end/);
+  assert.doesNotMatch(store, /id="store-catalog-section" className="flex flex-col/);
   assert.match(store, /line-clamp-2 sm:line-clamp-none/);
   assert.match(store, /aspect-\[16\/9\] sm:aspect-\[16\/10\]/);
 });
