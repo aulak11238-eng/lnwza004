@@ -108,7 +108,7 @@ export const PolicyModal: React.FC<PolicyModalProps> = ({ open, initialTab = 'te
             <>
               <p className="text-zinc-200 font-medium">1. ข้อมูลที่เราจัดเก็บ</p>
               <p>
-                ล็อกอินด้วย Discord แล้ว จะเก็บเฉพาะข้อมูลที่จำเป็น คือ Discord User ID ชื่อผู้ใช้ รูปโปรไฟล์ รายชื่อเซิร์ฟที่คุณจัดการได้ รวมถึงประวัติออเดอร์ ยอดกระเป๋า และคูปองของคุณ
+                ล็อกอินด้วย Discord แล้ว จะเก็บเฉพาะข้อมูลที่จำเป็น คือ Discord User ID ชื่อผู้ใช้ รูปโปรไฟล์ รายชื่อเซิร์ฟที่คุณจัดการได้ ประวัติออเดอร์ ยอดกระเป๋า และคูปองของคุณ
               </p>
               <p className="text-zinc-200 font-medium">2. คุกกี้และความปลอดภัย</p>
               <p>

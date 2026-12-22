@@ -6815,7 +6815,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (!guild) return replyRpc(false, {}, 'ไม่พบเซิร์ฟเวอร์นี้ในบอท');
                 const settings = msg.settings || loadGuildSettings(guild.id);
                 const chId = String(settings.welcomeChannelId || '').trim();
-                if (!/^\d{15,22}$/.test(chId)) return replyRpc(false, {}, 'กรุณาเลือกห้องต้อนรับ (Welcome Channel) ก่อนลองส่ง');
+                if (!/^\d{15,22}$/.test(chId)) return replyRpc(false, {}, 'เลือกห้องต้อนรับ (Welcome Channel) ก่อนลองส่ง');
                 const ch = await guild.channels.fetch(chId).catch(() => null);
                 if (!ch || !ch.isTextBased()) return replyRpc(false, {}, 'ไม่พบห้องต้อนรับในเซิร์ฟเวอร์');
                 // กดลองส่งรัว ๆ หรือเว็บส่งคำขอซ้ำ ได้การ์ดใบเดียว

@@ -183,7 +183,7 @@ export function DiscordPreviewModal({ open, onClose, initialPresetId }: DiscordP
                     </div>
                     <p className="text-[11px] text-zinc-300 leading-relaxed">
                       {safeCh?.topic ||
-                        'ระบบจัดหมวดหมู่ห้อง สิทธิ์การมองเห็น และการ์ดต้อนรับอัตโนมัติพร้อมใช้งานทันทีเมื่อนำไปติดตั้งกับเซิร์ฟของคุณ'}
+                        'หมวดห้อง สิทธิ์การมองเห็น และการ์ดต้อนรับ ตั้งให้เองตอนติดตั้งในเซิร์ฟของคุณ'}
                     </p>
                     <div className="pt-1 flex flex-wrap gap-1.5 text-[10px] font-semibold">
                       <span className="px-2 py-0.5 rounded bg-white/10 text-zinc-200">

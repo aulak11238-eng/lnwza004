@@ -79,7 +79,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <p className="text-sm text-zinc-400 leading-relaxed">
               {this.state.chunkError
                 ? 'ไฟล์หน้าเว็บรุ่นเดิมใช้ไม่ได้แล้ว กำลังโหลดรุ่นล่าสุดให้ ถ้ายังไม่ไปไหน กดโหลดใหม่ได้เลย ข้อมูลบัญชีและออเดอร์ของคุณยังปลอดภัยอยู่'
-                : 'ขออภัย เกิดข้อผิดพลาดระหว่างแสดงผลหน้านี้ ข้อมูลบัญชีและออเดอร์ของคุณยังปลอดภัยอยู่'}
+                : 'หน้านี้แสดงผลสะดุด ข้อมูลบัญชีและออเดอร์ของคุณยังอยู่ครบ'}
             </p>
             {this.state.message && (
               <p className="mt-2 rounded-lg bg-black/40 border border-white/5 px-3 py-2 text-xs text-zinc-400 break-words font-mono">

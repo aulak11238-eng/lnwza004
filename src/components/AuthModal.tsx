@@ -74,7 +74,7 @@ export function AuthModal() {
         </div>
 
         <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-          เชื่อมต่อบัญชี Discord เพื่อซิงค์ประวัติคำสั่งซื้อ กระเป๋าเงิน และเลือกเซิร์ฟเวอร์สำหรับตั้งค่าบอทได้ทันที
+          ล็อกอิน Discord แล้วดูประวัติออเดอร์ กระเป๋าเงิน และเลือกเซิร์ฟตั้งค่าบอทได้เลย
         </p>
 
         {showOriginMismatch && (

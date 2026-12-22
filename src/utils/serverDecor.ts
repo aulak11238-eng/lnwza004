@@ -336,7 +336,7 @@ export const CURATED_SERVER_BLUEPRINTS: PresetBlueprintEntry[] = [
     id: 'cozy_cafe',
     category: 'community',
     label: 'คอมมูนิตี้คาเฟ่ & นั่งชิล',
-    summary: '4 หมวด · 13 ห้อง · 5 ยศ — สไตล์ละมุน 「 」 เหมาะกับสายคุยเล่น ฟังเพลง ดูหนัง และทำกิจกรรม',
+    summary: '4 หมวด · 13 ห้อง · 5 ยศ — สไตล์ละมุน 「 」 สายคุยเล่น ฟังเพลง ดูหนัง ทำกิจกรรม',
     blueprint: {
       themeColor: '#f472b6',
       cats: [

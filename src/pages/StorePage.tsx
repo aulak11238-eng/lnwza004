@@ -2911,7 +2911,7 @@ export function StorePage() {
             <div className="space-y-3 text-xs text-zinc-300 leading-relaxed">
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                 <strong className="text-white block mb-1">ทำเองฟรี (฿0) vs แพ็กเกจร้าน (฿39–฿99)</strong>
-                ใช้เครื่องมือจัดโครงห้อง สร้างการ์ด Embed และตั้งค่าบอทพื้นฐานของเซิร์ฟตัวเองได้ฟรี ส่วนแพ็กร้านได้คีย์พร้อมใช้ทันที หรือให้ทีมงานจัดเซ็ตการ์ด/เซิร์ฟครบชุด ส่งเข้าห้องจริงให้เลย
+                จัดโครงห้อง สร้างการ์ด Embed ตั้งค่าบอทพื้นฐานเองได้ฟรี แพ็กร้านได้คีย์พร้อมใช้ หรือให้ทีมงานจัดเซ็ตการ์ด/เซิร์ฟให้ ส่งเข้าห้องจริงเลย
               </div>
               <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                 <strong className="text-white block mb-1">เปลี่ยนชื่อบอท สียศ และเบอร์รับเงินทีหลังได้ตลอด</strong>
@@ -3147,7 +3147,7 @@ export function StorePage() {
                 aria-label="ข้อความรีวิว"
                 value={revComment}
                 onChange={e => setRevComment(e.target.value)}
-                placeholder="บอกเล่าประสบการณ์หลังใช้งานสินค้าหรือบริการ…"
+                placeholder="ใช้แล้วเป็นยังไง เล่าให้ฟังหน่อย…"
                 className="glass-input w-full rounded-2xl p-3.5"
               />
             </div>
