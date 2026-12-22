@@ -241,6 +241,8 @@ const RefundGuildRoleOrder = (ref, note = '') => getGuildWallet().refundRoleOrde
 const FindActiveGuildRoleOrder = (guildId, userId, roleId) => getGuildWallet().findActiveRoleOrder(guildId, userId, roleId);
 const FindGuildRoleOrderByRef = ref => getGuildWallet().findRoleOrderByRef(ref);
 const ListPendingGuildRoleOrders = (guildId, limit) => getGuildWallet().listPendingRoleOrders(guildId, limit);
+const ListGuildRoleOrders = (guildId, limit) => getGuildWallet().listRoleOrders(guildId, limit);
+const GuildRoleOrderSummary = guildId => getGuildWallet().roleOrderSummary(guildId);
 
 // วันหมดอายุยศมีอายุอยู่ตาราง guild_role_grants ฐาน meovv.db เดียวกับเว็บ
 // รอบกวาดฝั่งเว็บถอดยศ+แจ้งเตือนให้เอง ตัวนี้แค่บันทึก/ต่ออายุ/อ่าน
@@ -262,6 +264,6 @@ module.exports = {
     ClaimVoucher, CompleteVoucherClaim, ReleaseVoucherClaim, GetVoucherClaim, FindWalletTx,
     GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx,
     ClaimGuildRoleOrder, CompleteGuildRoleOrder, RefundGuildRoleOrder, FindActiveGuildRoleOrder,
-    FindGuildRoleOrderByRef, ListPendingGuildRoleOrders,
+    FindGuildRoleOrderByRef, ListPendingGuildRoleOrders, ListGuildRoleOrders, GuildRoleOrderSummary,
     RecordTimedRoleGrant, GetActiveTimedRoleGrant, ListMyTimedRoleGrants
 };

@@ -2587,12 +2587,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleExportGuildOrdersCsv = () => {
     downloadCsvFile(
       `guild-orders-${selectedGuildId || 'server'}-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['เลขออเดอร์', 'รายการยศ', 'ราคา', 'สถานะ', 'ผู้ซื้อ Discord', 'ช่องทางติดต่อ', 'ธนาคาร', 'อ้างอิงสลิป', 'วันที่'],
+      ['เลขออเดอร์', 'รายการยศ', 'ราคา', 'สถานะ', 'ช่องทางซื้อ', 'ใบจำลอง', 'ผู้ซื้อ Discord', 'ช่องทางติดต่อ', 'ธนาคาร', 'อ้างอิงสลิป', 'วันที่'],
       guildOrders.map(o => [
         o.ref,
         o.title,
         o.price,
-        o.status,
+        o.statusTh || ORDER_STATUS_THAI[o.status]?.label || 'ไม่ทราบสถานะ',
+        o.channelTh || (o.channel === 'discord_wallet' ? 'ซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ' : 'ซื้อผ่านหน้าร้านประจำเซิร์ฟ'),
+        o.isTest ? 'จำลอง ไม่นับยอดขายจริง' : '',
         o.discordUserId || '',
         o.contact || '',
         o.slipBank || '',
@@ -4038,6 +4040,14 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     </div>
                   </div>
                 </div>
+                {(guildAnalytics.walletOrders?.pendingOrders || guildAnalytics.walletOrders?.refundedOrders || guildAnalytics.testOrders?.totalOrders) ? (
+                  <p className="text-[11px] text-zinc-400 mt-3">
+                    รายได้นับเฉพาะใบมอบยศแล้ว รวมใบกดซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ
+                    {guildAnalytics.walletOrders?.pendingOrders ? ` · ใบค้างหักเงินแล้วรอมอบยศ ${guildAnalytics.walletOrders.pendingOrders} ใบ ฿${guildAnalytics.walletOrders.pendingAmount.toLocaleString('th-TH')} ยังไม่นับรายได้` : ''}
+                    {guildAnalytics.walletOrders?.refundedOrders ? ` · คืนเงินแล้ว ${guildAnalytics.walletOrders.refundedOrders} ใบ ฿${guildAnalytics.walletOrders.refundedAmount.toLocaleString('th-TH')}` : ''}
+                    {guildAnalytics.testOrders?.totalOrders ? ` · ออเดอร์จำลอง ${guildAnalytics.testOrders.totalOrders} ใบ แยกออกจากยอดขายจริง` : ''}
+                  </p>
+                ) : null}
               </div>
             )}
 
@@ -4474,11 +4484,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
 
               {guildOrders.length === 0 ? (
-                <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้')} description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟ ออเดอร์และสลิปจะแสดงที่นี่" />
+                <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้')} description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟหรือกดซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ ออเดอร์จะแสดงที่นี่ใบเดียวกัน" />
               ) : (
                 <div className="space-y-2.5">
                   {guildOrders.map(o => {
-                    const st = ORDER_STATUS_THAI[o.status] || { label: o.status, cls: 'text-zinc-300' };
+                    const st = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || 'ไม่ทราบสถานะ', cls: 'text-zinc-300' };
+                    const fromDiscordWallet = o.channel === 'discord_wallet' || o.source === 'discord_wallet';
                     const deliverBlockReason =
                       o.status === 'pending_payment'
                         ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
@@ -4510,6 +4521,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               <span className="font-mono font-bold text-white">{o.ref}</span>
                               <span className={st.cls}>{st.label}</span>
                               <span className="font-mono tabular-nums text-white font-semibold">฿{o.price}</span>
+                              {o.isTest && <span className="text-amber-300 font-semibold">ออเดอร์จำลอง ไม่นับยอดขายจริง</span>}
+                              {fromDiscordWallet && <span className="text-sky-300">ซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ</span>}
                             </div>
                             <div className="text-zinc-200 truncate">{o.title}</div>
                             <div className="text-[11px] text-zinc-400 truncate">
@@ -4531,7 +4544,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               <span>ดูรูปสลิป</span>
                             </button>
                           )}
-                          {o.status !== 'delivered' && o.status !== 'cancelled' && (
+                          {fromDiscordWallet && o.status === 'claimed' && (
+                            <span className="text-[11px] text-amber-300">ใบค้างจัดการจากปุ่มออเดอร์ยศค้างบนแผงร้านยศใน Discord</span>
+                          )}
+                          {!fromDiscordWallet && o.status !== 'delivered' && o.status !== 'cancelled' && (
                             <>
                               <span className="inline-flex flex-col items-start gap-1">
                                 <button

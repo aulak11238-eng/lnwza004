@@ -147,6 +147,9 @@ export interface WebOrder {
   discountAmount?: number;
   paidAmount: number;
   status: string;
+  statusTh?: string;
+  channel?: string;
+  channelTh?: string;
   serviceStatus?: string;
   giftDiscordId?: string;
   giftMessage?: string;
@@ -294,6 +297,16 @@ export interface GuildAnalytics {
   totalOrders: number;
   paidOrders: number;
   revenue: number;
+  walletOrders?: {
+    totalOrders: number;
+    paidOrders: number;
+    revenue: number;
+    pendingOrders: number;
+    pendingAmount: number;
+    refundedOrders: number;
+    refundedAmount: number;
+  };
+  testOrders?: { totalOrders: number; paidOrders: number; revenue: number };
   openTickets: number;
   closedTickets: number;
   activeGrants: number;
