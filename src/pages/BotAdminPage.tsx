@@ -480,6 +480,15 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'admin-invite', label: 'เชิญบอทและคำสั่ง', keywords: 'เชิญบอท คำสั่ง', tab: 'invite' }
 ];
 
+// ใบจำลองแยกยอดขายจริงทุกตัวส่งออกและยอดลูกค้า เกณฑ์เดียวกับฝั่งเซิร์ฟเวอร์
+const isSimulatedAdminOrder = (o: any): boolean => Boolean(
+  o?.isTest || o?.testMode || /^TEST-/i.test(String(o?.ref || ''))
+  || /^TEST-SLIP-/i.test(String(o?.slipRef || ''))
+  || String(o?.status || '').endsWith('_test')
+  || /(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(String(o?.testReason || ''))
+  || /(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(String(o?.couponCode || ''))
+);
+
 const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
   pending_payment: { label: 'รอจ่ายเงิน', cls: 'text-zinc-300' },
   pending_review: { label: 'สลิปรอตรวจ', cls: 'text-amber-300 font-bold' },
@@ -547,6 +556,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [adminOrders, setAdminOrders] = useState<WebOrder[]>([]);
   const [guildOrders, setGuildOrders] = useState<WebOrder[]>([]);
+  const [guildOrderQuery, setGuildOrderQuery] = useState('');
   const [guildCoupons, setGuildCoupons] = useState<CouponRecord[]>([]);
   const [guildRoleGrants, setGuildRoleGrants] = useState<GuildRoleGrant[]>([]);
   const [newGuildCouponCode, setNewGuildCouponCode] = useState('');
@@ -1051,6 +1061,34 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [adminOrderQuery, subTab, adminHeaders]);
+
+  // ค้นใบในหน้าเซิร์ฟก็ถามฐานตรง ๆ เหมือนกัน ใบจำลองเก่าที่หลุดรายการ
+  // ล่าสุดของเซิร์ฟไปแล้วต้องค้นเลขเจอและกดปุ่มสลิปจำลองต่อได้เลย
+  useEffect(() => {
+    const q = guildOrderQuery.trim();
+    if (!selectedGuildId || q.length < 3) return;
+    const guildId = selectedGuildId;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/bot/guild-orders?guildId=${encodeURIComponent(guildId)}&q=${encodeURIComponent(q)}`, {
+        headers: adminHeaders(),
+        credentials: 'include',
+        cache: 'no-store'
+      })
+        .then(r => r.json().catch(() => null))
+        .then(data => {
+          if (!data?.ok || !Array.isArray(data.orders)) return;
+          if (selectedGuildIdRef.current !== guildId) return;
+          setGuildOrders(prev => {
+            const byRef = new Map(prev.map(o => [o.ref, o]));
+            for (const order of data.orders) byRef.set(order.ref, order);
+            return [...byRef.values()].sort((a, b) =>
+              String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+          });
+        })
+        .catch(() => null);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [guildOrderQuery, selectedGuildId, adminHeaders]);
 
   // สถานะบอทต้องสด: เช็กซ้ำทุก 15 วินาทีเฉพาะตอนอยู่แท็บเจ้าของร้าน
   // บอทหลุดหรือกลับมาออนไลน์จะเห็นเอง ไม่ต้องรีเฟรชหน้า
@@ -2353,10 +2391,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     });
   };
 
-  const handleSimulatedSlip = async (order: WebOrder, action: 'submit' | 'approve' | 'reject') => {
+  // ปุ่มสลิปจำลองใช้ร่วมกันสองหน้า: เจ้าของร้านตัดสินใบทุกทาง ส่วนหน้า
+  // เซิร์ฟตัดสินเฉพาะใบของเซิร์ฟตัวเอง เซิร์ฟเวอร์ตรวจขอบเขตซ้ำอีกชั้น
+  const handleSimulatedSlip = async (
+    order: WebOrder,
+    action: 'submit' | 'approve' | 'reject',
+    scope: 'owner' | 'guild' = 'owner'
+  ) => {
+    const base = scope === 'guild' ? '/api/bot/guild-orders' : '/api/admin/orders';
     const url = action === 'submit'
-      ? `/api/admin/orders/${encodeURIComponent(order.ref)}/simulated-slip`
-      : `/api/admin/orders/${encodeURIComponent(order.ref)}/simulated-slip/decide`;
+      ? `${base}/${encodeURIComponent(order.ref)}/simulated-slip`
+      : `${base}/${encodeURIComponent(order.ref)}/simulated-slip/decide`;
     const res = await fetch(url, {
       method: 'POST',
       headers: adminHeaders(),
@@ -2373,10 +2418,28 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         ? 'ส่งสลิปจำลองแล้ว ไม่ใช่เงินจริง'
         : action === 'approve'
           ? 'อนุมัติสลิปจำลองและส่งจำลองแล้ว ไม่มอบสิทธิ์จริง'
-          : 'ปฏิเสธสลิปจำลองแล้ว ออเดอร์กลับไปรอส่งใหม่',
+          : data.order?.rawStatus === 'rejected_test'
+            ? 'ปฏิเสธสลิปจำลองแล้ว'
+            : 'ปฏิเสธสลิปจำลองแล้ว ออเดอร์กลับไปรอส่งใหม่',
       'success'
     );
-    void loadOwnerConsole();
+    // ใบเก่าที่ค้นเจอไม่ได้อยู่ในรายการล่าสุด โหลดใหม่แล้วต้องเอาใบที่เพิ่ง
+    // ตัดสินกลับเข้าจอด้วย ไม่งั้นกดอนุมัติเสร็จใบหายจากหน้าทันที
+    const updated = data.order as WebOrder | undefined;
+    const mergeUpdated = (prev: WebOrder[]) => {
+      if (!updated?.ref) return prev;
+      const byRef = new Map(prev.map(o => [o.ref, o]));
+      byRef.set(updated.ref, { ...byRef.get(updated.ref), ...updated });
+      return [...byRef.values()].sort((a, b) =>
+        String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    };
+    if (scope === 'guild') {
+      setGuildOrders(mergeUpdated);
+      void loadGuildData().then(() => setGuildOrders(mergeUpdated));
+    } else {
+      setAdminOrders(mergeUpdated);
+      void loadOwnerConsole().then(() => setAdminOrders(mergeUpdated));
+    }
   };
 
   const handleConfirmRefundOrder = async () => {
@@ -2662,14 +2725,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleExportGuildOrdersCsv = () => {
     downloadCsvFile(
       `guild-orders-${selectedGuildId || 'server'}-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['เลขออเดอร์', 'รายการยศ', 'ราคา', 'สถานะ', 'ช่องทางซื้อ', 'ใบจำลอง', 'ผู้ซื้อ Discord', 'ช่องทางติดต่อ', 'ธนาคาร', 'อ้างอิงสลิป', 'วันที่'],
+      ['เลขออเดอร์', 'รายการยศ', 'ราคา', 'จ่ายจริง', 'ยอดจำลอง', 'สถานะ', 'ช่องทางซื้อ', 'ประเภทใบ', 'ผู้ซื้อ Discord', 'ช่องทางติดต่อ', 'ธนาคาร', 'อ้างอิงสลิป', 'วันที่'],
       guildOrders.map(o => [
         o.ref,
         o.title,
         o.price,
+        isSimulatedAdminOrder(o) ? 0 : (o.paidAmount || o.price),
+        isSimulatedAdminOrder(o) ? (o.paidAmount || o.price) : 0,
         o.statusTh || ORDER_STATUS_THAI[o.status]?.label || 'ไม่ทราบสถานะ',
         o.channelTh || (o.channel === 'discord_wallet' ? 'ซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ' : 'ซื้อผ่านหน้าร้านประจำเซิร์ฟ'),
-        o.isTest ? 'จำลอง ไม่นับยอดขายจริง' : '',
+        isSimulatedAdminOrder(o) ? 'จำลอง ไม่นับยอดขายจริง' : 'จริง',
         o.discordUserId || '',
         o.contact || '',
         o.slipBank || '',
@@ -3146,6 +3211,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       .some(val => String(val).toLowerCase().includes(q));
   }), [adminOrders, adminOrderFilter, adminOrderQuery]);
 
+  const visibleGuildOrders = useMemo(() => {
+    const q = guildOrderQuery.trim().toLowerCase();
+    if (!q) return guildOrders;
+    return guildOrders.filter(o =>
+      [o.ref, o.title, o.contact, o.discordUserId, o.slipRef]
+        .filter(Boolean)
+        .some(val => String(val).toLowerCase().includes(q)));
+  }, [guildOrders, guildOrderQuery]);
+
   const adminOrderTotalPages = Math.max(1, Math.ceil(filteredAdminOrders.length / ADMIN_PAGE_SIZE));
   const safeAdminOrderPage = Math.min(adminOrderPage, adminOrderTotalPages);
   const pagedAdminOrders = filteredAdminOrders.slice(
@@ -3156,14 +3230,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const handleExportAdminOrdersCsv = () => {
     downloadCsvFile(
       `orders-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['เลขออเดอร์', 'รายการ', 'หมวด', 'ราคา', 'จ่ายจริง', 'สถานะ', 'สถานะบริการ', 'Discord ID', 'ติดต่อ', 'วันที่'],
+      ['เลขออเดอร์', 'ประเภทใบ', 'รายการ', 'หมวด', 'ราคา', 'จ่ายจริง', 'ยอดจำลอง', 'สถานะ', 'สถานะบริการ', 'Discord ID', 'ติดต่อ', 'วันที่'],
       filteredAdminOrders.map(o => [
         o.ref,
+        isSimulatedAdminOrder(o) ? 'จำลอง ไม่นับยอดขายจริง' : 'จริง',
         o.title,
         o.category || 'digital',
         o.fullPrice || o.price,
         // ใบจำลองจ่ายจริงเป็นศูนย์เสมอ ไม่หยิบราคามาแทนยอดจ่าย
-        o.isTest ? 0 : (o.paidAmount || o.price),
+        isSimulatedAdminOrder(o) ? 0 : (o.paidAmount || o.price),
+        isSimulatedAdminOrder(o) ? (o.paidAmount || o.price) : 0,
         o.status,
         o.serviceStatus || '',
         o.discordUserId || '',
@@ -3232,9 +3308,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           lastAt: o.createdAt || '',
           banned: bannedCustomerIds.has(id)
         };
-      row.orders += 1;
-      // ใบจำลองโชว์ในรายการได้ แต่ยอดซื้อจริงของลูกค้าห้ามนับใบจำลอง
-      if (!o.isTest && (o.status === 'paid' || o.status === 'delivered')) {
+      // ใบจำลองโชว์ในรายการออเดอร์ได้ แต่จำนวนใบและยอดซื้อจริงของลูกค้าห้ามนับใบจำลอง
+      if (!isSimulatedAdminOrder(o)) row.orders += 1;
+      if (!isSimulatedAdminOrder(o) && (o.status === 'paid' || o.status === 'delivered')) {
         row.spent += Number(o.paidAmount || o.price || 0);
       }
       if (!row.statuses.includes(o.status)) row.statuses.push(o.status);
@@ -4551,6 +4627,17 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                     เช็กหลักฐานโอนเงินของลูกค้าในเซิร์ฟนี้ แล้วกดอนุมัติให้ยศไปเลย
                   </p>
                 </div>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={guildOrderQuery}
+                    onChange={e => setGuildOrderQuery(e.target.value)}
+                    placeholder="ค้นเลขออเดอร์ รวมใบจำลองเก่า..."
+                    aria-label="ค้นหาออเดอร์ของเซิร์ฟนี้"
+                    className="glass-input rounded-full pl-8 pr-3.5 py-1.5 text-xs w-60 max-w-full"
+                  />
+                </div>
                 {guildOrders.length > 0 && (
                   <button
                     type="button"
@@ -4563,11 +4650,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 )}
               </div>
 
-              {guildOrders.length === 0 ? (
-                <AdminEmptyState title={guildEmptyTitle('ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้')} description="เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟหรือกดซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ ออเดอร์จะแสดงที่นี่ใบเดียวกัน" />
+              {visibleGuildOrders.length === 0 ? (
+                <AdminEmptyState title={guildOrderQuery.trim() ? 'ไม่พบออเดอร์ที่ค้นหาในเซิร์ฟนี้' : guildEmptyTitle('ยังไม่มีคำสั่งซื้อยศในเซิร์ฟเวอร์นี้')} description={guildOrderQuery.trim() ? 'ลองเช็กเลขออเดอร์อีกครั้ง ใบจำลองเก่าค้นด้วยเลข TEST- ได้' : 'เมื่อลูกค้าซื้อยศผ่านลิงก์ร้านประจำเซิร์ฟหรือกดซื้อใน Discord ด้วยกระเป๋าเซิร์ฟ ออเดอร์จะแสดงที่นี่ใบเดียวกัน'} />
               ) : (
                 <div className="space-y-2.5">
-                  {guildOrders.map(o => {
+                  {visibleGuildOrders.map(o => {
                     const baseSt = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || 'ไม่ทราบสถานะ', cls: 'text-zinc-300' };
                     // ใบจำลองโชว์สถานะจำลองของตัวเอง ไม่ใช้คำของใบจริง
                     const st = o.isTest && o.statusTh ? { ...baseSt, label: o.statusTh } : baseSt;
@@ -4630,10 +4717,35 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                           {fromDiscordWallet && o.status === 'claimed' && (
                             <span className="text-[11px] text-amber-300">ใบค้างจัดการจากปุ่มออเดอร์ยศค้างบนแผงร้านยศใน Discord</span>
                           )}
-                          {fromDiscordTest && (
-                            <span className="text-[11px] text-amber-300">ใบจำลองจัดการจากปุ่มบนข้อความออเดอร์ใน Discord</span>
+                          {/* ใบจำลองทุกทางตัดสินจากเว็บนี้ได้เลย ไม่ต้องกลับไป Discord */}
+                          {o.isTest && o.status === 'pending_payment' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleSimulatedSlip(o, 'submit', 'guild')}
+                              className="px-3 py-1.5 rounded-full bg-violet-500/20 text-violet-100 text-[11px] font-semibold cursor-pointer"
+                            >
+                              ส่งสลิปจำลอง
+                            </button>
                           )}
-                          {!fromDiscordWallet && !fromDiscordTest && o.status !== 'delivered' && o.status !== 'cancelled' && (
+                          {o.isTest && o.status === 'pending_review' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleSimulatedSlip(o, 'approve', 'guild')}
+                                className="px-3.5 py-1.5 rounded-full bg-violet-400 text-zinc-950 text-[11px] font-bold cursor-pointer"
+                              >
+                                อนุมัติสลิปจำลอง
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleSimulatedSlip(o, 'reject', 'guild')}
+                                className="px-3 py-1.5 rounded-full bg-white/[0.08] text-zinc-200 text-[11px] font-semibold cursor-pointer"
+                              >
+                                ปฏิเสธสลิปจำลอง
+                              </button>
+                            </>
+                          )}
+                          {!o.isTest && !fromDiscordWallet && !fromDiscordTest && o.status !== 'delivered' && o.status !== 'cancelled' && (
                             <>
                               <span className="inline-flex flex-col items-start gap-1">
                                 <button
@@ -6772,10 +6884,13 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       const baseSt = ORDER_STATUS_THAI[o.status] || { label: o.statusTh || o.status, cls: 'text-zinc-300' };
                       const st = o.isTest && o.statusTh ? { ...baseSt, label: o.statusTh } : baseSt;
                       // ใบจาก Discord ทางอื่นโชว์เลขเดียวกันให้ค้นเจอ แต่จัดการจากช่องทางเดิมของมัน
+                      // ยกเว้นใบจำลอง: ปุ่มสลิปจำลองบนหน้านี้ตัดสินได้ทุกทาง
                       const fromOtherChannel = ['discord_wallet', 'discord_xm', 'discord_test'].includes(o.source || '');
                       const deliverBlockReason =
-                        fromOtherChannel
-                          ? 'ใบนี้จัดการจากช่องทางที่สั่งซื้อ'
+                        o.isTest
+                          ? 'ใบจำลองใช้ปุ่มสลิปจำลอง'
+                          : fromOtherChannel
+                            ? 'ใบนี้จัดการจากช่องทางที่สั่งซื้อ'
                           : o.status === 'pending_payment'
                           ? 'ยังไม่จ่ายเงิน ส่งของไม่ได้'
                           : o.status === 'pending_review' && !o.slipImageUrl && !o.slipRef
@@ -6787,6 +6902,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                 : '';
                       const canRefund =
                         hasPerm('refunds') &&
+                        !o.isTest &&
                         !fromOtherChannel &&
                         (o.status === 'paid' || o.status === 'delivered') &&
                         !o.refundedAt &&
@@ -6876,7 +6992,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                   </span>
                                 )}
                               </span>
-                              {o.isTest && !fromOtherChannel && o.status === 'pending_payment' && (
+                              {o.isTest && o.status === 'pending_payment' && !['discord_wallet', 'discord_xm'].includes(o.source || '') && (
                                 <button
                                   type="button"
                                   onClick={() => void handleSimulatedSlip(o, 'submit')}
@@ -6885,7 +7001,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                                   ส่งสลิปจำลอง
                                 </button>
                               )}
-                              {o.isTest && o.status === 'pending_review' && String(o.slipRef || '').startsWith('TEST-SLIP-') && (
+                              {o.isTest && o.status === 'pending_review' && (String(o.slipRef || '').startsWith('TEST-SLIP-') || o.source === 'discord_test' || o.rawStatus === 'slip_submitted') && (
                                 <>
                                   <button
                                     type="button"

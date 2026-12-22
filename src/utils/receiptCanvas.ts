@@ -1,8 +1,19 @@
 import type { WebOrder } from '../types';
 
-export function formatReceiptFilename(ref: string): string {
+export function isSimulatedReceiptOrder(order: Partial<WebOrder> | null | undefined): boolean {
+  if (!order) return false;
+  return Boolean(
+    order.isTest || /^TEST-/i.test(String(order.ref || ''))
+    || /^TEST-SLIP-/i.test(String(order.slipRef || ''))
+    || String(order.status || '').endsWith('_test')
+    || /(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(String(order.testReason || ''))
+    || /(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(String(order.couponCode || ''))
+  );
+}
+
+export function formatReceiptFilename(ref: string, simulated = false): string {
   const safe = String(ref || 'order').replace(/[^a-zA-Z0-9_-]/g, '');
-  return `meovv-receipt-${safe || 'order'}.png`;
+  return `meovv-${simulated ? 'simulated-receipt' : 'receipt'}-${safe || 'order'}.png`;
 }
 
 export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boolean {
@@ -37,7 +48,8 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
     // Header
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 26px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
-    ctx.fillText('meovv · ใบเสร็จคำสั่งซื้อ', 56, 82);
+    const simulated = isSimulatedReceiptOrder(order);
+    ctx.fillText(simulated ? 'meovv · ใบจำลอง ไม่ใช่ใบเสร็จเงินจริง' : 'meovv · ใบเสร็จคำสั่งซื้อ', 56, 82);
 
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '14px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
@@ -53,7 +65,9 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
       pending_review: { label: 'รับสลิปแล้ว · รอตรวจ', color: '#fbbf24' },
       pending_payment: { label: 'รอจ่ายเงิน', color: '#f4f4f5' }
     };
-    const st = statusMap[order.status] || { label: order.status, color: '#e4e4e7' };
+    const st = simulated
+      ? { label: 'จำลอง ไม่นับยอดขายจริง', color: '#fbbf24' }
+      : (statusMap[order.status] || { label: order.status, color: '#e4e4e7' });
     ctx.fillStyle = st.color;
     ctx.font = 'bold 16px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
     ctx.textAlign = 'right';
@@ -103,11 +117,11 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
 
     ctx.fillStyle = '#a1a1aa';
     ctx.font = '13px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
-    ctx.fillText('ยอดสุทธิ', 78, 356);
+    ctx.fillText(simulated ? 'ยอดเงินจริง (ใบจำลอง)' : 'ยอดสุทธิ', 78, 356);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 26px "JetBrains Mono", monospace';
-    ctx.fillText(`฿${Number(order.price || 0).toLocaleString('th-TH')}`, 78, 386);
+    ctx.fillText(simulated ? '฿0 · ไม่ได้โอนเงินจริง' : `฿${Number(order.price || 0).toLocaleString('th-TH')}`, 78, 386);
 
     if (deliveredText) {
       ctx.fillStyle = '#6ee7b7';
@@ -119,12 +133,12 @@ export function downloadReceiptImage(order: WebOrder, deliveredText = ''): boole
 
     ctx.fillStyle = '#71717a';
     ctx.font = '12px "Plus Jakarta Sans", "Noto Sans Thai", sans-serif';
-    ctx.fillText('เก็บภาพนี้ไว้เป็นหลักฐาน · ใช้เลขออเดอร์กับรหัสใบเสร็จเช็กสถานะที่เว็บได้', 56, 434);
+    ctx.fillText(simulated ? 'ภาพนี้เป็นใบจำลองเท่านั้น ใช้เป็นหลักฐานการจ่ายเงินจริงไม่ได้' : 'เก็บภาพนี้ไว้เป็นหลักฐาน · ใช้เลขออเดอร์กับรหัสใบเสร็จเช็กสถานะที่เว็บได้', 56, 434);
 
     const dataUrl = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = formatReceiptFilename(order.ref);
+    a.download = formatReceiptFilename(order.ref, simulated);
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

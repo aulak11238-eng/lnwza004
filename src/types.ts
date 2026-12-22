@@ -147,6 +147,8 @@ export interface WebOrder {
   discountAmount?: number;
   paidAmount: number;
   status: string;
+  // สถานะต้นทางของใบจำลอง Discord (awaiting_slip, slip_submitted, ...)
+  rawStatus?: string;
   statusTh?: string;
   channel?: string;
   channelTh?: string;
@@ -158,6 +160,7 @@ export interface WebOrder {
   slipImageUrl?: string;
   slipRef?: string;
   slipBank?: string;
+  slipNote?: string;
   slipAmount?: number;
   deliveredItem?: string | null;
   contact?: string;

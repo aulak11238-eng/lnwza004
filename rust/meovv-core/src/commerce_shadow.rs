@@ -998,6 +998,133 @@ pub fn payment_target(order_source: &str, guild_phone_valid: bool, main_phone_va
     v
 }
 
+/// ป้ายจำลองตรง regex กลาง Node: TEST เป็นคำแยก หรือคำว่าจำลอง/ทดสอบ
+/// ไม่เดาจากชื่อสินค้า/หมายเหตุ CONTEST กับ TESTING จึงไม่ใช่ป้ายจำลอง
+pub fn has_simulated_label(value: &str) -> bool {
+    if value.contains("จำลอง") || value.contains("ทดสอบ") {
+        return true;
+    }
+    let bytes = value.as_bytes();
+    if bytes.len() < 4 {
+        return false;
+    }
+    (0..=bytes.len() - 4).any(|i| {
+        bytes[i..i + 4].eq_ignore_ascii_case(b"TEST")
+            && (i == 0 || !bytes[i - 1].is_ascii_alphabetic())
+            && (i + 4 == bytes.len() || !bytes[i + 4].is_ascii_alphabetic())
+    })
+}
+
+/// ออเดอร์หนึ่งใบสำหรับเทียบการแยกยอดจำลองออกจากยอดจริง
+/// payment_method/test_reason/voucher_codes ผู้เรียกยุบชื่อ camel/snake
+/// และ voucher_codes_json มาแล้วตาม lib/simulatedOrder.js
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SimulatedOrderCase {
+    pub is_test: bool,
+    pub test_flag: bool,
+    pub test_mode: bool,
+    pub is_test_int: i64,
+    pub order_ref: String,
+    pub payment_method: String,
+    pub test_reason: String,
+    pub voucher_codes: Vec<String>,
+    pub order_status: String,
+    pub refunded: bool,
+    pub paid_satang: i64,
+    pub price_satang: i64,
+}
+
+/// ใบจำลองแยกยอดจริง: ตรงตัวตัดสินกลาง lib/simulatedOrder.js
+/// กับยอดที่นับจริงแบบ lib/proofStats.js (paidAmount บวกใช้ก่อน ไม่มีใช้ราคา)
+/// ok = นับเข้ายอดขายจริง amount = ยอดจริงที่นับ (สตางค์)
+/// secondary = ยอดจำลองที่แยกออก status = "simulated" / "real"
+pub fn simulated_order_revenue(case: &SimulatedOrderCase) -> Verdict {
+    let label_hit = has_simulated_label(&case.payment_method)
+        || has_simulated_label(&case.test_reason)
+        || case.voucher_codes.iter().any(|c| has_simulated_label(c));
+    let ref_hit = case.order_ref.len() >= 5
+        && case.order_ref.as_bytes()[..5].eq_ignore_ascii_case(b"TEST-");
+    let simulated = case.is_test
+        || case.test_flag
+        || case.test_mode
+        || case.is_test_int == 1
+        || ref_hit
+        || label_hit;
+    // เกณฑ์แคบเดิมใน lib/store.js isTestOrder ไม่ดู ref/test/testMode
+    // ใบที่กลางจับได้แต่เกณฑ์แคบพลาดคือจุดที่ยอดสองทางอาจต่างกัน ต้องติดธง
+    let store_narrow = case.is_test || case.is_test_int == 1 || label_hit;
+    let status = if simulated { "simulated" } else { "real" }.to_string();
+    let base = if case.paid_satang > 0 {
+        case.paid_satang
+    } else {
+        case.price_satang.max(0)
+    };
+    let order_status = case.order_status.trim().to_ascii_lowercase();
+    let paid = order_status == "paid" || order_status == "delivered";
+    let mut v = if simulated {
+        let mut v = Verdict::reject("simulated_excluded_from_revenue");
+        v.secondary_satang = if paid && !case.refunded { base } else { 0 };
+        v.status = status;
+        v
+    } else if case.refunded {
+        let mut v = Verdict::reject("not_counted_refunded");
+        v.status = status;
+        v
+    } else if !paid {
+        let mut v = Verdict::reject("not_counted_not_paid");
+        v.status = status;
+        v
+    } else {
+        Verdict::accept("real_revenue", base, 0, status)
+    };
+    if simulated && !store_narrow {
+        v.risk_flags
+            .push("central_classifier_wider_than_store_is_test_order");
+    }
+    v
+}
+
+/// สลิปจำลองตรง isSimulatedSlipRef ใน lib/payments.js
+pub fn is_simulated_slip_ref(value: &str) -> bool {
+    value.trim().to_ascii_uppercase().starts_with("TEST-SLIP-")
+}
+
+/// สิทธิ์แพ็กกับใบจำลอง: ตรง isSimulatedTestDelivery + pack_gate
+/// สลิปจำลองห้ามเปิดแพ็ก/โควตาจริงแม้ delivered และจ่ายครบ
+/// ต่างจากเครดิต TEST ในกระเป๋า (is_test) ที่ตั้งใจเปิดสิทธิ์เพื่อตรวจระบบ
+/// แต่ยอดยังแยกออกจากยอดขายจริงตาม simulated_order_revenue
+#[allow(clippy::too_many_arguments)]
+pub fn entitlement_simulated_gate(
+    has_ref: bool,
+    order_status: &str,
+    refunded: bool,
+    price_satang: i64,
+    paid_satang: i64,
+    items: &[PackItem],
+    slip_ref: &str,
+    payment_method: &str,
+    voucher_codes: &[String],
+    is_test_flag: bool,
+) -> Verdict {
+    let simulated_delivery = is_simulated_slip_ref(slip_ref)
+        || payment_method.starts_with("test_slip_simulated")
+        || voucher_codes.iter().any(|c| is_simulated_slip_ref(c));
+    if simulated_delivery {
+        // Node เช็กใบสลิปจำลองก่อน missing_order/not_paid เสมอ
+        let mut v = Verdict::reject("simulated_test_delivery");
+        v.status = "simulated".to_string();
+        v.risk_flags
+            .push("simulated_slip_never_grants_real_entitlement");
+        return v;
+    }
+    let mut v = pack_gate(has_ref, order_status, refunded, price_satang, paid_satang, items);
+    if v.ok && is_test_flag {
+        v.risk_flags
+            .push("test_credit_grants_entitlement_excluded_from_revenue");
+    }
+    v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1538,5 +1665,115 @@ mod tests {
         assert_eq!(diffs[0].rust, "6590");
         // ไม่ส่งช่องไหนมา ไม่เทียบช่องนั้น
         assert!(diff_verdict(&v, &Observed::default()).is_empty());
+    }
+
+    fn sim_case() -> SimulatedOrderCase {
+        SimulatedOrderCase {
+            order_ref: "MV-CCCC3333".into(),
+            payment_method: "promptpay".into(),
+            order_status: "delivered".into(),
+            paid_satang: 14_900,
+            price_satang: 14_900,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn simulated_label_boundaries_match_node_regex() {
+        assert!(has_simulated_label("TEST-XYZ"));
+        assert!(has_simulated_label("เครดิตจำลอง"));
+        assert!(has_simulated_label("โหมดทดสอบ"));
+        assert!(has_simulated_label("test_slip_simulated"));
+        assert!(!has_simulated_label("CONTEST"));
+        assert!(!has_simulated_label("TESTING"));
+        assert!(!has_simulated_label("promptpay"));
+    }
+
+    #[test]
+    fn simulated_order_revenue_separates_real_money() {
+        let v = simulated_order_revenue(&sim_case());
+        assert!(v.ok);
+        assert_eq!((v.amount_satang, v.secondary_satang), (14_900, 0));
+        assert_eq!(v.status, "real");
+        // ไม่มี paidAmount ใช้ราคาแทนแบบ proofStats
+        let v = simulated_order_revenue(&SimulatedOrderCase { paid_satang: 0, ..sim_case() });
+        assert_eq!(v.amount_satang, 14_900);
+        // ธงจำลอง: ยอดจริงศูนย์ ยอดจำลองแยกไป secondary
+        let v = simulated_order_revenue(&SimulatedOrderCase { is_test: true, ..sim_case() });
+        assert!(!v.ok);
+        assert_eq!((v.amount_satang, v.secondary_satang), (0, 14_900));
+        assert_eq!(v.status, "simulated");
+        assert!(v.risk_flags.is_empty());
+        for case in [
+            SimulatedOrderCase { payment_method: "เครดิตจำลอง".into(), ..sim_case() },
+            SimulatedOrderCase { test_reason: "สร้างในโหมดจำลอง".into(), ..sim_case() },
+            SimulatedOrderCase { voucher_codes: vec!["TEST-XYZ".into()], ..sim_case() },
+            SimulatedOrderCase { is_test_int: 1, ..sim_case() },
+        ] {
+            let v = simulated_order_revenue(&case);
+            assert_eq!(v.secondary_satang, 14_900, "{case:?}");
+            assert_eq!(v.amount_satang, 0);
+        }
+        // ref TEST-/ธง test/testMode ตัวกลางจับได้แต่เกณฑ์แคบ store.js พลาด ต้องติดธง
+        for case in [
+            SimulatedOrderCase { order_ref: "TEST-ABC123".into(), ..sim_case() },
+            SimulatedOrderCase { test_flag: true, ..sim_case() },
+            SimulatedOrderCase { test_mode: true, ..sim_case() },
+        ] {
+            let v = simulated_order_revenue(&case);
+            assert_eq!(v.status, "simulated", "{case:?}");
+            assert!(v
+                .risk_flags
+                .contains(&"central_classifier_wider_than_store_is_test_order"));
+        }
+        let v = simulated_order_revenue(&SimulatedOrderCase {
+            order_status: "pending_payment".into(),
+            ..sim_case()
+        });
+        assert_eq!(v.code, "not_counted_not_paid");
+        let v = simulated_order_revenue(&SimulatedOrderCase { refunded: true, ..sim_case() });
+        assert_eq!(v.code, "not_counted_refunded");
+        let v = simulated_order_revenue(&SimulatedOrderCase {
+            is_test: true,
+            order_status: "pending_review".into(),
+            ..sim_case()
+        });
+        assert_eq!(v.secondary_satang, 0);
+    }
+
+    #[test]
+    fn entitlement_simulated_gate_blocks_slip_but_not_test_credit() {
+        let items = vec![pack("plan_pro_30d", "plan", 0)];
+        for (slip, method, codes) in [
+            ("TEST-SLIP-MV1", "promptpay", Vec::new()),
+            ("", "test_slip_simulated", Vec::new()),
+            ("", "promptpay", vec!["test-slip-mv1".to_string()]),
+        ] {
+            let v = entitlement_simulated_gate(
+                true, "delivered", false, 14_900, 14_900, &items, slip, method, &codes, false,
+            );
+            assert!(!v.ok);
+            assert_eq!(v.code, "simulated_test_delivery");
+            assert_eq!(v.amount_satang, 0);
+        }
+        // เช็กสลิปจำลองก่อนไม่มีเลขใบแบบ Node
+        let v = entitlement_simulated_gate(
+            false, "delivered", false, 14_900, 14_900, &items,
+            "TEST-SLIP-MV1", "promptpay", &[], false,
+        );
+        assert_eq!(v.code, "simulated_test_delivery");
+        // เครดิต TEST ในกระเป๋าเปิดสิทธิ์ตรวจระบบได้ แต่ติดธงว่าไม่นับยอดจริง
+        let v = entitlement_simulated_gate(
+            true, "delivered", false, 14_900, 14_900, &items, "", "wallet", &[], true,
+        );
+        assert!(v.ok);
+        assert_eq!(v.amount_satang, 1);
+        assert!(v
+            .risk_flags
+            .contains(&"test_credit_grants_entitlement_excluded_from_revenue"));
+        let v = entitlement_simulated_gate(
+            true, "delivered", false, 14_900, 14_900, &items, "", "promptpay", &[], false,
+        );
+        assert!(v.ok && v.risk_flags.is_empty());
     }
 }

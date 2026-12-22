@@ -47,6 +47,9 @@ interface TimelineResponse {
     payPath?: string;
     paymentDeadlineAt?: string;
     isTest?: boolean;
+    slipRef?: string;
+    testReason?: string;
+    couponCode?: string;
   };
   timeline: {
     cancelled: boolean;
@@ -80,9 +83,15 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
   ctx.lineWidth = 3;
   ctx.strokeRect(20, 20, 680, 380);
 
+  const simulated = Boolean(
+    order.isTest || /^TEST-/i.test(String(order.ref || ''))
+    || /^TEST-SLIP-/i.test(String(order.slipRef || ''))
+    || String(order.status || '').endsWith('_test')
+    || /(^|[^A-Za-z])TEST([^A-Za-z]|$)|จำลอง|ทดสอบ/i.test(String(order.testReason || ''))
+  );
   ctx.fillStyle = '#f472b6';
   ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('meovv • ใบเสร็จ', 52, 76);
+  ctx.fillText(simulated ? 'meovv • ใบจำลอง ไม่ใช่ใบเสร็จเงินจริง' : 'meovv • ใบเสร็จ', 52, 76);
 
   ctx.fillStyle = '#a1a1aa';
   ctx.font = '16px monospace';
@@ -98,7 +107,7 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
 
   ctx.fillStyle = '#34d399';
   ctx.font = 'bold 30px monospace';
-  ctx.fillText(`THB ${(order.paidAmount || order.price).toFixed(2)}`, 52, 286);
+  ctx.fillText(simulated ? 'THB 0.00 · ไม่ได้โอนเงินจริง' : `THB ${(order.paidAmount || order.price).toFixed(2)}`, 52, 286);
 
   ctx.fillStyle = '#f9a8d4';
   ctx.font = '18px sans-serif';
@@ -109,7 +118,7 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
     delivered: 'ส่งแล้ว',
     cancelled: 'ยกเลิกแล้ว'
   };
-  ctx.fillText(`สถานะ: ${statusTh[order.status] || order.status}`, 52, 326);
+  ctx.fillText(simulated ? 'สถานะ: จำลอง ไม่นับยอดขายจริง' : `สถานะ: ${statusTh[order.status] || order.status}`, 52, 326);
 
   ctx.fillStyle = '#71717a';
   ctx.font = '14px monospace';
@@ -117,7 +126,7 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
 
   const a = document.createElement('a');
   a.href = canvas.toDataURL('image/png');
-  a.download = `receipt-${order.ref}.png`;
+  a.download = `${simulated ? 'simulated-receipt' : 'receipt'}-${order.ref}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();
