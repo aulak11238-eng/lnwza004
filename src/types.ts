@@ -166,6 +166,13 @@ export interface WebOrder {
   createdAt: string;
   isTest?: boolean;
   testReason?: string;
+  // ข้อมูลกลับไปจ่ายใบเดิม เซิร์ฟเวอร์แนบมากับหน้าเช็กออเดอร์
+  // เบอร์รับเงินเป็นแบบปิดบางส่วนเสมอ ไม่มีเบอร์เต็มฝั่งลูกค้า
+  payable?: boolean;
+  dueAmount?: number;
+  payPath?: string;
+  payoutConfigured?: boolean;
+  walletPhoneMasked?: string;
   planInfo?: {
     planId: string;
     planName: string;

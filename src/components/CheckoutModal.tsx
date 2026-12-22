@@ -62,6 +62,10 @@ interface CheckoutModalProps {
   // มาจากตะกร้า: ช่องคูปองอยู่จอตะกร้าจอเดียว หน้านี้โชว์สรุปกับปุ่มกลับไปแก้
   // ซื้อทันที/ร้านเซิร์ฟ: ไม่มีจอตะกร้า จึงใช้ช่องคูปองตัวเดียวกันในหน้านี้
   fromCart?: boolean;
+  // กลับมาจ่ายออเดอร์ใบเดิมจากหน้าเช็กออเดอร์ เปิดตรงขั้นจ่ายเงินเลย
+  // ไม่สร้างออเดอร์ใหม่ เลขใบเดิมตรงกับที่แอดมินเห็น
+  existingOrder?: WebOrder | null;
+  existingOrderSecret?: string;
   onClose: () => void;
   onSuccessClearCart?: (couponCode: string) => void;
 }
@@ -99,6 +103,8 @@ export function CheckoutModal({
   guildWalletPhone,
   guildPayoutConfigured,
   fromCart = false,
+  existingOrder = null,
+  existingOrderSecret = '',
   onClose,
   onSuccessClearCart
 }: CheckoutModalProps) {
@@ -117,7 +123,9 @@ export function CheckoutModal({
 
   // ออเดอร์ร้านยศโชว์เฉพาะเบอร์ของเซิร์ฟนั้น (แบบปิดบางส่วน) ไม่มีเบอร์ก็โชว์ว่าไม่มี
   // ห้ามหยิบเบอร์ร้านหลักมาโชว์แทนเด็ดขาด ลูกค้าจะโอนเข้าผิดบัญชี
-  const activePhone = guildShopId ? (guildWalletPhone || '') : storeWalletPhone;
+  const activePhone = guildShopId
+    ? (guildWalletPhone || existingOrder?.walletPhoneMasked || '')
+    : (storeWalletPhone || existingOrder?.walletPhoneMasked || '');
   const guildPayoutMissing = Boolean(guildShopId) && guildPayoutConfigured === false;
 
   const [contact, setContact] = useState('');
@@ -207,7 +215,11 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (open) {
-      setOrder(null);
+      // จ่ายต่อใบเดิม: วางออเดอร์เดิมลงขั้นจ่ายเงินเลย รหัสใบเสร็จที่คนเช็ก
+      // กรอกมาแนบไปด้วย เซิร์ฟเวอร์เช็กเจ้าของใบซ้ำทุกครั้งที่จ่าย
+      setOrder(existingOrder
+        ? { ...existingOrder, receiptSecret: existingOrderSecret || existingOrder.receiptSecret || '' }
+        : null);
       setPayTab('voucher');
       setVoucherUrl('');
       setSlipRawQr('');
@@ -246,7 +258,7 @@ export function CheckoutModal({
         setLoyalty(null);
       }
     }
-  }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId, refreshWallet]);
+  }, [open, auth?.authenticated, auth?.user?.username, auth?.user?.id, couponCode, subtotalPreview, guildShopId, refreshWallet, existingOrder?.ref, existingOrderSecret]);
 
   // โค้ดตั้งต้นจากตะกร้า/เกม: ใช้ผ่านช่องคูปองร่วมครั้งเดียวต่อการเปิดหนึ่งรอบ
   // แยก effect จากตัวรีเซ็ตฟอร์ม สลับหรือถอดคูปองกลางทางฟอร์มต้องไม่หาย
@@ -410,7 +422,7 @@ export function CheckoutModal({
       }
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        showToast(data?.error || 'สร้างคำสั่งซื้อไม่สำเร็จ', 'error');
+        showToast(data?.error || 'สร้างออเดอร์ไม่สำเร็จ', 'error');
         return;
       }
       orderKeyRef.current = null;
@@ -546,7 +558,7 @@ export function CheckoutModal({
         return;
       }
       setSlipRawQr(qrPayload);
-      showToast('อ่าน QR จากสลิปแล้ว กำลังส่งไปเช็ก...', 'success');
+      showToast('อ่าน QR จากสลิปแล้ว กำลังส่งไปเช็ก…', 'success');
       await submitSlipQr(qrPayload, uploadedUrl, false);
     } catch {
       showToast('อ่านรูปสลิปไม่สำเร็จ', 'error');
@@ -758,7 +770,7 @@ export function CheckoutModal({
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-white/[0.03] border border-white/10 px-4 py-3 text-xs">
                 <span className={appliedCoupon ? 'text-emerald-300' : 'text-zinc-400'}>
                   {couponField.checking
-                    ? 'กำลังตรวจคูปอง...'
+                    ? 'กำลังตรวจคูปอง…'
                     : appliedCoupon
                       ? couponDiscountPreview > 0
                         ? `คูปอง ${appliedCoupon.code} ลด ฿${formatBaht(couponDiscountPreview)}`
@@ -815,7 +827,7 @@ export function CheckoutModal({
                 <p className="text-[11px] text-zinc-400">
                   {paymentPlan === 'deposit_50'
                     ? `จ่ายมัดจำวันนี้ ฿${depositInitialPreview.toLocaleString('th-TH')} แล้วจ่ายอีก ฿${Math.max(0, Math.round((netPreview - depositInitialPreview) * 100) / 100).toLocaleString('th-TH')} เมื่อทีมงานส่งของงาน`
-                    : 'จ่ายเต็มจำนวนครั้งเดียว เริ่มดำเนินงานและส่งของได้ทันที'}
+                    : 'จ่ายเต็มครั้งเดียว ร้านเริ่มงานและส่งของให้เลย'}
                 </p>
               </div>
             )}
@@ -835,7 +847,7 @@ export function CheckoutModal({
               {!guildShopId && (
                 <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
                   <label className="flex items-center justify-between gap-2 text-xs font-semibold text-white cursor-pointer">
-                    <span>ส่งเป็นของขวัญให้เพื่อน (Gift to Friend)</span>
+                    <span>ส่งเป็นของขวัญให้เพื่อน</span>
                     <input
                       type="checkbox"
                       checked={isGift}
@@ -902,7 +914,7 @@ export function CheckoutModal({
                       type="text"
                       value={serviceInviteUrl}
                       onChange={e => setServiceInviteUrl(e.target.value)}
-                      placeholder="เช่น discord.gg/..."
+                      placeholder="เช่น discord.gg/ชื่อเซิร์ฟ"
                       className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs"
                     />
                   </div>
@@ -1050,10 +1062,12 @@ export function CheckoutModal({
                 <span>รับสลิปแล้ว · รอแอดมินตรวจยอด</span>
               </div>
               <p className="text-xs text-amber-100/85 leading-relaxed">
-                เปิดหน้านี้ค้างไว้เพื่อรับคีย์ทันทีที่แอดมินอนุมัติ หรือนำเลขออเดอร์{' '}
-                <strong className="font-mono text-white">{order.ref}</strong> และรหัสใบเสร็จ{' '}
-                <strong className="font-mono text-white">{order.receiptSecret || '-'}</strong>{' '}
-                มาเช็กทีหลังได้เลย
+                เปิดหน้านี้ค้างไว้ ของจะเข้าทันทีที่แอดมินอนุมัติ หรือเอาเลขออเดอร์{' '}
+                <strong className="font-mono text-white">{order.ref}</strong>
+                {order.receiptSecret ? (
+                  <> กับรหัสใบเสร็จ <strong className="font-mono text-white">{order.receiptSecret}</strong></>
+                ) : null}{' '}
+                มาเช็กทีหลังก็ได้ ไม่ต้องจ่ายซ้ำ
               </p>
             </div>
 
@@ -1105,7 +1119,11 @@ export function CheckoutModal({
             )}
             <div className="flex items-center justify-between text-xs px-4 py-3 rounded-2xl bg-white/[0.04] border border-white/10">
               <span className="text-zinc-300">
-                รหัสใบเสร็จ: <strong className="font-mono text-white">{order.receiptSecret || '-'}</strong>
+                {order.receiptSecret ? (
+                  <>รหัสใบเสร็จ: <strong className="font-mono text-white">{order.receiptSecret}</strong></>
+                ) : (
+                  'ใบเดิมของคุณ จ่ายต่อได้เลย ไม่ต้องสร้างออเดอร์ใหม่'
+                )}
               </span>
               <span className="font-mono tabular-nums font-extrabold text-sm text-white">
                 ยอดจ่าย ฿{formatBaht(Number(order.price - (order.paidAmount || 0)))}
@@ -1183,7 +1201,7 @@ export function CheckoutModal({
                   onClick={submitVoucher}
                   className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                 >
-                  {paying ? 'กำลังเช็กซอง...' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
+                  {paying ? 'กำลังเช็กซอง…' : `ยืนยันซองอั่งเปา ฿${formatBaht(dueAmount)}`}
                 </button>
               </div>
             )}
@@ -1242,7 +1260,7 @@ export function CheckoutModal({
                     </button>
                   </div>
                 ) : (
-                  <div className="text-center py-4 text-xs text-zinc-400">กำลังสร้าง QR PromptPay...</div>
+                  <div className="text-center py-4 text-xs text-zinc-400">กำลังสร้าง QR PromptPay…</div>
                 )}
 
                 {promptPayState !== 'unconfigured' && (
@@ -1260,7 +1278,7 @@ export function CheckoutModal({
                     <Upload className="w-5 h-5 text-zinc-300" />
                   )}
                   <span className="text-xs font-bold text-white">
-                    {scanningSlip ? 'กำลังสแกนคิวอาร์จากสลิป...' : 'อัปโหลดรูปสลิปโอนเงิน'}
+                    {scanningSlip ? 'กำลังอ่านคิวอาร์จากสลิป…' : 'อัปโหลดรูปสลิปโอนเงิน'}
                   </span>
                   <span className="text-[11px] text-zinc-400">รองรับไฟล์ภาพ .png / .jpg จากแอปธนาคาร</span>
                 </label>
@@ -1276,21 +1294,21 @@ export function CheckoutModal({
                       onClick={() => submitSlipQr('', slipProofUrl, true)}
                       className="btn-glow-white w-full py-2 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังส่งรูปสลิป...' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินเช็ก`}
+                      {paying ? 'กำลังส่งรูปสลิป…' : `ส่งรูปสลิป ฿${formatBaht(dueAmount)} ให้แอดมินเช็ก`}
                     </button>
                   </div>
                 )}
 
                 <details className="rounded-2xl bg-white/[0.025] border border-white/[0.08] p-3">
                   <summary className="text-[11px] text-zinc-400 cursor-pointer select-none">
-                    หรือวางโค้ด Mini-QR จากสลิปด้วยตนเอง
+                    หรือวางโค้ด Mini-QR จากสลิปเอง
                   </summary>
                   <div className="mt-2.5 space-y-2">
                     <input
                       type="text"
                       value={slipRawQr}
                       onChange={e => setSlipRawQr(e.target.value)}
-                      placeholder="วางข้อความโค้ด Mini-QR จากสลิปธนาคาร..."
+                      placeholder="วางข้อความโค้ด Mini-QR จากสลิปธนาคาร…"
                       className="glass-input w-full rounded-full px-4 py-2 text-xs font-mono"
                     />
                     <button
@@ -1299,7 +1317,7 @@ export function CheckoutModal({
                       onClick={() => submitSlipQr()}
                       className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังตรวจสลิป...' : `ส่งเช็กสลิป ฿${formatBaht(dueAmount)}`}
+                      {paying ? 'กำลังตรวจสลิป…' : `ส่งเช็กสลิป ฿${formatBaht(dueAmount)}`}
                     </button>
                   </div>
                 </details>
@@ -1340,7 +1358,7 @@ export function CheckoutModal({
                         onClick={transferWebToGuild}
                         className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
                       >
-                        {transferring ? 'กำลังโอน...' : `โอนจากกระเป๋าเว็บ ฿${formatBaht(Math.min(walletBalance, Math.max(0, dueAmount - (guildWalletBalance ?? 0))))} เข้ากระเป๋าเซิร์ฟนี้`}
+                        {transferring ? 'กำลังโอน…' : `โอนจากกระเป๋าเว็บ ฿${formatBaht(Math.min(walletBalance, Math.max(0, dueAmount - (guildWalletBalance ?? 0))))} เข้ากระเป๋าเซิร์ฟนี้`}
                       </button>
                     )}
                     <button
@@ -1349,7 +1367,7 @@ export function CheckoutModal({
                       onClick={submitWalletPay}
                       className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังทำ...' : `หัก${guildShopId ? 'กระเป๋าเซิร์ฟ' : 'กระเป๋าเว็บ'} ฿${formatBaht(dueAmount)} จ่ายเลย`}
+                      {paying ? 'กำลังหักยอด…' : `หัก${guildShopId ? 'กระเป๋าเซิร์ฟ' : 'กระเป๋าเว็บ'} ฿${formatBaht(dueAmount)} จ่ายเลย`}
                     </button>
                   </>
                 ) : (

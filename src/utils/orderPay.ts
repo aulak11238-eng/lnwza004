@@ -1,0 +1,45 @@
+// กลับไปจ่ายออเดอร์ใบเดิม: เกณฑ์เดียวกับ lib/orderRef.cjs ฝั่งเซิร์ฟเวอร์
+// ลิงก์จ่ายพาเลขออเดอร์ไปหน้าเช็กออเดอร์ หน้าร้านอ่านแล้วเปิดใบนั้นให้เลย
+// ไม่ใส่รหัสลับใบเสร็จลงลิงก์ คนเปิดต้องล็อกอินเจ้าของใบหรือกรอกรหัสเอง
+
+export interface PayableOrderLike {
+  ref?: string;
+  status?: string;
+  price?: number;
+  paidAmount?: number;
+  paymentPlan?: string;
+  depositPaid?: boolean;
+}
+
+export function orderDueAmount(order: PayableOrderLike | null | undefined): number {
+  const due = Number(order?.price || 0) - Number(order?.paidAmount || 0);
+  return Math.max(0, Math.round(due * 100) / 100);
+}
+
+// ใบที่โชว์ปุ่มจ่ายต่อ: รอจ่ายแล้วยังค้างยอด หรือจ่ายมัดจำแล้วเหลืองวดสุดท้าย
+// รอตรวจสลิป จ่ายครบ ยกเลิก ไม่โชว์ปุ่มจ่ายซ้ำ
+export function isPayableOrder(order: PayableOrderLike | null | undefined): boolean {
+  if (!order || orderDueAmount(order) <= 0) return false;
+  if (order.status === 'pending_payment') return true;
+  return order.status === 'paid' && order.paymentPlan === 'deposit_50' && Boolean(order.depositPaid);
+}
+
+export function orderPayPath(ref: string): string {
+  const clean = String(ref || '').trim().toUpperCase();
+  if (!clean) return '/store?tab=orders';
+  return `/store?tab=orders&order=${encodeURIComponent(clean)}`;
+}
+
+// อ่านลิงก์จ่ายที่เปิดเข้ามา: แท็บออเดอร์กับเลขออเดอร์ที่ต้องเปิดให้
+// เลขรูปแบบแปลกทิ้งไปเลย ไม่เอาไปค้นมั่ว
+export function parseOrderPayLink(search: string): { tab: 'orders' | null; orderRef: string } {
+  try {
+    const params = new URLSearchParams(search || '');
+    const rawRef = String(params.get('order') || '').trim().toUpperCase();
+    const orderRef = /^[A-Z]{2,6}-[A-Z0-9-]{4,24}$/.test(rawRef) ? rawRef : '';
+    const tab = params.get('tab') === 'orders' || orderRef ? 'orders' : null;
+    return { tab, orderRef };
+  } catch {
+    return { tab: null, orderRef: '' };
+  }
+}

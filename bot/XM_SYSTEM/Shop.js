@@ -64,7 +64,7 @@ async function Buy(interaction) {
         const done = await SubmitOrder(order);
         if (done) {
             await Deliver(interaction.client, done);
-            // ข้อความเฉพาะตัวต้องตรงผลสุดท้าย ไม่ค้าง "กำลังดำเนินการ"
+            // ข้อความเฉพาะตัวต้องตรงผลสุดท้าย ไม่ค้าง "กำลังทำอยู่"
             // ทั้งที่ข้อความสาธารณะเปลี่ยนเป็นสำเร็จ/ไม่สำเร็จไปแล้ว
             await interaction.editReply(done.status === 'success'
                 ? `\`\`\`✅ สั่งซื้อสำเร็จ เลขออเดอร์ ${done.ref} ตรวจของที่ส่งทาง DM ได้เลย\`\`\``
@@ -112,7 +112,7 @@ async function Reconcile(bot) {
             const done = await CheckOrder(order);
             if (done) { await Deliver(bot, done); continue; }
             // ค้างเกิน 15 นาที: บอกสถานะจริงบนข้อความสาธารณะครั้งเดียว
-            // และแจ้งห้องแอดมิน ไม่ปล่อยให้ค้าง "กำลังดำเนินการ" โดยไม่มีใครรู้
+            // และแจ้งห้องแอดมิน ไม่ปล่อยให้ค้าง "กำลังทำอยู่" โดยไม่มีใครรู้
             if (Date.now() - order.createdAt > 15 * 60 * 1000 && !order.staleNotified) {
                 order.staleNotified = true;
                 store.set('orders_pending', order.ref, order);

@@ -154,11 +154,16 @@ function buildTicketOverwrites(guild, userId, botUserId, settings = {}) {
     return { overwrites, staffRole };
 }
 
-// กรองรายการร้านยศให้เหลือเฉพาะยศที่ขายได้ (ไม่ใช่ยศสิทธิ์ผู้ดูแล)
+// กรองรายการร้านยศให้เหลือเฉพาะยศที่ขายได้จริง เกณฑ์เดียวกับตอนซื้อ:
+// ยศยังมีอยู่ ไม่ใช่ยศสิทธิ์ผู้ดูแล และยศบอทอยู่สูงกว่ายศที่จะมอบ
+// ไม่งั้นแผงหลักนับว่าพร้อมขาย แต่ลูกค้าจ่ายแล้วบอทมอบยศไม่ได้
 // คืน { safeItems, blockedItems } โดย blockedItems มีเหตุผลกำกับ
 async function partitionRoleShopItems(guild, items) {
     const safeItems = [];
     const blockedItems = [];
+    const me = guild?.members?.me
+        || await guild?.members?.fetchMe?.().catch(() => null);
+    const botHighest = Number(me?.roles?.highest?.position);
     for (const item of (Array.isArray(items) ? items : [])) {
         const roleId = String(item?.roleId || '').trim();
         const role = /^\d{15,22}$/.test(roleId)
@@ -170,7 +175,9 @@ async function partitionRoleShopItems(guild, items) {
         }
         const guard = await checkGrantableRole(role, guild.id);
         if (!guard.ok) blockedItems.push({ item, reason: guard.reason });
-        else safeItems.push(item);
+        else if (Number.isFinite(botHighest) && Number(role.position) >= botHighest) {
+            blockedItems.push({ item, reason: 'ยศนี้อยู่สูงกว่ายศบอท บอทมอบให้ลูกค้าไม่ได้ ลากยศบอทขึ้นเหนือยศที่ขายก่อน' });
+        } else safeItems.push(item);
     }
     return { safeItems, blockedItems };
 }
@@ -3411,21 +3418,45 @@ function buildClient(withMembersIntent = true) {
             }
             if (shopMsg !== undefined) shopPanelPosted = Boolean(shopMsg);
             if (shopPanelPosted !== true) {
-                // แผงขายยศวางห้องอื่นนอกห้องหน้าร้านของตัวติดตั้งก็คือวางแล้ว
-                // ทะเบียนแผงบันทึกทุกห้องที่ส่งแผงไปจริง สแกนห้องพวกนั้นด้วย
-                // เดิมดูห้องหน้าร้านห้องเดียว แผงอยู่ห้องอื่นเลยโดนบอกยังไม่วาง
-                // ร้านรอตั้งค่าทั้งที่ลูกค้าเห็นแผงอยู่ตรงหน้า
+                // แผงขายยศวางห้องไหนก็คือวางแล้ว ไม่ใช่เฉพาะห้องหน้าร้าน
+                // ของตัวติดตั้ง ไล่ห้องในทะเบียนแผงก่อน ยังไม่เจอค่อยไล่
+                // ห้องข้อความที่เหลือทุกห้อง แผงรุ่นเก่าก่อนมีทะเบียนหรือ
+                // แอดมินย้ายห้องเองจะได้ไม่โดนบอกว่ายังไม่วางทั้งที่ลูกค้า
+                // เห็นแผงอยู่ตรงหน้า เจอห้องไหนบันทึกเข้าทะเบียนไว้เลย
+                // รอบหน้าและตอนซิงก์แผงจะได้แก้ใบนั้นตรงห้อง
+                const shopMarkers = ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'];
+                const scannedIds = new Set([roomByKey('shop')?.id].filter(Boolean));
                 const registryRooms = loadRoleShopPanelRegistry(interaction.guildId)
                     .map(entry => guild?.channels?.cache?.get(entry.channelId))
-                    .filter(room => room?.messages?.fetch)
-                    .slice(0, 5);
-                const registryFound = await Promise.all(registryRooms.map(room =>
-                    scanPanelMessages(room, client.user.id,
-                        ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'])
-                        .catch(() => null)));
-                if (registryFound.some(found => found?.length)) {
+                    .filter(room => room?.messages?.fetch && !scannedIds.has(room.id));
+                registryRooms.forEach(room => scannedIds.add(room.id));
+                const otherRooms = [...(guild?.channels?.cache?.values() || [])]
+                    .filter(room => room?.messages?.fetch && room.isTextBased?.()
+                        && room.type !== ChannelType.GuildCategory
+                        && !scannedIds.has(room.id))
+                    .slice(0, 60);
+                let foundRoom = null;
+                let foundMessage = null;
+                for (const rooms of [registryRooms, otherRooms]) {
+                    for (let i = 0; i < rooms.length && !foundRoom; i += 6) {
+                        const batch = rooms.slice(i, i + 6);
+                        const results = await Promise.all(batch.map(room =>
+                            scanPanelMessages(room, client.user.id, shopMarkers)
+                                .catch(() => null)));
+                        const hit = results.findIndex(found => found?.length);
+                        if (hit >= 0) {
+                            foundRoom = batch[hit];
+                            foundMessage = results[hit][0];
+                        }
+                    }
+                    if (foundRoom) break;
+                }
+                if (foundRoom) {
                     shopPanelPosted = true;
                     delete setupBlocked.shop_panel;
+                    await recordRoleShopPanelChannel(
+                        interaction.guildId, foundRoom.id, foundMessage?.id || '')
+                        .catch(() => null);
                 }
             }
             if (ticketMsg !== undefined) ticketPanelPosted = Boolean(ticketMsg);
@@ -3712,9 +3743,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return opts.returnResult ? withChannel : result.posted;
     }
 
-    // รีเฟรชแผงร้านยศทุกแผงหลังบันทึกบนเว็บ: ห้องหน้าร้านของตัวติดตั้ง
-    // ทุกห้องในทะเบียน และห้องชื่อแนวร้านที่มีแผงรุ่นเก่าค้างอยู่
-    // เจอแผงเดิมแก้ข้อความเดิมทุกห้อง ไม่เจอแผงก็ไม่สร้างแผงใหม่เอง
+    // รีเฟรชแผงร้านยศทุกแผงหลังบันทึกบนเว็บหรือสลับโหมดจำลอง:
+    // ห้องหน้าร้านของตัวติดตั้ง ทุกห้องในทะเบียน ห้องชื่อแนวร้าน
+    // และห้องข้อความที่เหลือทุกห้อง แผงวางห้องไหนต้องแก้ตามทุกห้อง
+    // ไม่งั้นแผงห้องนั้นค้างสถานะโหมดจำลองกับรายการยศชุดเก่า
+    // เจอแผงเดิมแก้ข้อความเดิม ไม่เจอแผงก็ไม่สร้างแผงใหม่เอง
     async function refreshRoleShopPanel(guild, settings = {}) {
         await discordSyncReady;
         const storedShopId = loadBotLocalSettings(guild.id).setupRoomIds?.shop || '';
@@ -3733,25 +3766,34 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             : channels
                 .filter(ch => ch.id === storedShopId || /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(ch.name || ''))
                 .map(ch => ({ channelId: ch.id, channelName: ch.name, source: 'fallback' }));
+        const plannedIds = new Set(plan.map(target => target.channelId));
+        const targets = [...plan, ...channels
+            .filter(ch => !plannedIds.has(ch.id))
+            .slice(0, Math.max(0, 60 - plan.length))
+            .map(ch => ({ channelId: ch.id, channelName: ch.name, source: 'any-room' }))];
         const { safeItems, blockedItems } = await partitionRoleShopItems(guild, settings.roleShopItems);
         const panels = [];
-        for (const target of plan) {
-            const channel = guild.channels.cache.get(target.channelId);
-            if (!channel?.isTextBased?.()) continue;
-            const result = await postOrUpdateRoleShopPanel(
-                channel, guild.id,
-                { ...settings, roleShopItems: safeItems },
-                { createIfMissing: false, returnResult: true }
-            );
-            if (result.updated) {
-                panels.push({
-                    channelId: channel.id,
-                    channelName: channel.name,
-                    messageId: result.messageId,
-                    removedDuplicates: result.removedDuplicates,
-                    source: target.source
-                });
-            }
+        for (let i = 0; i < targets.length; i += 6) {
+            const batch = targets.slice(i, i + 6);
+            const results = await Promise.all(batch.map(async target => {
+                const channel = guild.channels.cache.get(target.channelId);
+                if (!channel?.isTextBased?.()) return null;
+                const result = await postOrUpdateRoleShopPanel(
+                    channel, guild.id,
+                    { ...settings, roleShopItems: safeItems },
+                    { createIfMissing: false, returnResult: true }
+                ).catch(() => null);
+                return result?.updated
+                    ? {
+                        channelId: channel.id,
+                        channelName: channel.name,
+                        messageId: result.messageId,
+                        removedDuplicates: result.removedDuplicates,
+                        source: target.source
+                    }
+                    : null;
+            }));
+            panels.push(...results.filter(Boolean));
         }
         return {
             refreshed: panels.length > 0,
@@ -4017,7 +4059,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         '🧪 แผงควบคุมโหมดจำลอง',
                         [
                             `สถานะโหมดจำลอง: **${on ? '🟢 เปิดอยู่' : '⚪ ปิดอยู่'}**`,
-                            `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}**`,
+                            // รายการยศชุดเดียวกับแผงขายยศจริง อ่านค่าตั้งค่า
+                            // ชุดเดียวกัน ไม่แยกนับจากที่เก็บคนละแห่ง
+                            `เบอร์รับเงินร้านยศ: **${hasPhone ? '🟢 ตั้งแล้ว' : '🔴 ยังไม่ตั้ง'}** · รายการยศที่ขาย: **${Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0} รายการ**`,
                             on
                                 ? 'กดปุ่มด้านล่างใช้ได้เลย เหรียญและออเดอร์จำลองแยกจากของจริงทั้งหมด อนุมัติแล้วก็ไม่มอบยศหรือของจริง'
                                 : 'โหมดจำลองปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดโหมดจำลองเพื่อเริ่มใช้',
@@ -6368,7 +6412,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 const room = await deliveryRoomApi.ensureDeliveryRoom({
                     guild, order, botUserId: client.user.id,
                     staffRoleId: msg.staffRoleId || '', categoryId: msg.categoryId || '',
-                    ordersUrl: webUrl ? `${webUrl}/store?tab=orders` : ''
+                    ordersUrl: webUrl ? `${webUrl}${require('../lib/orderRef.cjs').orderPayPath(order.ref)}` : ''
                 });
                 if (msg.action === 'key_send') {
                     const message = deliveryRoomApi.buildKeyMessage(order);

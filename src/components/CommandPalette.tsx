@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useLang } from '../context/LangContext';
 import type { PolicyTab } from './PolicyModal';
+import { isPayableOrder, orderDueAmount, orderPayPath } from '../utils/orderPay';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -36,9 +37,14 @@ interface TimelineResponse {
     category: string;
     price: number;
     paidAmount: number;
+    paymentPlan?: string;
+    depositPaid?: boolean;
     status: string;
     serviceStatus: string;
     createdAt: string;
+    payable?: boolean;
+    dueAmount?: number;
+    payPath?: string;
   };
   timeline: {
     cancelled: boolean;
@@ -74,7 +80,7 @@ function downloadReceiptPng(order: TimelineResponse['order']) {
 
   ctx.fillStyle = '#f472b6';
   ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('meovv • Digital Receipt', 52, 76);
+  ctx.fillText('meovv • ใบเสร็จ', 52, 76);
 
   ctx.fillStyle = '#a1a1aa';
   ctx.font = '16px monospace';
@@ -241,7 +247,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     { id: 'ai', label: t('meovv AI แชทและสร้างรูป', 'meovv AI Chat & Image'), icon: Bot, run: () => { navigate('ai'); onClose(); } },
     { id: 'status', label: t('สถานะระบบ', 'System Status'), icon: Activity, run: () => { navigate('status'); onClose(); } },
     ...(auth?.isAdmin ? [{ id: 'admin', label: t('หลังบ้านแอดมินร้าน', 'Owner Admin'), icon: Shield, run: () => { navigate('admin'); onClose(); } }] : []),
-    { id: 'timeline', label: t('เช็กคิวงาน / การ์ดใบเสร็จ', 'Order Timeline & Receipt Card'), icon: Clock, run: () => setMode('timeline') },
+    { id: 'timeline', label: t('เช็กออเดอร์ / ใบเสร็จ', 'Orders & Receipt'), icon: Clock, run: () => setMode('timeline') },
     { id: 'xp', label: t('แลกแต้ม XP เป็นคูปองส่วนลด', 'Redeem XP for Coupons'), icon: Gift, run: () => setMode('xp') },
     { id: 'lang', label: lang === 'th' ? 'Switch Language → English' : 'สลับภาษา → ภาษาไทย', icon: Languages, run: () => { toggleLang(); } },
     { id: 'terms', label: t('เงื่อนไขและนโยบายร้านค้า', 'Terms & Privacy Policy'), icon: FileText, run: () => { onClose(); onOpenPolicy('terms'); } }
@@ -253,7 +259,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="Quick Palette"
+      aria-label={t('แผงลัด', 'Quick menu')}
     >
       <div
         className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#14111a] text-zinc-100 shadow-2xl overflow-hidden"
@@ -263,7 +269,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           <div className="flex items-center gap-1.5">
             {[
               { id: 'nav' as const, label: t('คำสั่งลัด', 'Quick') },
-              { id: 'timeline' as const, label: t('เช็กคิว/ใบเสร็จ', 'Timeline') },
+              { id: 'timeline' as const, label: t('เช็กออเดอร์', 'Orders') },
               { id: 'xp' as const, label: t('แลกแต้ม XP', 'XP Rewards') }
             ].map(tab => (
               <button
@@ -278,7 +284,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               </button>
             ))}
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer">
+          <button type="button" onClick={onClose} aria-label={t('ปิดแผงนี้', 'Close')} className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-pink-300">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -292,8 +298,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('พิมพ์ค้นหาเมนู หรือคำสั่งลัด... (Esc เพื่อปิด)', 'Search routes or commands... (Esc to close)')}
-                className="w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 py-2 text-xs text-white focus:border-pink-500/60 focus:outline-none"
+                placeholder={t('พิมพ์ค้นหาเมนู… (Esc ปิด)', 'Search menus… (Esc to close)')}
+                className="w-full rounded-xl border border-white/10 bg-black/40 pl-9 pr-3 py-2 text-xs text-white focus:border-pink-500/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400/60"
               />
             </div>
             <div className="max-h-72 overflow-y-auto space-y-1">
@@ -326,7 +332,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onChange={(e) => setRefInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') void lookupTimeline(); }}
                 placeholder="MV-XXXXXX"
-                className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none"
+                aria-label={t('เลขออเดอร์', 'Order number')}
+                autoComplete="off"
+                spellCheck={false}
+                className="flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400/60"
               />
               <button
                 type="button"
@@ -334,7 +343,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 onClick={() => void lookupTimeline()}
                 className="rounded-xl bg-pink-600 hover:bg-pink-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                {tlLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('ตรวจสอบ', 'Track')}
+                {tlLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : t('เช็กเลย', 'Check')}
               </button>
             </div>
             <input
@@ -345,7 +354,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               placeholder={t('รหัสลับใบเสร็จ (ได้ตอนสั่งซื้อ)', 'Receipt secret from your order')}
               aria-label={t('รหัสลับใบเสร็จ', 'Receipt secret')}
               autoComplete="off"
-              className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none"
+              className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-mono text-white focus:border-pink-500/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400/60"
             />
             <p className="text-[11px] text-zinc-500">
               {auth?.authenticated
@@ -386,6 +395,33 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                     </div>
                   ))}
                 </div>
+                {isPayableOrder(tlData.order) ? (
+                  <a
+                    href={tlData.order.payPath || orderPayPath(tlData.order.ref)}
+                    onClick={() => {
+                      // ฝากรหัสใบเสร็จไว้ในแท็บนี้ชั่วคราว หน้าร้านหยิบไปเปิด
+                      // ใบเดิมให้แล้วลบทิ้ง รหัสไม่เคยอยู่ในลิงก์
+                      try {
+                        if (secretInput.trim()) {
+                          sessionStorage.setItem(
+                            `meovv_resume_secret_${tlData.order.ref}`,
+                            secretInput.trim()
+                          );
+                        }
+                      } catch {}
+                    }}
+                    className="flex min-h-[44px] items-center justify-center rounded-xl bg-pink-600 px-4 py-2.5 text-xs font-extrabold text-white hover:bg-pink-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-300"
+                  >
+                    {t(
+                      `จ่ายต่อใบนี้ ฿${orderDueAmount(tlData.order).toLocaleString('th-TH')}`,
+                      `Pay this order ฿${orderDueAmount(tlData.order).toLocaleString('en-US')}`
+                    )}
+                  </a>
+                ) : tlData.order.status === 'pending_review' ? (
+                  <p className="text-[11px] text-amber-200">
+                    {t('ส่งสลิปแล้ว รอแอดมินตรวจยอด ไม่ต้องจ่ายซ้ำ', 'Slip received, waiting for review. No need to pay again.')}
+                  </p>
+                ) : null}
               </div>
             )}
           </div>
@@ -396,7 +432,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {xpLoading ? (
               <div className="flex items-center gap-2 text-xs text-zinc-400 py-4 justify-center">
                 <Loader2 className="w-4 h-4 animate-spin text-pink-400" />
-                {t('กำลังโหลดแต้ม XP...', 'Loading XP...')}
+                {t('กำลังโหลดแต้ม XP…', 'Loading XP…')}
               </div>
             ) : xpError ? (
               <div className="text-center text-xs text-zinc-300 py-4 space-y-2">
@@ -455,7 +491,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                           onClick={() => void handleRedeem(tier.id)}
                           className="rounded-lg bg-pink-600 hover:bg-pink-500 disabled:opacity-40 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
                         >
-                          {redeemBusy === tier.id ? '...' : t('แลกเลย', 'Redeem')}
+                          {redeemBusy === tier.id ? '…' : t('แลกเลย', 'Redeem')}
                         </button>
                       </div>
                     );
