@@ -244,6 +244,22 @@ const auth = createAuthManager(
   (discordUserId) => store.getStaffRecord(discordUserId)
 );
 const bot = createBotManager(BOT_DIR, store);
+// เซิร์ฟเวอร์โดนปิดตอนเผยแพร่รุ่นใหม่ ต้องปิดบอทลูกตามทันที
+// เดิมไม่มีตัวดักสัญญาณปิดเลย บอทเก่าค้างออนไลน์แย่งตอบปุ่มกับตัวใหม่
+// แผงหลักเลยเห็นค่าชุดเก่า ทั้งที่เว็บเป็นรุ่นใหม่แล้ว
+let httpServer = null;
+let shuttingDown = false;
+async function shutdownServer(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[server] ได้รับ ${signal} ปิดบอทลูกแล้วปิดเซิร์ฟเวอร์`);
+  try { await bot.stop(); } catch {}
+  try { httpServer?.close(); } catch {}
+  setTimeout(() => process.exit(0), 500).unref?.();
+  process.exitCode = 0;
+}
+process.on('SIGTERM', () => { void shutdownServer('SIGTERM'); });
+process.on('SIGINT', () => { void shutdownServer('SIGINT'); });
 // preview ลบห้อง/ยศเก็บในโปรเซสเว็บ ออกรหัสยืนยันผูกคนขอไว้ 5 นาที
 const guildCleanup = createGuildCleanupService();
 bot.setAiQuotaManager(aiQuota);
@@ -5562,7 +5578,7 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, HOST, () => {
+  httpServer = app.listen(PORT, HOST, () => {
     console.log(`meovv Discord Studio listening on http://${HOST}:${PORT}`);
     bot.bootAutoStart();
     setInterval(async () => {

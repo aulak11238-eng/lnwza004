@@ -11,6 +11,11 @@
 // ตอนนี้แก้ข้อความเดิมที่ไม่ใช่ V2 จะส่งใบใหม่แล้วลบใบเก่าของบอทแทน
 // ส่วนทางที่แทนใบไม่ได้ (ปุ่มบนข้อความเก่า) จะโยนข้อผิดพลาดออกไป
 // ให้ผู้เรียกตอบใบใหม่เฉพาะคนกด ไม่ถอยไปส่ง embed เงียบ ๆ อีก
+//
+// ตอบรับแบบรอ (deferReply) ต้องติดธง V2 ตั้งแต่ใบรอเลย ผลลัพธ์ถึง
+// แก้ใบรอใบเดิมได้ครั้งเดียวจบ เดิมใบรอไม่มีธง V2 แก้ทับด้วยแผง V2
+// Discord ปฏิเสธก่อน แล้วค่อยส่งใบใหม่ตามหลังพร้อมลบใบรอ คนกดเลย
+// เห็นโต้ตอบล้มเหลวทั้งที่ผลขึ้นตามมา
 
 const IS_COMPONENTS_V2 = 32768; // 1 << 15
 const EPHEMERAL = 64;
@@ -323,6 +328,20 @@ function isV2Payload(payload) {
   return isAlreadyV2(payload);
 }
 
+// บังคับชุดข้อมูลให้เป็น V2 สำหรับแก้ใบรอที่ติดธง V2 ไว้แล้ว
+// ข้อความธรรมดาเปล่า ๆ ก็ต้องห่อเป็นกล่อง ไม่งั้น Discord ปฏิเสธ
+// ธงเฉพาะคนกดถอดออกตอนแก้ ธงนั้นตั้งได้ตอนสร้างข้อความเท่านั้น
+function forceV2EditPayload(payload) {
+  const converted = typeof payload === 'string'
+    ? toComponentsV2({ content: payload, components: [] })
+    : preparePayload(payload);
+  const forced = isV2Payload(converted)
+    ? converted
+    : toComponentsV2({ ...(converted || {}), components: converted?.components ?? [] });
+  if (!forced || typeof forced !== 'object') return forced;
+  return { ...forced, flags: flagsOf(forced.flags) & ~EPHEMERAL };
+}
+
 // ส่งใบใหม่แทนใบเก่าของบอท แล้วค่อยลบใบเก่า ส่งไม่ผ่านใบเก่ายังอยู่
 async function replaceMessage(message, converted) {
   const channel = message?.channel;
@@ -379,15 +398,60 @@ function installComponentsV2(discord) {
     return original.call(this, converted, ...args);
   };
 
+  // จำว่าตอบรับการกดนี้ไปแบบไหน editReply แก้ใบคำตอบของตัวเอง
+  // ไม่ใช่แผงสาธารณะที่ปุ่มอยู่ เดิมตัดสินจากแผงที่กดมา แผงเก่าไม่ใช่
+  // V2 เลยข้ามไปส่งใบใหม่ตามหลังทั้งที่ใบรอแก้ได้ ส่วน update แก้
+  // ข้อความที่ปุ่มอยู่จริง ตัดสินจากข้อความนั้นเหมือนเดิม
+  const answerState = new WeakMap();
+  const deferReplyHandler = async function (original, [options, ...args]) {
+    const opts = options && typeof options === 'object' ? { ...options } : {};
+    const flags = flagsOf(opts.flags) | IS_COMPONENTS_V2
+      | (opts.ephemeral ? EPHEMERAL : 0);
+    delete opts.ephemeral;
+    const result = await original.call(this, { ...opts, flags }, ...args);
+    answerState.set(this, { kind: 'deferReply' });
+    return result;
+  };
+  const deferUpdateHandler = async function (original, args) {
+    const result = await original.call(this, ...args);
+    answerState.set(this, { kind: 'deferUpdate' });
+    return result;
+  };
+  const replyHandler = async function (original, [payload, ...args]) {
+    const result = await original.call(this, preparePayload(payload), ...args);
+    answerState.set(this, { kind: 'reply' });
+    return result;
+  };
+
   // กดปุ่มบนข้อความเก่าแล้วแก้ใบเดิมเป็น V2 ไม่ได้ ผลที่แก้เป็นของ
   // คนกดและอาจเป็นข้อมูลส่วนตัว จึงตอบแผง V2 ใบใหม่เฉพาะคนกดแทน
   // ไม่แก้แผงสาธารณะใบเดิมและไม่ถอยไปส่ง embed ผู้เรียกที่ defer
   // ไว้แล้วก็ไม่เงียบ ส่วนแผงประจำห้องตัววางแผงแทนใบให้เอง
-  const interactionEditHandler = async function (original, [payload, ...args]) {
+  const interactionEditHandler = method => async function (original, [payload, ...args]) {
     const interaction = this?.interaction || this;
-    const target = this?.message || interaction?.message || null;
+    const state = answerState.get(interaction);
+    // ใบรอจาก deferReply ติดธง V2 ตั้งแต่ตอบรับ แก้ใบเดิมครั้งเดียวจบ
+    // ไม่ต้องลองแก้ให้พังก่อนแล้วค่อยส่งใบใหม่ตามหลังอีก
+    if (method === 'editReply' && state?.kind === 'deferReply') {
+      const converted = forceV2EditPayload(payload);
+      try {
+        return await original.call(this, converted, ...args);
+      } catch (err) {
+        if (Number(err?.code) !== 50035) throw err;
+        // ใบรอเกิดก่อนตัวนี้ทำงาน (โปรเซสเก่า) ส่งใบใหม่เฉพาะคนกดแทน
+        const { message: _message, ...rest } = converted;
+        const sent = await interaction.followUp({
+          ...rest, flags: flagsOf(rest.flags) | EPHEMERAL, withComponents: true
+        });
+        await interaction.deleteReply?.().catch(() => null);
+        return sent;
+      }
+    }
+    const target = method === 'editReply' && this?.message
+      ? this.message
+      : (interaction?.message || null);
     const converted = prepareEditPayload(payload, target);
-    const sendEphemeralReplacement = async () => {
+    const sendEphemeralReplacement = async (deleteOriginal = null) => {
       if (!isV2Payload(converted)) return null;
       const { message: _message, ...rest } = converted;
       const replacement = {
@@ -398,9 +462,9 @@ function installComponentsV2(discord) {
       if ((interaction?.deferred || interaction?.replied)
         && typeof interaction.followUp === 'function') {
         const sent = await interaction.followUp(replacement);
-        // ใบเดิมเฉพาะคนกดถูกลบได้หลังใบใหม่ไปถึงแล้ว ใบสาธารณะ
-        // ที่ deferUpdate ไว้ต้องอยู่ต่อ ห้ามลบตามไปด้วย
-        if ((messageFlagsOf(target) & EPHEMERAL) || interaction.ephemeral) {
+        // ลบใบเดิมได้เฉพาะใบเฉพาะคนกด ใบสาธารณะที่ deferUpdate
+        // ไว้หรือใบรอสาธารณะต้องอยู่ต่อ ห้ามลบตามไปด้วย
+        if (deleteOriginal ?? Boolean(messageFlagsOf(target) & EPHEMERAL)) {
           await interaction.deleteReply?.().catch(() => null);
         }
         return sent;
@@ -411,19 +475,33 @@ function installComponentsV2(discord) {
       }
       return null;
     };
-    if (isV2Payload(converted) && target && !isV2Message(target)) {
+    // update แก้ข้อความที่ปุ่มอยู่ ใบเก่าไม่ใช่ V2 แทนด้วยใบเฉพาะคนกด
+    // editReply หลัง deferUpdate ก็แก้ข้อความเดียวกัน เงื่อนไขเดียวกัน
+    // ส่วน editReply ที่ไม่รู้ว่าตอบรับแบบไหน (ตอบรับก่อนตัวนี้ทำงาน)
+    // แยกใบรอออกจากข้อความที่กดมาไม่ได้ ใช้ใบแทนเฉพาะคนกดปลอดภัยสุด
+    const editsButtonMessage = method === 'update'
+      || state?.kind === 'deferUpdate' || state?.kind === 'update'
+      || (method === 'editReply' && !state);
+    if (editsButtonMessage && isV2Payload(converted)
+      && target && !isV2Message(target)) {
       const sent = await sendEphemeralReplacement();
       if (sent) return sent;
       throw notV2EditError();
     }
+    const editPayload = converted && typeof converted === 'object'
+      ? { ...converted, flags: flagsOf(converted.flags) & ~EPHEMERAL }
+      : converted;
     try {
-      return await original.call(this, converted, ...args);
+      const result = await original.call(this, editPayload, ...args);
+      if (method === 'update') answerState.set(interaction, { kind: 'update' });
+      return result;
     } catch (err) {
-      // คำสั่งที่ deferReply แบบเฉพาะคนกดไม่มี interaction.message
-      // ให้รู้ธงใบเดิมล่วงหน้า Discord ปฏิเสธรูปแบบแล้วค่อยตอบใบใหม่
-      if (Number(err?.code) === 50035 && interaction?.ephemeral
-        && (interaction.deferred || interaction.replied)) {
-        const sent = await sendEphemeralReplacement().catch(() => null);
+      // ใบตอบเดิมไม่ใช่ V2 และแก้ทับไม่ได้ ส่งใบใหม่เฉพาะคนกดแทน
+      // ไม่ปล่อยผลลัพธ์หายเงียบหลังตอบรับไปแล้ว
+      if (Number(err?.code) === 50035
+        && (interaction?.deferred || interaction?.replied)) {
+        const sent = await sendEphemeralReplacement(
+          method === 'editReply' && Boolean(interaction?.ephemeral)).catch(() => null);
         if (sent) return sent;
       }
       throw err;
@@ -482,7 +560,7 @@ function installComponentsV2(discord) {
   wrap(discord.Message?.prototype, 'edit', messageEditHandler);
   wrap(discord.Message?.prototype, 'reply', sendHandler);
   wrap(discord.MessageManager?.prototype, 'edit', managerEditHandler);
-  wrap(discord.InteractionResponse?.prototype, 'edit', interactionEditHandler);
+  wrap(discord.InteractionResponse?.prototype, 'edit', interactionEditHandler('editReply'));
   wrap(discord.Webhook?.prototype, 'editMessage', webhookEditHandler(true));
   wrap(discord.WebhookClient?.prototype, 'editMessage', webhookEditHandler(true));
   wrap(discord.InteractionWebhook?.prototype, 'editMessage', webhookEditHandler(false));
@@ -495,10 +573,12 @@ function installComponentsV2(discord) {
     'MessageComponentInteraction', 'AutocompleteInteraction'
   ]) {
     const proto = discord[name]?.prototype;
-    wrap(proto, 'reply', sendHandler);
-    wrap(proto, 'editReply', interactionEditHandler);
+    wrap(proto, 'reply', replyHandler);
+    wrap(proto, 'editReply', interactionEditHandler('editReply'));
     wrap(proto, 'followUp', sendHandler);
-    wrap(proto, 'update', interactionEditHandler);
+    wrap(proto, 'update', interactionEditHandler('update'));
+    wrap(proto, 'deferReply', deferReplyHandler);
+    wrap(proto, 'deferUpdate', deferUpdateHandler);
   }
   return true;
 }

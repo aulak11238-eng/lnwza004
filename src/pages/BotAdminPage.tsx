@@ -534,6 +534,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [ownerLoading, setOwnerLoading] = useState(false);
   const [ownerLoadedOnce, setOwnerLoadedOnce] = useState(false);
   const [botTag, setBotTag] = useState('');
+  // รุ่นกับรหัสเครื่องของบอทตัวที่ตอบ เทียบกับรุ่นเว็บได้เลย
+  const [botIdentity, setBotIdentity] = useState('');
   // สถานะบอทชุดเดียวจากเซิร์ฟเวอร์ (ออนไลน์/กำลังเชื่อม/ค้าง/รอเชื่อมใหม่)
   const [botStatus, setBotStatus] = useState<{
     state: string; labelTh: string; messageTh: string; online: boolean; canRetry: boolean;
@@ -933,6 +935,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (botStatusKnown) {
         setBotRunning(Boolean(bj.running));
         setBotTag(String(bj.botTag || ''));
+        setBotIdentity([
+          bj.botVersion ? `บอทรุ่น ${bj.botVersion}` : '',
+          bj.instanceId ? `เครื่อง ${bj.instanceId}` : '',
+          bj.versionMatch === false ? `เว็บรุ่น ${bj.appVersion || ''} ไม่ตรงกัน` : ''
+        ].filter(Boolean).join(' · '));
         if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
       }
       if (cj?.ok && cj.config) {
@@ -1047,6 +1054,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
           if (!bj || typeof bj.running !== 'boolean') return;
           setBotRunning(Boolean(bj.running));
           setBotTag(String(bj.botTag || ''));
+          setBotIdentity([
+            bj.botVersion ? `บอทรุ่น ${bj.botVersion}` : '',
+            bj.instanceId ? `เครื่อง ${bj.instanceId}` : '',
+            bj.versionMatch === false ? `เว็บรุ่น ${bj.appVersion || ''} ไม่ตรงกัน` : ''
+          ].filter(Boolean).join(' · '));
           if (bj.status && typeof bj.status === 'object') setBotStatus(bj.status);
         })
         .catch(() => null);
@@ -5380,6 +5392,9 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                               ? `ออนไลน์ (${botTag || 'meovv'})`
                               : 'ปิดอยู่ / รอเปิดทำงาน'}
                       </p>
+                      {botIdentity && (
+                        <p className="text-xs text-zinc-500">{botIdentity}</p>
+                      )}
                     </div>
                     <span
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${

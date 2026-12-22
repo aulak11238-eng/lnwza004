@@ -1381,3 +1381,139 @@ test('ตัวอ่านค่าจากโฮสต์: แผงนับ
         TestMode.setGuildSettingsProvider(null);
     }
 });
+
+// อาการจริงรุ่น 2.50.0: ออเดอร์จำลองมีเฉพาะข้อความหน้าร้าน
+// ห้องแจ้งเตือนกับ DM ไม่มีเลย ตอนนี้สร้าง ส่งสลิป อนุมัติ ต้องครบ
+// สามที่ ห้องแจ้งเตือนใบเดียวแก้เดิม DM ครั้งเดียวต่อสถานะ ไม่ซ้ำ
+test('ออเดอร์จำลองแจ้งครบหน้าร้าน ห้องแจ้งเตือน และ DM ไม่โพสต์ซ้ำไม่ทักซ้ำ', async () => {
+    const libs = await TestMode.loadLibs();
+    const ALERT_ID = '666666666666666666';
+    const BOT_ID = '777777777777777777';
+    const buyer = '121212121212121212';
+    libs.store.saveGuildSettings(GUILD, {
+        testMode: true, testModeBy: ADMIN, paymentLogChannelId: ALERT_ID
+    });
+    try {
+        const shopChannel = fakeChannel();
+        const alertMessages = new Map();
+        const alertChannel = {
+            id: ALERT_ID,
+            guildId: GUILD,
+            name: '🔔・แจ้งเตือนระบบ',
+            sent: [],
+            isTextBased: () => true,
+            messages: {
+                fetch: async arg => (arg && typeof arg === 'object'
+                    ? new Map(alertMessages)
+                    : alertMessages.get(String(arg)) || null)
+            },
+            send: async payload => {
+                const message = {
+                    id: String(710000000000000000n + BigInt(alertChannel.sent.length + 1)),
+                    author: { id: BOT_ID },
+                    content: payload.content || '',
+                    components: payload.components || [],
+                    payload,
+                    edits: [],
+                    edit: async next => {
+                        message.payload = next;
+                        message.content = next.content || '';
+                        message.components = next.components || [];
+                        message.edits.push(next);
+                        return message;
+                    }
+                };
+                alertMessages.set(message.id, message);
+                alertChannel.sent.push(message);
+                return message;
+            }
+        };
+        const dmMessages = new Map();
+        const dmChannel = {
+            id: '121212121212121213',
+            sent: [],
+            isTextBased: () => true,
+            messages: {
+                fetch: async arg => (arg && typeof arg === 'object'
+                    ? new Map(dmMessages)
+                    : dmMessages.get(String(arg)) || null)
+            },
+            send: async payload => {
+                const message = {
+                    id: String(720000000000000000n + BigInt(dmChannel.sent.length + 1)),
+                    author: { id: BOT_ID },
+                    content: payload.content || '',
+                    payload
+                };
+                dmMessages.set(message.id, message);
+                dmChannel.sent.push(message);
+                return message;
+            }
+        };
+        const buyerUser = {
+            id: buyer, username: 'buyer', bot: false,
+            createDM: async () => dmChannel,
+            send: async payload => dmChannel.send(payload)
+        };
+        const client = {
+            user: { id: BOT_ID },
+            channels: {
+                fetch: async id => (String(id) === ALERT_ID ? alertChannel : shopChannel)
+            },
+            users: { fetch: async () => buyerUser }
+        };
+        const press = async ({ customId, userId = buyer, modal = false, fields = {}, id = '' }) => {
+            const made = realisticInteraction({
+                customId, userId, channel: shopChannel,
+                message: { id: '800000000000000301', flags: 0 },
+                modal, fields, id
+            });
+            made.interaction.client = client;
+            await TestMode.Handle(made.interaction);
+            return made;
+        };
+
+        // สร้างออเดอร์จำลองจากปุ่มหน้าร้าน
+        await press({ customId: 'meovv_test_order', id: '900000000000000501' });
+        assert.equal(shopChannel.sent.length, 1, 'หน้าร้านต้องมีใบออเดอร์');
+        const ref = shopChannel.sent[0].payload.content.match(/TEST-[A-Z0-9]+/)[0];
+        assert.equal(alertChannel.sent.length, 1, 'ห้องแจ้งเตือนต้องได้ใบเดียวกัน');
+        assert.match(alertChannel.sent[0].payload.content, new RegExp(ref));
+        assert.match(alertChannel.sent[0].payload.content, /รอส่งสลิปจำลอง/);
+        assert.equal(dmChannel.sent.length, 1, 'ผู้ซื้อต้องได้ DM ตอนสร้าง');
+        assert.match(dmChannel.sent[0].payload.content, /รอส่งสลิปจำลอง/);
+
+        // ซิงก์สถานะเดิมซ้ำ ไม่โพสต์ซ้ำ ไม่ทักซ้ำ
+        const order = libs.testStore.getTestOrder(ref);
+        await TestMode.notifyTestOrder(libs, { client, user: buyerUser }, order);
+        assert.equal(alertChannel.sent.length, 1);
+        assert.equal(alertChannel.sent[0].edits.length, 0);
+        assert.equal(dmChannel.sent.length, 1);
+
+        // ส่งสลิปจำลองผ่านฟอร์ม ห้องแจ้งเตือนแก้ใบเดิม DM สถานะใหม่
+        await press({
+            customId: `meovv_test_slip_modal:${ref}`, modal: true,
+            fields: { note: 'โอนจำลองแล้ว' }, id: '900000000000000502'
+        });
+        assert.equal(alertChannel.sent.length, 1, 'ห้องแจ้งเตือนห้ามโพสต์ใบที่สอง');
+        assert.equal(alertChannel.sent[0].edits.length, 1);
+        assert.match(alertChannel.sent[0].payload.content, /รอแอดมินตัดสิน/);
+        assert.equal(dmChannel.sent.length, 2);
+        assert.match(dmChannel.sent[1].payload.content, /รอแอดมินตัดสิน/);
+
+        // แอดมินอนุมัติจากปุ่ม ห้องแจ้งเตือนแก้ใบเดิม DM ผลอนุมัติ
+        await press({
+            customId: `meovv_test_decide:${ref}:approve`, userId: ADMIN,
+            id: '900000000000000503'
+        });
+        assert.equal(alertChannel.sent.length, 1);
+        assert.equal(alertChannel.sent[0].edits.length, 2);
+        assert.match(alertChannel.sent[0].payload.content, /อนุมัติแล้ว/);
+        assert.equal(dmChannel.sent.length, 3);
+        assert.match(dmChannel.sent[2].payload.content, /อนุมัติแล้ว/);
+        assert.match(shopChannel.sent[0].payload.content, /อนุมัติแล้ว/,
+            'หน้าร้านต้องตรงสถานะเดียวกัน');
+    } finally {
+        libs.store.saveGuildSettings(GUILD, { paymentLogChannelId: '' });
+    }
+});
