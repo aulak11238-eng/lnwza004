@@ -52,7 +52,7 @@ test('รูปว่างหรือใช้ไม่ได้คืนค�
 test('รูปสำรองหัวแผงเป็นแบนเนอร์เมืองลอยฟ้า รูปย่อเล็กเป็นอิโมจิเคลื่อนไหว', () => {
     // GIF อิโมจิ 512 จุดภาพขยายเต็มแถบหัวแผงแล้วเบลอ ภาพใหญ่จึงเป็น
     // แบนเนอร์ 1200×400 จากทะเบียนภาพฟรี อิโมจิอยู่รูปย่อเล็กแทน
-    assert.match(panelBannerUrl(), /32339581/);
+    assert.match(panelBannerUrl(), /16383427/);
     assert.match(panelBannerUrl(), /w=1200&h=400/);
     assert.equal(panelThumbnailUrl(), 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif');
     assert.equal(panelThumbnailUrl('shop'), 'https://fonts.gstatic.com/s/e/notoemoji/latest/1f6d2/512.gif');

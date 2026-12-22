@@ -18,13 +18,53 @@
 // เห็นโต้ตอบล้มเหลวทั้งที่ผลขึ้นตามมา
 
 const IS_COMPONENTS_V2 = 32768; // 1 << 15
-// แบนเนอร์เมืองลอยฟ้า Luma Drift จากทะเบียนภาพฟรีมีสิทธิ์
-// (bangkokStorm ใน lib/freeImages.js ภาพเส้นขอบฟ้าเมือง
-// โดย FranDany สิทธิ์ Pexels License) ขนาด 1200×400 พอดีแถบหัวแผง
-// GIF อิโมจิ Google Noto กว้าง 512 จุดภาพ ขยายเต็มแถบแล้วเบลอเป็น
-// อิโมจิยักษ์ แผงเก่าที่ยังส่งอิโมจิเป็นภาพใหญ่มาจึงถูกสลับเป็น
-// แบนเนอร์ใบนี้ที่ตัวแปลงกลาง อิโมจิย้ายไปอยู่รูปย่อเล็กแทน
-const PANEL_BANNER_URL = 'https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+// แบนเนอร์แฟนตาซีแสงเหนือดาวจากทะเบียนภาพฟรีมีสิทธิ์ lib/freeImages.js
+// ภาพหลักคือแมวหน้ากาแล็กซี (catGalaxy โดย Kyrylo Zahorodniy
+// สิทธิ์ Pexels License) ขนาด 1200×400 พอดีแถบหัวแผง GIF อิโมจิ
+// Google Noto กว้าง 512 จุดภาพ ขยายเต็มแถบแล้วเบลอเป็นอิโมจิยักษ์
+// แผงที่ยังส่งอิโมจิหรือภาพเมืองจริงเทาหม่นรุ่นก่อนเป็นภาพใหญ่
+// จึงถูกสลับเป็นภาพประจำระบบนั้นที่ตัวแปลงกลาง อิโมจิไปรูปย่อเล็กแทน
+const PANEL_BANNER_URL = 'https://images.pexels.com/photos/16383427/pexels-photo-16383427/free-photo-of-a-cat-in-front-of-galaxy-background.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+let freeImages = null;
+try { freeImages = require('../lib/freeImages.js'); } catch { freeImages = null; }
+// ภาพหัวรุ่นก่อนที่เลิกใช้ เมืองจริงเทาหม่น บอลลูนซีด ฟ้าชมพูซีด ป้ายนีออน
+const RETIRED_BANNER_RE = /\/(?:32339581|26131289|4534134|2256259)\//;
+// ชนิดแผงจากรหัสปุ่มจริง เรียงร้านยศก่อนโหมดจำลอง เพราะแผงร้านยศ
+// ตอนเปิดโหมดจำลองมีปุ่มจำลองปนอยู่ ต้องได้ภาพร้านยศของตัวเอง
+const PANEL_KIND_MARKERS = [
+  ['roleshop', ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup', 'meovv_roleorder_admin']],
+  ['cleanup', ['gc:']],
+  ['testmode', ['meovv_test_']],
+  ['antiraid', ['meovv_ar:', 'meovv_ar_log_channel']],
+  ['template', ['cp_template:']],
+  ['guide', ['cp_interest:']],
+  ['welcome', ['meovv_welcome_info']],
+  ['verify', ['meovv_verify']],
+  ['ticket', ['meovv_ticket_open', 'meovv_ticket_select']],
+  ['cards', ['cc_open', 'cc_daily', 'cc_coins']],
+  ['shop_home', ['xm_home', 'xm_topup', 'xm_balance']],
+  ['faq', ['meovv_faq_menu', 'meovv_faq:']],
+  ['control', ['cp:home:', 'cp:open:', 'cp:act:', 'meovv_panel_main']]
+];
+function panelCustomIdsOf(node, out = []) {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) { node.forEach(item => panelCustomIdsOf(item, out)); return out; }
+  const raw = rawOf(node) || {};
+  const id = raw.customId || raw.custom_id || raw.data?.custom_id || '';
+  if (id) out.push(String(id));
+  if (Array.isArray(raw.components)) panelCustomIdsOf(raw.components, out);
+  if (raw.accessory) panelCustomIdsOf(raw.accessory, out);
+  return out;
+}
+function panelBannerUrlFor(payload) {
+  const ids = panelCustomIdsOf(payload?.components || []);
+  for (const [kind, markers] of PANEL_KIND_MARKERS) {
+    if (markers.some(marker => ids.some(id => id === marker || id.startsWith(marker)))) {
+      return freeImages?.panelImageUrl?.(kind, 1200, 400) || PANEL_BANNER_URL;
+    }
+  }
+  return PANEL_BANNER_URL;
+}
 const NOTO_EMOJI_RE = /fonts\.gstatic\.com\/s\/e\/notoemoji\//i;
 const isNotoEmojiUrl = url => NOTO_EMOJI_RE.test(String(url || ''));
 const EPHEMERAL = 64;
@@ -174,7 +214,7 @@ function fitComponentBudget(containers) {
   return containers;
 }
 
-function embedToContainer(embed, { content = '', rows = [], fileNames = null } = {}) {
+function embedToContainer(embed, { content = '', rows = [], fileNames = null, bannerUrl = PANEL_BANNER_URL } = {}) {
   const raw = rawOf(embed) || {};
   const children = [];
   const headingParts = [];
@@ -218,7 +258,7 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
       });
     }
   }
-  const imageUrl = giantEmojiUrl ? PANEL_BANNER_URL : rawImageUrl;
+  const imageUrl = (giantEmojiUrl || RETIRED_BANNER_RE.test(rawImageUrl)) ? bannerUrl : rawImageUrl;
   if (imageUrl) {
     children.push({ type: 12, items: [{ media: { url: imageUrl } }] });
   }
@@ -266,6 +306,7 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null } =
 // เป็นภาพใหญ่ในแกลเลอรี รูปย่อเล็ก (type 11) คงไว้ตามเดิม
 // แก้เฉพาะโหนดธรรมดา โหนดแบบ builder ของ discord.js ไม่แตะ
 function sanitizeV2Gallery(payload) {
+  const bannerUrl = panelBannerUrlFor(payload);
   const seen = new WeakSet();
   const walk = node => {
     if (!node || typeof node !== 'object' || seen.has(node)) return;
@@ -273,8 +314,9 @@ function sanitizeV2Gallery(payload) {
     if (Array.isArray(node)) { node.forEach(walk); return; }
     if (node.type === 12 && Array.isArray(node.items)) {
       for (const item of node.items) {
-        if (item?.media && isNotoEmojiUrl(item.media.url)) {
-          item.media = { ...item.media, url: PANEL_BANNER_URL };
+        if (item?.media && (isNotoEmojiUrl(item.media.url)
+          || RETIRED_BANNER_RE.test(String(item.media.url || '')))) {
+          item.media = { ...item.media, url: bannerUrl };
         }
       }
     }
@@ -313,7 +355,8 @@ function toComponentsV2(payload) {
       containers.push(embedToContainer(embed, {
         content: index === 0 ? content : '',
         rows: index === embeds.length - 1 ? rows : [],
-        fileNames
+        fileNames,
+        bannerUrl: panelBannerUrlFor(payload)
       }));
     });
   } else {

@@ -263,6 +263,6 @@ test('กล่องจ่ายเงินกับตะกร้าติ�
   assert.ok(cart.indexOf('<CouponField') < cart.indexOf('flex-none pt-4 border-t'));
   // CSS บังคับความสูงจอจริงของมือถือ เว้น safe-area และกันการเลื่อนทะลุไปข้างหลัง
   assert.match(css, /\.checkout-overlay \{[^}]*height: 100dvh;[^}]*overscroll-behavior: contain;[^}]*env\(safe-area-inset-bottom\)/s);
-  assert.match(css, /\.checkout-panel \{\s*max-height: 100%;/);
+  assert.match(css, /\.checkout-panel \{[^}]*max-height: 100%;/s);
   assert.match(css, /\.cart-drawer-panel \{[^}]*height: 100dvh;[^}]*env\(safe-area-inset-bottom\)/s);
 });

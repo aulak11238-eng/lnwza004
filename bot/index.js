@@ -3941,7 +3941,10 @@ function buildClient(withMembersIntent = true) {
                 const scanCached = shopPanelScanCache.get(interaction.guildId);
                 if (!foundRoom && scanCached
                     && Date.now() - scanCached.at < 2 * 60 * 1000) {
-                    if (scanCached.posted) shopPanelPosted = true;
+                    // ผลจำว่าไม่เจอแผงก็ต้องตัดสินว่ายังไม่วาง ไม่ปล่อย
+                    // เป็นไม่ทราบสถานะ แผงหลักจะได้บอกขั้นวางแผงร้าน
+                    // ค้างชัด ๆ แทนตัวเลขพร้อมใช้ขาดหนึ่งโดยไม่มีงานค้าง
+                    shopPanelPosted = Boolean(scanCached.posted);
                 } else if (!foundRoom) {
                     const registryRooms = registry
                         .map(entry => guild?.channels?.cache?.get(entry.channelId))
@@ -3952,12 +3955,16 @@ function buildClient(withMembersIntent = true) {
                             && room.type !== ChannelType.GuildCategory
                             && !scannedIds.has(room.id))
                         .slice(0, 60);
+                    let fallbackReadable = false;
                     for (const rooms of [registryRooms, otherRooms]) {
                         for (let i = 0; i < rooms.length && !foundRoom; i += 12) {
                             const batch = rooms.slice(i, i + 12);
                             const results = await Promise.all(batch.map(room =>
                                 scanPanelMessages(room, client.user.id, shopMarkers)
                                     .catch(() => null)));
+                            if (results.some(found => Array.isArray(found))) {
+                                fallbackReadable = true;
+                            }
                             const hit = results.findIndex(found => found?.length);
                             if (hit >= 0) {
                                 foundRoom = batch[hit];
@@ -3966,9 +3973,16 @@ function buildClient(withMembersIntent = true) {
                         }
                         if (foundRoom) break;
                     }
-                    shopPanelScanCache.set(interaction.guildId, {
-                        at: Date.now(), posted: Boolean(foundRoom)
-                    });
+                    // อ่านห้องได้จริงแต่ไม่เจอแผงสักห้อง คือยังไม่วางแผง
+                    // ต้องตัดสินแบบนั้น ไม่ปล่อยเป็นไม่ทราบสถานะ ส่วนรอบ
+                    // ที่อ่านไม่ได้เลยห้ามจำผลว่าไม่เจอ ไม่งั้นสิทธิ์กลับมา
+                    // แล้วผลจำเก่ายังกันการสแกนรอบหน้าไปอีกสองนาที
+                    if (foundRoom || fallbackReadable) {
+                        shopPanelScanCache.set(interaction.guildId, {
+                            at: Date.now(), posted: Boolean(foundRoom)
+                        });
+                        if (!foundRoom) shopPanelPosted = false;
+                    }
                 }
                 if (foundRoom) {
                     shopPanelPosted = true;
@@ -4373,6 +4387,9 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // บันทึกทุกห้องที่แผงไปอยู่จริง ส่วนแผงที่แอดมินลบไปเองแล้ว
         // (สแกนครบและไม่เจอ) ถอดออกจากทะเบียน จะได้ไม่สร้างกลับเองตอนซิงก์
         if ((result.posted || result.updated) && channel?.id) {
+            // แผงเพิ่งวางหรือแก้ใบเดิม ผลสแกนเก่าที่บอกไม่เจอแผง
+            // ต้องไม่ค้างกันแผงหลักรอบถัดไปจนยังบอก 7/8 อยู่
+            shopPanelScanCache.delete(guildId);
             await recordRoleShopPanelChannel(guildId, channel.id, result.messageId);
         } else if (opts.createIfMissing === false && result.scanKnown && !result.found && channel?.id) {
             await forgetRoleShopPanelChannel(guildId, channel.id);
@@ -5710,6 +5727,29 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             for (const line of recovery?.errors || []) {
                 errors.push({ labelTh: 'กู้รายการยศขาย', error: line });
             }
+        }
+        // แบบชุมชนไม่มีห้องหน้าร้านในชุดเริ่มต้น แต่มีของขายตั้งไว้จริง
+        // หรือเคยปลดล็อกห้องหน้าร้านของระบบแล้ว ร้านเปิดใช้อยู่
+        // ต้องใช้ห้องเดิมหรือสร้างห้องหน้าร้านแล้ววางแผงร้านในรอบนี้เลย
+        // เดิมข้ามห้องนี้ตลอด กดตั้งค่าทั้งหมดกี่รอบแผงร้านก็ไม่ถูกวาง
+        // แผงหลักค้างรอตั้งค่า 7/8 ทั้งที่รายการยศกลับครบแล้ว
+        if (!rooms.shop && autoSetupApi.shouldPlaceShopPanelOnSetup?.({
+            templateId: tpl.id,
+            roleShopItemCount: guildSettingsMerge.roleShopItemsOf(nextSettings).length,
+            hasStoredShopRoom: Boolean(
+                loadBotLocalSettings(guild.id).setupRoomIds?.shop
+                && guild.channels.cache.get(
+                    loadBotLocalSettings(guild.id).setupRoomIds.shop))
+        })) {
+            const shopRoomDef = autoSetupApi.INTEREST_PACK_BY_ID?.shop?.rooms?.[0]
+                || ['shop', '🛍️・หน้าร้าน', 'member', 'กดปุ่มเปิดร้านและซื้อของ', 'text'];
+            const [key, name, visibility, topic, type] = shopRoomDef;
+            const before = guild.channels.cache.size;
+            const room = await step(`ห้อง ${name}`, () =>
+                ensureSetupRoom(guild, { key, name, visibility, topic, type },
+                    memberRole, staffRole));
+            if (room) rooms.shop = room;
+            if (guild.channels.cache.size > before) createdCount++;
         }
         if (rooms.welcome) {
             await onboardingReady;

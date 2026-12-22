@@ -14,7 +14,7 @@
 - ลิงก์รูปตั้งต้นรุ่นเก่า เช่น `/banner/*.svg` `/cards/luma/*.png` และ `/brand/*` ถูกพาไปรูปแจกฟรีชุดนี้ แผงเดิมจึงไม่ค้างรูปวาดเองหรือกรอบพัง
 - ไฟล์ย่อของ Wikimedia ใช้เฉพาะขนาดมาตรฐาน 120 250 330 500 960 1280 1920 และ 3840 พิกเซล ขนาดอื่นอย่าง 600 หรือ 1200 ตอบ 400 ตรวจจริงแล้วทุกใบ โค้ดจึงปัดขึ้นไปขนาดมาตรฐานถัดไปเสมอ เช่น การ์ดขอ 600 ได้ 960 แผงขอ 1200 ได้ 1280 ภาพใหญ่กว่าที่ขอเล็กน้อยจึงคม ไม่เบลอ
 - รูปหลักโหลดพัง เว็บสลับไปรูปสำรองในทะเบียนเองตามลำดับ `nebula` `auroraCc0` `catGalaxy` `blackCatCc0` `spiralGalaxy` `omegaNebula` โดยข้ามใบที่เป็นรูปหลักอยู่ สำรองจึงสลับแหล่ง Pexels กับ Wikimedia กัน แหล่งหนึ่งล่มอีกแหล่งยังเสิร์ฟต่อ รูปที่เจ้าของอัปโหลดเองพังก็ตกไปชุดสำรองเดียวกัน ไม่โชว์กรอบแตก
-- ตรวจลิงก์ไฟล์ตรงครบ 38 ใบเมื่อ 22 ธันวาคม 2026 ตอบ 200 ทุกใบทั้งขนาดแผง 1200×400 และการ์ด 600×840 หลังแก้ขนาด Wikimedia อิโมจิเคลื่อนไหว Google Noto 44 ตัวในทะเบียนด้านล่าง หน้าแหล่ง Pexels กันบอทจึงตอบ 403 กับเครื่องตรวจ แต่ไฟล์ภาพตรงตอบ 200 และเลขภาพในลิงก์ตรงกับหน้าแหล่งทุกใบ
+- ตรวจลิงก์ไฟล์ตรงครบ 42 ใบเมื่อ 22 ธันวาคม 2026 ตอบ 200 ทุกใบทั้งขนาดแผง 1200×400 และการ์ด 600×840 หลังแก้ขนาด Wikimedia อิโมจิเคลื่อนไหว Google Noto 44 ตัวในทะเบียนด้านล่าง หน้าแหล่ง Pexels กันบอทจึงตอบ 403 กับเครื่องตรวจ แต่ไฟล์ภาพตรงตอบ 200 และเลขภาพในลิงก์ตรงกับหน้าแหล่งทุกใบ
 
 ## รูปตั้งต้นทุกใบ
 
@@ -36,10 +36,10 @@
 | `auroraGreen` | Green Aurora Borealis on Night Sky | Stijn Dijkstra | [Pexels License](https://www.pexels.com/license/) | การ์ดป่าแสงเหนือและแผงออโรรา | https://www.pexels.com/photo/green-aurora-borealis-on-night-sky-16747785/ | https://images.pexels.com/photos/16747785/pexels-photo-16747785/free-photo-of-green-aurora-borealis-on-night-sky.jpeg |
 | `shipGolden` | Silhouette of a Pirate Ship Sailing on Sea During Golden Hour | Drais Pereyra | [Pexels License](https://www.pexels.com/license/) | การ์ดท่าเรือเมฆ | https://www.pexels.com/photo/silhouette-of-a-pirate-ship-sailing-on-sea-during-golden-hour-7113306/ | https://images.pexels.com/photos/7113306/pexels-photo-7113306.jpeg |
 | `shipSquare` | Silhouette of a Pirate Ship Sailing on Sea During Golden Hour | Curioso Photography | [Pexels License](https://www.pexels.com/license/) | การ์ดเรือตำนานและรูปแชร์ | https://www.pexels.com/photo/silhouette-of-a-pirate-ship-sailing-on-sea-during-golden-hour-343701/ | https://images.pexels.com/photos/343701/pexels-photo-343701.jpeg |
-| `bangkokStorm` | Dramatic Skyline View of Bangkok Cityscape | Follow Fauzia | [Pexels License](https://www.pexels.com/license/) | การ์ดเมืองลอยฟ้าและแผงจัดเซิร์ฟเวอร์ | https://www.pexels.com/photo/dramatic-skyline-view-of-bangkok-cityscape-32339581/ | https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg |
-| `balloonCity` | Hot Air Balloon Flying in Sky | FranDany | [Pexels License](https://www.pexels.com/license/) | การ์ดเมืองลอยฟ้าและแผงกิจกรรม | https://www.pexels.com/photo/hot-air-balloon-flying-in-sky-26131289/ | https://images.pexels.com/photos/26131289/pexels-photo-26131289/free-photo-of-hot-air-balloon-flying-in-sky.jpeg |
+| `bangkokStorm` | Dramatic Skyline View of Bangkok Cityscape | Follow Fauzia | [Pexels License](https://www.pexels.com/license/) | การ์ดพายุเท่านั้น ไม่ใช้เป็นภาพหัวแผงแล้ว เป็นเมืองจริงเทาหม่น | https://www.pexels.com/photo/dramatic-skyline-view-of-bangkok-cityscape-32339581/ | https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg |
+| `balloonCity` | Hot Air Balloon Flying in Sky | FranDany | [Pexels License](https://www.pexels.com/license/) | การ์ดเมืองลอยฟ้าเท่านั้น ไม่ใช้เป็นภาพหัวแผงแล้ว สีซีด | https://www.pexels.com/photo/hot-air-balloon-flying-in-sky-26131289/ | https://images.pexels.com/photos/26131289/pexels-photo-26131289/free-photo-of-hot-air-balloon-flying-in-sky.jpeg |
 | `lanterns` | Flying Lanterns at Night | Alex Hussein | [Pexels License](https://www.pexels.com/license/) | การ์ดหอระฆังดาวและเทศกาล | https://www.pexels.com/photo/flying-lanterns-at-night-2797789/ | https://images.pexels.com/photos/2797789/pexels-photo-2797789.jpeg |
-| `pinkSky` | Magnificent Cloudy Sky at Sunset | ArtHouse Studio | [Pexels License](https://www.pexels.com/license/) | การ์ดฟ้าชมพูและชุดการ์ดประกาศ | https://www.pexels.com/photo/magnificent-cloudy-sky-at-sunset-4534134/ | https://images.pexels.com/photos/4534134/pexels-photo-4534134.jpeg |
+| `pinkSky` | Magnificent Cloudy Sky at Sunset | ArtHouse Studio | [Pexels License](https://www.pexels.com/license/) | การ์ดฟ้าชมพูเท่านั้น ไม่ใช้เป็นภาพหัวแผงแล้ว สีซีด | https://www.pexels.com/photo/magnificent-cloudy-sky-at-sunset-4534134/ | https://images.pexels.com/photos/4534134/pexels-photo-4534134.jpeg |
 | `clockStars` | Starry Night Over a Clock | John Fernald | [Pexels License](https://www.pexels.com/license/) | การ์ดหอระฆังดาว | https://www.pexels.com/photo/starry-night-over-a-clock-6185081/ | https://images.pexels.com/photos/6185081/pexels-photo-6185081.jpeg |
 | `gamingSetup` | A Gaming Computer Set Up | Ron Lach | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์และชุดโค้ดตกแต่ง | https://www.pexels.com/photo/a-gaming-computer-set-up-7858743/ | https://images.pexels.com/photos/7858743/pexels-photo-7858743.jpeg |
 | `gamingRoom` | Minimalist Interior Design of Room with Desktop Gaming Computer on Table | Isabella Mendes | [Pexels License](https://www.pexels.com/license/) | สินค้าจัดเซิร์ฟเวอร์ Pro | https://www.pexels.com/photo/minimalist-interior-design-of-room-with-desktop-gaming-computer-on-table-13071304/ | https://images.pexels.com/photos/13071304/pexels-photo-13071304.jpeg |
@@ -55,6 +55,10 @@
 | `tallShip` | Brazilian Tall Ship Cisne Branco | Bruce Bodner | [Public Domain](https://creativecommons.org/publicdomain/mark/1.0/) | การ์ดท่าเรือเมฆ | https://commons.wikimedia.org/wiki/File:CisneBranco07.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/CisneBranco07.jpg/960px-CisneBranco07.jpg |
 | `royalCharles` | Schip de Royal Charles, 1672 | Abraham Storck / Rijksmuseum | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดเรือตำนาน | https://commons.wikimedia.org/wiki/File:Schip_de_Royal_Charles,_RP-T-00-256.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Schip_de_Royal_Charles%2C_RP-T-00-256.jpg/960px-Schip_de_Royal_Charles%2C_RP-T-00-256.jpg |
 | `omegaNebula` | The Omega Nebula | NASA, ESA, STScI และทีม ACS | [Public Domain](https://creativecommons.org/publicdomain/mark/1.0/) | การ์ดเนบิวลาและแผงอวกาศ | https://commons.wikimedia.org/wiki/File:The_Omega_Nebula-_Hotbed_of_Star_Formation_(2002-11-1186).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/The_Omega_Nebula-_Hotbed_of_Star_Formation_%282002-11-1186%29.jpg/960px-The_Omega_Nebula-_Hotbed_of_Star_Formation_%282002-11-1186%29.jpg |
+| `auroraLapland` | Aurora borealis over Lapland | Vincent Guth | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | ภาพหัวแผงคู่มือเริ่มต้น | https://commons.wikimedia.org/wiki/File:Aurora_borealis_over_Lapland_(Unsplash).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Aurora_borealis_over_Lapland_%28Unsplash%29.jpg/960px-Aurora_borealis_over_Lapland_%28Unsplash%29.jpg |
+| `auroraJilden` | Anders Jildén 2015-07-01 (Unsplash jOR1DxGeWU4) | Anders Jildén | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | ภาพหัวแผงช่วยเหลือ | https://commons.wikimedia.org/wiki/File:Anders_Jild%C3%A9n_2015-07-01_(Unsplash_jOR1DxGeWU4).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Anders_Jild%C3%A9n_2015-07-01_%28Unsplash_jOR1DxGeWU4%29.jpg/960px-Anders_Jild%C3%A9n_2015-07-01_%28Unsplash_jOR1DxGeWU4%29.jpg |
+| `auroraDahlberg` | Aleks Dahlberg 2017 (Unsplash) | Aleks Dahlberg | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | ภาพหัวแผงลบห้องและยศ | https://commons.wikimedia.org/wiki/File:Aleks_Dahlberg_2017_(Unsplash).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Aleks_Dahlberg_2017_%28Unsplash%29.jpg/960px-Aleks_Dahlberg_2017_%28Unsplash%29.jpg |
+| `auroraVerdoorn` | Blake Richard Verdoorn 2015-07-15 (Unsplash) | Blake Richard Verdoorn | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | ภาพหัวแผงกัน raid | https://commons.wikimedia.org/wiki/File:Blake_Richard_Verdoorn_2015-07-15_(Unsplash).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/Blake_Richard_Verdoorn_2015-07-15_%28Unsplash%29.jpg/960px-Blake_Richard_Verdoorn_2015-07-15_%28Unsplash%29.jpg |
 | `blackCatCc0` | Black barn cat | Lisafern / Lisa Redfern | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมวและรูปประจำร้านสำรอง | https://commons.wikimedia.org/wiki/File:Black_barn_cat_-_Public_Domain_(2014_photo;_cropped_2022).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Black_barn_cat_-_Public_Domain_%282014_photo%3B_cropped_2022%29.jpg/960px-Black_barn_cat_-_Public_Domain_%282014_photo%3B_cropped_2022%29.jpg |
 | `orangeCatCc0` | Red tabby | Octahedron80 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมว | https://commons.wikimedia.org/wiki/File:Red_tabby.jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Red_tabby.jpg/960px-Red_tabby.jpg |
 | `catPortraitCc0` | Cat portrait | Roy Tanck | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | การ์ดแมวและรูปย่อสำรอง | https://commons.wikimedia.org/wiki/File:Cat_portrait_(17236370444).jpg | https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ec/Cat_portrait_%2817236370444%29.jpg/960px-Cat_portrait_%2817236370444%29.jpg |
@@ -65,7 +69,7 @@
 | --- | --- |
 | `luma_prao` | `catGalaxy` |
 | `luma_thian` | `lanterns` |
-| `luma_nara` | `balloonCity` |
+| `luma_nara` | `lanterns` |
 | `luma_first_light` | `pinkSky` |
 | `luma_pink_sky` | `catPink` |
 | `port_wind` | `shipGolden` |
@@ -82,7 +86,7 @@
 | `aurora_river` | `auroraLofoten` |
 | `aurora_king` | `auroraIceland` |
 | `drift_sun` | `pinkSky` |
-| `drift_summer` | `balloonCity` |
+| `drift_summer` | `auroraLake` |
 | `drift_rain` | `catBangkokNight` |
 | `drift_rain_pink` | `catFunnyPink` |
 | `drift_winter` | `auroraPublic` |
@@ -119,19 +123,29 @@
 
 ## แผงประจำห้องใช้รูปใบไหน
 
-ทุกแผงมีภาพใหญ่หัวแผงเป็นแบนเนอร์เมืองลอยฟ้า Luma Drift ขนาด 1200×400 จากทะเบียนภาพฟรีมีสิทธิ์ด้านบน เช่น บอลลูนเหนือเมือง (`balloonCity`) เส้นขอบฟ้ากรุงเทพฯ (`bangkokStorm`) โคมลอย (`lanterns`) และฟ้าชมพู (`pinkSky`) อิโมจิเคลื่อนไหว Google Noto ไฟล์ต้นฉบับกว้าง 512 จุดภาพ ขยายเต็มแถบหัวแผงแล้วเบลอเป็นอิโมจิยักษ์ จึงใช้เฉพาะรูปย่อเล็กข้างหัวข้อกับอิโมจิบนปุ่มและตัวเลือกเมนูเท่านั้น ไม่วางเป็นภาพใหญ่อีก อิโมจิประจำแผงยังเป็นชุดเดิม แผงร้านในแชทและหน้าร้าน (ตะกร้า) แผงร้านยศ (มงกุฎ) แผงโหมดจำลอง (ลูกเต๋า) แผงยืนยันตัวตน (แม่กุญแจ) แผงกัน raid (คำเตือน) แผงเปิดตั๋ว (ตั๋ว) แผงการ์ด (ประกาย) แผงต้อนรับ (หัวใจ) คู่มือเริ่มต้น (หลอดไฟ) คำถามที่พบบ่อย (เครื่องหมายตกใจ) แผงหลัก (กราฟ) แผงลบห้อง/ยศ (กากบาท) แผงเลือกแบบเซิร์ฟเวอร์ (จรวด) และแผงสต็อก (พัสดุ) ทุกแผงที่โชว์อิโมจิชุดนี้มีเครดิต CC BY 4.0 กำกับในแผงเดียวกัน เจ้าของร้านตั้งภาพหัวจากข้างนอกเองไว้ ระบบคงภาพของเจ้าของตามเดิม ส่วนค่าภาพตั้งต้นและค่าพาธภาพเก่าของระบบ (เช่น `/file_....gif` และ `/banner/...`) ไม่นับเป็นภาพเจ้าของ ใช้แบนเนอร์เมืองลอยฟ้าแทนเสมอ
+ทุกแผงมีภาพใหญ่หัวแผงเป็นภาพแฟนตาซีท้องฟ้า แสงเหนือ ดาว โคมลอย หรือเรือฟ้า คนละภาพตามระบบ จากทะเบียนภาพฟรีมีสิทธิ์ด้านบน ชื่อแผงที่เป็นชื่อเรียกซ้ำของระบบเดียวกันเท่านั้นที่แชร์ภาพกัน (หน้าร้านกับร้านในแชท ร้านยศสองชื่อ โหมดจำลองสองชื่อ การ์ดกับแมว) ภาพเมืองจริงเทาหม่น (`bangkokStorm`) บอลลูนซีด (`balloonCity`) ฟ้าชมพูซีด (`pinkSky`) และป้ายนีออนร้านจริง (`catSign`) เลิกใช้เป็นภาพหัวแผงแล้ว แผงเก่าที่ยังค้างภาพพวกนี้หรือภาพประจำระบบอื่นจะถูกตัดสินว่าเก่าและเข้าแผนรีเฟรชใบเดิมเอง ตัวแปลงกลางสลับภาพอิโมจิยักษ์และภาพเลิกใช้เป็นภาพประจำระบบจากรหัสปุ่มให้ด้วย อิโมจิเคลื่อนไหว Google Noto ไฟล์ต้นฉบับกว้าง 512 จุดภาพ ขยายเต็มแถบหัวแผงแล้วเบลอเป็นอิโมจิยักษ์ จึงใช้เฉพาะรูปย่อเล็กข้างหัวข้อกับอิโมจิบนปุ่มและตัวเลือกเมนูเท่านั้น ไม่วางเป็นภาพใหญ่อีก อิโมจิประจำแผงยังเป็นชุดเดิม ทุกแผงที่โชว์อิโมจิชุดนี้มีเครดิต CC BY 4.0 กำกับในแผงเดียวกัน และเครดิตภาพหัว (ชื่อภาพ ผู้สร้าง สิทธิ์) โชว์คู่กัน เจ้าของร้านตั้งภาพหัวจากข้างนอกเองไว้ ระบบคงภาพของเจ้าของตามเดิม ส่วนค่าภาพตั้งต้นและค่าพาธภาพเก่าของระบบไม่นับเป็นภาพเจ้าของ ใช้ภาพประจำระบบแทนเสมอ ภาพ Pexels ครอป 1200×400 ส่วนภาพ Wikimedia เสิร์ฟขนาดมาตรฐาน 1280 พิกเซลตามกติกาไฟล์ย่อด้านบน
 
-| แผง | แบนเนอร์ภาพใหญ่ | อิโมจิรูปย่อเล็ก/ปุ่ม | จุดที่วาง |
-| --- | --- | --- | --- |
-| แผงหลักและคู่มือเริ่มต้น | `balloonCity` 1200×400 | `chart` / `bulb` GIF Google Noto | แผงควบคุมและห้องทีมงาน |
-| แผงห้องต้อนรับ | `lanterns` 1200×400 | `heart` GIF Google Noto | ห้องต้อนรับ |
-| แผงยืนยันตัวตนและกัน raid | `auroraNight` 1200×400 | `lock` / `warning` GIF Google Noto | ห้องยืนยันตัวตนและแผงกัน raid |
-| แผงหน้าร้านและร้านในแชท | `bangkokStorm` 1200×400 | `cart` GIF Google Noto | ห้องหน้าร้านและหัวแผงร้านในแชท |
-| แผงเปิดตั๋ว | `clockStars` 1200×400 | `ticket` GIF Google Noto | ห้องติดต่อทีมงานและคำสั่ง `/ticket` |
-| แผงการ์ด | `spiralGalaxy` 1200×400 | `sparkles` GIF Google Noto | ห้องการ์ด |
-| แผงร้านยศ | `lanterns` 1200×400 | `crown` GIF Google Noto | ภาพใหญ่หัวแผงร้านยศ รูปย่อเล็กมงกุฎเคลื่อนไหว |
-| แผงโหมดจำลอง | `pinkSky` 1200×400 | `dice` GIF Google Noto | ภาพใหญ่หัวแผงโหมดจำลอง รูปย่อเล็กลูกเต๋าเคลื่อนไหว |
-| แผงย่อยทุกระบบ | แบนเนอร์เมืองลอยฟ้าประจำระบบ 1200×400 | GIF Google Noto ประจำระบบนั้น | แผงย่อยจากแผงหลัก |
+| แผง | แบนเนอร์ภาพใหญ่ | ผู้สร้างและสิทธิ์ |
+| --- | --- | --- |
+| แผงหลัก | `catGalaxy` แมวหน้ากาแล็กซี | Kyrylo Zahorodniy, Pexels License |
+| แผงควบคุม | `auroraNight` แสงเหนือ | Tobias Bjørkli, Pexels License |
+| คู่มือเริ่มต้น | `auroraLapland` แสงเหนือแลปแลนด์ | Vincent Guth, CC0 1.0 |
+| แผงเลือกแบบเซิร์ฟเวอร์ | `starsVertical` ดาวเต็มฟ้า | Iceberg San, Pexels License |
+| แผงตั้งค่า | `auroraGreen` แสงเหนือเขียวม่วง | Stijn Dijkstra, Pexels License |
+| แผงหน้าร้านและร้านในแชท | `lanterns` โคมลอยกลางคืน | Alex Hussein, Pexels License |
+| แผงสต็อก | `shipGolden` เรือใบแสงทอง | Drais Pereyra, Pexels License |
+| แผงดูแลความปลอดภัย | `auroraIceland` แสงเหนือไอซ์แลนด์ | Gylfi Gylfason, Pexels License |
+| แผงร้านยศ | `auroraCc0` แสงเหนือหลากสี | Alan Labisch, CC0 1.0 |
+| แผงห้องต้อนรับ | `auroraLofoten` แสงเหนือโลโฟเทน | Johannes Groll, CC0 1.0 |
+| แผงโหมดจำลอง | `galaxies` กาแล็กซีและดาว | Daniel Cid, Pexels License |
+| แผงช่วยเหลือ | `auroraJilden` แสงเหนือเขียวม่วง | Anders Jildén, CC0 1.0 |
+| แผงลบห้องและยศ | `auroraDahlberg` แสงเหนือสะท้อนน้ำ | Aleks Dahlberg, CC0 1.0 |
+| แผงยืนยันตัวตน | `auroraLake` แสงเหนือเหนือภูเขาหิมะ | stein egil liland, Pexels License |
+| แผงกัน raid | `auroraVerdoorn` แสงเหนือเหนือทะเลสาบ | Blake Richard Verdoorn, CC0 1.0 |
+| แผงเปิดตั๋ว | `clockStars` ทางช้างเผือกเหนือหอนาฬิกา | John Fernald, Pexels License |
+| แผงคำถามที่พบบ่อย | `auroraPublic` แสงเหนือภูมิประเทศค่ำคืน | Primmer, Rich and Rose, U.S. Fish and Wildlife Service, Public Domain |
+| แผงการ์ด | `spiralGalaxy` กาแล็กซีกังหัน | Zelch Csaba, Pexels License |
+| แผง AI | `nebula` เนบิวลาและดาว | Felix Mittermeier, Pexels License |
 
 ## อิโมจิเคลื่อนไหว
 
@@ -193,6 +207,6 @@
 ไฟล์ SVG และ GIF วาดเองรุ่นเก่าอาจยังอยู่ในคลังโค้ดเพราะชุดส่งขึ้น GitHub ลบไฟล์เดิมไม่ได้ แต่โค้ดตั้งต้นไม่ชี้ไปไฟล์เหล่านั้นแล้ว เส้นทางเดิมพาไปรูปแจกฟรีด้านบนแทน ห้ามนำไฟล์รุ่นเก่ากลับมาใช้เป็นรูปตั้งต้นโดยไม่ตรวจคำสั่งเจ้าของร้านก่อน
 
 
-## รุ่น 2.58.2 แบนเนอร์หัวแผง
+## รุ่น 2.58.3 แบนเนอร์หัวแผง
 
-ภาพหัวแผงหลักและคู่มือใช้ bangkokStorm (Dramatic Skyline View of Bangkok Cityscape โดย Follow Fauzia, Pexels License) แผงควบคุม auroraNight แม่แบบ clockStars ตั้งค่า auroraGreen จากทะเบียนเดิมทั้งหมด เลิกใช้ภาพบอลลูน balloonCity เป็นภาพหัวแผง เครดิตภาพหัวโชว์ในแผงพร้อมเครดิตอิโมจิ Google Noto CC BY 4.0 ไม่สร้างรูปเอง
+เลิกใช้ภาพเมืองจริงเทาหม่น `bangkokStorm` (Dramatic Skyline View of Bangkok Cityscape โดย Follow Fauzia, Pexels License) เป็นภาพหัวแผงทุกใบ รวมถึงค่าตั้งต้นสำรองในตัวแปลงกลางและแผงหน้าร้าน ภาพหัวทุกแผงเป็นแฟนตาซีท้องฟ้าแสงเหนือดาวคนละภาพตามระบบตามตารางด้านบน เพิ่มภาพแสงเหนือ CC0 จาก Wikimedia Commons สี่ใบ (`auroraLapland` โดย Vincent Guth, `auroraJilden` โดย Anders Jildén, `auroraDahlberg` โดย Aleks Dahlberg, `auroraVerdoorn` โดย Blake Richard Verdoorn) ตรวจลิงก์ภาพหัวทุกแผงตอบ 200 เมื่อ 22 ธันวาคม 2026 แผงเก่าที่ค้างภาพเลิกใช้หรือภาพประจำระบบอื่นเข้าแผนรีเฟรชเอง เครดิตภาพหัวโชว์ในแผงพร้อมเครดิตอิโมจิ Google Noto CC BY 4.0 ไม่สร้างรูปเอง
