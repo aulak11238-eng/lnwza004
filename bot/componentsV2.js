@@ -19,12 +19,12 @@
 
 const IS_COMPONENTS_V2 = 32768; // 1 << 15
 // แบนเนอร์เมืองลอยฟ้า Luma Drift จากทะเบียนภาพฟรีมีสิทธิ์
-// (balloonCity ใน lib/freeImages.js ภาพ Hot Air Balloon Flying in Sky
+// (bangkokStorm ใน lib/freeImages.js ภาพเส้นขอบฟ้าเมือง
 // โดย FranDany สิทธิ์ Pexels License) ขนาด 1200×400 พอดีแถบหัวแผง
 // GIF อิโมจิ Google Noto กว้าง 512 จุดภาพ ขยายเต็มแถบแล้วเบลอเป็น
 // อิโมจิยักษ์ แผงเก่าที่ยังส่งอิโมจิเป็นภาพใหญ่มาจึงถูกสลับเป็น
 // แบนเนอร์ใบนี้ที่ตัวแปลงกลาง อิโมจิย้ายไปอยู่รูปย่อเล็กแทน
-const PANEL_BANNER_URL = 'https://images.pexels.com/photos/26131289/pexels-photo-26131289/free-photo-of-hot-air-balloon-flying-in-sky.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
+const PANEL_BANNER_URL = 'https://images.pexels.com/photos/32339581/pexels-photo-32339581/free-photo-of-dramatic-skyline-view-of-bangkok-cityscape.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
 const NOTO_EMOJI_RE = /fonts\.gstatic\.com\/s\/e\/notoemoji\//i;
 const isNotoEmojiUrl = url => NOTO_EMOJI_RE.test(String(url || ''));
 const EPHEMERAL = 64;

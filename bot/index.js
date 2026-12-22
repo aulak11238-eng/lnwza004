@@ -527,6 +527,81 @@ async function adoptRoleShopItems(guildId, settings, items) {
     return mergeBotLocalSettings(next, guildId);
 }
 
+// กู้รายการยศขายเมื่อชุดที่บันทึกว่างและเจ้าของไม่ได้ลบหมดเอง
+// หลักฐานบนแผงโดนแก้เป็นว่างหมดแล้วก็ยังกู้ได้ตามลำดับ: ออเดอร์
+// จำลอง/ออเดอร์จริงเดิมจับคู่ยศจริงในเซิร์ฟ ยศชื่อตรงชุดเริ่มต้น
+// และสุดท้ายสร้างชุดเริ่มต้น 3 ใบสิทธิ์ปลอดภัยให้เอง ไม่บังคับ
+// เจ้าของตั้งใหม่ createMissing=false คือจับคู่ยศที่มีอยู่เท่านั้น
+// ไม่สร้างยศใหม่ (ทางที่คนกดไม่ใช่แอดมิน) คืน { settings, recovered,
+// createdRoleTitles, errors } รายการที่กู้ได้บันทึกกลับฐาน+สำเนาทันที
+const roleShopRecoveryLocks = new Map();
+function ensureRoleShopItemsRecovered(guild, settings, { createMissing = true } = {}) {
+    const key = String(guild?.id || '');
+    const previous = roleShopRecoveryLocks.get(key) || Promise.resolve();
+    const run = previous.catch(() => null)
+        .then(() => ensureRoleShopItemsRecoveredInner(guild, settings, { createMissing }));
+    roleShopRecoveryLocks.set(key, run);
+    run.finally(() => {
+        if (roleShopRecoveryLocks.get(key) === run) roleShopRecoveryLocks.delete(key);
+    }).catch(() => null);
+    return run;
+}
+async function ensureRoleShopItemsRecoveredInner(guild, settings, { createMissing = true } = {}) {
+    const current = settings && typeof settings === 'object' ? settings : {};
+    const idle = { settings: current, recovered: 0, createdRoleTitles: [], errors: [] };
+    if (!guild?.id || guildSettingsMerge.roleShopItemsOf(current).length) return idle;
+    if (String(current.roleShopClearedAt || '').trim()) return idle;
+    await autoSetupReady;
+    if (!autoSetupApi?.planRoleShopRecovery) return idle;
+    // อ่านยศสดก่อนตัดสิน ยศที่เพิ่งสร้างหรือเพิ่งลบต้องเห็นตามจริง
+    await guild.roles.fetch().catch(() => null);
+    const me = guild.members?.me
+        || await guild.members?.fetchMe?.().catch(() => null);
+    const plan = autoSetupApi.planRoleShopRecovery({
+        items: [],
+        clearedAt: current.roleShopClearedAt || '',
+        guildId: guild.id,
+        orders: RoleShop.loadRoleShopOrderEvidence
+            ? RoleShop.loadRoleShopOrderEvidence(guild.id) : [],
+        guildRoles: [...guild.roles.cache.values()].map(role => ({
+            id: String(role.id || ''),
+            name: String(role.name || ''),
+            managed: Boolean(role.managed),
+            dangerous: (role.permissions?.bitfield !== undefined
+                && (BigInt(role.permissions.bitfield) & FALLBACK_DANGEROUS_MASK) !== 0n),
+            position: Number(role.position)
+        })),
+        botHighestPosition: Number.isFinite(Number(me?.roles?.highest?.position))
+            ? Number(me.roles.highest.position) : null
+    });
+    if (plan.action !== 'recover') return idle;
+    const createdRoleIds = {};
+    const createdRoleTitles = [];
+    const errors = [];
+    if (createMissing) {
+        for (const create of plan.createRoles) {
+            try {
+                // ยศที่สร้างให้เองสิทธิ์ว่างเสมอ ไม่มีสิทธิ์ผู้ดูแล
+                const role = await guild.roles.create({
+                    name: create.title,
+                    permissions: [],
+                    reason: 'meovv กู้รายการยศขายชุดเริ่มต้นให้เอง'
+                });
+                createdRoleIds[create.title] = role.id;
+                createdRoleTitles.push(create.title);
+            } catch (err) {
+                errors.push(`สร้างยศ ${create.title} ให้เองไม่ได้: ${String(err?.message || err).slice(0, 160)} เจ้าของเติมสิทธิ์จัดการยศให้บอทแล้วกดตั้งค่าทั้งหมดอีกครั้ง`);
+            }
+        }
+    }
+    const items = autoSetupApi.roleShopRecoveryItems(plan, createdRoleIds);
+    if (!items.length) return { ...idle, errors };
+    const adopted = await adoptRoleShopItems(guild.id, current, items)
+        .catch(() => ({ ...current, roleShopItems: items, roleShopClearedAt: '' }));
+    console.log(`[roleShop] กู้รายการยศ ${items.length} รายการจาก${plan.source === 'order' ? 'ออเดอร์เดิม' : plan.source === 'existing_role' ? 'ยศชื่อตรงชุดเริ่มต้นในเซิร์ฟ' : 'ชุดเริ่มต้น'} เซิร์ฟ ${guild.id} รุ่น ${BOT_VERSION} เครื่อง ${BOT_INSTANCE_ID}`);
+    return { settings: adopted, recovered: items.length, createdRoleTitles, errors };
+}
+
 
 // ---------- แผงประจำห้อง: ใช้ของเดิม อัปเดตเดิม เก็บกวาดตัวซ้ำของบอทเอง ----------
 // หัวข้อห้องเป็นภาษาไทยล้วน ไม่เขียนรหัสระบบให้สมาชิกเห็น ตัวตนห้องเก็บจาก
@@ -3953,6 +4028,27 @@ function buildClient(withMembersIntent = true) {
                 }
             }
         } catch {}
+        // หลักฐานบนแผงว่างหมดแล้วยังไม่มีรายการ และเจ้าของไม่ได้ลบ
+        // หมดเอง กู้เองจากออเดอร์เดิมหรือยศชื่อตรงชุดเริ่มต้น
+        // แอดมินกดรีเฟรชสร้างยศชุดเริ่มต้นที่ขาดให้ด้วย สมาชิกทั่วไป
+        // จับคู่ยศที่มีอยู่เท่านั้น ไม่สร้างยศใหม่แทนเจ้าของ
+        // กู้ได้แล้วรีเฟรชแผงร้านยศให้เมนูเลือกยศกลับมาพร้อมกัน
+        // แผงหลักจะได้ไม่บอกพร้อมครบทั้งที่แผงร้านยังว่างอยู่
+        try {
+            if (interaction.guild
+                && !guildSettingsMerge.roleShopItemsOf(settings).length
+                && !String(settings.roleShopClearedAt || '').trim()) {
+                const recovery = await ensureRoleShopItemsRecovered(
+                    interaction.guild, settings,
+                    { createMissing: canManageGuildPanel(interaction) });
+                if (recovery?.recovered) {
+                    settings = recovery.settings;
+                    const refreshed = await refreshRoleShopPanel(
+                        interaction.guild, settings).catch(() => null);
+                    if (refreshed?.refreshed) shopPanelPosted = true;
+                }
+            }
+        } catch {}
         // งานค้างจริงจากโฮสต์: ตั๋วเปิดอยู่ สลิปรอตรวจ ออเดอร์จ่ายแล้วยังไม่ส่ง
         let pendingTasks = [];
         let hostAnswered = false;
@@ -4470,6 +4566,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             } else if (fresh.roleShopClearedAt) {
                 settings = { ...settings, roleShopClearedAt: fresh.roleShopClearedAt };
             }
+        }
+        // รีเฟรชแผงแล้วรายการยังว่างและเจ้าของไม่ได้ลบหมดเอง กู้เอง
+        // จากออเดอร์เดิม ยศชื่อตรงชุดเริ่มต้น หรือสร้างชุดเริ่มต้นให้
+        // แผงที่รีเฟรชรอบนี้เลยมีเมนูเลือกยศกลับมาทันที ไม่ค้างศูนย์
+        if (!guildSettingsMerge.roleShopItemsOf(settings).length
+            && !String(settings.roleShopClearedAt || '').trim()) {
+            const recovery = await ensureRoleShopItemsRecovered(guild, settings)
+                .catch(() => null);
+            if (recovery?.recovered) settings = recovery.settings;
         }
         const storedShopId = loadBotLocalSettings(guild.id).setupRoomIds?.shop || '';
         const registry = loadRoleShopPanelRegistry(guild.id);
@@ -5586,9 +5691,26 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
         // โฮสต์ตอบรายการยศว่างรอบเดียวห้ามทับชุดเดิมที่มีรายการจริง
         // รวมด้วยกติกากลางก่อนวางแผงและรีเฟรชแผงเก่าทุกห้อง
-        const nextSettings = rpc?.settings
+        let nextSettings = rpc?.settings
             ? guildSettingsMerge.mergeGuildSettings(rpc.settings, { ...settings, ...patch })
             : { ...settings, ...patch };
+        // กดตั้งค่าทั้งหมดแล้วรายการยศขายยังว่างและเจ้าของไม่ได้ลบ
+        // หมดเอง กู้เองก่อนวางแผงร้าน: ออเดอร์เดิม ยศชื่อตรงชุด
+        // เริ่มต้น หรือสร้างชุดเริ่มต้น 3 ใบสิทธิ์ปลอดภัยให้เลย
+        // แผงร้านรอบนี้มีเมนูเลือกยศทันที ไม่บังคับเจ้าของตั้งใหม่
+        if (!guildSettingsMerge.roleShopItemsOf(nextSettings).length
+            && !String(nextSettings.roleShopClearedAt || '').trim()) {
+            const recovery = await step('กู้รายการยศขาย', () =>
+                ensureRoleShopItemsRecovered(guild, nextSettings));
+            if (recovery?.recovered) {
+                nextSettings = guildSettingsMerge.mergeGuildSettings(
+                    recovery.settings, nextSettings);
+                createdCount += recovery.createdRoleTitles.length;
+            }
+            for (const line of recovery?.errors || []) {
+                errors.push({ labelTh: 'กู้รายการยศขาย', error: line });
+            }
+        }
         if (rooms.welcome) {
             await onboardingReady;
             const welcomeEnabled = settings.welcomeChannelId ? Boolean(settings.welcomeEnabled) : true;

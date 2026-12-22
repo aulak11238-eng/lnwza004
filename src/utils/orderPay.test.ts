@@ -240,3 +240,29 @@ test('ทุกช่องทางโชว์เส้นตายจ่า�
   assert.match(read('bot/index.js'), /เส้นตายจ่าย/);
   assert.match(read('lib/discordStoreV2.js'), /paymentDeadlineTextTh\(order\)/);
 });
+
+test('กล่องจ่ายเงินกับตะกร้าติดจอเสมอ เนื้อหากลางเลื่อนในกล่อง ปุ่มยืนยันติดท้ายกล่อง', () => {
+  const checkout = read('src/components/CheckoutModal.tsx');
+  const cart = read('src/components/CartDrawer.tsx');
+  const css = read('src/index.css');
+  // ชั้นคลุมไม่เลื่อนทั้งกล่องอีก กล่องเป็นคอลัมน์สูงไม่เกินจอ เนื้อหากลางเลื่อนเอง
+  assert.match(checkout, /className="checkout-overlay fixed inset-0/);
+  assert.doesNotMatch(checkout, /checkout-overlay[^"]*overflow-y-auto/);
+  assert.match(checkout, /className="checkout-panel [^"]*flex flex-col min-h-0 overflow-hidden/);
+  assert.match(checkout, /className="checkout-head flex-none"/);
+  assert.match(checkout, /className="checkout-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain"/);
+  assert.match(checkout, /className="checkout-foot flex-none">\{footerAction\}/);
+  // เปิดกล่องแล้วล็อกหน้าเว็บข้างหลัง ทั้งกล่องจ่ายและตะกร้าใช้ตัวล็อกนับชั้นตัวเดียวกัน
+  assert.match(checkout, /useOverlayScrollLock\(open\)/);
+  assert.match(cart, /useOverlayScrollLock\(cartDrawerOpen\)/);
+  assert.match(cart, /overlayScrollLockCount/);
+  // ตะกร้า: หัวกับท้ายติดบน-ล่าง รายการกลางเลื่อนเอง ช่องคูปองอยู่ในพื้นที่เลื่อน
+  assert.match(cart, /className="cart-drawer-panel [^"]*flex flex-col min-h-0 overflow-hidden"/);
+  assert.match(cart, /className="cart-drawer-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain/);
+  assert.match(cart, /className="flex-none pt-4 border-t/);
+  assert.ok(cart.indexOf('<CouponField') < cart.indexOf('flex-none pt-4 border-t'));
+  // CSS บังคับความสูงจอจริงของมือถือ เว้น safe-area และกันการเลื่อนทะลุไปข้างหลัง
+  assert.match(css, /\.checkout-overlay \{[^}]*height: 100dvh;[^}]*overscroll-behavior: contain;[^}]*env\(safe-area-inset-bottom\)/s);
+  assert.match(css, /\.checkout-panel \{\s*max-height: 100%;/);
+  assert.match(css, /\.cart-drawer-panel \{[^}]*height: 100dvh;[^}]*env\(safe-area-inset-bottom\)/s);
+});

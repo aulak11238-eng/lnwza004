@@ -488,18 +488,88 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
     linear-gradient(140deg, #241423 0%, #14121f 55%, #0d1526 100%);
 }
 
-/* แถบสรุปยอดค้างหัวหน้าต่างชำระเงิน เลื่อนฟอร์มยาวแค่ไหนยอดยังเห็น */
-.checkout-sticky-head {
-  position: sticky;
-  top: -1.5rem;
-  z-index: 5;
-  margin: -1.5rem -1.5rem 0;
-  padding: 1.25rem 1.5rem 0.85rem;
+/* กล่องจ่ายเงินติดจอเสมอ: ชั้นคลุมเต็มจอจริงของมือถือ (dvh หดตามแถบเบราว์เซอร์/คีย์บอร์ด)
+   เว้นระยะขอบจอตาม safe-area กล่องข้างในสูงไม่เกินพื้นที่ที่เหลือ หัวกล่องกับท้ายกล่อง
+   ปุ่มยืนยันอยู่นอกพื้นที่เลื่อน เนื้อหากลางเลื่อนในกล่องเอง ไม่ลากหน้าเว็บข้างหลังไปด้วย */
+.checkout-overlay {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  padding:
+    max(0.75rem, env(safe-area-inset-top))
+    max(0.75rem, env(safe-area-inset-right))
+    max(0.75rem, env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
+}
+.checkout-panel {
+  max-height: 100%;
+}
+.checkout-head {
+  padding: 1.25rem 1.25rem 0.85rem;
   background: rgba(16, 16, 22, 0.94);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 24px 24px 0 0;
+}
+@media (min-width: 640px) {
+  .checkout-head {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+.checkout-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}
+.checkout-foot {
+  padding: 0.85rem 1.25rem 1.1rem;
+  background: rgba(16, 16, 22, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0 0 24px 24px;
+}
+@media (min-width: 640px) {
+  .checkout-foot {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+/* ตะกร้าเต็มความสูงจอจริง หัวกับท้ายปุ่มจ่ายติดบน-ล่าง รายการกลางเลื่อนเอง
+   เว้น safe-area รอบด้าน ปุ่มล่างไม่โดนแถบปัดของมือถือบัง */
+.cart-drawer-overlay {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.cart-drawer-panel {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding:
+    calc(1rem + env(safe-area-inset-top))
+    calc(1rem + env(safe-area-inset-right))
+    calc(1rem + env(safe-area-inset-bottom))
+    1rem;
+}
+@media (min-width: 640px) {
+  .cart-drawer-panel {
+    padding:
+      calc(1.5rem + env(safe-area-inset-top))
+      calc(1.5rem + env(safe-area-inset-right))
+      calc(1.5rem + env(safe-area-inset-bottom))
+      1.5rem;
+  }
+}
+.cart-drawer-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
 }
 
 /* จุดกำลังคิดในแชท AI ขยับทีละจุด อ่านออกว่ายังทำงานอยู่ */
@@ -1117,9 +1187,15 @@ h2 {
   background: linear-gradient(180deg, rgba(125, 211, 252, 0.5), rgba(167, 139, 250, 0.5));
 }
 
-.checkout-sticky-head {
+.checkout-head,
+.checkout-foot {
   background: linear-gradient(160deg, rgba(24, 27, 54, 0.96), rgba(13, 15, 34, 0.96));
+}
+.checkout-head {
   border-bottom: 1px solid rgba(196, 205, 255, 0.16);
+}
+.checkout-foot {
+  border-top: 1px solid rgba(196, 205, 255, 0.16);
 }
 
 .data-table thead th {
