@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink } from './orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, sortOrdersForHistory } from './orderPay';
 
 // หน้าเช็กออเดอร์ต้องมีทางกลับไปจ่ายใบเดิม ลิงก์จ่ายต้องเปิดใบนั้นตรง ๆ
 // เลขในลิงก์เป็นเลขเดียวกับที่แอดมินเห็น รหัสใบเสร็จไม่เคยอยู่ในลิงก์
@@ -140,4 +140,32 @@ test('ตัวกลางจ่ายต่อกันใบจำลอง�
   assert.equal(isPayableOrder({ ...pending, testReason: 'เครดิตจำลอง' }), false);
   assert.equal(isPayableOrder({ ...pending, paymentMethod: 'TEST credit' }), false);
   assert.equal(isPayableOrder({ ...pending, paymentMethod: 'wallet' }), true);
+});
+
+test('เรียงประวัติ: ใบค้างจ่ายจริงก่อนใบรอตรวจ ใบจำลอง และใบปิดแล้ว', () => {
+  const at = (m: number) => new Date(Date.UTC(2026, 11, 22, 0, m)).toISOString();
+  const orders = [
+    { ref: 'MV-DONE', status: 'delivered', price: 10, paidAmount: 10, createdAt: at(50) },
+    { ref: 'TEST-SIM', status: 'pending_payment', price: 49, paidAmount: 0, isTest: true, source: 'discord_test', createdAt: at(49) },
+    { ref: 'MV-REVIEW', status: 'pending_review', price: 99, paidAmount: 0, createdAt: at(48) },
+    { ref: 'MV-XM', status: 'pending_payment', price: 79, paidAmount: 79, source: 'discord_xm', createdAt: at(47) },
+    { ref: 'MV-PAY', status: 'pending_payment', price: 99, paidAmount: 0, source: 'stock', createdAt: at(1) },
+    { ref: 'MV-DEPOSIT', status: 'paid', price: 200, paidAmount: 100, paymentPlan: 'deposit_50', depositPaid: true, createdAt: at(2) }
+  ];
+  assert.deepEqual(sortOrdersForHistory(orders).map(o => o.ref), [
+    'MV-DEPOSIT', 'MV-PAY', 'MV-REVIEW', 'MV-XM', 'TEST-SIM', 'MV-DONE'
+  ]);
+  // เรียงอย่างเดียว ไม่แก้รายการต้นฉบับ และเลขใบเดิมไม่เปลี่ยน
+  assert.equal(orders[4].ref, 'MV-PAY');
+  assert.equal(orderPayPath(sortOrdersForHistory(orders)[1].ref), '/store?tab=orders&order=MV-PAY');
+});
+
+test('หน้าประวัติโชว์บัญชีที่ล็อกอิน ใบที่บันทึกในเครื่อง และเหตุผลที่ใบจ่ายแล้วไม่มีปุ่มจ่ายซ้ำ', () => {
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /sortOrdersForHistory\(myOrders\)/);
+  assert.match(store, /ประวัติของ/);
+  assert.match(store, /ใบที่บันทึกไว้ในเครื่องนี้/);
+  assert.match(store, /จ่ายด้วยกระเป๋าแล้ว กำลังส่งของ ไม่ต้องจ่ายซ้ำ/);
+  assert.match(store, /หักกระเป๋าเซิร์ฟแล้ว รอมอบยศ ไม่ต้องจ่ายซ้ำ/);
+  assert.match(store, /สั่งซื้อด้วยบัญชีอื่นหรือแบบไม่ล็อกอิน/);
 });

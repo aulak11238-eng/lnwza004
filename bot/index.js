@@ -1206,9 +1206,13 @@ async function ensureGuildAnimatedEmojiDetailed(guild, kind = 'ticket', opts = {
         const candidates = animatedEmojiApi?.animatedEmojiUploadCandidates
             ? animatedEmojiApi.animatedEmojiUploadCandidates(def.id)
             : [{ format: def.url.endsWith('.webp') ? 'webp' : 'gif', url: def.url }];
-        let attachment = '';
-        let lastFetchError = '';
+        // ลองทีละรูปแบบไฟล์จนกว่าจะได้ตัวเคลื่อนไหวจริง รูปแบบแรก
+        // ถูก Discord เก็บเป็นภาพนิ่งก็ลบเฉพาะตัวที่เพิ่งสร้างแล้วลอง
+        // รูปแบบถัดไป ไม่จบตัวนั้นทันทีแบบเดิม
+        let lastStaticError = '';
         for (const candidate of candidates) {
+            let attachment = '';
+            let lastFetchError = '';
             for (let attempt = 0; attempt < 2 && !attachment; attempt++) {
                 try {
                     const res = await fetch(candidate.url, { signal: AbortSignal.timeout(15000) });
@@ -1235,36 +1239,43 @@ async function ensureGuildAnimatedEmojiDetailed(guild, kind = 'ticket', opts = {
                     lastFetchError = String(err?.message || err || 'โหลดไฟล์ไม่ได้').slice(0, 120);
                 }
             }
-            if (attachment) break;
-        }
-        if (!attachment) return fail('failed', `โหลดไฟล์ต้นฉบับจาก Google ไม่ได้ (${lastFetchError})`);
-        let created = null;
-        try {
-            created = await guild.emojis.create({
-                attachment,
-                name: def.name,
-                reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
-            });
-        } catch (err) {
-            // 30008 คือช่องอิโมจิเต็มตามที่ Discord ตอบจริง
-            const full = Number(err?.code) === 30008
-                || /maximum number of emojis/i.test(String(err?.message || ''));
-            if (full) return fail('full', 'ช่องอิโมจิเคลื่อนไหวของเซิร์ฟเวอร์เต็ม');
-            const code = Number(err?.code) || 0;
-            return fail('failed', code === 50013
-                ? 'Discord ปฏิเสธเพราะสิทธิ์ไม่พอ (50013) เจ้าของเปิดสิทธิ์สร้างการแสดงความรู้สึกให้ยศบอท'
-                : `Discord ปฏิเสธ${code ? ` รหัส ${code}` : ''} ${String(err?.message || '').slice(0, 100)}`.trim());
-        }
-        if (!created) return fail('failed', 'Discord ไม่ได้สร้างอิโมจิให้');
-        if (!created.animated) {
-            // Discord รับไฟล์แต่เก็บเป็นภาพนิ่ง ปุ่มจะไม่ขยับ
-            // ลบเฉพาะอิโมจิที่บอทเพิ่งสร้างใบนี้ ไม่แตะอิโมจิเดิมของใคร
-            if (typeof created.delete === 'function') {
-                await created.delete('meovv อิโมจิที่อัปโหลดไม่เคลื่อนไหว').catch(() => null);
+            if (!attachment) {
+                lastStaticError = `โหลดไฟล์ต้นฉบับจาก Google ไม่ได้ (${lastFetchError})`;
+                continue;
             }
-            return fail('failed', 'Discord เก็บไฟล์เป็นภาพนิ่ง ไม่เคลื่อนไหว ลบตัวที่เพิ่งสร้างออกแล้ว');
+            let created = null;
+            try {
+                created = await guild.emojis.create({
+                    attachment,
+                    name: def.name,
+                    reason: 'meovv อิโมจิเคลื่อนไหว Google Noto CC BY 4.0'
+                });
+            } catch (err) {
+                // 30008 คือช่องอิโมจิเต็มตามที่ Discord ตอบจริง
+                const full = Number(err?.code) === 30008
+                    || /maximum number of emojis/i.test(String(err?.message || ''));
+                if (full) return fail('full', 'ช่องอิโมจิเคลื่อนไหวของเซิร์ฟเวอร์เต็ม');
+                const code = Number(err?.code) || 0;
+                return fail('failed', code === 50013
+                    ? 'Discord ปฏิเสธเพราะสิทธิ์ไม่พอ (50013) เจ้าของเปิดสิทธิ์สร้างการแสดงความรู้สึกให้ยศบอท'
+                    : `Discord ปฏิเสธ${code ? ` รหัส ${code}` : ''} ${String(err?.message || '').slice(0, 100)}`.trim());
+            }
+            if (!created) {
+                lastStaticError = 'Discord ไม่ได้สร้างอิโมจิให้';
+                continue;
+            }
+            if (!created.animated) {
+                // Discord รับไฟล์แต่เก็บเป็นภาพนิ่ง ลบเฉพาะตัวที่เพิ่ง
+                // สร้างใบนี้แล้วลองรูปแบบไฟล์ถัดไป ไม่แตะตัวเดิมของใคร
+                if (typeof created.delete === 'function') {
+                    await created.delete('meovv อิโมจิที่อัปโหลดไม่เคลื่อนไหว').catch(() => null);
+                }
+                lastStaticError = `Discord เก็บไฟล์ ${candidate.format} เป็นภาพนิ่ง ลบตัวที่เพิ่งสร้างออกแล้ว`;
+                continue;
+            }
+            return { emoji: created, status: 'uploaded' };
         }
-        return { emoji: created, status: 'uploaded' };
+        return fail('failed', lastStaticError || 'อัปโหลดอิโมจิเคลื่อนไหวไม่ได้');
     } catch (err) {
         return fail('failed', String(err?.message || err || 'อัปโหลดไม่ได้').slice(0, 120));
     }
@@ -1325,7 +1336,8 @@ function ensureGuildShopEmojiSet(guild) {
     const empty = {
         total: 0, uploaded: 0, existing: 0, skippedFull: 0,
         skippedNoPermission: 0, skippedFailed: 0,
-        repairedStatic: 0, repairFailedStatic: 0,
+        repairedStatic: 0, repairFailedStatic: 0, repairBlockedNoManage: 0,
+        fetchFailed: false,
         registryLoaded: false, textTh: ''
     };
     if (!guild?.emojis) return Promise.resolve(empty);
@@ -1360,10 +1372,15 @@ async function ensureGuildShopEmojiSetInner(guild) {
     const summary = {
         total: ordered.length, uploaded: 0, existing: 0, skippedFull: 0,
         skippedNoPermission: 0, skippedFailed: 0,
-        repairedStatic: 0, repairFailedStatic: 0,
+        repairedStatic: 0, repairFailedStatic: 0, repairBlockedNoManage: 0,
+        fetchFailed: false,
         registryLoaded: registry.loaded, textTh: ''
     };
-    if (guild.emojis.fetch) await guild.emojis.fetch().catch(() => null);
+    if (guild.emojis.fetch) {
+        // ดึงรายการสดพลาดต้องบอกในสรุป ไม่ใช้แคชเดิมเงียบ ๆ
+        const fetched = await guild.emojis.fetch().catch(() => null);
+        if (!fetched) summary.fetchFailed = true;
+    }
     const missing = ordered.filter(entry => !findGuildAnimatedEmojiByName(guild, entry.name));
     summary.existing = ordered.length - missing.length;
     if (!missing.length) {
@@ -1373,12 +1390,20 @@ async function ensureGuildShopEmojiSetInner(guild) {
         const repaired = await repairStaticShopEmojiDuplicates(guild, ordered);
         summary.repairedStatic = repaired.repairedStatic;
         summary.repairFailedStatic = repaired.repairFailedStatic;
+        if (repaired.repairFailedStatic) {
+            const permState = await refreshBotPermissionState(guild).catch(() => null);
+            const canManage = Boolean(permState?.me?.permissions?.has?.(
+                PermissionFlagsBits.ManageGuildExpressions));
+            if (!canManage) summary.repairBlockedNoManage = repaired.repairFailedStatic;
+        }
         summary.textTh = shopEmojiSummaryTh(summary);
         return summary;
     }
     const state = await refreshBotPermissionState(guild).catch(() => null);
     const canCreate = Boolean(state?.me?.permissions?.has?.(
         PermissionFlagsBits.CreateGuildExpressions));
+    const canManage = Boolean(state?.me?.permissions?.has?.(
+        PermissionFlagsBits.ManageGuildExpressions));
     if (!canCreate || typeof guild.emojis.create !== 'function') {
         summary.skippedNoPermission = missing.length;
         summary.textTh = shopEmojiSummaryTh(summary);
@@ -1397,7 +1422,7 @@ async function ensureGuildShopEmojiSetInner(guild) {
             [...(guild.emojis.cache?.values() || [])]
                 .filter(emoji => emoji?.animated).map(emoji => emoji.name),
             {
-                canCreate: true, slotsLeft,
+                canCreate: true, canManage, slotsLeft,
                 staticNames: [...(guild.emojis.cache?.values() || [])]
                     .filter(emoji => emoji && !emoji.animated)
                     .map(emoji => emoji.name)
@@ -1436,6 +1461,9 @@ async function ensureGuildShopEmojiSetInner(guild) {
     const repaired = await repairStaticShopEmojiDuplicates(guild, ordered);
     summary.repairedStatic = repaired.repairedStatic;
     summary.repairFailedStatic = repaired.repairFailedStatic;
+    if (!canManage && repaired.repairFailedStatic) {
+        summary.repairBlockedNoManage = repaired.repairFailedStatic;
+    }
     summary.textTh = shopEmojiSummaryTh(summary);
     return summary;
 }

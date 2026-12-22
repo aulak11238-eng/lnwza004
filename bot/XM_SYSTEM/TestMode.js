@@ -18,6 +18,15 @@ const BOT_DIR = path.join(__dirname, '..');
 // กติการวมค่าตั้งค่ากลางตัวเดียวกับแผงหลักและเว็บ ค่าว่างไม่ทับค่าจริง
 const guildSettingsMerge = require('../../lib/guildSettingsMerge.cjs');
 const EPHEMERAL = { flags: MessageFlags.Ephemeral };
+// ภาพหัวแผงลูกเต๋ากับรูปย่อแมวเคลื่อนไหวต้นฉบับจาก Google Noto
+// Animated Emoji สัญญาอนุญาต CC BY 4.0 เครดิตอยู่ท้ายแผงหลัก
+// และ docs/ASSET-REGISTRY.md ไม่ได้สร้างรูปเอง ไม่ได้แก้ไฟล์ต้นฉบับ
+const SIMULATED_PANEL_IMAGE_URL =
+    'https://fonts.gstatic.com/s/e/notoemoji/latest/1f3b2/512.gif';
+const SIMULATED_PANEL_THUMBNAIL_URL =
+    'https://fonts.gstatic.com/s/e/notoemoji/latest/1f431/512.gif';
+const ANIMATED_EMOJI_CREDIT =
+    'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0';
 const DISABLED_MESSAGE = '🧪 แผงโหมดจำลองปิดอยู่แป๊บหนึ่ง (โหลดไม่สำเร็จ) อย่างอื่นของบอทยังใช้ได้ปกติ รอสักครู่แล้วลองกดอีกที จะลองโหลดใหม่ให้เอง';
 
 let libsPromise = null;
@@ -249,7 +258,7 @@ function isGuildManager(interaction) {
 const btn = (id, label, style = ButtonStyle.Secondary, disabled = false) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style).setDisabled(disabled);
 const backRow = () => new ActionRowBuilder().addComponents(
-    btn('meovv_test_panel', '⬅️ กลับไปแผงจำลอง', ButtonStyle.Primary)
+    btn('meovv_test_panel', 'กลับไปแผงจำลอง', ButtonStyle.Primary)
 );
 
 // ---------- แผงหลัก: สถานะชัด ปุ่มครบ ----------
@@ -280,28 +289,31 @@ function panelPayload(libs, interaction, note = '') {
                     : 'โหมดจำลองยังปิดอยู่ เจ้าของเซิร์ฟเวอร์หรือแอดมินกดเปิดให้ก่อนนะ',
             '-# ออเดอร์จำลองอนุมัติแล้วก็ไม่มอบยศ/ของจริง · ปิดโหมดเมื่อไรเหรียญจำลองใช้ต่อไม่ได้ทันที'
         ].filter(Boolean).join('\n'))
+        .setImage(SIMULATED_PANEL_IMAGE_URL)
+        .setThumbnail(SIMULATED_PANEL_THUMBNAIL_URL)
+        .setFooter({ text: ANIMATED_EMOJI_CREDIT })
         .setTimestamp();
 
     const rows = [
         new ActionRowBuilder().addComponents(
             btn(on ? 'meovv_test_off' : 'meovv_test_on',
-                on ? '⏹️ ปิดโหมดจำลอง' : '▶️ เปิดโหมดจำลอง',
+                on ? 'ปิดโหมดจำลอง' : 'เปิดโหมดจำลอง',
                 on ? ButtonStyle.Danger : ButtonStyle.Success, !manager),
-            btn('meovv_test_daily', '🎁 รับเหรียญจำลองรายวัน', ButtonStyle.Primary, !on),
-            btn('meovv_test_pack', '🐾 เปิดซองจำลอง', ButtonStyle.Primary, !on),
-            btn('meovv_test_order', '🧾 สร้างออเดอร์จำลอง', ButtonStyle.Primary, !on)
+            btn('meovv_test_daily', 'รับเหรียญจำลองรายวัน', ButtonStyle.Primary, !on),
+            btn('meovv_test_pack', 'เปิดซองจำลอง', ButtonStyle.Primary, !on),
+            btn('meovv_test_order', 'สร้างออเดอร์จำลอง', ButtonStyle.Primary, !on)
         ),
         new ActionRowBuilder().addComponents(
-            btn('meovv_test_role_buy', '👑 ซื้อยศจำลอง (เครดิตจำลอง)', ButtonStyle.Success, !on),
-            btn('meovv_test_grant', '🪙 เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
-            btn('meovv_test_approve', '✅ อนุมัติสลิปจำลอง', ButtonStyle.Success, !on || !manager),
-            btn('meovv_test_reject', '✖️ ปฏิเสธสลิปจำลอง', ButtonStyle.Danger, !on || !manager),
-            btn('meovv_test_panel', '🔄 รีเฟรชสถานะ')
+            btn('meovv_test_role_buy', 'ซื้อยศจำลอง (เครดิตจำลอง)', ButtonStyle.Success, !on),
+            btn('meovv_test_grant', 'เติมเหรียญให้สมาชิก', ButtonStyle.Secondary, !on || !manager),
+            btn('meovv_test_approve', 'อนุมัติสลิปจำลอง', ButtonStyle.Success, !on || !manager),
+            btn('meovv_test_reject', 'ปฏิเสธสลิปจำลอง', ButtonStyle.Danger, !on || !manager),
+            btn('meovv_test_panel', 'รีเฟรชสถานะ')
         )
     ];
     if (!hasPhone) {
         rows.push(new ActionRowBuilder().addComponents(
-            btn('meovv_setup_phone', '⚙️ ตั้งเบอร์รับเงินร้านยศ', ButtonStyle.Primary, !manager)
+            btn('meovv_setup_phone', 'ตั้งเบอร์รับเงินร้านยศ', ButtonStyle.Primary, !manager)
         ));
     }
     rows.push(new ActionRowBuilder().addComponents(
@@ -324,16 +336,16 @@ function orderActionRow(order, sync) {
             : order.status === 'slip_submitted' ? ['approve', 'reject', 'cancel'] : []);
     const buttons = [];
     if (actions.includes('slip')) {
-        buttons.push(btn(`meovv_test_slip:${order.ref}`, '🧾 ส่งสลิปจำลอง', ButtonStyle.Primary));
+        buttons.push(btn(`meovv_test_slip:${order.ref}`, 'ส่งสลิปจำลอง', ButtonStyle.Primary));
     }
     if (actions.includes('approve')) {
-        buttons.push(btn(`meovv_test_decide:${order.ref}:approve`, '✅ อนุมัติ (แอดมิน)', ButtonStyle.Success));
+        buttons.push(btn(`meovv_test_decide:${order.ref}:approve`, 'อนุมัติ (แอดมิน)', ButtonStyle.Success));
     }
     if (actions.includes('reject')) {
-        buttons.push(btn(`meovv_test_decide:${order.ref}:reject`, '✖️ ปฏิเสธ (แอดมิน)', ButtonStyle.Danger));
+        buttons.push(btn(`meovv_test_decide:${order.ref}:reject`, 'ปฏิเสธ (แอดมิน)', ButtonStyle.Danger));
     }
     if (actions.includes('cancel')) {
-        buttons.push(btn(`meovv_test_cancel:${order.ref}`, '🚫 ยกเลิกออเดอร์จำลอง', ButtonStyle.Secondary));
+        buttons.push(btn(`meovv_test_cancel:${order.ref}`, 'ยกเลิกออเดอร์จำลอง', ButtonStyle.Secondary));
     }
     return buttons.length ? [new ActionRowBuilder().addComponents(...buttons)] : [];
 }
@@ -1756,7 +1768,7 @@ async function handleAction(interaction, libs, action, arg = '') {
                     '-# เงินจริง กระเป๋าจริง และยศจริงไม่ขยับเลยสักอย่าง'
                 ].join('\n'),
                 [new ActionRowBuilder().addComponents(
-                    btn('meovv_test_role_buy_new', '🔁 ซื้อจำลองรอบใหม่', ButtonStyle.Primary)
+                    btn('meovv_test_role_buy_new', 'ซื้อจำลองรอบใหม่', ButtonStyle.Primary)
                 )]
             ));
         }
@@ -1841,7 +1853,7 @@ async function Handle(interaction) {
         return interaction.reply({
             content: '🧪 คำสั่งนี้เปลี่ยนชื่อเป็น **/โหมดจำลอง** แล้ว กดปุ่มด้านล่างเปิดแผงโหมดจำลองได้เลย ไม่ต้องพิมพ์คำสั่ง',
             components: [new ActionRowBuilder().addComponents(
-                btn('meovv_test_panel', '🧪 เปิดแผงโหมดจำลอง', ButtonStyle.Primary)
+                btn('meovv_test_panel', 'เปิดแผงโหมดจำลอง', ButtonStyle.Primary)
             )],
             ...EPHEMERAL
         }).catch(() => null);
