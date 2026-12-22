@@ -40,3 +40,6 @@ export function productImageChainUrls(productId?: string, width?: number, height
 export function legacyFreeImageUrl(value?: string, width?: number, height?: number): string;
 export function isRegisteredFreeImageUrl(value?: string): boolean;
 export function freeImageCredit(key: string): string;
+export function panelImageCredit(panel: string): string;
+export function panelImageCreditForUrl(url?: string): string;
+export const RETIRED_PANEL_IMAGE_KEYS: readonly string[];

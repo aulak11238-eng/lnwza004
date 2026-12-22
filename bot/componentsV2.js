@@ -27,8 +27,10 @@ const IS_COMPONENTS_V2 = 32768; // 1 << 15
 const PANEL_BANNER_URL = 'https://images.pexels.com/photos/16383427/pexels-photo-16383427/free-photo-of-a-cat-in-front-of-galaxy-background.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop';
 let freeImages = null;
 try { freeImages = require('../lib/freeImages.js'); } catch { freeImages = null; }
-// ภาพหัวรุ่นก่อนที่เลิกใช้ เมืองจริงเทาหม่น บอลลูนซีด ฟ้าชมพูซีด ป้ายนีออน
-const RETIRED_BANNER_RE = /\/(?:32339581|26131289|4534134|2256259)\//;
+// ภาพหัวรุ่นก่อนที่เลิกใช้ เมืองจริงเทาหม่น แมวกรุงเทพฯ บอลลูนซีด
+// ฟ้าชมพูซีด ป้ายนีออน เดิมไม่มี 30728872 (แมวกรุงเทพฯ) แผงต้อนรับ
+// ยืนยัน ติดต่อ การ์ด และห้องใช้งานจึงค้างภาพกรุงเทพฯ ใบเดียวกัน
+const RETIRED_BANNER_RE = /\/(?:32339581|30728872|26131289|4534134|2256259)\//;
 // ชนิดแผงจากรหัสปุ่มจริง เรียงร้านยศก่อนโหมดจำลอง เพราะแผงร้านยศ
 // ตอนเปิดโหมดจำลองมีปุ่มจำลองปนอยู่ ต้องได้ภาพร้านยศของตัวเอง
 const PANEL_KIND_MARKERS = [
@@ -56,14 +58,54 @@ function panelCustomIdsOf(node, out = []) {
   if (raw.accessory) panelCustomIdsOf(raw.accessory, out);
   return out;
 }
-function panelBannerUrlFor(payload) {
+function panelKindFor(payload) {
   const ids = panelCustomIdsOf(payload?.components || []);
+  // เครื่องหมายลงท้าย : หรือ _ จับคู่แบบขึ้นต้น ที่เหลือตรงเป๊ะหรือมี
+  // ค่าต่อท้ายหลัง : เฉพาะปุ่มแผงจริง ปุ่มส่วนตัว cc_open:<รหัสคน>
+  // ไม่ใช่แผงการ์ดประจำห้อง ต้องไม่โดนภาพหัวแผงแปะไป
+  const matches = (id, marker) => {
+    if (marker.endsWith(':') || marker.endsWith('_')) return id.startsWith(marker);
+    if (id === marker) return true;
+    if (id.startsWith(`${marker}:dup`) && /^\d+$/.test(id.slice(marker.length + 4))) return true;
+    return (marker === 'meovv_verify' || marker === 'meovv_ticket_open')
+      && id.startsWith(`${marker}:`);
+  };
   for (const [kind, markers] of PANEL_KIND_MARKERS) {
-    if (markers.some(marker => ids.some(id => id === marker || id.startsWith(marker)))) {
-      return freeImages?.panelImageUrl?.(kind, 1200, 400) || PANEL_BANNER_URL;
+    if (markers.some(marker => ids.some(id => matches(id, marker)))) {
+      return kind;
     }
   }
-  return PANEL_BANNER_URL;
+  return '';
+}
+function panelBannerUrlFor(payload) {
+  const kind = panelKindFor(payload);
+  return kind
+    ? freeImages?.panelImageUrl?.(kind, 1200, 400) || PANEL_BANNER_URL
+    : PANEL_BANNER_URL;
+}
+// ภาพใหญ่ใบนี้ต้องสลับเป็นภาพประจำแผงไหม อิโมจิยักษ์ ภาพเลิกใช้ และ
+// ภาพในทะเบียนที่ไม่ใช่ภาพประจำระบบนี้ (เช่นภาพกรุงเทพฯ หรือภาพหลัก
+// ใบเดียวกันทุกแผง) ต้องสลับ ส่วนภาพนอกทะเบียนที่เจ้าของตั้งเองคงเดิม
+function isWrongPanelBanner(url, kind) {
+  const text = String(url || '');
+  if (!text) return false;
+  if (isNotoEmojiUrl(text) || RETIRED_BANNER_RE.test(text)) return true;
+  const key = freeImages?.registeredFreeImageKey?.(text) || '';
+  if (!key) return false;
+  if ((freeImages?.RETIRED_PANEL_IMAGE_KEYS || []).includes(key)) return true;
+  const wanted = kind ? freeImages?.PANEL_IMAGE_KEYS?.[kind] : '';
+  return Boolean(wanted && key !== wanted);
+}
+// เครดิตภาพหัวจากทะเบียนเดียวกันกับภาพที่โชว์จริง ภาพเจ้าของนอก
+// ทะเบียนไม่มีเครดิตให้แต่ง จึงคืนค่าว่าง
+function panelBannerCreditFor(url, kind) {
+  if (kind && url === panelBannerUrlForKind(kind)) {
+    return freeImages?.panelImageCredit?.(kind) || '';
+  }
+  return freeImages?.panelImageCreditForUrl?.(url) || '';
+}
+function panelBannerUrlForKind(kind) {
+  return freeImages?.panelImageUrl?.(kind, 1200, 400) || PANEL_BANNER_URL;
 }
 const NOTO_EMOJI_RE = /fonts\.gstatic\.com\/s\/e\/notoemoji\//i;
 const isNotoEmojiUrl = url => NOTO_EMOJI_RE.test(String(url || ''));
@@ -214,7 +256,7 @@ function fitComponentBudget(containers) {
   return containers;
 }
 
-function embedToContainer(embed, { content = '', rows = [], fileNames = null, bannerUrl = PANEL_BANNER_URL } = {}) {
+function embedToContainer(embed, { content = '', rows = [], fileNames = null, bannerUrl = PANEL_BANNER_URL, panelKind = '' } = {}) {
   const raw = rawOf(embed) || {};
   const children = [];
   const headingParts = [];
@@ -258,7 +300,12 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null, ba
       });
     }
   }
-  const imageUrl = (giantEmojiUrl || RETIRED_BANNER_RE.test(rawImageUrl)) ? bannerUrl : rawImageUrl;
+  // แผงระบบที่รู้ชนิดจากรหัสปุ่ม ภาพใหญ่ต้องเป็นภาพแฟนตาซีแสงเหนือ
+  // ประจำระบบนั้นคนละภาพ ไม่มีภาพเลยเติมให้ ภาพทะเบียนผิดแผงหรือ
+  // ภาพกรุงเทพฯ เลิกใช้สลับให้ ส่วนภาพนอกทะเบียนของเจ้าของคงเดิม
+  const imageUrl = isWrongPanelBanner(rawImageUrl, panelKind)
+    ? bannerUrl
+    : (rawImageUrl || (panelKind ? bannerUrl : ''));
   if (imageUrl) {
     children.push({ type: 12, items: [{ media: { url: imageUrl } }] });
   }
@@ -283,6 +330,12 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null, ba
       'อิโมจิเคลื่อนไหวโดย Google (Noto Animated Emoji) สัญญาอนุญาต CC BY 4.0']
       .filter(Boolean).join(' · ');
   }
+  // เครดิตภาพหัว (ชื่อภาพ ผู้สร้าง สิทธิ์) จากทะเบียนเดียวกัน เดิมเติม
+  // เฉพาะเครดิตอิโมจิ แผงทุกใบเลยไม่มีเครดิตภาพหัวทั้งที่เอกสารบอกว่ามี
+  const bannerCredit = imageUrl ? panelBannerCreditFor(imageUrl, panelKind) : '';
+  if (bannerCredit && !footerText.includes(bannerCredit)) {
+    footerText = [footerText, bannerCredit].filter(Boolean).join(' · ');
+  }
   const stamp = raw.timestamp ? new Date(raw.timestamp) : null;
   const stampText = stamp && !Number.isNaN(stamp.getTime())
     ? `<t:${Math.floor(stamp.getTime() / 1000)}:f>`
@@ -306,24 +359,49 @@ function embedToContainer(embed, { content = '', rows = [], fileNames = null, ba
 // เป็นภาพใหญ่ในแกลเลอรี รูปย่อเล็ก (type 11) คงไว้ตามเดิม
 // แก้เฉพาะโหนดธรรมดา โหนดแบบ builder ของ discord.js ไม่แตะ
 function sanitizeV2Gallery(payload) {
+  const panelKind = panelKindFor(payload);
   const bannerUrl = panelBannerUrlFor(payload);
   const seen = new WeakSet();
+  let shownBannerUrl = '';
   const walk = node => {
     if (!node || typeof node !== 'object' || seen.has(node)) return;
     seen.add(node);
     if (Array.isArray(node)) { node.forEach(walk); return; }
     if (node.type === 12 && Array.isArray(node.items)) {
       for (const item of node.items) {
-        if (item?.media && (isNotoEmojiUrl(item.media.url)
-          || RETIRED_BANNER_RE.test(String(item.media.url || '')))) {
+        if (item?.media && isWrongPanelBanner(item.media.url, panelKind)) {
           item.media = { ...item.media, url: bannerUrl };
         }
+        if (!shownBannerUrl && item?.media?.url) shownBannerUrl = String(item.media.url);
       }
+      // สลับแล้วภาพซ้ำในแกลเลอรีเดียวกัน เหลือใบเดียว
+      const urls = new Set();
+      node.items = node.items.filter(item => {
+        const url = String(item?.media?.url || '');
+        if (!url || urls.has(url)) return !url;
+        urls.add(url);
+        return true;
+      });
     }
     if (Array.isArray(node.components)) node.components.forEach(walk);
     if (node.accessory) walk(node.accessory);
   };
   walk(payload?.components || []);
+  // เครดิตภาพหัวต้องอยู่ในแผงเดียวกัน แผง V2 สำเร็จรูปที่ลืมใส่
+  // ตัวแปลงเติมให้ก่อนแถวปุ่มแรก ไม่เติมซ้ำถ้ามีอยู่แล้ว
+  const credit = shownBannerUrl ? panelBannerCreditFor(shownBannerUrl, panelKind) : '';
+  if (credit && !JSON.stringify(payload?.components || []).includes(credit)
+    && countComponents(payload?.components || []) < MAX_COMPONENTS
+    && textCharsOf(payload?.components || []) + credit.length + 3 <= MAX_TEXT_CHARS) {
+    const container = (payload?.components || []).find(node => node?.type === 17
+      && Array.isArray(node.components));
+    if (container) {
+      const rowAt = container.components.findIndex(node => node?.type === 1);
+      const creditNode = { type: 10, content: `-# ${credit}` };
+      if (rowAt >= 0) container.components.splice(rowAt, 0, creditNode);
+      else container.components.push(creditNode);
+    }
+  }
   return payload;
 }
 
@@ -356,13 +434,14 @@ function toComponentsV2(payload) {
         content: index === 0 ? content : '',
         rows: index === embeds.length - 1 ? rows : [],
         fileNames,
-        bannerUrl: panelBannerUrlFor(payload)
+        bannerUrl: panelBannerUrlFor(payload),
+        panelKind: panelKindFor(payload)
       }));
     });
   } else {
     containers.push(embedToContainer(
       { color: 0xe12d84 },
-      { content, rows, fileNames }
+      { content, rows, fileNames, bannerUrl: panelBannerUrlFor(payload), panelKind: panelKindFor(payload) }
     ));
   }
   fitTextBudget(containers);

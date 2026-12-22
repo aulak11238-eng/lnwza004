@@ -36,6 +36,7 @@ const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const TestMode = require('./XM_SYSTEM/TestMode');
 const { resolveWebOrderGuild } = require('./webOrderNotify.js');
 const { armInteractionWatchdog } = require('../lib/interactionWatchdog.cjs');
+const { startSetupJob } = require('../lib/setupBackground.cjs');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix } = require('./studioCardButtons.js');
 const { resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, ownerHomeImageUrl, ownerPanelImageUrl, HomePanel } = require('./XM_EM/XM_HoMe');
@@ -3165,7 +3166,10 @@ function buildClient(withMembersIntent = true) {
                 : (await ensureAdminAlertChannel(guild, { reason: 'admin-action' }).catch(() => null))?.channel;
             if (ch?.isTextBased()) {
                 const who = actor?.id ? `<@${actor.id}> ` : '';
-                await ch.send({ content: `🧾 **บันทึกแอดมิน** ${who}${text}`, allowedMentions: { parse: [] } }).catch(() => null);
+                const full = `🧾 **บันทึกแอดมิน** ${who}${text}`;
+                for (let i = 0; i < full.length; i += 1900) {
+                    await ch.send({ content: full.slice(i, i + 1900), allowedMentions: { parse: [] } }).catch(() => null);
+                }
             }
         } catch {}
     }
@@ -5905,6 +5909,49 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return { template: tpl, rooms, memberRole, customerRole, staffRole, settings: nextSettings, createdCount, firstSetup, errors, keptDuplicates, removedDuplicates, renamedLegacy: legacyRename.renamed, refreshedPanels: panelRefresh.refreshed || [], permissionFix, shopEmoji, shopEmojiSummary: shopEmoji?.textTh || '' };
     }
 
+    // ตั้งค่าทั้งหมด/เปลี่ยนแบบ/รีเฟรชแผง: ตอบรับทันที วิ่งเบื้องหลัง
+    // แจ้งผลเมื่อเสร็จทั้งข้อความเฉพาะคนกดและห้องบันทึกแอดมิน
+    // พร้อมบันทึกผลรอบล่าสุดไว้ในเครื่อง โทเคนปุ่มหมดอายุระหว่างงาน
+    // ผลก็ไม่หาย และงานไม่หยุดกลางทางเพราะส่งข้อความไม่ได้
+    async function startGuildSetup(interaction, { templateId = '', logLabel, doneText } = {}) {
+        const guild = interaction.guild;
+        const recordResult = (ok, summary) => {
+            try {
+                saveBotLocalSettings(interaction.guildId, {
+                    lastSetupResult: { at: Date.now(), ok, summary: String(summary).slice(0, 3500) }
+                });
+            } catch {}
+        };
+        await startSetupJob({
+            ack: () => interaction.deferUpdate(),
+            notifyStarted: () => interaction.followUp({
+                content: '⏳ เริ่มตั้งค่าให้แล้ว กำลังทำเบื้องหลัง เสร็จแล้วจะแจ้งผลที่นี่และห้องบันทึกแอดมิน ไม่ต้องกดซ้ำ',
+                flags: MessageFlags.Ephemeral
+            }),
+            run: () => autoSetupGuild(guild, templateId),
+            onDone: async result => {
+                const summary = setupResultTh(result, doneText(result));
+                recordResult(!(result.errors || []).length, summary);
+                await logAdminAction(guild, interaction.user, `${logLabel(result)}\n${summary}`);
+                await interaction.followUp({
+                    content: summary,
+                    components: setupFixComponents(result, interaction.guildId),
+                    flags: MessageFlags.Ephemeral
+                }).catch(() => null);
+            },
+            onError: async err => {
+                const summary = `❌ ตั้งค่าไม่สำเร็จ: ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message} กดปุ่มเดิมอีกครั้งได้ ใช้ห้องกับแผงเดิม ไม่สร้างซ้ำ`;
+                recordResult(false, summary);
+                await logAdminAction(guild, interaction.user, summary);
+                await interaction.followUp({
+                    content: summary,
+                    flags: MessageFlags.Ephemeral
+                }).catch(() => null);
+            }
+        });
+        return true;
+    }
+
     async function handleControlPanel(interaction) {
         const id = String(interaction.customId || '');
         if (id.startsWith('cp_template:') && !id.startsWith('cp_template_confirm:')) {
@@ -5915,18 +5962,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 // ใช้แบบเดิมอยู่แล้วก็ต้องรีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบัน
                 // เดิมตอบว่าใช้แบบนี้อยู่แล้วแล้วหยุด แผงต้อนรับ ยืนยันตัวตน
                 // หน้าร้าน การ์ด ติดต่อทีมงาน และคู่มือเลยค้างของเก่าตลอด
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-                try {
-                    const result = await autoSetupGuild(interaction.guild, tplId);
-                    await logAdminAction(interaction.guild, interaction.user, `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`);
-                    return interaction.editReply({
-                        content: setupResultTh(result,
-                            `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`),
-                        components: setupFixComponents(result, interaction.guildId)
-                    });
-                } catch (err) {
-                    return interaction.editReply(`❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`);
-                }
+                return startGuildSetup(interaction, {
+                    templateId: tplId,
+                    logLabel: result => `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`,
+                    doneText: result => `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`
+                });
             }
             return interaction.reply({
                 content: 'เปลี่ยนแบบเซิร์ฟเวอร์จะสร้างห้อง/แผงของแบบใหม่เพิ่ม ของเดิมไม่ถูกลบ ยืนยันไหม',
@@ -5938,24 +5978,17 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
         if (id.startsWith('cp_template_confirm:')) {
             if (!canManageGuildPanel(interaction)) return interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
-            await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-            try {
-                const result = await autoSetupGuild(interaction.guild, id.split(':')[1]);
-                await logAdminAction(interaction.guild, interaction.user, `เปลี่ยนแบบเซิร์ฟเวอร์เป็นแบบ${result.template.labelTh} (ไม่ลบห้อง/ยศเดิม)`);
-                return interaction.editReply({
-                    content: setupResultTh(result,
-                        `✅ ตั้งค่าแบบ${result.template.labelTh}ให้แล้ว ห้องและแผงพร้อมใช้ ไม่สร้างของซ้ำ`),
-                    components: setupFixComponents(result, interaction.guildId)
-                });
-            } catch (err) {
-                return interaction.editReply(`❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`);
-            }
+            return startGuildSetup(interaction, {
+                templateId: id.split(':')[1],
+                logLabel: result => `เปลี่ยนแบบเซิร์ฟเวอร์เป็นแบบ${result.template.labelTh} (ไม่ลบห้อง/ยศเดิม)`,
+                doneText: result => `✅ ตั้งค่าแบบ${result.template.labelTh}ให้แล้ว ห้องและแผงพร้อมใช้ ไม่สร้างของซ้ำ`
+            });
         }
         if (id.startsWith('cp_interest:')) {
             // เมนูปลดล็อกห้องตามความสนใจในคู่มือเริ่มต้น เฉพาะแอดมินกดเลือก
             if (!canManageGuildPanel(interaction)) return interaction.reply({ content: 'เฉพาะแอดมินเซิร์ฟเวอร์เท่านั้น', flags: MessageFlags.Ephemeral });
-            await Promise.all([controlPanelReady, autoSetupReady]);
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+            await Promise.all([controlPanelReady, autoSetupReady]);
             const settings = loadGuildSettings(interaction.guildId);
             const memberRole = interaction.guild.roles.cache.get(settings.autoRoleId);
             const staffRole = interaction.guild.roles.cache.get(settings.staffRoleId);
@@ -6065,25 +6098,14 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             return true;
         }
         if (intent.kind === 'setup') {
-            await interaction.deferUpdate();
-            try {
-                const result = await autoSetupGuild(interaction.guild);
-                await logAdminAction(interaction.guild, interaction.user, `กดตั้งค่าทั้งหมด (แบบ${result.template.labelTh})`);
-                const phone = String(loadGuildSettings(interaction.guildId).walletPhone || '').replace(/\D/g, '');
-                const hasPhone = /^0[689]\d{8}$/.test(phone) && phone !== '0800000000';
-                await interaction.followUp({
-                    content: setupResultTh(result,
-                        `✅ ตั้งค่าแบบ${result.template.labelTh}ให้ครบแล้ว${hasPhone ? '' : ' เหลือเจ้าของกรอกเบอร์รับเงินตอนพร้อมขายจริง'} และให้ยศทีมงานกับคนที่ไว้ใจเอง`),
-                    components: setupFixComponents(result, interaction.guildId),
-                    flags: MessageFlags.Ephemeral
-                });
-            } catch (err) {
-                await interaction.followUp({
-                    content: `❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`,
-                    flags: MessageFlags.Ephemeral
-                });
-            }
-            return true;
+            return startGuildSetup(interaction, {
+                logLabel: result => `กดตั้งค่าทั้งหมด (แบบ${result.template.labelTh})`,
+                doneText: result => {
+                    const phone = String(loadGuildSettings(interaction.guildId).walletPhone || '').replace(/\D/g, '');
+                    const hasPhone = /^0[689]\d{8}$/.test(phone) && phone !== '0800000000';
+                    return `✅ ตั้งค่าแบบ${result.template.labelTh}ให้ครบแล้ว${hasPhone ? '' : ' เหลือเจ้าของกรอกเบอร์รับเงินตอนพร้อมขายจริง'} และให้ยศทีมงานกับคนที่ไว้ใจเอง`;
+                }
+            });
         }
         const key = `${intent.systemId}.${intent.actionId}`;
         const actionDef = (controlPanelApi.SYSTEM_ACTIONS[intent.systemId] || []).find(a => a.id === intent.actionId);
@@ -6097,18 +6119,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             const current = loadGuildSettings(interaction.guildId).setupTemplateId || '';
             if (current === tplId) {
                 // แบบเดิมก็รีเฟรชแผงเก่าทุกห้องเหมือนปุ่มเลือกแบบในห้องทีมงาน
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-                try {
-                    const result = await autoSetupGuild(interaction.guild, tplId);
-                    await logAdminAction(interaction.guild, interaction.user, `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`);
-                    await interaction.editReply({
-                        content: setupResultTh(result,
-                            `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`),
-                        components: setupFixComponents(result, interaction.guildId)
-                    });
-                } catch (err) {
-                    await interaction.editReply(`❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`);
-                }
+                await startGuildSetup(interaction, {
+                    templateId: tplId,
+                    logLabel: result => `กดใช้แบบ${result.template.labelTh}เดิม รีเฟรชแผงเก่าทุกห้อง`,
+                    doneText: result => `✅ เซิร์ฟเวอร์ใช้แบบ${result.template.labelTh}อยู่แล้ว รีเฟรชแผงเก่าทุกห้องให้เป็นปัจจุบันแล้ว ไม่ได้สร้างอะไรซ้ำ`
+                });
             } else {
                 await interaction.reply({
                     content: 'เปลี่ยนแบบเซิร์ฟเวอร์จะสร้างห้อง/แผงของแบบใหม่เพิ่ม ของเดิมไม่ถูกลบ ยืนยันไหม',
@@ -6119,22 +6134,10 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 });
             }
         } else if (key === 'settings.auto_setup') {
-            await interaction.deferUpdate();
-            try {
-                const setupResult = await autoSetupGuild(interaction.guild);
-                await logAdminAction(interaction.guild, interaction.user, `กดตั้งค่าทั้งหมด (แบบ${setupResult.template.labelTh})`);
-                await interaction.followUp({
-                    content: setupResultTh(setupResult,
-                        `✅ ตั้งค่าทั้งหมดแบบ${setupResult.template.labelTh}ให้แล้ว`),
-                    components: setupFixComponents(setupResult, interaction.guildId),
-                    flags: MessageFlags.Ephemeral
-                });
-            } catch (err) {
-                await interaction.followUp({
-                    content: `❌ ${panelDedupeApi?.panelErrorTh ? panelDedupeApi.panelErrorTh(err) : err.message}`,
-                    flags: MessageFlags.Ephemeral
-                });
-            }
+            await startGuildSetup(interaction, {
+                logLabel: result => `กดตั้งค่าทั้งหมด (แบบ${result.template.labelTh})`,
+                doneText: result => `✅ ตั้งค่าทั้งหมดแบบ${result.template.labelTh}ให้แล้ว`
+            });
         } else if (key.startsWith('guard.preset_') || key === 'guard.turn_off') {
             // ตอบรับก่อนบันทึกค่าและวาดแผงใหม่ งานช้าทั้งสองอย่าง
             await interaction.deferUpdate();
