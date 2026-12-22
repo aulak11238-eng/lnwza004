@@ -451,7 +451,7 @@ test('ร้านยศ: กดซื้อพร้อมกันสองค
 
     const [first, second] = [press(), press()];
     await Promise.all([RoleShop.Handle(first.interaction), RoleShop.Handle(second.interaction)]);
-    const refOf = seen => allText(seen).match(/Ref: `([^`]+)`/)?.[1];
+    const refOf = seen => allText(seen).match(/เลขออเดอร์: `([^`]+)`/)?.[1];
     assert.match(allText(first.seen), /สำเร็จ/);
     assert.match(allText(second.seen), /สำเร็จ/);
     assert.ok(refOf(first.seen));
@@ -522,11 +522,46 @@ test('ร้านยศ: เลือกจากเมนูแล้วได
     });
     await RoleShop.Handle(pick.interaction);
     const buttons = pick.seen.replies[0].components[0].components.map(b => b.data.custom_id);
-    assert.deepEqual(buttons, ['meovv_roleshop_buy:vip1', 'meovv_roleshop_voucher:vip1']);
+    assert.ok(buttons.includes('meovv_roleshop_buy:vip1'));
+    assert.ok(buttons.includes('meovv_roleshop_voucher:vip1'));
 
     const bal = fakeInteraction({ kind: 'button', customId: 'meovv_guild_bal', user });
     await RoleShop.Handle(bal.interaction);
     assert.match(allText(bal.seen), /80\.00 บาท/);
+});
+
+test('ร้านยศไม่มีเบอร์รับเงิน: เลือกยศแล้วซื้อด้วยยอดเงินในเซิร์ฟได้ ไม่โชว์ปุ่มจ่ายซอง', async () => {
+    const user = nextUser();
+    const role = {
+        id: '444444444444444444', name: 'VIP', managed: false, position: 5,
+        permissions: { bitfield: 0n }
+    };
+    fs.writeFileSync(path.join(TMP, 'guild_settings.json'), JSON.stringify({
+        [GUILD]: {
+            walletPhone: '',
+            roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: role.id, price: 59 }]
+        }
+    }));
+    store.set('guild_balances', `${GUILD}:${user.id}`, 80);
+    const { guild, member, added } = fakeGuildWithRole(role);
+
+    const pick = fakeInteraction({
+        kind: 'select', customId: 'meovv_roleshop_pick', user, values: ['vip1'], guild, member
+    });
+    await RoleShop.Handle(pick.interaction);
+    const buttons = pick.seen.replies[0].components[0].components.map(b => b.data.custom_id);
+    assert.ok(buttons.includes('meovv_roleshop_buy:vip1'));
+    assert.ok(!buttons.some(id => id.startsWith('meovv_roleshop_voucher:')),
+        'ไม่มีเบอร์ ปุ่มจ่ายซองต้องไม่โผล่');
+    assert.match(allText(pick.seen), /จ่ายจากยอดเงินในเซิร์ฟนี้ได้เลย/);
+
+    const buy = fakeInteraction({
+        kind: 'button', customId: 'meovv_roleshop_buy:vip1', user, guild, member
+    });
+    await RoleShop.Handle(buy.interaction);
+    assert.match(allText(buy.seen), /สำเร็จ/);
+    assert.deepEqual(added, [role.id]);
+    assert.equal(RoleShop.getGuildBalance(GUILD, user.id), 21);
 });
 
 // ---------- ร้านสินค้าเดิม ----------
@@ -640,15 +675,28 @@ test('กัน raid: โพสต์ห้องล่อ/บัญชีให
 
 // ---------- โหมดจำลอง: กดปุ่มทำครบวง ไม่ต้องพิมพ์คำสั่ง ----------
 
-test('แผงร้านยศสาธารณะยังไม่ตั้งเบอร์: บอกว่ายังไม่เปิดขาย ไม่โชว์ปุ่มแอดมิน/โหมดจำลอง', () => {
+test('แผงร้านยศสาธารณะยังไม่ตั้งเบอร์: เมนูเลือกยศซื้อด้วยยอดเงินได้ ปิดเฉพาะเติมซอง', () => {
     const panel = RoleShop.RoleShopPanel(GUILD, {
         walletPhone: '', testMode: false,
-        roleShopItems: [{ id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 }]
+        roleShopItems: [
+            { id: 'vip1', title: 'VIP', roleId: '444444444444444444', price: 59 },
+            { id: 'vip2', title: 'VIP Plus', roleId: '444444444444444445', price: 99 },
+            { id: 'vip3', title: 'VIP Max', roleId: '444444444444444446', price: 149 }
+        ]
     });
     const text = JSON.stringify(panel.embeds[0].data);
-    assert.match(text, /ร้านยังไม่เปิดขาย/);
+    assert.doesNotMatch(text, /ร้านยังไม่เปิดขาย/);
+    assert.match(text, /ซื้อด้วยยอดเงินในเซิร์ฟได้เลย/);
+    assert.match(text, /เติมซองรอเจ้าของตั้งเบอร์รับเงิน/);
     assert.doesNotMatch(text, /setup_shop/);
-    const ids = panel.components.flatMap(row => row.components.map(b => b.data.custom_id));
+    const flat = panel.components.flatMap(row => row.components);
+    const ids = flat.map(b => b.data.custom_id);
+    // มียศขาย 3 รายการ เมนูเลือกยศต้องโผล่ครบทั้งที่ยังไม่มีเบอร์รับเงิน
+    const pick = flat.find(b => b.data.custom_id === 'meovv_roleshop_pick');
+    assert.ok(pick, 'ไม่มีเบอร์ เมนูเลือกยศต้องยังอยู่');
+    assert.equal(pick.options.length, 3);
+    assert.equal(flat.find(b => b.data.custom_id === 'meovv_guild_topup').data.disabled, true);
+    assert.notEqual(flat.find(b => b.data.custom_id === 'meovv_guild_bal').data.disabled, true);
     assert.ok(!ids.includes('meovv_setup_phone')); // ปุ่มแอดมินอยู่แผงหลัก ไม่โชว์สาธารณะ
     assert.ok(!ids.includes('meovv_test_panel'));
     assert.ok(!ids.includes('meovv_test_order')); // ยังไม่เปิดโหมด ไม่มีปุ่มออเดอร์จำลอง

@@ -1806,11 +1806,12 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
       balance: out.balance,
       duplicate,
       recovered,
-      messageTh: duplicate
+      ref: out.ref || '',
+      messageTh: (duplicate
         ? 'ซองนี้เติมเข้ากระเป๋าไปแล้ว ยอดเดิมยังอยู่ ไม่ได้เติมซ้ำ'
         : recovered
           ? 'ซองนี้รับไว้จากรอบก่อน เติมเข้ากระเป๋าให้ครบแล้ว'
-          : 'เติมเงินเข้ากระเป๋าแล้ว'
+          : 'เติมเงินเข้ากระเป๋าแล้ว') + (out.ref ? ` เลขรายการเติมเงิน ${out.ref}` : '')
     });
   } catch (err) {
     const conflict = err.code === 'WALLET_IDEMPOTENCY_CONFLICT';
@@ -2654,6 +2655,49 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ยอดสองกระเป๋าของคนที่ล็อกอินอยู่ โชว์คู่กันจะได้เห็นว่าเงินอยู่ฝั่งไหน
+// กระเป๋าเว็บใช้จ่ายร้านหลัก กระเป๋าเซิร์ฟใช้จ่ายยศของเซิร์ฟนั้น
+app.get('/api/store/guild-wallet/:guildId', (req, res) => {
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  if (!session?.user?.id) {
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนดูยอดกระเป๋า' });
+  }
+  try {
+    const balances = store.getWalletBalances(req.params.guildId, session.user.id);
+    return res.json({ ok: true, webBalance: balances.webBalance, guildBalance: balances.guildBalance });
+  } catch (err) {
+    return res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// โอนกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟทางเดียว โอนกลับไม่ได้
+// คีย์กันซ้ำมาจากหน้าเว็บต่อการกดหนึ่งครั้ง กดซ้ำไม่โอนสองรอบ
+app.post('/api/store/guild-wallet/:guildId/transfer', (req, res) => {
+  if (!isAllowedRequestOrigin(req.headers.origin)) {
+    return res.status(403).json({ ok: false, error: 'Forbidden origin' });
+  }
+  const sid = req.cookies?.[SESSION_COOKIE_NAME];
+  const session = getDiscordSession(sid);
+  if (!session?.user?.id) {
+    return res.status(401).json({ ok: false, error: 'เข้าสู่ระบบด้วย Discord ก่อนโอนเงิน' });
+  }
+  try {
+    const key = String(req.body?.idempotencyKey || '').trim();
+    if (!key) return res.status(400).json({ ok: false, error: 'รายการโอนต้องมีรหัสกันโอนซ้ำ' });
+    const out = store.transferWebToGuildWallet({
+      guildId: req.params.guildId,
+      userId: session.user.id,
+      amount: req.body?.amount,
+      idempotencyKey: `web:${session.user.id}:${key}`.slice(0, 120)
+    });
+    return res.json({ ok: true, ...out });
+  } catch (err) {
+    const status = err.code === 'INSUFFICIENT_BALANCE' ? 400 : 400;
+    return res.status(status).json({ ok: false, error: err.message, code: err.code || '' });
   }
 });
 
@@ -5020,7 +5064,8 @@ app.delete('/api/admin/stock/:id', auth.requirePermission('stock'), (req, res) =
 
 app.get('/api/admin/orders', auth.requirePermission('orders'), (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const orders = store.readWebOrders().map(o => ({
+  // รวมออเดอร์ทุกทาง เลขเดียวกับที่ลูกค้าเห็นใน Discord ค้นเลขไหนก็เจอใบนั้น
+  const orders = store.listAdminOrders().map(o => ({
     ...o,
     // ลิงก์รูปสลิปอายุสั้นเฉพาะแอดมินสิทธิ์ orders ที่เรียก endpoint นี้
     slipImageUrl: signedPrivateSlipUrl(o.slipImageUrl, SLIP_VIEW_SECRET),

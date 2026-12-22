@@ -1984,7 +1984,7 @@ export function StorePage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white flex items-center gap-2">
                   <Gift className="w-4 h-4 text-rose-400" />
-                  <span>เติมเงินเข้ากระเป๋าด้วยซองอั่งเปา</span>
+                  <span>เติมเงินเข้ากระเป๋าเว็บด้วยซองอั่งเปา</span>
                 </h2>
                 {auth?.authenticated && (
                   <span className="font-mono tabular-nums text-sm font-extrabold text-emerald-300">
@@ -1997,6 +1997,9 @@ export function StorePage() {
                   กระเป๋าเงินผูกกับบัญชี Discord เข้าสู่ระบบก่อนถึงจะเติมเงินและเห็นยอดคงเหลือได้
                 </p>
               )}
+              <p className="text-xs text-zinc-400 leading-relaxed">
+                ยอดนี้คือกระเป๋าเว็บ ใช้จ่ายหน้าร้านนี้กับตะกร้าใน Discord ส่วนกระเป๋าเซิร์ฟเป็นยอดแยกไว้ซื้อยศของเซิร์ฟนั้น โอนจากกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟได้ที่แผงร้านยศใน Discord หรือหน้าจ่ายเงินของร้านประจำเซิร์ฟ โอนกลับไม่ได้
+              </p>
               <div className="flex gap-2">
                 <input
                   type="url"

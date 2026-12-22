@@ -244,6 +244,32 @@ const ListPendingGuildRoleOrders = (guildId, limit) => getGuildWallet().listPend
 const ListGuildRoleOrders = (guildId, limit) => getGuildWallet().listRoleOrders(guildId, limit);
 const GuildRoleOrderSummary = guildId => getGuildWallet().roleOrderSummary(guildId);
 
+// โอนกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟ ใช้ตัวกลางเดียวกับฝั่งเว็บ
+// สองบัญชีต้องอยู่บนการเชื่อมต่อเดียวกันถึงจะโอนในธุรกรรมเดียวได้
+let walletBridge = null;
+function getWalletBridge() {
+    if (walletBridge) return walletBridge;
+    const { DatabaseSync } = require('node:sqlite');
+    const { createWalletBridge } = require('../../lib/walletBridge.cjs');
+    const db = new DatabaseSync(path.join(DIR, 'meovv.db'));
+    walletBridge = createWalletBridge({ db, dataDir: DIR });
+    return walletBridge;
+}
+const WalletBalances = (guildId, userId) => getWalletBridge().balances({
+    guildId: String(guildId || '').trim(),
+    userId: String(userId || '').trim()
+});
+function TransferWebToGuild(guildId, userId, amount, meta = {}) {
+    const value = money(amount);
+    if (!(value > 0)) throw new Error('ใส่จำนวนเงินที่จะโอนให้ถูกหน่อย');
+    return getWalletBridge().transferWebToGuild({
+        guildId: String(guildId || '').trim(),
+        userId: String(userId || '').trim(),
+        amountSatang: Math.round(value * 100),
+        idempotencyKey: meta.idempotencyKey || ''
+    });
+}
+
 // วันหมดอายุยศมีอายุอยู่ตาราง guild_role_grants ฐาน meovv.db เดียวกับเว็บ
 // รอบกวาดฝั่งเว็บถอดยศ+แจ้งเตือนให้เอง ตัวนี้แค่บันทึก/ต่ออายุ/อ่าน
 let timedRoleGrants = null;
@@ -263,6 +289,7 @@ module.exports = {
     read, set, GetBalance, AddBalance, AddBalanceDetailed, DeductBalance, DeductBalanceDetailed, RecordWalletTx,
     ClaimVoucher, CompleteVoucherClaim, ReleaseVoucherClaim, GetVoucherClaim, FindWalletTx,
     GetGuildBalance, AddGuildBalance, DeductGuildBalance, FindGuildWalletTx,
+    WalletBalances, TransferWebToGuild,
     ClaimGuildRoleOrder, CompleteGuildRoleOrder, RefundGuildRoleOrder, FindActiveGuildRoleOrder,
     FindGuildRoleOrderByRef, ListPendingGuildRoleOrders, ListGuildRoleOrders, GuildRoleOrderSummary,
     RecordTimedRoleGrant, GetActiveTimedRoleGrant, ListMyTimedRoleGrants

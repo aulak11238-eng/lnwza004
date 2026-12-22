@@ -149,7 +149,11 @@ function accentColor() {
 }
 
 function webBaseUrl() {
-    return (process.env.WEB_URL || '').trim().replace(/\/+$/, '');
+    // ใช้ตัวกลางเดียวกับแผงอื่น: เอาเฉพาะโดเมนหลักของเว็บ
+    // เดิมหยิบ WEB_URL ดิบ ๆ ถ้าค่ามีเส้นทางต่อท้ายหรือเป็นโดเมนหลังบ้าน
+    // ลิงก์จ่ายบนเว็บจะเปิดเจอหน้าไม่พบหน้านี้ ทั้งที่ออเดอร์ปกติ
+    const { publicWebBase } = require('../XM_EM/XM_HoMe');
+    return publicWebBase();
 }
 
 function bannerUrl() {
@@ -530,7 +534,9 @@ function fulfillmentNote(result) {
 }
 
 async function sendCheckout(interaction, libs, order, { replacePanel = false } = {}) {
-    const plan = libs.v2.planCheckout({ order, walletPhone: walletPhone(libs) });
+    let walletBalance = null;
+    try { walletBalance = libs.store.getUserBalance(interaction.user.id); } catch {}
+    const plan = libs.v2.planCheckout({ order, walletPhone: walletPhone(libs), walletBalance });
     let promptPayPayload = '';
     let qrFile = null;
     if (plan.configured && plan.amountDue > 0) {
@@ -550,7 +556,7 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
         ownerId: interaction.user.id,
         promptPayPayload,
         qrImageUrl: qrFile ? 'attachment://promptpay-qr.png' : '',
-        webOrderUrl: base ? `${base}/store` : '',
+        webOrderUrl: base ? `${base}/store?tab=orders` : '',
         accentColor: accentColor(),
         testMode: guildTestModeOn(libs, interaction.guildId)
     });
@@ -586,7 +592,12 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 
         let paidOrder = null;
         let pendingReview = false;
-        if (kind === 'slip') {
+        if (kind === 'wallet') {
+            // หักกระเป๋าเว็บจ่ายใบนี้ ไม่ต้องมีเบอร์รับเงินของร้าน
+            // ยอดไม่พอตัวหักเงินโยนกลับมาเอง ไม่หักครึ่งเดียว
+            const result = libs.store.payOrderWithWallet(ref, userId);
+            paidOrder = result.order;
+        } else if (kind === 'slip') {
             const rawQr = String(interaction.fields.getTextInputValue('slip_qr') || '').trim();
             if (!rawQr) return interaction.editReply('❌ วางข้อความ QR บนสลิป หรือแนบรูปสลิปบนเว็บร้านแทน');
             const apiCheck = await libs.payments.verifySlipViaApi(rawQr, remaining);
@@ -926,6 +937,8 @@ async function Handle(interaction) {
             }
             case 'ask_ai':
                 return interaction.showModal(v2.buildAskAiModal({ ownerId: userId }));
+            case 'wallet_pay':
+                return handlePaymentSubmit(interaction, libs, arg, 'wallet');
             case 'slip':
             case 'voucher': {
                 // ปุ่มเก่าบนแผงเช็กเอาต์เดิม: อ่านออเดอร์ปัจจุบันก่อนเปิดฟอร์ม

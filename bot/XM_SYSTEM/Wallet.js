@@ -3,6 +3,7 @@ const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
 const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
+const { topupRefForCode } = require('../../lib/orderRef.cjs');
 
 function voucherCode(text) {
     try {
@@ -31,6 +32,9 @@ async function Handle(interaction) {
         return interaction.editReply('❌ ร้านยังไม่ได้ตั้งเบอร์รับเงิน รับซองอั่งเปาปิดอยู่ ทักแอดมินก่อนเติมเงิน');
     }
     const userId = interaction.user.id;
+    // เลขรายการเติมเงินเลขเดียวทั้งลูกค้า ห้องแจ้งเตือน และประวัติแอดมิน
+    // ซองใบเดิมได้เลขเดิม รายการเก่าที่มีเลขของมันอยู่แล้วใช้เลขเดิมต่อ
+    const topupRef = String(store.FindWalletTx(`topup:${code}`)?.ref || '').trim() || topupRefForCode(code);
     // จองซองในฐานข้อมูลก่อนแตะผู้ให้บริการ กดพร้อมกันจากเว็บ/บอทมีผู้ชนะคนเดียว
     // ซองที่รับสำเร็จแล้วกดซ้ำจะได้ยอดเดิมกลับมาเติมต่อ ไม่รับซองซ้ำและไม่เข้าเงินสองรอบ
     let claimed;
@@ -73,12 +77,12 @@ async function Handle(interaction) {
         }
         try {
             const credited = store.AddBalanceDetailed(userId, claimed.claim.amount, {
-                kind: 'topup', ref: code,
+                kind: 'topup', ref: topupRef,
                 note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
                 idempotencyKey: `topup:${code}`
             });
             return interaction.editReply(
-                `🧧 ซองนี้เติมเข้ากระเป๋าไปแล้ว ฿${claimed.claim.amount} ยอดคงเหลือ ฿${credited.currentBalance} ไม่ได้เติมซ้ำ`
+                `🧧 ซองนี้เติมเข้ากระเป๋าไปแล้ว ฿${claimed.claim.amount} ยอดคงเหลือ ฿${credited.currentBalance} ไม่ได้เติมซ้ำ\nเลขรายการเติมเงิน: \`${topupRef}\``
             );
         } catch (error) {
             if (error.code === 'WALLET_IDEMPOTENCY_CONFLICT') {
@@ -106,29 +110,29 @@ async function Handle(interaction) {
             source: 'discord_wallet_topup', discordUserId: userId
         });
         const credited = store.AddBalanceDetailed(userId, amount, {
-            kind: 'topup', ref: code,
+            kind: 'topup', ref: topupRef,
             note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
             idempotencyKey: `topup:${code}`
         });
         const balance = credited.currentBalance;
-        try { store.set('topups', code, { userId, discordUserId: userId, amount, payer, at: new Date().toISOString() }); } catch {}
+        try { store.set('topups', code, { userId, discordUserId: userId, amount, payer, ref: topupRef, at: new Date().toISOString() }); } catch {}
         store.RecordWalletTx({
             userId,
             kind: 'topup',
             amount,
             balanceAfter: credited.resultBalance,
-            ref: code,
+            ref: topupRef,
             note: 'เติมเงินด้วยซองอั่งเปาผ่านบอท Discord',
             idempotencyKey: `topup:${code}`
         });
 
         await interaction.editReply({ embeds: [new EmbedBuilder().setColor(0x33CC66).setTitle('คุณเติมเงินสำเร็จ [ ซองอั่งเปา ]')
-            .addFields({ name: '**คุณได้เติมเงิน**', value: `\`\`\` ${amount} THB \`\`\`` }, { name: '**ยอดเงินคงเหลือ**', value: `\`\`\` ${balance} THB \`\`\`` })
+            .addFields({ name: '**คุณได้เติมเงิน**', value: `\`\`\` ${amount} THB \`\`\`` }, { name: '**ยอดเงินคงเหลือ**', value: `\`\`\` ${balance} THB \`\`\`` }, { name: '**เลขรายการเติมเงิน**', value: `\`${topupRef}\`` })
             .setThumbnail(interaction.user.displayAvatarURL())] });
         if (config.Role_Topup_ID) await interaction.member?.roles.add(config.Role_Topup_ID).catch(() => null);
 
         await send(interaction.client, config.Channel_Topup, { embeds: [new EmbedBuilder().setColor(0x33CC66).setTitle('เติมเงินสำเร็จ [ ซองอั่งเปา ]')
-            .setDescription(`**คุณลูกค้า :** <@${userId}>\n**จำนวนเงิน :** \`\`${amount} บาท\`\`\n**ผ่านวอเลต :** \`\`ซองอั่งเปา\`\`\n**จ่ายโดย :** \`\`${payer}\`\``)
+            .setDescription(`**คุณลูกค้า :** <@${userId}>\n**จำนวนเงิน :** \`\`${amount} บาท\`\`\n**ผ่านวอเลต :** \`\`ซองอั่งเปา\`\`\n**จ่ายโดย :** \`\`${payer}\`\`\n**เลขรายการเติมเงิน :** \`\`${topupRef}\`\``)
             .setThumbnail(interaction.user.displayAvatarURL()).setTimestamp()] });
     } catch (error) {
         // รับซองสำเร็จและบันทึกยอดแล้วแต่ขั้นหลังพัง อย่าปล่อยการจองทิ้ง

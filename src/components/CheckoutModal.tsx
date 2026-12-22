@@ -154,6 +154,26 @@ export function CheckoutModal({
   const [promptPayMessage, setPromptPayMessage] = useState('');
   const [paying, setPaying] = useState(false);
   const [deliveredMsg, setDeliveredMsg] = useState('');
+  // ยอดกระเป๋าเซิร์ฟของร้านยศนี้ null = ยังโหลดไม่เสร็จหรือยังไม่ล็อกอิน
+  // ออเดอร์ยศหักยอดนี้ ไม่ใช่กระเป๋าเว็บ โชว์ผิดฝั่งลูกค้าจะเข้าใจว่าเงินหาย
+  const [guildWalletBalance, setGuildWalletBalance] = useState<number | null>(null);
+  const [transferring, setTransferring] = useState(false);
+
+  const loadGuildWalletBalance = async () => {
+    if (!guildShopId || !auth?.authenticated) return;
+    try {
+      const res = await fetch(`/api/store/guild-wallet/${encodeURIComponent(guildShopId)}`, {
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) setGuildWalletBalance(Number(data.guildBalance || 0));
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (open) void loadGuildWalletBalance();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, guildShopId, auth?.authenticated]);
 
   const hasDecosItem = items.some(i => i.source === 'decos');
   const hasServiceItem = items.some(i => i.category === 'service');
@@ -178,6 +198,12 @@ export function CheckoutModal({
   const couponDiscountPreview = computeAppliedCouponDiscount(appliedCoupon, subtotalPreview);
   const discountPreview = appliedCoupon ? couponDiscountPreview : autoDiscountPreview;
   const netPreview = Math.max(0, Math.round((subtotalPreview - discountPreview) * 100) / 100);
+  // ไม่มีเบอร์รับเงินก็ซื้อด้วยกระเป๋าได้ ถ้าเงินกระเป๋าเซิร์ฟบวกกระเป๋าเว็บพอจ่าย
+  // เงินเว็บโอนเข้ากระเป๋าเซิร์ฟก่อนจ่ายในขั้นถัดไป สลิปกับซองยังปิดเหมือนเดิม
+  const guildWalletPayable = Boolean(guildShopId) && Boolean(auth?.authenticated)
+    && guildWalletBalance !== null
+    && guildWalletBalance + walletBalance >= netPreview;
+  const guildCreateBlocked = guildPayoutMissing && !guildWalletPayable;
 
   useEffect(() => {
     if (open) {
@@ -299,8 +325,8 @@ export function CheckoutModal({
 
   const createOrder = async () => {
     if (!items.length) return;
-    if (guildPayoutMissing) {
-      showToast('เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยยังสร้างออเดอร์ร้านยศไม่ได้ แอดมินเซิร์ฟตั้งเบอร์ก่อนแล้วค่อยเปิดขาย', 'warn');
+    if (guildCreateBlocked) {
+      showToast('เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงิน จ่ายด้วยสลิปหรือซองไม่ได้ตอนนี้ มีเงินในกระเป๋าเซิร์ฟหรือกระเป๋าเว็บพอจ่ายก็ซื้อได้เลย ส่วนเบอร์รับเงินเจ้าของเซิร์ฟต้องตั้งเอง', 'warn');
       return;
     }
     if (!contact.trim()) {
@@ -554,6 +580,36 @@ export function CheckoutModal({
       showToast('จ่ายด้วยยอดกระเป๋าไม่สำเร็จ', 'error');
     } finally {
       setPaying(false);
+    }
+  };
+
+  // โอนเงินกระเป๋าเว็บเข้ากระเป๋าเซิร์ฟเฉพาะส่วนที่ยังขาด โอนกลับไม่ได้
+  const transferWebToGuild = async () => {
+    if (!guildShopId || guildWalletBalance === null) return;
+    const due = order ? Math.max(0, Number(order.price - (order.paidAmount || 0))) : netPreview;
+    const amount = Math.min(walletBalance, Math.max(0, Math.round((due - guildWalletBalance) * 100) / 100));
+    if (!(amount > 0)) return;
+    setTransferring(true);
+    try {
+      const key = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const res = await fetch(`/api/store/guild-wallet/${encodeURIComponent(guildShopId)}/transfer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ amount, idempotencyKey: key })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        showToast(data?.error || 'โอนเงินไม่สำเร็จ', 'error');
+        return;
+      }
+      setGuildWalletBalance(Number(data.guildBalance || 0));
+      await refreshWallet();
+      showToast(`โอน ฿${formatBaht(amount)} เข้ากระเป๋าเซิร์ฟนี้แล้ว`, 'success');
+    } catch {
+      showToast('โอนเงินไม่สำเร็จ ลองอีกที', 'error');
+    } finally {
+      setTransferring(false);
     }
   };
 
@@ -906,25 +962,27 @@ export function CheckoutModal({
 
             {guildPayoutMissing && (
               <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-4 space-y-3 text-xs text-amber-100 leading-relaxed">
-                <p className="font-bold text-amber-50">ร้านยศนี้ยังไม่เปิดขาย</p>
-                <p>เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยสร้างออเดอร์ไม่ได้ เงินต้องเข้าบัญชีของเซิร์ฟนี้อย่างเดียว จะไม่ส่งไปบัญชีร้านหลักแทน</p>
+                <p className="font-bold text-amber-50">เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงิน</p>
+                <p>จ่ายด้วยสลิปหรือซองอั่งเปาไม่ได้ตอนนี้ เงินต้องเข้าบัญชีของเซิร์ฟนี้อย่างเดียว จะไม่ส่งไปบัญชีร้านหลักแทน แต่เงินในกระเป๋าเซิร์ฟจ่ายได้เลย{auth?.authenticated && guildWalletBalance !== null ? ` ตอนนี้กระเป๋าเซิร์ฟของคุณมี ฿${formatBaht(guildWalletBalance)} กระเป๋าเว็บมี ฿${formatBaht(walletBalance)} โอนข้ามกันได้ในขั้นจ่ายเงิน` : ' เข้าสู่ระบบ Discord ก่อนถึงจะเห็นยอดกระเป๋า'}</p>
                 <a href="/admin" className="btn-glass px-4 py-2 rounded-full text-xs font-bold cursor-pointer inline-flex items-center">
-                  แอดมินเซิร์ฟไปตั้งเบอร์รับเงิน
+                  เจ้าของเซิร์ฟไปตั้งเบอร์รับเงิน
                 </a>
-                <p className="text-amber-200/80">ถ้าคุณเป็นลูกค้า แจ้งแอดมินเซิร์ฟเวอร์ให้ตั้งเบอร์ก่อน แล้วค่อยกลับมาซื้อ</p>
+                {!guildWalletPayable && (
+                  <p className="text-amber-200/80">ยอดกระเป๋ายังไม่พอจ่ายรายการนี้ เติมเงินเข้ากระเป๋าเว็บก่อน หรือแจ้งเจ้าของเซิร์ฟให้ตั้งเบอร์รับเงิน</p>
+                )}
               </div>
             )}
 
             <button
               type="button"
-              disabled={creating || guildPayoutMissing}
+              disabled={creating || guildCreateBlocked}
               onClick={createOrder}
               className="btn-glow-white w-full py-3 px-4 rounded-full text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {creating && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>
-                {guildPayoutMissing
-                  ? 'ยังสร้างออเดอร์ไม่ได้ รอแอดมินเซิร์ฟตั้งเบอร์รับเงิน'
+                {guildCreateBlocked
+                  ? 'ยอดกระเป๋ายังไม่พอ และเซิร์ฟยังไม่ตั้งเบอร์รับเงิน'
                   : hasServiceItem && paymentPlan === 'deposit_50' && netPreview >= 20
                     ? `ยืนยันมัดจำ ฿${formatBaht(depositInitialPreview)} จากยอดรวม ฿${formatBaht(netPreview)}`
                     : `สร้างออเดอร์ ฿${formatBaht(netPreview)} แล้วเลือกวิธีจ่าย`}
@@ -1055,7 +1113,7 @@ export function CheckoutModal({
             </div>
 
             {/* Detached tactile payment method buttons */}
-            <div className={`tactile-group w-full grid ${guildShopId ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
+            <div className="tactile-group w-full grid grid-cols-3 gap-2">
               <button
                 type="button"
                 data-active={payTab === 'voucher'}
@@ -1079,20 +1137,25 @@ export function CheckoutModal({
                 <QrCode className="w-3.5 h-3.5" />
                 <span>PromptPay</span>
               </button>
-              {!guildShopId && (
-                <button
-                  type="button"
-                  data-active={payTab === 'wallet'}
-                  onClick={() => {
-                    setPayTab('wallet');
-                    if (auth?.authenticated) void refreshWallet();
-                  }}
-                  className="tactile-btn w-full py-2 px-2 text-xs font-bold"
-                >
-                  <Wallet className="w-3.5 h-3.5" />
-                  <span>{auth?.authenticated ? `กระเป๋า (฿${formatBaht(walletBalance)})` : 'กระเป๋าเงิน'}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                data-active={payTab === 'wallet'}
+                onClick={() => {
+                  setPayTab('wallet');
+                  if (auth?.authenticated) {
+                    void refreshWallet();
+                    void loadGuildWalletBalance();
+                  }
+                }}
+                className="tactile-btn w-full py-2 px-2 text-xs font-bold"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>{auth?.authenticated
+                  ? guildShopId
+                    ? `กระเป๋าเซิร์ฟ (฿${formatBaht(guildWalletBalance ?? 0)})`
+                    : `กระเป๋าเว็บ (฿${formatBaht(walletBalance)})`
+                  : 'กระเป๋าเงิน'}</span>
+              </button>
             </div>
 
             {payTab === 'voucher' && (
@@ -1100,7 +1163,7 @@ export function CheckoutModal({
                 {!activePhone && (
                   <div className="rounded-2xl border border-amber-400/35 bg-amber-500/12 p-3.5 text-xs text-amber-100 leading-relaxed">
                     {guildShopId
-                      ? 'เซิร์ฟเวอร์นี้ยังไม่ได้ตั้งเบอร์รับเงินของตัวเอง เลยยังรับซองอั่งเปาไม่ได้ อย่าส่งซองไปบัญชีอื่น แจ้งแอดมินเซิร์ฟให้ตั้งเบอร์ก่อน'
+                      ? 'เซิร์ฟนี้ยังไม่ได้ตั้งเบอร์รับเงิน เลยรับซองอั่งเปาไม่ได้ อย่าส่งซองไปบัญชีอื่น จ่ายด้วยกระเป๋าเซิร์ฟแทนได้เลย กดแท็บกระเป๋าเซิร์ฟด้านบน'
                       : 'ร้านยังไม่ได้ตั้งเบอร์รับเงิน เลยยังรับซองอั่งเปาไม่ได้ตอนนี้ จ่ายด้วยยอดกระเป๋าในเว็บแทนได้เลย'}
                   </div>
                 )}
@@ -1249,24 +1312,44 @@ export function CheckoutModal({
               <div className="space-y-3">
                 {auth?.authenticated ? (
                   <>
-                    <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-300 flex justify-between items-center">
-                      <span>ยอดเงินในกระเป๋า Discord ของคุณ</span>
-                      <strong className="font-mono text-sm text-emerald-300 tabular-nums">
-                        ฿{formatBaht(walletBalance)}
-                      </strong>
+                    <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 text-xs text-zinc-300 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span>{guildShopId ? 'กระเป๋าเซิร์ฟนี้ ใช้จ่ายใบนี้' : 'กระเป๋าเว็บของคุณ'}</span>
+                        <strong className="font-mono text-sm text-emerald-300 tabular-nums">
+                          ฿{formatBaht(guildShopId ? (guildWalletBalance ?? 0) : walletBalance)}
+                        </strong>
+                      </div>
+                      {guildShopId && (
+                        <div className="flex justify-between items-center text-zinc-400">
+                          <span>กระเป๋าเว็บ โอนเข้ามาได้ โอนกลับไม่ได้</span>
+                          <strong className="font-mono tabular-nums">฿{formatBaht(walletBalance)}</strong>
+                        </div>
+                      )}
                     </div>
-                    {walletBalance < Number(order.price - (order.paidAmount || 0)) && (
+                    {(guildShopId ? (guildWalletBalance ?? 0) : walletBalance) < dueAmount && (
                       <p className="text-[11px] text-amber-200">
-                        ยอดในกระเป๋ายังไม่พอกับยอดที่ต้องจ่าย เติมเงินก่อน หรือจ่ายด้วยซองอั่งเปา/PromptPay แทนได้เลย
+                        {guildShopId && walletBalance > 0
+                          ? 'ยอดกระเป๋าเซิร์ฟยังไม่พอ โอนจากกระเป๋าเว็บเข้ามาก่อน แล้วกดหักกระเป๋าเซิร์ฟจ่ายได้เลย ไม่ต้องรอเบอร์รับเงิน'
+                          : 'ยอดในกระเป๋ายังไม่พอกับยอดที่ต้องจ่าย เติมเงินก่อน หรือจ่ายด้วยซองอั่งเปา/PromptPay แทนได้เลย'}
                       </p>
+                    )}
+                    {guildShopId && (guildWalletBalance ?? 0) < dueAmount && walletBalance > 0 && (
+                      <button
+                        type="button"
+                        disabled={transferring || paying}
+                        onClick={transferWebToGuild}
+                        className="btn-glass w-full py-2.5 rounded-full text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {transferring ? 'กำลังโอน...' : `โอนจากกระเป๋าเว็บ ฿${formatBaht(Math.min(walletBalance, Math.max(0, dueAmount - (guildWalletBalance ?? 0))))} เข้ากระเป๋าเซิร์ฟนี้`}
+                      </button>
                     )}
                     <button
                       type="button"
-                      disabled={paying || walletBalance < Number(order.price - (order.paidAmount || 0))}
+                      disabled={paying || (guildShopId ? guildWalletBalance === null || guildWalletBalance < dueAmount : walletBalance < dueAmount)}
                       onClick={submitWalletPay}
                       className="btn-glow-white w-full py-2.5 rounded-full text-xs font-extrabold cursor-pointer disabled:opacity-50"
                     >
-                      {paying ? 'กำลังทำ...' : `หักกระเป๋า ฿${formatBaht(dueAmount)} จ่ายเลย`}
+                      {paying ? 'กำลังทำ...' : `หัก${guildShopId ? 'กระเป๋าเซิร์ฟ' : 'กระเป๋าเว็บ'} ฿${formatBaht(dueAmount)} จ่ายเลย`}
                     </button>
                   </>
                 ) : (

@@ -112,7 +112,8 @@ test('ซื้อยศมีอายุผ่านปุ่ม บันท�
     assert.ok(grant1);
     const expiry1 = Date.parse(grant1.expiresAt);
     assert.ok(Math.abs(expiry1 - (Date.now() + 30 * 86400_000)) < 60_000);
-    const ref1 = allText(first.seen).match(/Ref: `([^`]+)`/)[1];
+    const ref1 = allText(first.seen).match(/เลขออเดอร์: `([^`]+)`/)[1];
+    assert.match(ref1, /^MV-[A-F0-9]{10}$/, 'ซื้อยศใน Discord ใช้เลขกลางชุดเดียวกับแอดมิน');
 
     // เช็กยอดเห็นยศมีอายุของตัวเองพร้อมวันหมดอายุ
     const bal = fakeInteraction({ customId: 'meovv_guild_bal', user, guild, member });

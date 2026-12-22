@@ -152,7 +152,7 @@ async function Handle(interaction) {
             const balance = store.getUserBalance(userId);
 
             await interaction.editReply(`✅ สั่งซื้อ **${prod.title}** สำเร็จ! (ออเดอร์ ${paidOrder.ref})\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${balance.toFixed(2)} บาท)`);
-            await interaction.user.send(`🎁 **${prod.title}** (Ref: ${paidOrder.ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
+            await interaction.user.send(`🎁 **${prod.title}** (เลขออเดอร์ ${paidOrder.ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
             await send(interaction.client, config.Channel_Order_Admin, {
                 embeds: [new EmbedBuilder()
                     .setColor(0x22c55e)

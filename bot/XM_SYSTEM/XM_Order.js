@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+const { newOrderRef } = require('../../lib/orderRef.cjs');
 const store = require('./XM_Store');
 const { BuyProduct, GetOrder } = require('../XM_API/XM_BuY');
 
@@ -7,7 +7,8 @@ const busy = new Set();
 
 function CreateOrder({ userId, username, product, price }) {
     if (!store.DeductBalance(userId, price)) return null;
-    const ref = `XM-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`.toUpperCase();
+    // เลขกลางชุดเดียวกับเว็บและแอดมิน ลูกค้าบอกเลขนี้แอดมินค้นเจอใบเดียวกัน
+    const ref = newOrderRef();
     const order = {
         ref, userId, username, price,
         cost: Number(product.price),
