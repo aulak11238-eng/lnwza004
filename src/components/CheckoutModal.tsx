@@ -19,7 +19,7 @@ import { saveRecentOrderRef } from '../utils/recentOrders';
 import { uploadImageFile } from '../utils/imageUpload';
 import { computeBundleSummary } from '../utils/bundleRules';
 import { formatBaht } from '../utils/money';
-import { paymentDeadlineTextTh, voucherLinkErrorTh } from '../utils/orderPay';
+import { paymentDeadlineTextTh, voucherLinkErrorTh, voucherLinkLiveErrorTh } from '../utils/orderPay';
 import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
 import { CouponField, useCouponField } from './CouponField';
 import {
@@ -1224,7 +1224,7 @@ export function CheckoutModal({
                   aria-invalid={Boolean(voucherError)}
                   aria-describedby={voucherError ? 'checkout-voucher-error' : undefined}
                   value={voucherUrl}
-                  onChange={e => { setVoucherUrl(e.target.value); if (voucherError) setVoucherError(''); }}
+                  onChange={e => { setVoucherUrl(e.target.value); setVoucherError(voucherLinkLiveErrorTh(e.target.value)); }}
                   placeholder="https://gift.truemoney.com/campaign/?v=..."
                   className="glass-input w-full rounded-full px-4 py-2.5 text-xs"
                 />

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineAtOf, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh } from './orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineAtOf, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh, voucherLinkLiveErrorTh } from './orderPay';
 
 // หน้าเช็กออเดอร์ต้องมีทางกลับไปจ่ายใบเดิม ลิงก์จ่ายต้องเปิดใบนั้นตรง ๆ
 // เลขในลิงก์เป็นเลขเดียวกับที่แอดมินเห็น รหัสใบเสร็จไม่เคยอยู่ในลิงก์
@@ -193,6 +193,20 @@ test('ลิงก์ซองว่าง/ผิดรูปแบบหน้�
   assert.match(voucherLinkErrorTh('', 'เติมเงิน'), /วางลิงก์ซองอั่งเปาก่อนกดเติมเงิน.*ยังไม่ได้หักเงิน/);
   assert.match(voucherLinkErrorTh('https://example.com/?v=AbC123xYz789'), /ลิงก์ซองอั่งเปาไม่ถูกต้อง.*ซองยังไม่ถูกใช้/);
   assert.equal(voucherLinkErrorTh('https://gift.truemoney.com/campaign/?v=AbC123xYz789'), '');
+});
+
+test('วางลิงก์ซองมั่วเตือนใต้ช่องทันที ไม่รอถึงตอนกดยืนยัน', () => {
+  assert.match(voucherLinkLiveErrorTh('มั่ว ๆ ไม่ใช่ลิงก์'), /ลิงก์ซองอั่งเปาไม่ถูกต้อง/);
+  assert.match(voucherLinkLiveErrorTh('https://example.com/?v=AbC123xYz789'), /ลิงก์ซองอั่งเปาไม่ถูกต้อง/);
+  assert.equal(voucherLinkLiveErrorTh(''), '');
+  assert.equal(voucherLinkLiveErrorTh('https://gift.truemoney.com/campaign/?v=AbC123xYz789'), '');
+  // กำลังพิมพ์ลิงก์ถูกอยู่ยังไม่เตือนกลางทาง
+  assert.equal(voucherLinkLiveErrorTh('https://gift.true'), '');
+  assert.equal(voucherLinkLiveErrorTh('https://gift.truemoney.com/campaign/?v=Ab'), '');
+  const checkout = read('src/components/CheckoutModal.tsx');
+  assert.match(checkout, /setVoucherError\(voucherLinkLiveErrorTh\(e\.target\.value\)\)/);
+  const store = read('src/pages/StorePage.tsx');
+  assert.match(store, /setTopupVoucherError\(voucherLinkLiveErrorTh\(e\.target\.value\)\)/);
 });
 
 test('ทุกช่องทางโชว์เส้นตายจ่ายและคำเตือนซองค้างใต้ช่อง', () => {

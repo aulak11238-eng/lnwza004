@@ -145,3 +145,17 @@ export function voucherLinkErrorTh(value: string, actionTh = 'ยืนยัน
   }
   return '';
 }
+
+// เตือนใต้ช่องทันทีที่วางลิงก์มั่ว ไม่รอถึงตอนกดยืนยัน ช่องว่างยังไม่เตือน
+// กำลังพิมพ์ลิงก์ถูกอยู่ (เป็นส่วนต้นของลิงก์จริงหรือรหัสยังสั้น) ไม่เตือนกลางทาง
+const VOUCHER_LINK_PREFIX = 'https://gift.truemoney.com/campaign/?v=';
+export function voucherLinkLiveErrorTh(value: string): string {
+  const clean = String(value || '').trim();
+  if (!clean) return '';
+  if (VOUCHER_LINK_PREFIX.startsWith(clean)) return '';
+  if (clean.startsWith(VOUCHER_LINK_PREFIX)) {
+    const code = clean.slice(VOUCHER_LINK_PREFIX.length);
+    if (/^[A-Za-z0-9]{0,5}$/.test(code)) return '';
+  }
+  return voucherLinkErrorTh(clean);
+}
