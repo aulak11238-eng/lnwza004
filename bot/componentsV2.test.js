@@ -1,0 +1,141 @@
+// เทสต์ตัวแปลง Components V2 ทางตอบการกด
+// อาการจริง: ซื้อยศจำลองผลขึ้นแต่ Discord บอกโต้ตอบล้มเหลว
+// ต้นเหตุใบรอ deferReply ไม่มีธง V2 แก้ทับด้วยแผง V2 พังก่อน
+// แล้วค่อยส่งใบใหม่ตามหลัง เทสต์นี้จำลอง discord.js ตามกติกานั้น
+// รัน: node --test bot/componentsV2.test.js
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { installComponentsV2, IS_COMPONENTS_V2 } = require('./componentsV2.js');
+
+const EPHEMERAL = 64;
+
+// discord.js ปลอม: แก้ข้อความเดิมเป็น V2 ทั้งที่ใบเดิมไม่มีธง V2
+// ปฏิเสธ 50035 เหมือน Discord จริง ใบรอที่ติดธง V2 แก้ได้
+function fakeDiscord() {
+  class ButtonInteraction {
+    constructor({ message = null } = {}) {
+      this.message = message;
+      this.deferred = false;
+      this.replied = false;
+      this.ephemeral = false;
+      this.calls = { deferReply: [], deferUpdate: 0, reply: [], editReply: [], update: [], followUp: [], deleteReply: 0 };
+      this.originalFlags = null;
+    }
+    async deferReply(options = {}) {
+      if (this.deferred || this.replied) throw new Error('InteractionAlreadyReplied');
+      this.deferred = true;
+      this.ephemeral = Boolean((options.flags || 0) & EPHEMERAL);
+      this.originalFlags = options.flags || 0;
+      this.calls.deferReply.push(options);
+    }
+    async deferUpdate() {
+      if (this.deferred || this.replied) throw new Error('InteractionAlreadyReplied');
+      this.deferred = true;
+      this.calls.deferUpdate += 1;
+      this.originalFlags = this.message?.flags || 0;
+    }
+    async reply(payload) {
+      if (this.deferred || this.replied) throw new Error('InteractionAlreadyReplied');
+      this.replied = true;
+      this.originalFlags = payload.flags || 0;
+      this.calls.reply.push(payload);
+      return payload;
+    }
+    async update(payload) {
+      if (this.deferred || this.replied) throw new Error('InteractionAlreadyReplied');
+      if (((payload.flags || 0) & IS_COMPONENTS_V2) && !((this.message?.flags || 0) & IS_COMPONENTS_V2)) {
+        const err = new Error('Invalid Form Body');
+        err.code = 50035;
+        throw err;
+      }
+      this.replied = true;
+      this.calls.update.push(payload);
+      return payload;
+    }
+    async editReply(payload) {
+      if (!this.deferred && !this.replied) throw new Error('InteractionNotReplied');
+      if (((payload.flags || 0) & IS_COMPONENTS_V2) && !(this.originalFlags & IS_COMPONENTS_V2)) {
+        const err = new Error('Invalid Form Body');
+        err.code = 50035;
+        throw err;
+      }
+      if (payload.content && (this.originalFlags & IS_COMPONENTS_V2)) {
+        const err = new Error('Invalid Form Body');
+        err.code = 50035;
+        throw err;
+      }
+      this.replied = true;
+      this.calls.editReply.push(payload);
+      return payload;
+    }
+    async followUp(payload) {
+      if (!this.deferred && !this.replied) throw new Error('InteractionNotReplied');
+      this.calls.followUp.push(payload);
+      return payload;
+    }
+    async deleteReply() {
+      this.calls.deleteReply += 1;
+    }
+  }
+  return { ButtonInteraction };
+}
+
+const panelPayload = {
+  embeds: [{ title: '👑 ซื้อยศจำลองสำเร็จ', description: 'หักเครดิตจำลอง 59' }],
+  components: [{ type: 1, components: [{ type: 2, style: 1, label: 'ซื้อรอบใหม่', custom_id: 'meovv_test_role_buy_new' }] }],
+  flags: EPHEMERAL
+};
+
+test('กดจากแผงสาธารณะเก่า ตอบรับแล้วแก้ใบรอครั้งเดียว ไม่ส่งใบตามหลัง', async () => {
+  const discord = fakeDiscord();
+  installComponentsV2(discord);
+  const interaction = new discord.ButtonInteraction({
+    message: { id: '1', flags: 0 }
+  });
+  await interaction.deferReply({ flags: EPHEMERAL });
+  assert.ok(interaction.calls.deferReply[0].flags & IS_COMPONENTS_V2,
+    'ใบรอต้องติดธง V2 ตั้งแต่ตอบรับ');
+  const sent = await interaction.editReply(panelPayload);
+  assert.ok(sent);
+  assert.equal(interaction.calls.editReply.length, 1, 'แก้ใบเดิมครั้งเดียวสำเร็จ');
+  assert.equal(interaction.calls.followUp.length, 0, 'ไม่มีใบใหม่ตามหลัง');
+  assert.equal(interaction.calls.deleteReply, 0, 'ไม่ลบใบรอ');
+  assert.ok(!(interaction.calls.editReply[0].flags & EPHEMERAL),
+    'ธงเฉพาะคนกดไม่ติดไปตอนแก้');
+});
+
+test('แก้ใบรอด้วยข้อความธรรมดา ห่อเป็น V2 ให้ ไม่พัง', async () => {
+  const discord = fakeDiscord();
+  installComponentsV2(discord);
+  const interaction = new discord.ButtonInteraction();
+  await interaction.deferReply({ flags: EPHEMERAL });
+  await interaction.editReply('เสร็จแล้ว');
+  assert.equal(interaction.calls.editReply.length, 1);
+  assert.ok(interaction.calls.editReply[0].flags & IS_COMPONENTS_V2);
+  assert.equal(interaction.calls.followUp.length, 0);
+});
+
+test('กดบนแผงส่วนตัว V2 deferUpdate แล้วแก้ใบเดิมได้', async () => {
+  const discord = fakeDiscord();
+  installComponentsV2(discord);
+  const interaction = new discord.ButtonInteraction({
+    message: { id: '2', flags: EPHEMERAL | IS_COMPONENTS_V2 }
+  });
+  await interaction.deferUpdate();
+  await interaction.editReply(panelPayload);
+  assert.equal(interaction.calls.editReply.length, 1);
+  assert.equal(interaction.calls.followUp.length, 0);
+});
+
+test('update แผงสาธารณะเก่า ตอบใบเฉพาะคนกดแทน ไม่แก้แผงเดิม', async () => {
+  const discord = fakeDiscord();
+  installComponentsV2(discord);
+  const interaction = new discord.ButtonInteraction({
+    message: { id: '3', flags: 0 }
+  });
+  await interaction.update(panelPayload);
+  assert.equal(interaction.calls.update.length, 0);
+  assert.equal(interaction.calls.reply.length, 1);
+  assert.ok(interaction.calls.reply[0].flags & EPHEMERAL);
+  assert.ok(interaction.calls.reply[0].flags & IS_COMPONENTS_V2);
+});

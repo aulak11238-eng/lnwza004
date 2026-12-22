@@ -25,19 +25,60 @@ const { panelImageUrl, panelThumbnailUrl } = require('../XM_EM/XM_HoMe');
 // คนละค่ากับปุ่มเฉพาะตัว กติกาเดียวกับ resolveTestDataDir
 const DATA_DIR = require('../dataDir.js').resolveDataDir();
 const GUILD_SETTINGS_PATH = path.join(DATA_DIR, 'guild_settings.json');
+const guildSettingsMerge = require('../../lib/guildSettingsMerge.cjs');
 const redeeming = new Set();
 // ล็อกในโปรเซสตามผู้ซื้อ+เซิร์ฟ+ยศ กดพร้อมกันสองครั้งรอผลรอบเดียวกัน
 // ส่วนกันซ้ำข้ามโปรเซส/หลังรีสตาร์ตอยู่ที่ออเดอร์ในฐานข้อมูล (guild_role_orders)
 const buying = new Map();
 
+// ค่าตั้งค่าชุดเดียวกับเว็บ: อ่านฐานเว็บรวมกับไฟล์สำเนาด้วยกติกากลาง
+// เดิมอ่านไฟล์สำเนาอย่างเดียว สำเนาว่างรอบเดียวแผงขายยศก็โชว์ศูนย์
+// และเมนูเลือกยศบอกไม่พบรายการ ทั้งที่เว็บกับแผงหลักเห็นครบ
+let settingsDb = null;
+function loadGuildSettingsFromDb(guildId) {
+    try {
+        if (!settingsDb) {
+            const { DatabaseSync } = require('node:sqlite');
+            settingsDb = new DatabaseSync(path.join(DATA_DIR, 'meovv.db'),
+                { readOnly: true });
+        }
+        let row;
+        try {
+            row = settingsDb.prepare(
+                'SELECT wallet_phone, payment_log_channel_id, role_shop_json, embed_color, test_mode, role_shop_cleared_at FROM guild_settings WHERE guild_id = ?'
+            ).get(String(guildId || ''));
+        } catch {
+            // ฐานเก่ายังไม่มีช่องเครื่องหมายลบ อ่านช่องเดิมต่อได้
+            row = settingsDb.prepare(
+                'SELECT wallet_phone, payment_log_channel_id, role_shop_json, embed_color, test_mode FROM guild_settings WHERE guild_id = ?'
+            ).get(String(guildId || ''));
+        }
+        if (!row) return null;
+        return {
+            walletPhone: row.wallet_phone || '',
+            paymentLogChannelId: row.payment_log_channel_id || '',
+            roleShopItems: guildSettingsMerge.validRoleShopItems(row.role_shop_json || '[]'),
+            embedColor: row.embed_color || '',
+            testMode: Boolean(row.test_mode),
+            roleShopClearedAt: row.role_shop_cleared_at || ''
+        };
+    } catch {
+        settingsDb = null;
+        return null;
+    }
+}
+
 function loadGuildSettings(guildId) {
+    let mirror = {};
     try {
         if (fs.existsSync(GUILD_SETTINGS_PATH)) {
             const all = JSON.parse(fs.readFileSync(GUILD_SETTINGS_PATH, 'utf8'));
-            if (all && all[guildId]) return all[guildId];
+            if (all && all[guildId]) mirror = all[guildId];
         }
     } catch {}
-    return {};
+    const fromDb = loadGuildSettingsFromDb(guildId);
+    if (!fromDb) return mirror;
+    return guildSettingsMerge.mergeGuildSettings(fromDb, mirror);
 }
 
 function maskPhone(phone) {
@@ -100,7 +141,14 @@ function extractVoucherCode(text) {
 }
 
 function RoleShopPanel(guildId, overrideSettings = null) {
-    const settings = overrideSettings || loadGuildSettings(guildId);
+    // ค่าที่ส่งมาไม่มีช่องรายการเลย เติมจากชุดเดียวในฐาน/สำเนา
+    // รายการว่างที่ผู้เรียกกรองยศขายไม่ได้ออกแล้วต้องว่างตามนั้น
+    // ไม่เติมรายการที่มอบไม่ได้กลับขึ้นแผง
+    const settings = !overrideSettings
+        ? loadGuildSettings(guildId)
+        : overrideSettings.roleShopItems === undefined
+            ? guildSettingsMerge.mergeGuildSettings(overrideSettings, loadGuildSettings(guildId))
+            : overrideSettings;
     const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
     const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || '')) && settings.walletPhone !== '0800000000';
     const testMode = settings.testMode === true;

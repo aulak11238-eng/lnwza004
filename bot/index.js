@@ -34,6 +34,7 @@ const RoleShop = require('./XM_SYSTEM/RoleShop');
 const CatCards = require('./XM_SYSTEM/CatCards');
 const DiscordStoreV2 = require('./XM_SYSTEM/DiscordStoreV2');
 const TestMode = require('./XM_SYSTEM/TestMode');
+const { resolveWebOrderGuild } = require('./webOrderNotify.js');
 const CatActivity = require('./XM_SYSTEM/CatActivity');
 const { createUniqueCustomId, studioButtonCustomId, stripDuplicateButtonSuffix } = require('./studioCardButtons.js');
 const { resolveImageUrl, publicWebBase, panelBannerUrl, panelThumbnailUrl, panelImageUrl, ticketPanelImageUrl, ticketPanelThumbnailUrl, HomePanel } = require('./XM_EM/XM_HoMe');
@@ -47,6 +48,47 @@ const { GetApiBalance } = require('./XM_API/XM_Balance');
 // โฟลเดอร์ข้อมูลเดียวกับระบบอื่นทั้งหมด ถ้าโฮสต์ชี้ไปดิสก์ถาวร
 // ค่าตั้งเซิร์ฟเวอร์ต้องอยู่ที่นั่นด้วย ไม่ใช่แยกไปโฟลเดอร์ชั่วคราว
 const XM_DATA_DIR = require('./dataDir.js').resolveDataDir();
+// ตัวตนบอทตัวนี้: เลขรุ่นจากโค้ดชุดที่รันจริง รหัสเครื่องประจำรอบเริ่ม
+// โชว์ในแผงหลักและส่งให้โฮสต์โชว์บนเว็บ กดจริงแล้วพิสูจน์ได้ว่าตัวไหนตอบ
+const botInstance = require('../lib/botInstance.cjs');
+const BOT_VERSION = botInstance.readAppVersion(path.join(__dirname, '..'));
+const BOT_INSTANCE_ID = String(process.env.MEOVV_BOT_INSTANCE_ID || '').trim()
+    || botInstance.newBotInstanceId();
+const guildSettingsMerge = require('../lib/guildSettingsMerge.cjs');
+
+// โฮสต์ปิดหรือโดนปิด บอทลูกต้องตายตามทันที เดิมไม่มีตัวดักเลย
+// เซิร์ฟเวอร์โดนปิดตอนเผยแพร่รุ่นใหม่ บอทเก่าเลยค้างออนไลน์แย่งตอบ
+// ปุ่มกับบอทตัวใหม่ แผงเลยเห็นค่าคนละชุดทั้งที่โค้ดบนเว็บเป็นรุ่นใหม่
+let botShuttingDown = false;
+function shutdownBot(reason) {
+    if (botShuttingDown) return;
+    botShuttingDown = true;
+    console.log(`[bot] ปิดตัว รุ่น ${BOT_VERSION} เครื่อง ${BOT_INSTANCE_ID}: ${reason}`);
+    setTimeout(() => process.exit(0), 300).unref?.();
+    process.exitCode = 0;
+}
+if (typeof process.send === 'function') {
+    process.on('disconnect', () => shutdownBot('โฮสต์หายไปแล้ว'));
+}
+process.on('SIGTERM', () => shutdownBot('ได้รับสัญญาณปิดจากโฮสต์'));
+process.on('SIGINT', () => shutdownBot('ได้รับสัญญาณปิด'));
+// อีกตัวถือล็อกเครื่องเดียวกันแทนแล้ว ตัวเก่าถอยเอง ไม่แย่งตอบซ้ำ
+// เช็กเฉพาะตอนโฮสต์ออกรหัสเครื่องให้ ล็อกอ่านไม่ได้ไม่ตัดสินว่าต้องตาย
+if (String(process.env.MEOVV_BOT_INSTANCE_ID || '').trim()) {
+    const lockPath = path.join(__dirname, '.bot-instance.lock.json');
+    let lockMismatch = 0;
+    const lockTimer = setInterval(() => {
+        try {
+            const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+            const fresh = Date.now() - Number(lock.at || 0) < 90000;
+            if (fresh && lock.instanceId && lock.instanceId !== BOT_INSTANCE_ID) {
+                lockMismatch += 1;
+                if (lockMismatch >= 2) shutdownBot('มีบอทตัวใหม่ถือล็อกเครื่องนี้แล้ว');
+            } else lockMismatch = 0;
+        } catch { lockMismatch = 0; }
+    }, 15000);
+    lockTimer.unref?.();
+}
 const BLUEPRINT_PATH = path.join(XM_DATA_DIR, 'blueprint.json');
 const GUILD_SETTINGS_PATH = path.join(XM_DATA_DIR, 'guild_settings.json');
 const pendingHostRpc = new Map();
@@ -341,7 +383,10 @@ function writeGuildSettingsMirrorEntry(guildId, settings) {
             if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) all = parsed;
         } catch {}
         const prev = all[guildId] && typeof all[guildId] === 'object' ? all[guildId] : {};
-        all[guildId] = { ...prev, ...settings, autoReplies: prev.autoReplies || [] };
+        // ค่าว่างห้ามเขียนทับรายการจริงในสำเนา โฮสต์ตอบว่างรอบเดียว
+        // เคยล้างสำเนาจนแผงขายยศกับแผงหลักเห็นศูนย์พร้อมกัน
+        const merged = guildSettingsMerge.mergeGuildSettings(settings, prev);
+        all[guildId] = { ...merged, autoReplies: prev.autoReplies || [] };
         const tmp = `${GUILD_SETTINGS_PATH}.${process.pid}.${Date.now().toString(36)}.tmp`;
         fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
         fs.renameSync(tmp, GUILD_SETTINGS_PATH);
@@ -358,22 +403,45 @@ async function loadGuildSettingsFresh(guildId) {
     try {
         const rpc = await callHostRpc('get_guild_settings_ipc', { guildId }, 4000);
         if (rpc?.ok && rpc.settings && typeof rpc.settings === 'object') {
-            let host = rpc.settings;
-            const hostItems = Array.isArray(host.roleShopItems) ? host.roleShopItems : [];
-            const mirrorItems = Array.isArray(mirror.roleShopItems) ? mirror.roleShopItems : [];
-            if (!hostItems.length && mirrorItems.length) {
-                const patch = { roleShopItems: mirrorItems };
-                if (!host.walletPhone && mirror.walletPhone) patch.walletPhone = mirror.walletPhone;
+            // รวมด้วยกติกากลาง: ค่าว่างจากโฮสต์ไม่ทับรายการจริงในสำเนา
+            let merged = guildSettingsMerge.mergeGuildSettings(rpc.settings, mirror);
+            const hostItems = guildSettingsMerge.roleShopItemsOf(rpc.settings);
+            if (!hostItems.length && merged.roleShopItems.length) {
+                // ฐานเว็บว่างแต่สำเนามีของจริง ยกกลับเข้าฐานเว็บเลย
+                // เว็บจะได้เห็นชุดเดียวกับแผง ไม่ใช่เห็นว่างอยู่ฝั่งเดียว
+                const patch = { roleShopItems: merged.roleShopItems };
+                if (!rpc.settings.walletPhone && merged.walletPhone) {
+                    patch.walletPhone = merged.walletPhone;
+                }
                 const saved = await callHostRpc(
                     'save_guild_settings_ipc', { guildId, patch }, 4000).catch(() => null);
-                if (saved?.ok && saved.settings) host = saved.settings;
-                else host = { ...host, ...patch };
+                if (saved?.ok && saved.settings) {
+                    merged = guildSettingsMerge.mergeGuildSettings(saved.settings, merged);
+                }
             }
-            writeGuildSettingsMirrorEntry(guildId, host);
-            return mergeBotLocalSettings(host, guildId);
+            writeGuildSettingsMirrorEntry(guildId, merged);
+            return mergeBotLocalSettings(merged, guildId);
         }
     } catch {}
+    // โฮสต์ตอบไม่ได้ ใช้สำเนาชุดล่าสุด แผงยังเห็นรายการเดิมครบ
     return mirror;
+}
+
+// บันทึกรายการที่กู้ได้กลับทุกที่: ฐานเว็บผ่านโฮสต์ และไฟล์สำเนา
+// โฮสต์ตอบไม่ได้ก็ยังเขียนสำเนาไว้ก่อน แผงรอบนี้เห็นรายการทันที
+async function adoptRoleShopItems(guildId, settings, items) {
+    const next = { ...(settings || {}), roleShopItems: items, roleShopClearedAt: '' };
+    try {
+        const saved = await callHostRpc(
+            'save_guild_settings_ipc', { guildId, patch: { roleShopItems: items } }, 4000);
+        if (saved?.ok && saved.settings) {
+            const merged = guildSettingsMerge.mergeGuildSettings(saved.settings, next);
+            writeGuildSettingsMirrorEntry(guildId, merged);
+            return mergeBotLocalSettings(merged, guildId);
+        }
+    } catch {}
+    writeGuildSettingsMirrorEntry(guildId, next);
+    return mergeBotLocalSettings(next, guildId);
 }
 
 
@@ -1470,7 +1538,17 @@ function wrapInteractionReplies(interaction, transform) {
     for (const method of ['reply', 'update', 'editReply', 'followUp']) {
         if (typeof interaction[method] !== 'function') continue;
         const original = interaction[method].bind(interaction);
-        interaction[method] = async payload => original(await transform(payload));
+        interaction[method] = async payload => {
+            // ตัวแปลงพังต้องไม่ทำให้คำตอบหายจน Discord บอกโต้ตอบ
+            // ล้มเหลว ส่งชุดข้อมูลเดิมต่อ ผลลัพธ์ถึงมือคนกดก่อน
+            let next = payload;
+            try {
+                next = await transform(payload);
+            } catch (err) {
+                console.warn(`แปลงชุดข้อมูลตอบกลับไม่สำเร็จ ส่งแบบเดิมต่อ: ${err.message}`);
+            }
+            return original(next);
+        };
     }
 }
 
@@ -2218,7 +2296,10 @@ function buildClient(withMembersIntent = true) {
     const heartbeatTimer = setInterval(() => {
         if (typeof process.send !== 'function' || !client.isReady()) return;
         try {
-            process.send({ type: 'heartbeat', tag: client.user?.tag || '', id: client.user?.id || '' });
+            process.send({
+                type: 'heartbeat', tag: client.user?.tag || '', id: client.user?.id || '',
+                version: BOT_VERSION, instanceId: BOT_INSTANCE_ID
+            });
         } catch {}
     }, 15000);
     heartbeatTimer.unref?.();
@@ -2238,7 +2319,7 @@ function buildClient(withMembersIntent = true) {
 
     client.once('ready', async () => {
         await client.application.commands.set(commands).catch(err => console.error('Register commands', err.message));
-        console.log(`✅ ${client.user.tag} พร้อมใช้งาน${withMembersIntent ? ' (Full Intents: Members, Messages, Invites)' : ' (Standard Intents)'}`);
+        console.log(`✅ ${client.user.tag} พร้อมใช้งาน รุ่น ${BOT_VERSION} เครื่อง ${BOT_INSTANCE_ID}${withMembersIntent ? ' (Full Intents: Members, Messages, Invites)' : ' (Standard Intents)'}`);
         if (withMembersIntent) {
             for (const g of client.guilds.cache.values()) {
                 syncGuildInvites(g).catch(() => null);
@@ -2249,6 +2330,8 @@ function buildClient(withMembersIntent = true) {
                 type: 'ready',
                 tag: client.user.tag,
                 id: client.user.id,
+                version: BOT_VERSION,
+                instanceId: BOT_INSTANCE_ID,
                 membersIntent: withMembersIntent,
                 guilds: [...client.guilds.cache.values()].map(g => ({ id: g.id, name: g.name }))
             });
@@ -3447,7 +3530,9 @@ function buildClient(withMembersIntent = true) {
 
     async function controlPanelPayload(interaction, systemId = '') {
         await Promise.all([controlPanelReady, onboardingReady]);
-        const settings = await loadGuildSettingsFresh(interaction.guildId);
+        // ชุดเดียวกับแผงขายยศและเว็บ โฮสต์ว่างหรือตอบไม่ได้ก็ยังเห็น
+        // รายการเดิมจากสำเนาหรือแผงที่วางอยู่ ไม่ตัดสินจากค่าว่างรอบเดียว
+        const settings = await loadGuildSettingsForPanel(interaction.guild);
         const webUrl = publicWebBase();
         // สถานะยืนยันตัวตนต้องตรงแผงจริง: หาห้องที่หัวข้อมีเครื่องหมายตัวติดตั้ง
         // หรือชื่อห้องยืนยันตัวตน แล้วดูว่ามีแผงปุ่ม meovv_verify วางอยู่ไหม
@@ -3575,7 +3660,10 @@ function buildClient(withMembersIntent = true) {
                 guardLogChannelReady: settings.automod?.logChannelId
                     ? Boolean(interaction.guild?.channels?.cache?.get(settings.automod.logChannelId)) : undefined,
                 supportReady: hostAnswered ? true : undefined,
-                aiReady: hostAnswered ? true : undefined
+                aiReady: hostAnswered ? true : undefined,
+                // ตัวที่ตอบแผงนี้คือรุ่นไหนเครื่องไหน เห็นตรงบนแผงเลย
+                botVersion: BOT_VERSION,
+                botInstanceId: BOT_INSTANCE_ID
             },
             isAdmin: canManageGuildPanel(interaction),
             webUrl,
@@ -3814,6 +3902,94 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return opts.returnResult ? withChannel : result.posted;
     }
 
+    // ฐานกับไฟล์สำเนาว่างหมดแต่แผงขายยศยังวางอยู่มีรายการครบ
+    // (ย้ายเครื่อง ฐานเริ่มใหม่ หรือบอทเก่าค้างคนละฐาน) อ่านรายการ
+    // จากข้อความแผงเดิมกลับเข้าฐานและสำเนา แผงหลักกับแผงจำลอง
+    // จะได้เห็นชุดเดียวกับแผงขายยศ ไม่บอกไม่มีของขายสวนกันอีก
+    // เจ้าของลบหมดเองหลังวางแผงมีเครื่องหมายกำกับ ไม่กู้ทับการลบนั้น
+    const roleShopRecoveryCache = new Map();
+    async function scanRoleShopPanelItems(channel) {
+        if (!channel?.messages?.fetch) return null;
+        const markers = ['meovv_roleshop_pick', 'meovv_guild_bal', 'meovv_guild_topup'];
+        const seen = new Set();
+        const candidates = [];
+        const collect = collection => {
+            if (!collection) return;
+            for (const message of collection.values()) {
+                if (seen.has(message.id)) continue;
+                seen.add(message.id);
+                if (panelMessageMatches(message, client.user.id, markers)) {
+                    candidates.push(message);
+                }
+            }
+        };
+        collect(await channel.messages.fetch({ limit: 50 }).catch(() => null));
+        if (typeof channel.messages.fetchPinned === 'function') {
+            collect(await channel.messages.fetchPinned().catch(() => null));
+        }
+        candidates.sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+        for (const message of candidates) {
+            const items = guildSettingsMerge.parseRoleShopPanelMessage(message);
+            if (items.length) {
+                return {
+                    items,
+                    channelId: channel.id,
+                    messageId: message.id,
+                    timestampMs: message.editedTimestamp || message.createdTimestamp || 0
+                };
+            }
+        }
+        return null;
+    }
+
+    async function recoverRoleShopItemsFromPanel(guild, settings, force = false) {
+        if (!guild || guildSettingsMerge.roleShopItemsOf(settings).length) return settings;
+        const cached = roleShopRecoveryCache.get(guild.id);
+        if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) return settings;
+        const registryRooms = loadRoleShopPanelRegistry(guild.id)
+            .map(entry => guild.channels.cache.get(entry.channelId))
+            .filter(Boolean);
+        const shopRoom = findSetupRoom(guild, 'shop');
+        const ordered = [];
+        const seenIds = new Set();
+        const pushRoom = room => {
+            if (room?.messages?.fetch && room.isTextBased?.()
+                && room.type !== ChannelType.GuildCategory && !seenIds.has(room.id)) {
+                seenIds.add(room.id);
+                ordered.push(room);
+            }
+        };
+        registryRooms.forEach(pushRoom);
+        pushRoom(shopRoom);
+        [...guild.channels.cache.values()]
+            .filter(room => /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(room.name || ''))
+            .forEach(pushRoom);
+        [...guild.channels.cache.values()].slice(0, 60).forEach(pushRoom);
+        let found = null;
+        for (let i = 0; i < ordered.length && !found; i += 6) {
+            const results = await Promise.all(
+                ordered.slice(i, i + 6).map(room => scanRoleShopPanelItems(room).catch(() => null)));
+            found = results.find(Boolean) || null;
+        }
+        roleShopRecoveryCache.set(guild.id, { at: Date.now(), found: Boolean(found) });
+        if (!found) return settings;
+        if (!guildSettingsMerge.canRecoverFromPanel(settings, found.timestampMs)) {
+            return settings;
+        }
+        await recordRoleShopPanelChannel(guild.id, found.channelId, found.messageId)
+            .catch(() => null);
+        console.log(`[roleShop] กู้รายการยศ ${found.items.length} รายการจากแผงเดิม เซิร์ฟ ${guild.id} รุ่น ${BOT_VERSION} เครื่อง ${BOT_INSTANCE_ID}`);
+        return adoptRoleShopItems(guild.id, settings, found.items);
+    }
+
+    // ค่าตั้งค่าชุดเดียวสำหรับแผง: โฮสต์ สำเนา และแผงเดิมที่วางอยู่
+    async function loadGuildSettingsForPanel(guild, guildId = '', forceRecovery = false) {
+        const settings = await loadGuildSettingsFresh(guild?.id || guildId || '');
+        if (!guild) return settings;
+        return recoverRoleShopItemsFromPanel(guild, settings, forceRecovery)
+            .catch(() => settings);
+    }
+
     // รีเฟรชแผงร้านยศทุกแผงหลังบันทึกบนเว็บหรือสลับโหมดจำลอง:
     // ห้องหน้าร้านของตัวติดตั้ง ทุกห้องในทะเบียน ห้องชื่อแนวร้าน
     // และห้องข้อความที่เหลือทุกห้อง แผงวางห้องไหนต้องแก้ตามทุกห้อง
@@ -3825,9 +4001,15 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         // ห้ามรีเฟรชแผงสาธารณะเป็น 0 รายการ สลับโหมดจำลองอย่างเดียว
         // ต้องไม่ทำให้ยศขายหายจากแผง
         if (!Array.isArray(settings.roleShopItems) || settings.roleShopItems.length === 0) {
-            const fresh = await loadGuildSettingsFresh(guild.id);
+            // ค่าที่ส่งมาว่างไม่ใช่คำสั่งล้างแผง กู้ชุดเดิมจากโฮสต์ สำเนา
+            // หรือแผงที่วางอยู่ก่อนเสมอ เจ้าของลบหมดเองมีเครื่องหมายกำกับ
+            // ในค่าชุดสด ตัวกู้จะไม่ฟื้นรายการทับการลบนั้น
+            const fresh = await loadGuildSettingsForPanel(guild, '', true);
             if (Array.isArray(fresh.roleShopItems) && fresh.roleShopItems.length) {
-                settings = { ...fresh, ...settings, roleShopItems: fresh.roleShopItems };
+                settings = guildSettingsMerge.mergeGuildSettings(
+                    { ...settings, roleShopItems: fresh.roleShopItems }, fresh);
+            } else if (fresh.roleShopClearedAt) {
+                settings = { ...settings, roleShopClearedAt: fresh.roleShopClearedAt };
             }
         }
         const storedShopId = loadBotLocalSettings(guild.id).setupRoomIds?.shop || '';
@@ -3893,7 +4075,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
     TestMode.setRoleShopPanelRefresher((guild, settings) => refreshRoleShopPanel(guild, settings));
     // แผงจำลองอ่านค่าชุดเดียวกับเว็บและแผงหลักผ่านตัวอ่านนี้
     // ไม่นับยศจาก store ของตัวเองจนเห็นศูนย์ทั้งที่เว็บมีรายการอยู่
-    TestMode.setGuildSettingsProvider?.(guildId => loadGuildSettingsFresh(guildId));
+    TestMode.setGuildSettingsProvider?.(guildId =>
+        loadGuildSettingsForPanel(client.guilds.cache.get(guildId), guildId));
 
     // ห้องซ้ำที่ระบบสร้างเอง: ลบได้เฉพาะเมื่อว่างหรือมีแต่ข้อความของบอท
     // มีข้อความของคนอยู่เก็บห้องไว้ แค่ตัดรหัสระบบออกจากหัวข้อให้อ่านรู้เรื่อง
@@ -7023,48 +7206,103 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         }
 
         if (msg.type === 'web_order_notify') {
-            // เรียงคิวต่อเลขออเดอร์และปลายทาง ข้อความที่มาพร้อมกันจะได้
+            // เรียงคิวต่อเลขออเดอร์และชนิดห้อง ข้อความที่มาพร้อมกันจะได้
             // ไม่แข่งกันค้นใบเดิมแล้วโพสต์ซ้ำสองใบในห้องเดียวกัน
-            const notifyKey = `web-order:${msg.embed?.ref || ''}:${msg.channelId || msg.target || ''}:${msg.guildId || ''}`;
+            const notifyKey = `web-order:${msg.embed?.ref || ''}:${msg.target || msg.channelId || ''}`;
             await withPanelLock(notifyKey, async () => {
             try {
+                const targetLabel = msg.target === 'shop' ? 'ห้องหน้าร้าน' : 'ห้องแจ้งเตือน';
+                const canSend = room => Boolean(room?.isTextBased?.()
+                    && room.permissionsFor?.(client.user)?.has(PermissionFlagsBits.SendMessages) !== false);
                 let ch = msg.channelId
                     ? await client.channels.fetch(msg.channelId).catch(() => null)
                     : null;
-                // ออเดอร์ร้านหลักไม่มีเซิร์ฟติดมา บอทอยู่เซิร์ฟเดียวใช้
-                // เซิร์ฟนั้นหาห้องหน้าร้านและห้องแจ้งเตือนให้เอง อยู่หลาย
-                // เซิร์ฟไม่เดา รายละเอียดออเดอร์ต้องไม่หลุดไปผิดเซิร์ฟ
-                let notifyGuildId = String(msg.guildId || '');
-                if (!/^\d{15,22}$/.test(notifyGuildId) && msg.target) {
-                    const guilds = [...client.guilds.cache.values()];
-                    if (guilds.length === 1) notifyGuildId = guilds[0].id;
-                    else console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไม่ได้: ไม่รู้ว่าเป็นเซิร์ฟไหนและบอทอยู่ ${guilds.length} เซิร์ฟ ตั้งห้องแจ้งเตือนกับห้องหน้าร้านในแอดมินก่อน`);
+                if (ch && !canSend(ch)) {
+                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'}: ห้อง${targetLabel}ที่ตั้งไว้ใช้ไม่ได้ (ห้องหายหรือบอทส่งข้อความไม่ได้) หาห้องสำรองในเซิร์ฟที่ตัดสินได้แทน`);
+                    ch = null;
                 }
-                // ยอดขายครั้งแรกหรือห้องแจ้งเตือนหาย: ตั้งห้องให้เองแล้วส่งลงห้องนั้น
-                // ไม่ปล่อยยอดขายหายเงียบเพราะยังไม่มีห้อง
-                if ((!ch || !ch.isTextBased()
-                    || (notifyGuildId && String(ch.guildId || '') !== notifyGuildId))
-                    && /^\d{15,22}$/.test(notifyGuildId)) {
+                // ออเดอร์ร้านหลักไม่มีเซิร์ฟติดมา บอทอยู่หลายเซิร์ฟต้อง
+                // ตัดสินจากหลักฐานจริง ห้องที่ตั้งไว้ เซิร์ฟเจ้าของร้าน
+                // หรือแผงขายยศพร้อมห้องแจ้งเตือนของระบบ ตัดสินไม่ได้
+                // ไม่ส่งและบันทึกเหตุผล ไม่เดาจนข้อมูลหลุดผิดเซิร์ฟ
+                let notifyGuildId = /^\d{15,22}$/.test(String(msg.guildId || ''))
+                    ? String(msg.guildId) : '';
+                let resolveReason = notifyGuildId ? 'เซิร์ฟเจ้าของออเดอร์' : '';
+                if (!ch && !notifyGuildId) {
+                    const adminChannelId = String(msg.adminChannelId || config.Channel_Order_Admin || '');
+                    const customerChannelId = String(msg.customerChannelId || config.Channel_Order_Customer || '');
+                    const shopAdminIds = new Set([].concat(config.AdminID || []).map(String));
+                    const candidates = [...client.guilds.cache.values()].map(guild => {
+                        const settings = loadGuildSettings(guild.id);
+                        const local = loadBotLocalSettings(guild.id);
+                        const roomHere = id => {
+                            const room = /^\d{15,22}$/.test(String(id || ''))
+                                ? guild.channels.cache.get(String(id)) : null;
+                            return Boolean(room?.isTextBased?.());
+                        };
+                        return {
+                            guildId: guild.id,
+                            ownerIsShopAdmin: shopAdminIds.has(String(guild.ownerId || '')),
+                            hasRoleShopPanel: loadRoleShopPanelRegistry(guild.id)
+                                .some(entry => roomHere(entry.channelId)),
+                            hasAlertRoom: roomHere(local.setupRoomIds?.alerts)
+                                || roomHere(local.adminAlertChannelId)
+                                || roomHere(settings.adminAlertChannelId)
+                                || roomHere(settings.paymentLogChannelId),
+                            hasShopRoom: Boolean(findSetupRoom(guild, 'shop')?.isTextBased?.()),
+                            hasPaymentLog: roomHere(settings.paymentLogChannelId),
+                            adminChannelHere: roomHere(adminChannelId),
+                            customerChannelHere: roomHere(customerChannelId)
+                        };
+                    });
+                    const resolved = resolveWebOrderGuild({ target: msg.target || '', candidates });
+                    notifyGuildId = resolved.guildId;
+                    resolveReason = resolved.reason;
+                    if (!notifyGuildId) {
+                        console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไป${targetLabel}ไม่ได้: ${resolved.reason} ตั้งห้องแจ้งเตือนกับห้องหน้าร้านในแอดมินให้ชัดก่อน`);
+                        return;
+                    }
+                }
+                // ห้องที่ตั้งไว้ใช้ได้ใช้ห้องนั้นเลยแม้อยู่คนละเซิร์ฟกับ
+                // เจ้าของออเดอร์ (ห้องร้านหลัก) ไม่แทนด้วยห้องเซิร์ฟลูกค้า
+                // ห้องว่างหรือใช้ไม่ได้ค่อยหาห้องชนิดเดียวกันในเซิร์ฟที่ตัดสิน
+                if (!ch && notifyGuildId) {
                     const guild = client.guilds.cache.get(notifyGuildId)
                         || await client.guilds.fetch(notifyGuildId).catch(() => null);
-                    if (guild && msg.target === 'shop') {
-                        // ห้องหน้าร้านจากทะเบียนห้อง/แผงขายยศที่วางจริง
-                        ch = findSetupRoom(guild, 'shop')
-                            || loadRoleShopPanelRegistry(guild.id)
-                                .map(entry => guild.channels.cache.get(entry.channelId))
-                                .find(room => room?.isTextBased?.())
-                            || guild.channels.cache.find(room => room?.isTextBased?.()
-                                && /หน้าร้าน|ร้านยศ|ร้านค้า|shop|store/i.test(room.name || ''))
-                            || null;
+                    if (!guild) {
+                        console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไป${targetLabel}ไม่ได้: บอทเข้าเซิร์ฟปลายทางไม่ได้ (${resolveReason})`);
+                        return;
                     }
-                    if (guild && !ch && msg.target !== 'shop') {
-                        const alert = await ensureAdminAlertChannel(guild, { reason: 'first-sale' })
-                            .catch(() => null);
-                        if (alert?.channel) ch = alert.channel;
+                    if (msg.target === 'shop') {
+                        ch = [findSetupRoom(guild, 'shop'),
+                            ...loadRoleShopPanelRegistry(guild.id)
+                                .map(entry => guild.channels.cache.get(entry.channelId)),
+                            guild.channels.cache.find(room => room?.isTextBased?.()
+                                && /หน้าร้าน|ร้านยศ|ร้านค้า|shop|store/i.test(room.name || ''))]
+                            .find(room => canSend(room)) || null;
+                    } else {
+                        const settings = loadGuildSettings(guild.id);
+                        const local = loadBotLocalSettings(guild.id);
+                        ch = [local.setupRoomIds?.alerts, local.adminAlertChannelId,
+                            settings.adminAlertChannelId, settings.paymentLogChannelId]
+                            .map(id => (/^\d{15,22}$/.test(String(id || ''))
+                                ? guild.channels.cache.get(String(id)) : null))
+                            .find(room => canSend(room)) || null;
+                        if (!ch) {
+                            const alert = await ensureAdminAlertChannel(guild, { reason: 'first-sale' })
+                                .catch(err => {
+                                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'}: ตั้งห้องแจ้งเตือนให้เองไม่สำเร็จ ${err.message}`);
+                                    return null;
+                                });
+                            if (alert?.channel && canSend(alert.channel)) ch = alert.channel;
+                        }
+                    }
+                    if (ch) {
+                        console.log(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไป${targetLabel}: ใช้เซิร์ฟจาก${resolveReason}`);
                     }
                 }
-                if (!ch || !ch.isTextBased()) {
-                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไม่ได้: หาห้องปลายทาง ${msg.target || msg.channelId || '-'} ไม่เจอหรือบอทส่งข้อความในห้องนั้นไม่ได้`);
+                if (!ch || !canSend(ch)) {
+                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'} ไป${targetLabel}ไม่ได้: ไม่พบห้องปลายทางที่ใช้ได้ในเซิร์ฟที่ตัดสิน (${resolveReason || 'ไม่รู้เซิร์ฟ'})`);
                     return;
                 }
                 const d = msg.embed || {};
