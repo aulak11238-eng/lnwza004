@@ -267,17 +267,17 @@ export function CatActivityPage() {
     return (
       <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
         <FreeImage src={CARD_SHARE_URL} alt="การ์ดลูมาดริฟต์ เมืองลอยฟ้าเก็บแสงดาว" width={1200} height={630} fetchPriority="high" className="mx-auto w-full max-w-lg rounded-3xl border border-pink-300/25" />
-        <div className="mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
-          <FreeImage src={cardImageUrl('luma_prao')} alt="พราว นักเก็บแสงดาว" width={600} height={840} className="w-24 -rotate-6 rounded-xl shadow-2xl" />
-          <FreeImage src={cardImageUrl('luma_pink_sky')} alt="พราวใต้ฟ้าชมพู" width={600} height={840} className="z-10 w-28 rounded-xl shadow-2xl" />
-          <FreeImage src={cardImageUrl('port_legend')} alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} className="w-24 rotate-6 rounded-xl shadow-2xl" />
+        <div className="hero-card-fan mx-auto -mt-10 flex max-w-sm items-end justify-center gap-3 px-4">
+          <FreeImage src={cardImageUrl('luma_prao')} alt="พราว นักเก็บแสงดาว" width={600} height={840} className="fan-card w-24 aspect-[5/7] object-cover" />
+          <FreeImage src={cardImageUrl('luma_pink_sky')} alt="พราวใต้ฟ้าชมพู" width={600} height={840} className="fan-card relative w-28 aspect-[5/7] object-cover" />
+          <FreeImage src={cardImageUrl('port_legend')} alt="เรือตำนานแห่งท่าเมฆ" width={600} height={840} className="fan-card w-24 aspect-[5/7] object-cover" />
         </div>
         <h1 className="mt-4 text-2xl font-extrabold text-white">เกมการ์ดลูมาดริฟต์ Luma Drift Cards</h1>
         <p className="mt-2 text-sm leading-6 text-zinc-400">
           เข้าสู่ระบบด้วย Discord ก่อน แล้วเหรียญ การ์ด และคอลเลกชันจะตรงกับที่เล่นผ่านคำสั่งบอทเป๊ะ
           {inDiscord && ' ถ้าเปิดจากใน Discord แล้วยังไม่เห็นชื่อตัวเอง ให้เปิดหน้านี้ในเบราว์เซอร์แล้วล็อกอินหนึ่งรอบก่อน'}
         </p>
-        <div className="mx-auto mt-6 max-w-lg rounded-3xl border border-white/10 bg-white/[0.04] p-5 text-left">
+        <div className="status-panel mx-auto mt-6 max-w-lg rounded-3xl p-5 text-left">
           <h2 className="text-base font-extrabold text-white">เล่นยังไง</h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-6 text-zinc-300">
             <li>รับเหรียญแสงดาวฟรีทุกวัน แล้วใช้เหรียญเปิดซองการ์ด</li>
@@ -298,7 +298,7 @@ export function CatActivityPage() {
         <button
           type="button"
           onClick={() => openAuthModal('เข้าสู่ระบบ Discord เพื่อเล่นเกมการ์ดลูมาดริฟต์')}
-          className="mt-6 rounded-full bg-pink-500 px-6 py-2.5 text-sm font-bold text-white hover:bg-pink-400 cursor-pointer"
+          className="btn-aurora mt-6 rounded-full px-6 py-2.5 text-sm font-bold cursor-pointer"
         >
           เข้าสู่ระบบด้วย Discord
         </button>
@@ -362,14 +362,14 @@ export function CatActivityPage() {
           { label: 'เปิดซองไปแล้ว', value: `${player.packsOpened} ซอง` },
           { label: 'ไม่ได้หายากขึ้นไปติดกัน', value: `${player.pity} ใบ · อีก ${player.pityRemaining} ใบการันตี` }
         ].map(item => (
-          <div key={item.label} className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+          <div key={item.label} className="status-panel rounded-2xl px-4 py-3">
             <p className="text-[11px] text-zinc-500">{item.label}</p>
             <p className="mt-0.5 text-base font-bold text-white">{item.value}</p>
           </div>
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-3xl border border-pink-300/25 bg-pink-400/[0.07] p-4">
+      <div className="status-panel mt-4 flex flex-wrap items-center gap-3 rounded-3xl p-4">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-extrabold text-white">เล่นเลย ไม่ต้องสร้างเด็คก่อน</p>
           <p className="text-xs text-zinc-400">รับเหรียญฟรี เปิดซอง สะสมให้ครบชุด ตัวเลขสำคัญอยู่ตำแหน่งเดิมทุกใบ แตะการ์ดเพื่อขยายดู</p>
@@ -413,7 +413,7 @@ export function CatActivityPage() {
       </div>
 
       {drawn.length > 0 && (
-        <section className="mt-6 rounded-3xl border border-pink-300/25 bg-pink-400/[0.06] p-4">
+        <section className="status-panel mt-6 rounded-3xl p-4">
           <h2 className="flex items-center gap-2 text-base font-bold text-white">
             <Sparkles className="h-4 w-4 text-pink-300" /> ซองล่าสุดที่เปิด
           </h2>

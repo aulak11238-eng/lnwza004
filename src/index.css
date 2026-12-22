@@ -632,3 +632,528 @@ label:has(> input[type="file"]:focus-visible) {
 .glass-input:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16); }
 /* หัวข้อพับในสตูดิโอการ์ดแตะง่ายขึ้น */
 .fold-section > summary { min-height: 40px; }
+
+/* ============================================================
+   Luma Drift — เมืองลอยฟ้าเก็บแสงดาว
+   ชั้นดีไซน์หลักของทั้งเว็บ: ท้องฟ้ากลางคืนครามเข้ม แถบแสงเหนือ
+   พาดผ่าน ดาวเล็ก ๆ กระจกขอบเรืองแสง และแสงดาวสีทองอุ่น
+   โมชั่นทุกตัวขยับเฉพาะ transform กับ opacity และหยุดสนิท
+   เมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว
+   ============================================================ */
+
+:root {
+  --night-950: #05060f;
+  --night-900: #0a0c1e;
+  --night-800: #11142c;
+  --aurora-mint: #6ee7c8;
+  --aurora-sky: #7dd3fc;
+  --aurora-violet: #a78bfa;
+  --drift-pink: #f472b6;
+  --star-gold: #f6d38a;
+  --ink-soft: #c9cbe0;
+  --font-display: "Kanit", "Noto Sans Thai", "Plus Jakarta Sans", system-ui, sans-serif;
+  --aurora-line: linear-gradient(90deg, var(--aurora-mint), var(--aurora-sky), var(--aurora-violet), var(--drift-pink));
+  --glass-fill: linear-gradient(155deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.028) 55%, rgba(167, 139, 250, 0.05));
+  --glass-edge: rgba(196, 205, 255, 0.16);
+}
+
+html,
+body {
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(88, 101, 242, 0.16), transparent 60%),
+    radial-gradient(900px 480px at -10% 30%, rgba(110, 231, 200, 0.07), transparent 60%),
+    linear-gradient(180deg, var(--night-900) 0%, var(--night-950) 420px, var(--night-950) 100%);
+  color: #f4f4fb;
+}
+
+/* หัวข้อไทยใช้ Kanit น้ำหนักหนา อ่านเป็นป้ายเมืองลอยฟ้า ไม่ใช่ตัวหนังสือเอกสาร */
+h1,
+h2 {
+  font-family: var(--font-display);
+  letter-spacing: 0.002em;
+}
+
+::selection {
+  background: rgba(167, 139, 250, 0.55);
+  color: #fff;
+}
+
+:focus-visible {
+  outline-color: rgba(110, 231, 200, 0.9);
+}
+
+/* ---- ท้องฟ้าหลังทุกหน้า: ดาวสองชั้น + แถบแสงเหนือไหลช้า ---- */
+.glass-backdrop {
+  background:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(255, 255, 255, 0.85), transparent 60%),
+    radial-gradient(1px 1px at 28% 8%, rgba(255, 255, 255, 0.6), transparent 60%),
+    radial-gradient(1.5px 1.5px at 44% 22%, rgba(246, 211, 138, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 61% 12%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 76% 26%, rgba(125, 211, 252, 0.75), transparent 60%),
+    radial-gradient(1px 1px at 89% 10%, rgba(255, 255, 255, 0.65), transparent 60%),
+    radial-gradient(1px 1px at 7% 46%, rgba(255, 255, 255, 0.45), transparent 60%),
+    radial-gradient(1.5px 1.5px at 93% 52%, rgba(244, 114, 182, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 18% 74%, rgba(255, 255, 255, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 82% 82%, rgba(255, 255, 255, 0.45), transparent 60%),
+    radial-gradient(720px circle at 88% 6%, rgba(244, 114, 182, 0.13), transparent 58%),
+    radial-gradient(760px circle at 8% 34%, rgba(88, 101, 242, 0.13), transparent 62%),
+    radial-gradient(680px circle at 70% 92%, rgba(110, 231, 200, 0.07), transparent 60%);
+}
+
+.glass-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -18% -12% auto -12%;
+  height: 46vh;
+  background:
+    linear-gradient(102deg, transparent 8%, rgba(110, 231, 200, 0.16) 30%, rgba(125, 211, 252, 0.13) 47%, rgba(167, 139, 250, 0.16) 63%, rgba(244, 114, 182, 0.12) 78%, transparent 94%);
+  filter: blur(38px);
+  transform: rotate(-4deg) translate3d(-2%, 0, 0);
+  animation: aurora-drift 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.glass-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1px 1px at 34% 36%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 55% 58%, rgba(255, 255, 255, 0.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 68% 40%, rgba(246, 211, 138, 0.65), transparent 60%),
+    radial-gradient(1px 1px at 24% 88%, rgba(255, 255, 255, 0.5), transparent 60%),
+    radial-gradient(1px 1px at 47% 92%, rgba(125, 211, 252, 0.55), transparent 60%);
+  animation: star-twinkle 7s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift {
+  from { transform: rotate(-4deg) translate3d(-2.5%, 0, 0); opacity: 0.75; }
+  to { transform: rotate(-2.5deg) translate3d(2.5%, 2.5vh, 0); opacity: 1; }
+}
+
+@keyframes star-twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 0.95; }
+}
+
+/* ---- กระจกเมืองลอยฟ้า ---- */
+.glass-panel {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 18px 44px rgba(2, 3, 12, 0.42);
+}
+
+.glass-panel-elevated {
+  background: linear-gradient(160deg, rgba(28, 31, 58, 0.96), rgba(13, 15, 34, 0.97) 60%, rgba(20, 16, 40, 0.97));
+  border: 1px solid rgba(196, 205, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 30px 70px rgba(1, 2, 10, 0.65);
+}
+
+.glass-capsule {
+  background: linear-gradient(160deg, rgba(30, 33, 62, 0.9), rgba(14, 16, 36, 0.9));
+  border: 1px solid rgba(196, 205, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 36px rgba(2, 3, 12, 0.5);
+}
+
+.surface-flat {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+}
+
+/* แถบบนกับแถบล่างมือถือเป็นกระจกชิ้นเดียวกันทั้งเว็บ */
+.luma-header {
+  background: linear-gradient(180deg, rgba(13, 15, 34, 0.92), rgba(9, 11, 26, 0.86));
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border-bottom: 1px solid rgba(196, 205, 255, 0.13);
+  box-shadow: 0 10px 34px rgba(2, 3, 12, 0.42);
+}
+
+.glass-dock {
+  background: linear-gradient(180deg, rgba(16, 18, 40, 0.94), rgba(8, 10, 24, 0.97));
+  border-top: 1px solid rgba(196, 205, 255, 0.15);
+  box-shadow: 0 -14px 38px rgba(2, 3, 12, 0.55);
+}
+
+.dock-pill[data-active="true"] {
+  color: #ffffff;
+  background: linear-gradient(160deg, rgba(110, 231, 200, 0.16), rgba(167, 139, 250, 0.16) 60%, rgba(244, 114, 182, 0.14));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.dock-pill[data-active="true"]::before {
+  background: var(--aurora-line);
+  box-shadow: 0 0 12px rgba(125, 211, 252, 0.65);
+}
+
+.nav-link-clean {
+  color: var(--ink-soft);
+}
+
+.nav-link-clean[data-active="true"]::after {
+  background: var(--aurora-line);
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.55);
+}
+
+/* ---- ปุ่ม ---- */
+/* ปุ่มหลักแสงดาว: ขาวอุ่นไล่ทอง ตัวหนังสือเข้ม อ่านชัดทุกพื้น */
+.btn-glow-white {
+  background: linear-gradient(135deg, #ffffff 0%, #fff3d6 55%, #f6d38a 130%);
+  color: #221a08;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 24px rgba(246, 211, 138, 0.22), 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, filter 160ms ease;
+}
+
+.btn-glow-white:hover {
+  background: linear-gradient(135deg, #ffffff 0%, #fff7e0 55%, #f9dc9f 130%);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 30px rgba(246, 211, 138, 0.3), 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.btn-glow-white:active {
+  transform: scale(0.98);
+}
+
+.btn-glow-white:disabled {
+  transform: none;
+  filter: saturate(0.4) brightness(0.85);
+}
+
+/* ปุ่มแสงเหนือ ใช้จุดเด่นสุดของหน้า เช่นปุ่มเริ่มจัดเซิร์ฟ */
+.btn-aurora {
+  background: linear-gradient(115deg, #0d9488 0%, #2563eb 34%, #7c3aed 66%, #db2777 105%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 32px rgba(124, 58, 237, 0.38);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease, filter 160ms ease;
+}
+
+.btn-aurora:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 16px 38px rgba(124, 58, 237, 0.46);
+}
+
+.btn-aurora:active {
+  transform: scale(0.98);
+}
+
+.btn-glass {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(196, 205, 255, 0.18);
+  color: #e8e9f6;
+}
+
+.btn-glass:hover {
+  background: linear-gradient(155deg, rgba(125, 211, 252, 0.14), rgba(167, 139, 250, 0.12));
+  border-color: rgba(125, 211, 252, 0.42);
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.18);
+}
+
+.tactile-group .tactile-btn[data-active="true"] {
+  background: linear-gradient(135deg, #ffffff, #ffeec9);
+  color: #221a08;
+  border-color: rgba(246, 211, 138, 0.7);
+  box-shadow: 0 6px 18px rgba(246, 211, 138, 0.2);
+}
+
+/* ---- ช่องกรอก ---- */
+.glass-input {
+  background: rgba(10, 12, 30, 0.55);
+  border: 1px solid rgba(196, 205, 255, 0.2);
+}
+
+.glass-input:focus {
+  border-color: rgba(110, 231, 200, 0.65);
+  background: rgba(13, 16, 38, 0.72);
+  box-shadow: 0 0 0 3px rgba(110, 231, 200, 0.18);
+}
+
+.glass-input::placeholder {
+  color: #8f93b4;
+}
+
+/* ---- ตัวหนังสือและป้าย ---- */
+.aurora-text {
+  background: linear-gradient(92deg, var(--aurora-mint) 0%, var(--aurora-sky) 32%, var(--aurora-violet) 64%, var(--drift-pink) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.star-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 211, 138, 0.38);
+  background: linear-gradient(120deg, rgba(246, 211, 138, 0.13), rgba(167, 139, 250, 0.12));
+  color: #ffe9bd;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.star-chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--star-gold);
+  box-shadow: 0 0 10px rgba(246, 211, 138, 0.9);
+  flex-shrink: 0;
+}
+
+/* ---- ฮีโร่หน้าแรก: เกาะลอยฟ้ากระจกใบใหญ่ ---- */
+.luma-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 30px;
+  border: 1px solid rgba(196, 205, 255, 0.18);
+  background:
+    radial-gradient(560px 300px at 88% -6%, rgba(244, 114, 182, 0.17), transparent 62%),
+    radial-gradient(620px 340px at -6% 108%, rgba(110, 231, 200, 0.13), transparent 62%),
+    linear-gradient(155deg, rgba(30, 33, 66, 0.72), rgba(12, 14, 34, 0.78) 58%, rgba(24, 17, 48, 0.78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 30px 70px rgba(2, 3, 12, 0.5);
+  padding-left: 1.1rem;
+  padding-right: 1.1rem;
+}
+
+@media (min-width: 640px) {
+  .luma-hero {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+.luma-hero::before {
+  content: "";
+  position: absolute;
+  inset: -30% -10% auto -10%;
+  height: 62%;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent 6%, rgba(110, 231, 200, 0.2) 32%, rgba(125, 211, 252, 0.16) 50%, rgba(167, 139, 250, 0.2) 68%, rgba(244, 114, 182, 0.16) 84%, transparent 96%);
+  filter: blur(30px);
+  transform: rotate(-5deg);
+  animation: aurora-drift 22s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.luma-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(1.5px 1.5px at 9% 22%, rgba(255, 255, 255, 0.9), transparent 60%),
+    radial-gradient(1px 1px at 22% 64%, rgba(246, 211, 138, 0.85), transparent 60%),
+    radial-gradient(1px 1px at 47% 14%, rgba(255, 255, 255, 0.7), transparent 60%),
+    radial-gradient(1.5px 1.5px at 63% 78%, rgba(125, 211, 252, 0.8), transparent 60%),
+    radial-gradient(1px 1px at 84% 30%, rgba(255, 255, 255, 0.75), transparent 60%),
+    radial-gradient(1px 1px at 93% 68%, rgba(244, 114, 182, 0.7), transparent 60%);
+  animation: star-twinkle 6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* พัดการ์ดลูมาดริฟต์ในฮีโร่ ลอยขึ้นลงเบา ๆ คนละจังหวะ */
+.hero-card-fan {
+  position: relative;
+}
+
+.hero-card-fan .fan-card {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 22px 44px rgba(1, 2, 10, 0.62), 0 0 0 4px rgba(10, 12, 30, 0.35);
+  transform: var(--fan-transform, none);
+  animation: card-float 6.5s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.hero-card-fan .fan-card:nth-child(1) {
+  --fan-transform: rotate(-9deg) translateY(10px);
+  animation-delay: -2s;
+}
+
+.hero-card-fan .fan-card:nth-child(2) {
+  --fan-transform: translateY(-6px);
+  z-index: 2;
+}
+
+.hero-card-fan .fan-card:nth-child(3) {
+  --fan-transform: rotate(9deg) translateY(10px);
+  animation-delay: -4s;
+}
+
+@keyframes card-float {
+  from { transform: var(--fan-transform, none) translateY(0); }
+  to { transform: var(--fan-transform, none) translateY(-9px); }
+}
+
+/* ---- การ์ดสินค้าและแผงทั่วไป ---- */
+.product-card {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 36px rgba(2, 3, 12, 0.4);
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(125, 211, 252, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 26px 54px rgba(2, 3, 12, 0.55), 0 0 34px rgba(124, 58, 237, 0.16);
+}
+
+.product-card:focus-within {
+  border-color: rgba(110, 231, 200, 0.6);
+}
+
+/* รายการสินค้ายาว: ข้ามการวาดใบที่อยู่นอกจอ เครื่องมือถือเบาขึ้น */
+.catalog-grid > article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 430px;
+}
+
+.tactile-card:hover {
+  border-color: rgba(125, 211, 252, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 28px 60px rgba(2, 3, 12, 0.58), 0 0 34px rgba(124, 58, 237, 0.15);
+}
+
+@media (hover: none) {
+  .product-card:hover,
+  .tactile-card:hover,
+  .btn-glow-white:hover,
+  .btn-aurora:hover {
+    transform: none;
+  }
+}
+
+/* ---- ประวัติออเดอร์: ใบค้างจ่ายเด่นสุด ใบจำลองจางและแยกชัด ---- */
+.order-card {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.order-card-due {
+  border-color: rgba(246, 211, 138, 0.55);
+  background: linear-gradient(155deg, rgba(246, 211, 138, 0.12), rgba(255, 255, 255, 0.03) 55%, rgba(244, 114, 182, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 30px rgba(246, 211, 138, 0.13);
+}
+
+.order-card-sim {
+  border-style: dashed;
+  border-color: rgba(196, 205, 255, 0.28);
+  opacity: 0.82;
+}
+
+.order-deadline {
+  border: 1px solid rgba(246, 211, 138, 0.45);
+  background: linear-gradient(120deg, rgba(246, 211, 138, 0.16), rgba(244, 114, 182, 0.1));
+  color: #ffefc4;
+}
+
+/* ---- หน้าสถานะ: จุดชีพจรบอกระบบยังหายใจอยู่ ---- */
+.status-orb {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.status-orb::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.55;
+  animation: orb-pulse 2.4s ease-out infinite;
+}
+
+.status-orb-ok {
+  background: #34d399;
+  color: #34d399;
+  box-shadow: 0 0 14px rgba(52, 211, 153, 0.8);
+}
+
+.status-orb-warn {
+  background: #fbbf24;
+  color: #fbbf24;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.8);
+}
+
+.status-orb-down {
+  background: #fb7185;
+  color: #fb7185;
+  box-shadow: 0 0 14px rgba(251, 113, 133, 0.8);
+}
+
+@keyframes orb-pulse {
+  from { transform: scale(0.72); opacity: 0.6; }
+  to { transform: scale(1.35); opacity: 0; }
+}
+
+.status-panel {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 44px rgba(2, 3, 12, 0.42);
+}
+
+/* ---- โครงรอโหลดและแถบเลื่อน ---- */
+.skeleton-block {
+  background: linear-gradient(100deg, rgba(167, 139, 250, 0.14) 40%, rgba(110, 231, 200, 0.24) 50%, rgba(244, 114, 182, 0.16) 60%);
+  background-size: 200% 100%;
+}
+
+* {
+  scrollbar-color: rgba(167, 139, 250, 0.45) transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.5), rgba(167, 139, 250, 0.5));
+}
+
+.checkout-sticky-head {
+  background: linear-gradient(160deg, rgba(24, 27, 54, 0.96), rgba(13, 15, 34, 0.96));
+  border-bottom: 1px solid rgba(196, 205, 255, 0.16);
+}
+
+.data-table thead th {
+  background: rgba(17, 20, 44, 0.97);
+}
+
+.data-table tbody tr:hover {
+  background: rgba(125, 211, 252, 0.06);
+}
+
+.msg-user {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.3), rgba(219, 39, 119, 0.24));
+  border: 1px solid rgba(167, 139, 250, 0.42);
+}
+
+/* เข้าหน้าแล้วเนื้อหาเลื่อนขึ้นนุ่ม ๆ ครั้งเดียว ไม่เด้งทุกชิ้น */
+@keyframes page-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page-rise {
+  animation: page-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ผู้ใช้ตั้งค่าลดการเคลื่อนไหว: ท้องฟ้านิ่ง การ์ดไม่ลอย จุดสถานะไม่เต้น */
+@media (prefers-reduced-motion: reduce) {
+  .glass-backdrop::before,
+  .glass-backdrop::after,
+  .luma-hero::before,
+  .luma-hero::after,
+  .hero-card-fan .fan-card,
+  .status-orb::after,
+  .page-rise {
+    animation: none !important;
+  }
+}

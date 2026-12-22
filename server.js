@@ -1878,7 +1878,7 @@ app.post('/api/store/wallet/topup', voucherLimiter, async (req, res) => {
   // ลิงก์ว่าง/ผิดรูปแบบเตือนชัดก่อนเช็กเบอร์รับเงิน ไม่แตะซอง ไม่สร้างรายการ
   const topupVoucherError = voucherLinkErrorTh(req.body?.voucherUrl, 'เติมเงิน');
   if (topupVoucherError) {
-    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', error: topupVoucherError });
+    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', field: 'voucherUrl', error: topupVoucherError });
   }
   const cfg = store.sanitizeBotConfig(store.readBotConfigRaw());
   if (!/^0\d{9}$/.test(String(cfg.WalletPhone || '')) || cfg.WalletPhone === '0800000000') {
@@ -2723,7 +2723,7 @@ app.post('/api/store/orders/:ref/pay-voucher', voucherLimiter, async (req, res) 
   // ลิงก์ว่าง/ผิดรูปแบบเตือนชัดก่อนเช็กเบอร์รับเงิน ไม่แตะซอง ไม่หักเงิน
   const payVoucherError = voucherLinkErrorTh(req.body?.voucherUrl, 'ยืนยัน');
   if (payVoucherError) {
-    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', error: payVoucherError });
+    return res.status(400).json({ ok: false, code: 'VOUCHER_LINK_INVALID', field: 'voucherUrl', error: payVoucherError });
   }
   const targetPhone = resolveOrderWalletPhone(check.order);
   if (!/^0\d{9}$/.test(targetPhone)) {

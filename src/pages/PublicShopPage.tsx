@@ -27,7 +27,7 @@ const DATE_TIME_TH = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', tim
 
 function ProductCard({ product: p, badge, onBuy }: { product: ShopProduct; badge?: string; onBuy: (p: ShopProduct) => void }) {
   return (
-    <article className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 space-y-2 min-w-0">
+    <article className="product-card rounded-3xl p-4 space-y-2 min-w-0">
       <FreeImage src={p.image || productImageUrl(p.id, 800, 600)} alt={p.title} width={800} height={600} className="w-full aspect-[4/3] object-cover rounded-2xl" loading="lazy" />
       {badge && <div className="text-[10px] font-extrabold text-rose-300 inline-flex items-center gap-1"><Flame className="w-3 h-3" aria-hidden="true" />{badge}</div>}
       <h3 className="text-sm font-extrabold text-white break-words">{p.title}</h3>
@@ -108,7 +108,7 @@ export function PublicShopPage({ slug }: { slug: string }) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
-      <header className="glass-panel rounded-[28px] p-6 space-y-3">
+      <header className="luma-hero rounded-[28px] p-6 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {profile.avatarUrl && <img src={profile.avatarUrl} alt="" width={56} height={56} className="w-14 h-14 rounded-2xl object-cover border border-white/15 shrink-0" />}

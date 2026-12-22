@@ -84,7 +84,7 @@ export function TopBar() {
   return (
     <>
       {/* Top Clean Header */}
-      <header className="sticky top-0 z-40 px-3 sm:px-4 lg:px-6 py-2 bg-[#09090d]/90 backdrop-blur-xl border-b border-white/[0.08]">
+      <header className="luma-header sticky top-0 z-40 px-3 sm:px-4 lg:px-6 py-2">
         {/* Desktop 3-Zone Clean Header */}
         <div className="hidden lg:flex max-w-6xl mx-auto h-12 items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
@@ -96,9 +96,12 @@ export function TopBar() {
             <img
               src={BRAND_AVATAR_URL}
               alt="meovv"
-              className="w-7 h-7 rounded-full object-cover border border-white/15 shrink-0"
+              className="w-8 h-8 rounded-full object-cover border border-amber-200/50 shadow-[0_0_16px_rgba(246,211,138,0.35)] shrink-0"
             />
-            <span className="text-[17px] font-extrabold tracking-tight text-white">meovv</span>
+            <span className="leading-none">
+              <span className="block text-[17px] font-extrabold tracking-tight text-white">meovv<span className="aurora-text">verse</span></span>
+              <span className="mt-0.5 block text-[10px] font-semibold text-zinc-400">เมืองลอยฟ้าเก็บแสงดาว</span>
+            </span>
           </button>
 
           {/* Zone 2: Clean Text Nav Links (no pill clutter, active underline) */}
@@ -159,7 +162,7 @@ export function TopBar() {
             >
               <ShoppingBag className="w-[18px] h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-gradient-to-br from-pink-500 to-violet-500 shadow-[0_0_12px_rgba(244,114,182,0.55)] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {cartCount}
                 </span>
               )}
@@ -245,7 +248,7 @@ export function TopBar() {
             >
               <ShoppingBag className="w-[18px] h-[18px]" />
               {cartCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-gradient-to-br from-pink-500 to-violet-500 shadow-[0_0_12px_rgba(244,114,182,0.55)] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
                   {cartCount}
                 </span>
               )}

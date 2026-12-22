@@ -264,7 +264,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       aria-label={t('แผงลัด', 'Quick menu')}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-white/15 bg-[#14111a] text-zinc-100 shadow-2xl overflow-hidden"
+        className="glass-panel-elevated w-full max-w-lg rounded-3xl text-zinc-100 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10">

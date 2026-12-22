@@ -1,0 +1,906 @@
+{
+  "skills": {
+    "accessibility": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "accessibility-engineering": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/accessibility-engineering/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "agentic-actions-auditor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/agentic-actions-auditor/skills/agentic-actions-auditor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "analytics": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/analytics/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "api-and-interface-design": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/api-and-interface-design/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "audit-context-building": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/audit-context-building/skills/audit-context-building/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "audit-prep-assistant": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/building-secure-contracts/skills/audit-prep-assistant/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "best-practices": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/best-practices/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "browser-testing-with-devtools": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/browser-testing-with-devtools/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "ci-cd-and-automation": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/ci-cd-and-automation/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "code-maturity-assessor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/building-secure-contracts/skills/code-maturity-assessor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "code-review-and-quality": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/code-review-and-quality/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "code-simplification": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/code-simplification/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "codeql": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/static-analysis/skills/codeql/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "constraint-driven-development": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/constraint-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "context-engineering": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/context-engineering/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "copy-editing": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/copy-editing/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "copywriting": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/copywriting/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "core-web-vitals": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/core-web-vitals/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "cro": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/cro/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "debugging-and-error-recovery": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/debugging-and-error-recovery/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "deprecation-and-migration": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/deprecation-and-migration/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "differential-review": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "dimensional-analysis": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/dimensional-analysis/skills/dimensional-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "discord-bot-development": {
+      "commit": "59d8e474f84e0ea2c54a4395b0ba802b4f9c4b7e",
+      "license": "MIT",
+      "skillPath": "SKILL.md",
+      "source": "blakee-marcus/discord-bot-development",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "dispatching-parallel-agents": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/dispatching-parallel-agents/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "doc-coauthoring": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/doc-coauthoring/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "documentation-and-adrs": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/documentation-and-adrs/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "doubt-driven-development": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/doubt-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "entry-point-analyzer": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/entry-point-analyzer/skills/entry-point-analyzer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "executing-plans": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/executing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "finishing-a-development-branch": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/finishing-a-development-branch/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "firebase-firestore": {
+      "commit": "6bacac67107360520b53232f54c1cd44e373a813",
+      "license": "Apache-2.0",
+      "skillPath": "skills/firebase-firestore/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "firebase-security-rules-auditor": {
+      "commit": "6bacac67107360520b53232f54c1cd44e373a813",
+      "license": "Apache-2.0",
+      "skillPath": "skills/firebase-security-rules-auditor/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "firestore-rules-creation": {
+      "commit": "6bacac67107360520b53232f54c1cd44e373a813",
+      "license": "Apache-2.0",
+      "skillPath": "skills/firestore-rules-creation/SKILL.md",
+      "source": "firebase/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "fp-check": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/fp-check/skills/fp-check/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "frontend-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "frontend-ui-engineering": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/frontend-ui-engineering/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "git-workflow-and-versioning": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/git-workflow-and-versioning/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-core": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-core/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-frameworks": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-frameworks/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-performance": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-performance/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-plugins": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-plugins/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-react": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-react/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-scrolltrigger": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-scrolltrigger/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-timeline": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-timeline/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "gsap-utils": {
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "license": "MIT",
+      "skillPath": "skills/gsap-utils/SKILL.md",
+      "source": "greensock/gsap-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "guidelines-advisor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/building-secure-contracts/skills/guidelines-advisor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "hunt-regressions": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/regression-hunt/skills/hunt-regressions/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "idea-refine": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/idea-refine/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "impeccable": {
+      "commit": "55f7edda71f07aabab7855a65166841a25442dfe",
+      "license": "Apache-2.0",
+      "skillPath": "plugin/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "incremental-implementation": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/incremental-implementation/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "insecure-defaults": {
+      "commit": "c8b8821",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/insecure-defaults",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed; upstream plugin has no SKILL.md, local pointer SKILL.md added"
+    },
+    "interview-me": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/interview-me/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "launch": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/launch/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "mcp-builder": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/mcp-builder/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "modern-web-guidance": {
+      "commit": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/modern-web-guidance/SKILL.md",
+      "source": "GoogleChrome/modern-web-guidance",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "mutation-testing": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/mutation-testing/skills/mutation-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "observability-and-instrumentation": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/observability-and-instrumentation/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "onboarding": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/onboarding/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "performance": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/performance/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "performance-optimization": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/performance-optimization/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "planning-and-task-breakdown": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/planning-and-task-breakdown/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "playwright-best-practices": {
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "license": "MIT",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "pricing": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/pricing/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "product-marketing": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/product-marketing/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "property-based-testing": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/property-based-testing/skills/property-based-testing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "receiving-code-review": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/receiving-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "reproduce-bug": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/patching-bugs/skills/reproduce-bug/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "requesting-code-review": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "rust-best-practices": {
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "license": "MIT",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "source": "apollographql/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "rust-review": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/rust-review/skills/rust-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "sarif-parsing": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/static-analysis/skills/sarif-parsing/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "schema": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/schema/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "second-opinion": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/second-opinion/skills/second-opinion/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "secure-workflow-guide": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/building-secure-contracts/skills/secure-workflow-guide/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "security-and-hardening": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/security-and-hardening/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "semgrep": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/static-analysis/skills/semgrep/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "seo": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/seo/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "seo-audit": {
+      "commit": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "license": "MIT",
+      "skillPath": "skills/seo-audit/SKILL.md",
+      "source": "coreyhaines31/marketingskills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "shadcn": {
+      "commit": "b37b8de86abf8da35698ac8a0249118959330ed6",
+      "license": "MIT",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn-ui/ui",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "sharp-edges": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "shipping-and-launch": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/shipping-and-launch/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "skill-creator": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "source-driven-development": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/source-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "spec-driven-development": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/spec-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "spec-to-code-compliance": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/spec-to-code-compliance/skills/spec-to-code-compliance/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "subagent-driven-development": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/subagent-driven-development/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "supply-chain-risk-auditor": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "systematic-debugging": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "test-driven-development": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/test-driven-development/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-animation": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-animation/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-fundamentals": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-fundamentals/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-interaction": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-interaction/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-lighting": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-lighting/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-materials": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-materials/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-performance": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-performance/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-postprocessing": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-postprocessing/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-react-three-fiber": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-react-three-fiber/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "threejs-shaders": {
+      "commit": "208aaaf983468db1eb9d110ad3cb53afbd0039eb",
+      "license": "MIT",
+      "skillPath": "skills/threejs-shaders/SKILL.md",
+      "source": "CloudAI-X/threejs-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "ui-ux-pro-max": {
+      "commit": "08bf7cb659675b8a5a7957904bc36315f0f798fe",
+      "license": "MIT",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "using-agent-skills": {
+      "commit": "6d9652ef3c1d10676d2bd61284e66c86cd3c6b41",
+      "license": "MIT",
+      "skillPath": "skills/using-agent-skills/SKILL.md",
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "using-git-worktrees": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/using-git-worktrees/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "validate-bug": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/patching-bugs/skills/validate-bug/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "variant-analysis": {
+      "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+      "license": "CC-BY-SA-4.0",
+      "skillPath": "plugins/variant-analysis/skills/variant-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "vercel-composition-patterns": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "verification-before-completion": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "web-perf": {
+      "commit": "632f781b4a1f889050af7dbf70e83375135ba1ad",
+      "license": "Apache-2.0",
+      "skillPath": "skills/web-perf/SKILL.md",
+      "source": "cloudflare/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "web-quality-audit": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "license": "MIT",
+      "skillPath": "skills/web-quality-audit/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "webapp-testing": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "license": "Apache-2.0",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    },
+    "writing-plans": {
+      "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+      "license": "MIT",
+      "skillPath": "skills/writing-plans/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github",
+      "install": "docs-only, executable scripts removed"
+    }
+  },
+  "version": 2
+}

@@ -161,24 +161,45 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             ? overrideSettings
             : guildSettingsMerge.mergeGuildSettings(
                 overrideSettings, loadGuildSettings(guildId));
-    const items = Array.isArray(settings.roleShopItems) ? settings.roleShopItems : [];
+    // รายการที่ขายได้จริงอยู่ในเมนูเลือกยศ รายการติดเงื่อนไขยังโชว์
+    // ครบทุกใบพร้อมเหตุผลและราคาเดิมบนแผง เดิมใบติดเงื่อนไขถูกตัด
+    // ออกจากข้อความแผงตอนรีเฟรช หลักฐานชุดสุดท้ายเลยหายตามไปด้วย
+    // ฐานว่างรอบถัดไปจึงกู้กลับไม่ได้และค้างศูนย์ตลอด
+    const items = guildSettingsMerge.validRoleShopItems(settings.roleShopItems);
+    const blockedItems = (Array.isArray(settings.roleShopBlockedItems)
+        ? settings.roleShopBlockedItems : [])
+        .map(b => ({
+            ...b,
+            title: String(b?.title || 'ยศที่ตั้งไว้').slice(0, 80),
+            roleId: String(b?.roleId || '').replace(/[^0-9]/g, ''),
+            price: Number(b?.price) || 0,
+            durationDays: Number(b?.durationDays) || 0,
+            description: String(b?.description || '').slice(0, 120),
+            reason: String(b?.reason || 'ขายไม่ได้ตอนนี้').slice(0, 200)
+        }));
+    const configured = items.length + blockedItems.length;
     const hasPhone = /^0[689]\d{8}$/.test(String(settings.walletPhone || '')) && settings.walletPhone !== '0800000000';
     const testMode = settings.testMode === true;
     const embedColor = /^#[0-9a-fA-F]{6}$/.test(String(settings.embedColor || '')) ? settings.embedColor : (config.Color || '#e12d84');
 
-    const descLines = items.length
-        ? items.map((it, idx) => {
-            const dur = Number(it.durationDays || 0) > 0 ? ` · อายุ ${it.durationDays} วัน` : ' · ถาวร';
-            const desc = it.description ? `\n　↳ ${it.description}` : '';
-            return `**${idx + 1}. ${it.title}** — <@&${it.roleId}>\n　\`฿${Number(it.price || 0).toLocaleString('th-TH')}\`${dur}${desc}`;
-        })
-        : [(Array.isArray(settings.roleShopBlockedItems) && settings.roleShopBlockedItems.length)
-            ? 'มีรายการยศตั้งไว้แล้ว แต่ยังขายไม่ได้ตอนนี้ ดูเหตุผลด้านล่าง เจ้าของแก้แล้วเมนูเลือกยศจะกลับมาเอง'
-            : 'เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย'];
+    const itemLine = (it, idx, blockedReason = '') => {
+        const dur = Number(it.durationDays || 0) > 0 ? ` · อายุ ${it.durationDays} วัน` : ' · ถาวร';
+        const desc = it.description ? `\n　↳ ${it.description}` : '';
+        const blocked = blockedReason ? `\n　⚠️ รอเจ้าของแก้ก่อนขาย: ${blockedReason}` : '';
+        const mention = /^\d{15,22}$/.test(it.roleId) ? ` — <@&${it.roleId}>` : '';
+        return `**${idx + 1}. ${it.title}**${mention}\n　\`฿${Number(it.price || 0).toLocaleString('th-TH')}\`${dur}${desc}${blocked}`;
+    };
+    const descLines = configured
+        ? [
+            'เมืองลอยฟ้า Luma Drift เปิดร้านยศประจำเกาะ เลือกยศที่ชอบแล้วรับทันทีหลังจ่าย',
+            ...items.map((it, idx) => itemLine(it, idx)),
+            ...blockedItems.map((it, idx) => itemLine(it, items.length + idx, it.reason))
+        ]
+        : ['เจ้าของเซิร์ฟเวอร์ยังไม่ได้เพิ่มรายการยศที่ขาย'];
 
     const embed = new EmbedBuilder()
         .setColor(embedColor)
-        .setAuthor({ name: 'AUTOMATIC ROLE STORE' })
+        .setAuthor({ name: 'LUMA DRIFT · เมืองลอยฟ้า' })
         .setTitle('👑 ร้านค้ายศอัตโนมัติ (รับยศทันทีหลังจ่าย)')
         .setDescription(descLines.join('\n'))
         .addFields(
@@ -188,12 +209,17 @@ function RoleShopPanel(guildId, overrideSettings = null) {
                     ? `🟢 ซองอั่งเปา TrueMoney (\`${maskPhone(settings.walletPhone)}\`) และยอดเงินในเซิร์ฟ`
                     : items.length
                         ? '👛 ยอดเงินในเซิร์ฟนี้ เติมซองรอเจ้าของตั้งเบอร์รับเงิน'
-                        : 'ยังไม่มียศเปิดขาย',
+                        : configured
+                            ? 'รายการตั้งไว้ครบแล้ว แต่ยังขายไม่ได้ตอนนี้ ดูเหตุผลใต้ชื่อยศแต่ละใบ'
+                            : 'ยังไม่มียศเปิดขาย',
                 inline: true
             },
             {
+                // ตัวเลขแรกคือรายการที่ตั้งไว้ทั้งหมด ใช้เป็นหลักฐานกู้คืน
+                // แยกชัดว่ากดซื้อได้จริงกี่ใบ รอเจ้าของแก้กี่ใบ
                 name: 'จำนวนยศที่เปิดขาย',
-                value: `\`${items.length} รายการ\``,
+                value: `\`${configured} รายการ\` · กดซื้อได้ ${items.length} ใบ`
+                    + (blockedItems.length ? ` · รอเจ้าของแก้ ${blockedItems.length} ใบ` : ''),
                 inline: true
             }
         );
@@ -203,25 +229,19 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         embed.addFields({
             name: '👛 ซื้อด้วยยอดเงินในเซิร์ฟได้เลย',
             value: testMode
-                ? 'เลือกยศด้านล่างจ่ายจากยอดเงินในเซิร์ฟได้ หรือกดปุ่ม **ลองซื้อยศ** ใช้เครดิตจำลองแยกจากเงินจริง ปุ่มเติมซองจะเปิดเมื่อเจ้าของตั้งเบอร์รับเงิน'
+                ? 'เลือกยศด้านล่างจ่ายจากยอดเงินในเซิร์ฟได้ หรือกดปุ่ม **ซื้อยศจำลอง** ใช้เครดิตจำลองแยกจากเงินจริง ปุ่มเติมซองจะเปิดเมื่อเจ้าของตั้งเบอร์รับเงิน'
                 : 'เลือกยศด้านล่างแล้วจ่ายจากยอดเงินในเซิร์ฟนี้ได้เลย ยอดยังไม่พอ กดปุ่ม **โอนจากกระเป๋าเว็บ** เอาเงินที่ค้างฝั่งเว็บเข้ามาได้ ปุ่มเติมซองจะเปิดเมื่อเจ้าของตั้งเบอร์รับเงิน'
         });
     }
-    const blockedItems = Array.isArray(settings.roleShopBlockedItems)
-        ? settings.roleShopBlockedItems : [];
-    if (blockedItems.length) {
-        // รายการที่ตั้งไว้แต่ขายไม่ได้ตอนนี้ต้องเห็นชื่อกับเหตุผลบนแผง
-        // เดิมถูกกรองออกเงียบ ๆ เมนูเลือกยศหายทั้งแผงโดยไม่มีคำอธิบาย
+    if (blockedItems.length && !items.length) {
         embed.addFields({
-            name: '⚠️ รายการที่รอเจ้าของแก้ก่อนขาย',
-            value: blockedItems.slice(0, 10).map(b =>
-                `**${String(b.title || 'ยศที่ตั้งไว้').slice(0, 80)}** — ${String(b.reason || 'ขายไม่ได้ตอนนี้').slice(0, 160)}`
-            ).join('\n').slice(0, 1024)
+            name: '⚠️ เมนูเลือกยศยังไม่เปิด เพราะขายไม่ได้จริงทุกใบ',
+            value: 'แก้ตามเหตุผลใต้ชื่อยศแต่ละใบแล้วกดรีเฟรชแผง เมนูเลือกยศจะกลับมาเอง รายการเดิมไม่หายและไม่ต้องตั้งใหม่'
         });
     }
     if (testMode) {
         embed.addFields({
-            name: '🧪 โหมดจำลอง',
+            name: '🎲 โหมดจำลอง',
             value: 'เซิร์ฟเวอร์นี้อยู่ในโหมดจำลอง ออเดอร์จำลองไม่โอนเงินจริง และอนุมัติแล้วก็ไม่มอบยศจริง'
         });
     }
@@ -229,11 +249,13 @@ function RoleShopPanel(guildId, overrideSettings = null) {
         .setImage(ROLE_SHOP_PANEL_IMAGE_URL)
         .setThumbnail(panelThumbnailUrl())
         .setFooter({
-            text: (!items.length
+            text: (!configured
                 ? 'ยังไม่มียศเปิดขาย แอดมินเพิ่มยศขายเมื่อไร แผงนี้จะอัปเดตให้เลือกซื้อได้'
-                : hasPhone
-                    ? 'เลือกยศด้านล่างหรือเติมซองอั่งเปาเพื่อรับยศอัตโนมัติ 24 ชม. ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม'
-                    : 'เลือกยศซื้อด้วยยอดเงินในเซิร์ฟได้เลย เติมซองรอเจ้าของตั้งเบอร์รับเงินก่อน ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม')
+                : !items.length
+                    ? 'รายการตั้งไว้ครบแล้วแต่ยังขายไม่ได้ ดูเหตุผลใต้ชื่อยศ เจ้าของแก้แล้วเมนูเลือกยศกลับมาเอง'
+                    : hasPhone
+                        ? 'เลือกยศด้านล่างหรือเติมซองอั่งเปาเพื่อรับยศอัตโนมัติ 24 ชม. ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม'
+                        : 'เลือกยศซื้อด้วยยอดเงินในเซิร์ฟได้เลย เติมซองรอเจ้าของตั้งเบอร์รับเงินก่อน ยศมีอายุซื้อซ้ำคือต่ออายุ บวกวันจากวันหมดอายุเดิม')
                 + ` · ${ANIMATED_EMOJI_CREDIT}`
         });
 
@@ -258,24 +280,29 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             new ButtonBuilder()
                 .setCustomId('meovv_guild_topup')
                 .setLabel('เติมซองอั่งเปา')
+                .setEmoji('🧧')
                 .setStyle(ButtonStyle.Success)
-                .setDisabled(!hasPhone),
+                .setDisabled(!hasPhone || !configured),
             new ButtonBuilder()
                 .setCustomId('meovv_guild_bal')
                 .setLabel('เช็กยอดเงิน')
+                .setEmoji('📈')
                 .setStyle(ButtonStyle.Secondary),
             new ButtonBuilder()
                 .setCustomId('meovv_guild_xfer')
                 .setLabel('โอนจากกระเป๋าเว็บ')
+                .setEmoji('🚀')
                 .setStyle(ButtonStyle.Primary),
             ...(testMode ? [
                 new ButtonBuilder()
                     .setCustomId('meovv_test_role_buy')
-                    .setLabel('ลองซื้อยศ (เครดิตจำลอง)')
+                    .setLabel('ซื้อยศจำลอง (เครดิตจำลอง)')
+                    .setEmoji('💎')
                     .setStyle(ButtonStyle.Primary),
                 new ButtonBuilder()
                     .setCustomId('meovv_test_order')
                     .setLabel('สร้างออเดอร์จำลอง')
+                    .setEmoji('🎲')
                     .setStyle(ButtonStyle.Secondary)
             ] : [])
         )
@@ -287,6 +314,7 @@ function RoleShopPanel(guildId, overrideSettings = null) {
             new ButtonBuilder()
                 .setCustomId('meovv_roleorder_admin')
                 .setLabel('แอดมิน: ออเดอร์ยศค้าง')
+                .setEmoji('👀')
                 .setStyle(ButtonStyle.Secondary)
         )
     );
@@ -1104,40 +1132,29 @@ async function recoverRoleShopItemsFromChannel(channel, guildId, settings = null
     const dedupe = await loadPanelDedupe();
     const botUserId = channel.client?.user?.id || '';
     const markers = ['meovv_guild_bal', 'meovv_roleshop_pick', 'meovv_guild_topup'];
-    const seen = new Set();
-    const candidates = [];
-    const collect = collection => {
-        if (!collection) return;
-        for (const message of collection.values()) {
-            if (seen.has(message.id)) continue;
-            seen.add(message.id);
-            const isPanel = dedupe?.isBotPanelMessage
-                ? dedupe.isBotPanelMessage(message, botUserId, markers)
-                : String(message.author?.id || '') === String(botUserId);
-            if (isPanel) candidates.push(message);
-        }
-    };
-    collect(await channel.messages.fetch({ limit: 50 }).catch(() => null));
-    if (typeof channel.messages.fetchPinned === 'function') {
-        collect(await channel.messages.fetchPinned().catch(() => null));
-    }
-    candidates.sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+    // อ่านลึกเท่าตัวแก้แผง แผงเดิมจมเกิน 50 ข้อความในห้องหน้าร้าน
+    // ต้องเจอก่อนแก้แผงเป็นว่าง ไม่งั้นหลักฐานชุดสุดท้ายหายถาวร
+    const { candidates } = await guildSettingsMerge
+        .fetchPanelCandidateMessages(channel, message => (dedupe?.isBotPanelMessage
+            ? dedupe.isBotPanelMessage(message, botUserId, markers)
+            : String(message.author?.id || '') === String(botUserId)));
     for (const message of candidates) {
         const items = guildSettingsMerge.parseRoleShopPanelMessage(message);
-        if (items.length) {
-            return adoptRecoveredItems(
-                guildId, current, items,
-                message.editedTimestamp || message.createdTimestamp || 0);
+        const panelMs = message.editedTimestamp || message.createdTimestamp || 0;
+        // แผงใบนี้เก่ากว่าเครื่องหมายลบ ไล่ใบถัดไปก่อนสรุปว่ากู้ไม่ได้
+        if (items.length
+            && guildSettingsMerge.canRecoverFromPanel(current, panelMs)) {
+            return adoptRecoveredItems(guildId, current, items, panelMs);
         }
     }
     // ข้อความรายการบนแผงเดิมโดนแก้เป็นว่างไปแล้ว แต่เมนูเลือกยศ
     // หรือช่องจำนวนรายการยังเหลือ เป็นหลักฐานว่าเคยขายจริง
     // ตั้งรายการเดิมกลับคู่กับยศจริงในเซิร์ฟเวอร์ ราคาเดิมจากเมนู
     // หรือสามขั้น 59/99/149 บาท แผงว่างล้วนของเซิร์ฟใหม่ไม่มี
-    // หลักฐานนี้ จึงไม่ถูกเดารายการให้ เจ้าของลบหมดเองมี
-    // เครื่องหมายลบกำกับ ห้ามตั้งรายการกลับจากหลักฐานบนแผงเดิม
-    // แม้แผงใบนั้นถูกแก้ทีหลังจนเวลาบนแผงใหม่กว่าเวลาลบ
-    if (String(current.roleShopClearedAt || '').trim()) return current;
+    // หลักฐานนี้ จึงไม่ถูกเดารายการให้ เจ้าของลบหมดเองหลังวางแผง
+    // เวลาแผงเก่ากว่าเครื่องหมายลบ ตัวรับรายการข้างล่างปฏิเสธเอง
+    // ส่วนแผงที่ยังโชว์เมนูหลังเวลาลบคือรายการกลับมาขายอีกจริง
+    // เครื่องหมายเก่าห้ามกลบหลักฐานนั้นตลอดไป
     const guildRoles = [...(channel.guild?.roles?.cache?.values() || [])]
         .map(role => ({
             id: String(role.id || ''),
@@ -1153,13 +1170,15 @@ async function recoverRoleShopItemsFromChannel(channel, guildId, settings = null
             ].some(flag => Boolean(role.permissions?.has?.(flag)))
         }));
     for (const message of candidates) {
+        const panelMs = message.editedTimestamp || message.createdTimestamp || 0;
+        if (!guildSettingsMerge.canSeedFromPanelEvidence(current, panelMs)) {
+            continue;
+        }
         const evidence = guildSettingsMerge.parseRoleShopPanelEvidence(message);
         const seeded = guildSettingsMerge
             .seedRoleShopItemsFromPanelEvidence(evidence, guildRoles);
         if (seeded.length) {
-            return adoptRecoveredItems(
-                guildId, current, seeded,
-                message.editedTimestamp || message.createdTimestamp || 0);
+            return adoptRecoveredItems(guildId, current, seeded, panelMs);
         }
     }
     return current;

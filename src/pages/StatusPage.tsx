@@ -47,7 +47,11 @@ function formatUpdatedAt(updatedAt: string): string {
 function OverallCard({ status, runtime }: { status: PublicStatus; runtime: RuntimeSummary }) {
   const updatedTh = formatUpdatedAt(status.updatedAt);
   return (
-    <div className="mt-5 flex items-center gap-3 rounded-3xl border border-white/12 bg-white/[0.04] px-5 py-4">
+    <div className="status-panel mt-5 flex items-center gap-3.5 rounded-3xl px-5 py-4">
+      <span
+        aria-hidden="true"
+        className={`status-orb ${status.overall === 'operational' ? 'status-orb-ok' : status.overall === 'outage' ? 'status-orb-down' : 'status-orb-warn'}`}
+      />
       <StatusIcon status={status.overall} />
       <div className="min-w-0">
         <p className="font-bold text-balance text-white">{status.overallTh}</p>
@@ -84,7 +88,7 @@ function RuntimeCard({ runtime }: { runtime: RuntimeSummary }) {
           <span>{runtime.warningTh}</span>
         </p>
       ) : null}
-      <ul className="divide-y divide-white/[0.07] rounded-3xl border border-white/12 bg-white/[0.03]">
+      <ul className="status-panel divide-y divide-white/[0.07] rounded-3xl">
         {rows.map(row => (
           <li key={row.label} className="flex items-center justify-between gap-3 px-5 py-3">
             <span className="text-sm text-zinc-400">{row.label}</span>
@@ -119,13 +123,13 @@ function RuntimeCard({ runtime }: { runtime: RuntimeSummary }) {
 function ComponentList({ components }: { components: StatusComponent[] }) {
   if (components.length === 0) {
     return (
-      <p className="mt-4 rounded-3xl border border-white/12 bg-white/[0.03] px-5 py-4 text-sm text-zinc-300">
+      <p className="status-panel mt-4 rounded-3xl px-5 py-4 text-sm text-zinc-300">
         เซิร์ฟเวอร์ยังไม่ได้ส่งรายการระบบมา กดโหลดใหม่
       </p>
     );
   }
   return (
-    <ul className="mt-4 divide-y divide-white/[0.07] rounded-3xl border border-white/12 bg-white/[0.03]">
+    <ul className="status-panel mt-4 divide-y divide-white/[0.07] rounded-3xl">
       {components.map(component => (
         <li key={component.id} className="flex items-center gap-3 px-5 py-3.5">
           <StatusIcon status={component.status} />
@@ -262,10 +266,11 @@ export function StatusPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
+      <p className="star-chip mb-4">หอระฆังดาว · เฝ้าดูทุกระบบให้อยู่</p>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-2xl font-extrabold text-balance text-white">
-            <Activity aria-hidden="true" className="h-6 w-6 shrink-0 text-pink-300" />
+            <Activity aria-hidden="true" className="h-6 w-6 shrink-0 text-emerald-300" />
             สถานะระบบ
           </h1>
           <p className="mt-1 text-sm break-words text-zinc-400">
@@ -278,7 +283,7 @@ export function StatusPage() {
           onClick={() => void load()}
           disabled={loading}
           aria-busy={loading}
-          className="inline-flex min-h-10 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-pink-300 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
+          className="btn-glass inline-flex min-h-10 shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
         >
           <RefreshCw
             aria-hidden="true"

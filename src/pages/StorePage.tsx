@@ -71,13 +71,13 @@ import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
 import { FreeImage } from '../components/FreeImage';
 import { AnimatedEmoji } from '../components/AnimatedEmoji';
-import { TICKET_PANEL_IMAGE_URL } from '../../lib/freeImages.js';
+import { TICKET_PANEL_IMAGE_URL, cardImageUrl } from '../../lib/freeImages.js';
 import { getProductVisualMeta, resolveProductImage, type ProductVisualKind } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
-import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh } from '../utils/orderPay';
+import { isPayableOrder, orderDueAmount, orderPayPath, parseOrderPayLink, paymentDeadlineTextTh, sortOrdersForHistory, voucherLinkErrorTh, voucherLinkLiveErrorTh } from '../utils/orderPay';
 import { uploadImageFile } from '../utils/imageUpload';
 import { formatFlashCountdownText } from '../utils/engagement';
 import {
@@ -1345,19 +1345,19 @@ export function StorePage() {
       )}
 
       {/* ส่วนหัวหน้าแรก: วางบนพื้นตรง ๆ ไม่มีกล่องซ้อน ลดปุ่มที่แย่งกัน */}
-      <section className="relative pt-1 sm:pt-8 pb-4 sm:pb-7 border-b border-white/10">
+      <section className="luma-hero relative pt-1 sm:pt-8 pb-4 sm:pb-7">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           {/* Left: Headline, Primary CTA & Quiet Search */}
           <div className="lg:col-span-7 space-y-3 sm:space-y-5">
             <div className="space-y-1.5 sm:space-y-3">
-              <p className="hidden sm:block text-xs font-semibold tracking-wide text-pink-300">
-                meovvverse · ร้านและเครื่องมือ Discord
+              <p className="star-chip">
+                เมืองลอยฟ้าเก็บแสงดาว · ร้านและเครื่องมือ Discord
               </p>
               <h1 className="text-[27px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.22] sm:leading-[1.2] tracking-tight text-white [text-wrap:balance]">
                 พิมพ์บอก AI
                 <br />
                 ได้เซิร์ฟ Discord{' '}
-                <span className="whitespace-nowrap bg-gradient-to-r from-pink-300 to-violet-300 bg-clip-text text-transparent">
+                <span className="aurora-text whitespace-nowrap">
                   พร้อมขาย
                 </span>
               </h1>
@@ -1370,7 +1370,7 @@ export function StorePage() {
               <button
                 type="button"
                 onClick={() => navigate('builder')}
-                className="btn-glow-white min-h-[44px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="btn-aurora min-h-[44px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 rounded-full text-sm font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>เริ่มจัดเซิร์ฟฟรี</span>
@@ -1396,7 +1396,7 @@ export function StorePage() {
             </p>
 
             {/* ช่องค้นหาเรียบ ๆ ไม่แย่งปุ่มหลัก */}
-            <div className="flex items-center border border-white/12 bg-white/[0.03] rounded-full p-1 pl-4 max-w-md focus-within:border-white/30 transition-colors">
+            <div className="flex items-center border border-white/20 bg-[#0a0c1e]/60 backdrop-blur-md rounded-full p-1 pl-4 max-w-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] focus-within:border-emerald-300/60 focus-within:shadow-[0_0_0_3px_rgba(110,231,200,0.16)] transition-[border-color,box-shadow]">
               <Search className="w-4 h-4 text-zinc-400 shrink-0 mr-2.5" />
               <input
                 id="store-search-input"
@@ -1435,7 +1435,7 @@ export function StorePage() {
 
           {/* ภาพปกฝั่งขวา ไม่มีกล่องทับด้านล่าง มือถือซ่อนไว้ก่อน สินค้าจะได้ขึ้นมาเร็ว */}
           <div className="hidden sm:block lg:col-span-5">
-            <div className="hero-cover-placeholder relative rounded-2xl overflow-hidden border border-white/12 aspect-[1200/630] flex items-center justify-center">
+            <div className="hero-cover-placeholder relative rounded-[24px] overflow-hidden border border-white/20 aspect-[1200/630] flex items-center justify-center shadow-[0_28px_60px_rgba(2,3,12,0.55)]">
               {!coverLoaded && (
                 <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3">
                   <img src={BRAND_AVATAR_URL} alt="" className="h-16 w-16 rounded-2xl animate-pulse" />
@@ -1449,8 +1449,21 @@ export function StorePage() {
                 height={630}
                 fetchPriority="high"
                 onLoad={() => setCoverLoaded(true)}
-                className={`relative w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${coverLoaded ? 'opacity-100' : 'opacity-0'}`}
               />
+              <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#07081a]/85 via-transparent to-[#07081a]/20" />
+              {/* พัดการ์ดชุดลูมาดริฟต์ ภาพจริงจากทะเบียนภาพ กดไปเปิดซองได้ */}
+              <button
+                type="button"
+                onClick={() => navigate('activity')}
+                aria-label="ไปเกมการ์ดลูมาดริฟต์ เปิดซองสะสมการ์ดเมืองลอยฟ้า"
+                className="hero-card-fan relative z-10 flex w-full items-end justify-center gap-2 px-6 pt-4 pb-11 cursor-pointer"
+              >
+                <FreeImage src={cardImageUrl('aurora_pha')} alt="" width={600} height={840} loading="lazy" className="fan-card w-24 aspect-[5/7] object-cover" />
+                <FreeImage src={cardImageUrl('luma_prao')} alt="" width={600} height={840} className="fan-card w-28 aspect-[5/7] object-cover" />
+                <FreeImage src={cardImageUrl('port_legend')} alt="" width={600} height={840} loading="lazy" className="fan-card w-24 aspect-[5/7] object-cover" />
+              </button>
+              <span className="star-chip absolute bottom-3 left-3 z-10">การ์ดลูมาดริฟต์ · เปิดซองสะสมได้เลย</span>
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-zinc-400">
               <span>จัดเซิร์ฟเวอร์จำลองฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
@@ -1467,7 +1480,7 @@ export function StorePage() {
 
         {/* ตัวเลขสำคัญแบบเรียบ ไม่มีกรอบซ้อน */}
         <div
-          className="hidden sm:flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 mt-7 border-t border-white/[0.08]"
+          className="hidden sm:flex flex-wrap items-center gap-x-8 gap-y-4 pt-6 mt-7 border-t border-white/[0.12]"
           aria-busy={loading}
         >
           {loading ? (
@@ -1810,7 +1823,7 @@ export function StorePage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+          <div className="catalog-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {filteredProducts.map(product => {
               const isFav = favorites.includes(product.id);
               const stockText = product.unlimited
@@ -1838,10 +1851,10 @@ export function StorePage() {
               return (
                 <article
                   key={product.id}
-                  className="rounded-2xl border border-white/10 bg-white/[0.025] p-2.5 sm:p-3 flex flex-col gap-3 sm:gap-3.5 hover:border-white/22 transition-colors"
+                  className="product-card rounded-[22px] p-2.5 sm:p-3 flex flex-col gap-3 sm:gap-3.5"
                 >
                   {/* หัวการ์ดแยกสีและไอคอนตามประเภทสินค้า กดเปิดรายละเอียดได้ */}
-                  <div className={`relative aspect-[16/9] sm:aspect-[16/10] rounded-xl overflow-hidden border border-white/[0.14] bg-gradient-to-br ${visual.backdropClass}`}>
+                  <div className={`relative aspect-[16/9] sm:aspect-[16/10] rounded-2xl overflow-hidden border border-white/[0.16] bg-gradient-to-br ${visual.backdropClass}`}>
                     <button
                       type="button"
                       onClick={() => setDetailProduct(product)}
@@ -2217,7 +2230,7 @@ export function StorePage() {
                   aria-invalid={Boolean(topupVoucherError)}
                   aria-describedby={topupVoucherError ? 'wallet-topup-voucher-error' : undefined}
                   value={topupVoucher}
-                  onChange={e => { setTopupVoucher(e.target.value); if (topupVoucherError) setTopupVoucherError(''); }}
+                  onChange={e => { setTopupVoucher(e.target.value); setTopupVoucherError(voucherLinkLiveErrorTh(e.target.value)); }}
                   placeholder="วางลิงก์ซอง TrueMoney…"
                   className="glass-input flex-1 min-w-0 rounded-full px-4 py-2.5 text-xs"
                 />
@@ -2306,7 +2319,7 @@ export function StorePage() {
                           </div>
                         )}
                         {deadlineText && (
-                          <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                          <p role="status" className="order-deadline rounded-xl px-3 py-2 text-[11px] font-semibold leading-relaxed">
                             {deadlineText}
                           </p>
                         )}
@@ -2514,7 +2527,7 @@ export function StorePage() {
                       </button>
                     </div>
                   )}
-                <div className="space-y-2.5 max-h-72 overflow-y-auto" role="region" aria-label="รายการประวัติออเดอร์" tabIndex={0}>
+                <div className="space-y-2.5 max-h-96 lg:max-h-[30rem] overflow-y-auto pr-1" role="region" aria-label="รายการประวัติออเดอร์" tabIndex={0}>
                   {sortOrdersForHistory(myOrders)
                     .filter(o => {
                       if (myOrderStatusFilter === 'active') {
@@ -2537,7 +2550,12 @@ export function StorePage() {
                         ? Math.round((o.price - (o.paidAmount || 0)) * 100) / 100
                         : 0;
                     return (
-                      <div key={o.ref} className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs space-y-2">
+                      <div
+                        key={o.ref}
+                        className={`order-card p-3.5 rounded-2xl text-xs space-y-2 ${
+                          o.isTest ? 'order-card-sim' : isPayableOrder(o) ? 'order-card-due' : ''
+                        }`}
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-white">
                           <span className="break-all">
                             เลขออเดอร์ <span className="font-mono">{o.ref}</span>
@@ -2563,7 +2581,7 @@ export function StorePage() {
                           {o.channelTh && <span className="text-zinc-500"> · {o.channelTh}</span>}
                         </div>
                         {!o.isTest && paymentDeadlineTextTh(o, deadlineNowMs) && (
-                          <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
+                          <p role="status" className="order-deadline rounded-xl px-3 py-2 text-[11px] font-semibold leading-relaxed">
                             {paymentDeadlineTextTh(o, deadlineNowMs)}
                           </p>
                         )}
