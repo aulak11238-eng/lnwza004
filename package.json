@@ -1,6 +1,6 @@
 {
   "name": "meovv005",
-  "version": "2.58.8",
+  "version": "2.58.9",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,13 +13,13 @@
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "cookie-parser": "^1.4.7",
     "discord.js": "^14.28.1",
     "express": "^4.21.2",
     "firebase": "^13.5.1",
     "jsqr": "^1.4.0",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "papika-fetcher": "^1.0.2",
     "pngjs": "^5.0.0",
     "qrcode": "^1.5.4",
@@ -27,7 +27,7 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.5"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

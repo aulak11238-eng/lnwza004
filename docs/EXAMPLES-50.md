@@ -66,7 +66,7 @@ AI เจ้าอื่นและบทวิเคราะห์ 20 แห�
 | 44 | Host Discord Bot 24/7 | https://www.youtube.com/watch?v=_utNDgclRHw | เฝ้าบอทหลุด แจ้งเจ้าของร้าน เก็บ token ในไฟล์ลับ |
 | 45 | Discord Buttons Interaction Discord.js | https://www.youtube.com/watch?v=-d3S_k2-0pk | หัวใจปุ่มล้วน ทุกเมนูหลักกดปุ่ม |
 | 46 | Discord.py Modal Components V2 | https://www.youtube.com/watch?v=_zupSmw3Xo4 | ฟอร์มเด้ง dropdown อัปโหลดรูป ฟอร์มสั่งซื้อ/แนบสลิปหน้าต่างเดียว |
-| 47 | Make Discord Bot Without Coding BotGhost | https://www.youtube.com/watch?v=hv63eHk37H4 | ประสบการณ์ลูกค้าง่ายระดับไม่เขียนโค้ด |
+| 47 | Make Discord Bot Without Coding BotGhost | https://www.youtube.com/watch?v=hv63eHk37H4 | ลูกค้าใช้ง่าย ไม่ต้องเขียนโค้ด |
 | 48 | ZDBF V2 self-hosted bot Python | https://www.youtube.com/watch?v=zmFxArEOUYs | สำรองก่อนแก้ งานอันตรายรอเจ้าของอนุมัติ |
 | 49 | Discord Applications Bot AppBot | https://www.youtube.com/watch?v=OBWVV3Uvi20 | ฟอร์มสมัครให้ยศตามคำตอบ รับสมัครทีมงานผ่านแล้วได้ยศเอง |
 | 50 | สร้างบอท Discord Python ออนไลน์ 24 ชม | https://www.youtube.com/watch?v=6Jw2jJm8OME | คลิปไทยมือใหม่ ดูจุดติดแล้วตัดขั้นตอนนั้นทิ้ง |

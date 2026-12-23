@@ -74,9 +74,9 @@ Manage Nicknames, Add Reactions
 ### ไทย
 
 ```markdown
-# meovvverse — ร้านค้า ตัวสร้างเซิร์ฟเวอร์ และ AI สำหรับ Discord ไทย
+# meovvverse: ร้านค้า ตัวสร้างเซิร์ฟเวอร์ และ AI สำหรับ Discord ไทย
 
-meovvverse รวมงานหลักของร้านและชุมชน Discord ไว้ในบอทตัวเดียว ไม่ต้องเชิญบอทหลายตัวมาต่อกันเอง
+meovvverse มีร้านค้า Ticket ตัวสร้างเซิร์ฟเวอร์ AI และเกมการ์ดต้นฉบับอยู่ในบอทตัวเดียว
 
 ## ร้านค้าในแชท
 - เปิดคลังสินค้าในห้องแชทด้วย /stock และแผงร้านขายยศด้วย /role_shop
@@ -102,7 +102,7 @@ meovvverse รวมงานหลักของร้านและชุม
 
 ## เกมการ์ดแมวต้นฉบับ
 - รับเหรียญอุ้งเท้าฟรีทุกวัน เปิดซองสะสมการ์ดแมวต้นฉบับภาษาไทย
-- อัตราการออกโปร่งใส มีการันตีระดับหายาก เก็บครบชุดรับโบนัส เทรดกับเพื่อนได้
+- ประกาศอัตราการออกไว้ชัด มีการันตีระดับหายาก เก็บครบชุดรับโบนัส เทรดกับเพื่อนได้
 - เหรียญอุ้งเท้าเป็นเหรียญเกมเท่านั้น แลกเป็นเงินจริงไม่ได้
 
 ## ราคา
@@ -110,17 +110,16 @@ meovvverse รวมงานหลักของร้านและชุม
 - Pro: 149 บาท/30 วัน — AI 100,000 โทเคน/เดือน ใช้ได้ 3 เซิร์ฟเวอร์
 - Studio: 399 บาท/30 วัน — AI 500,000 โทเคน/เดือน ใช้ได้ 10 เซิร์ฟเวอร์
 
-meovvverse เป็นเครื่องมือช่วยจัดร้านและดูแลเซิร์ฟเวอร์ ไม่ได้รับประกันยอดขายหรือรายได้
+meovvverse ไม่ได้รับประกันยอดขายหรือรายได้ให้ร้านค้า
 ลิงก์เชิญขอเฉพาะสิทธิ์ที่ใช้งานจริง ไม่ขอสิทธิ์ Administrator
 ```
 
 ### English
 
 ```markdown
-# meovvverse — Shop, server builder, and AI for Thai Discord communities
+# meovvverse: Shop, server builder, and AI for Thai Discord communities
 
-meovvverse combines the core jobs of a Discord shop and community in a single bot,
-so you do not need to stitch several bots together.
+meovvverse puts the shop, tickets, server builder, AI, and card game in one bot.
 
 ## In-chat shop
 - Open your product stock in chat with /stock and a role-shop panel with /role_shop
@@ -155,7 +154,7 @@ so you do not need to stitch several bots together.
 - Studio: 399 THB / 30 days — 500,000 AI tokens/month, up to 10 servers
 
 meovvverse is a tool for running a shop and community; it does not guarantee sales or income.
-The invite link requests only the permissions actually used — never Administrator.
+The invite link requests only the permissions actually used. It never asks for Administrator.
 ```
 
 ## 4. แท็กและคำสั่งหลัก
