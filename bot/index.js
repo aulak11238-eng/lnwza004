@@ -4470,7 +4470,8 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         registryRooms.forEach(pushRoom);
         pushRoom(shopRoom);
         [...guild.channels.cache.values()]
-            .filter(room => /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(room.name || ''))
+            .filter(room => !/กฎ|กติกา|ระเบียบ|\brules?\b/i.test(room.name || '')
+                && /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(room.name || ''))
             .forEach(pushRoom);
         [...guild.channels.cache.values()].slice(0, 60).forEach(pushRoom);
         let found = null;
@@ -4611,7 +4612,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         const plan = discordSyncApi?.planRoleShopPanelSync
             ? discordSyncApi.planRoleShopPanelSync({ registry, storedShopId, channels })
             : channels
-                .filter(ch => ch.id === storedShopId || /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(ch.name || ''))
+                .filter(ch => ch.id === storedShopId || (!/กฎ|กติกา|ระเบียบ|\brules?\b/i.test(ch.name || '') && /หน้าร้าน|ร้านเกม|ร้านค้า|ร้านยศ|shop|store/i.test(ch.name || '')))
                 .map(ch => ({ channelId: ch.id, channelName: ch.name, source: 'fallback' }));
         const plannedIds = new Set(plan.map(target => target.channelId));
         const targets = [...plan, ...channels
@@ -7919,6 +7920,13 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 let ch = msg.channelId
                     ? await client.channels.fetch(msg.channelId).catch(() => null)
                     : null;
+                // ห้องกฎกติกาไม่ใช่ห้องแจ้งเตือนและไม่ใช่ห้องหน้าร้าน
+                // ค่าห้องรวมเก่าชี้ห้องนั้นอยู่ก็ห้ามลงออเดอร์ไปห้องกฎ
+                // ถือว่าใช้ไม่ได้ แล้วไปหาห้องที่เซิร์ฟตั้งไว้แทนเสมอ
+                if (ch && /กฎ|กติกา|ระเบียบ|\brules?\b/i.test(String(ch.name || ''))) {
+                    console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'}: ห้อง${targetLabel}ที่ตั้งไว้เป็นห้องกฎกติกา หาห้องแจ้งเตือนที่เซิร์ฟตั้งไว้แทน`);
+                    ch = null;
+                }
                 if (ch && !canSend(ch)) {
                     console.warn(`แจ้งออเดอร์ ${msg.embed?.ref || '-'}: ห้อง${targetLabel}ที่ตั้งไว้ใช้ไม่ได้ (ห้องหายหรือบอทส่งข้อความไม่ได้) หาห้องสำรองในเซิร์ฟที่ตัดสินได้แทน`);
                     ch = null;
@@ -7980,6 +7988,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                             ...loadRoleShopPanelRegistry(guild.id)
                                 .map(entry => guild.channels.cache.get(entry.channelId)),
                             guild.channels.cache.find(room => room?.isTextBased?.()
+                                && !/กฎ|กติกา|ระเบียบ|\brules?\b/i.test(room.name || '')
                                 && /หน้าร้าน|ร้านยศ|ร้านค้า|shop|store/i.test(room.name || ''))]
                             .find(room => canSend(room)) || null;
                     } else {

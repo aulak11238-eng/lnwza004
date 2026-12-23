@@ -12,6 +12,12 @@ const buying = new Set();
 const send = async (client, channelId, payload) => {
     if (!channelId) return null;
     const channel = await client.channels.fetch(channelId).catch(() => null);
+    // ห้องกฎกติกาไม่ใช่ห้องแจ้งเตือนออเดอร์ ค่าห้องรวมเก่าชี้ห้องนั้น
+    // อยู่ก็ห้ามลงออเดอร์ไปห้องกฎ บันทึกเหตุผลแทนการส่งผิดห้องเงียบ ๆ
+    if (channel && /กฎ|กติกา|ระเบียบ|\brules?\b/i.test(String(channel.name || ''))) {
+        console.warn('แจ้งออเดอร์ไม่ได้: ห้องปลายทางที่ตั้งไว้เป็นห้องกฎกติกา ตั้งห้องแจ้งเตือนให้ถูกก่อน');
+        return null;
+    }
     return channel?.send({ ...payload, allowedMentions: { parse: [] } }).catch(e => (console.error('ส่งห้องไม่ได้', e.message), null));
 };
 
