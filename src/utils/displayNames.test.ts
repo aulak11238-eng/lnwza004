@@ -11,7 +11,7 @@ test('ชื่อเก่าในประวัติและแบบก�
   // ตัวแปรต้นฉบับยังเป็นค่าเดิม เพราะแทนเฉพาะตอนแสดง
   assert.equal(stored, 'ห้องทดสอบ ยศทดสอบ โหมดทดสอบ ออเดอร์ทดสอบ เหรียญทดสอบ สลิปทดสอบ');
   assert.equal(displayLegacyTestName('แบบการ์ดทดสอบร้าน'), 'แบบการ์ดจำลองร้าน');
-  assert.equal(displayLegacyTestName('เดโมทดลองเล่น ทดลองคำสั่ง ทดลองเล่น ร้านทดลอง เดโม'), 'ตัวอย่างจำลอง กดใช้คำสั่ง เล่นจำลอง ร้านจำลอง ตัวอย่าง');
+  assert.equal(displayLegacyTestName('เดโมทดลองเล่น ทดลองคำสั่ง ทดลองเล่น ร้านทดลอง เดโม'), 'ตัวอย่าง กดใช้คำสั่ง เล่นจำลอง ร้านจำลอง ตัวอย่าง');
   assert.equal(displayLegacyTestName('TEST Test test DEMO Demo demo Free Trial AI'), 'จำลอง จำลอง จำลอง ตัวอย่าง ตัวอย่าง ตัวอย่าง AI ฟรี');
   // รหัสติดกันไม่ถูกแตะ เพราะแทนเฉพาะคำแยก
   assert.equal(displayLegacyTestName('TEST-SLIP-1 contest'), 'TEST-SLIP-1 contest');

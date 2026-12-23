@@ -143,7 +143,7 @@ const SCENARIO_TABS: { id: DemoScenario; label: string}[] = [
 { id: 'shop', label: 'ร้านขายยศ'}
 ];
 
-// ตัวอย่างจำลองแผงปุ่มที่สมาชิกเห็นจริงใน Discord กดแล้วมีผลตอบกลับทันที
+// ตัวอย่างแผงปุ่มที่สมาชิกเห็นจริงใน Discord กดแล้วมีผลตอบกลับทันที
 const PANEL_BUTTONS: { id: string; label: string; reply: string}[] = [
 { id: 'ticket', label: 'เปิดตั๋วสั่งซื้อ', reply: 'บอทเปิดห้องส่วนตัวให้ลูกค้าคนนั้นทันที ทีมงานเห็นเฉพาะห้องของตัวเอง'},
 { id: 'verify', label: 'ยืนยันตัวตน', reply: 'สมาชิกได้ยศยืนยันตัวตนแล้ว เข้าห้องหลักของเซิร์ฟได้เลย'},
@@ -197,7 +197,7 @@ setBestRank(rank => Math.max(rank, next.rarityRank));
 };
 
 return (
-<section aria-label="ตัวอย่างจำลองบนหน้าแรก" className="py-7 border-b border-white/10 space-y-6">
+<section aria-label="ตัวอย่างบนหน้าแรก" className="py-7 border-b border-white/10 space-y-6">
 <div className="space-y-1.5">
 <h2 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2">
 <Sparkles className="w-5 h-5 text-pink-300 shrink-0" />
@@ -371,7 +371,7 @@ className="inline-flex items-center gap-1.5 text-xs text-zinc-300"
 {panelReply ? (
 <p role="status" className="rounded-xl bg-emerald-500/12 border border-emerald-400/25 px-3 py-2 text-xs text-emerald-100 leading-relaxed">{panelReply}</p>
 ) : (
-<p className="text-xs text-zinc-400">ตัวอย่างจำลอง ตั้งค่าจริงได้ในหน้าบอท</p>
+<p className="text-xs text-zinc-400">ตัวอย่างนี้กดเล่นได้ ตั้งค่าจริงได้ในหน้าบอท</p>
 )}
 </div>
 )}

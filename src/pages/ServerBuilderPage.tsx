@@ -1574,7 +1574,7 @@ export function ServerBuilderPage() {
               }}
             >
               <div>
-                <div className="text-xs font-extrabold text-white">ภาพจำลองแถบซ้าย Discord</div>
+                <div className="text-xs font-extrabold text-white">ภาพตัวอย่างแถบซ้าย Discord</div>
                 <div className="text-[11px] text-zinc-400">อัปเดตสดตามโครงสร้างด้านซ้าย</div>
               </div>
               <span

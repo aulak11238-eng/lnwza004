@@ -1467,7 +1467,7 @@ export function StorePage() {
               <span className="star-chip absolute bottom-3 left-3 z-10">การ์ดลูมาดริฟต์ · เปิดซองสะสมได้เลย</span>
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-zinc-400">
-              <span>จัดเซิร์ฟเวอร์จำลองฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
+              <span>วางโครงเซิร์ฟเวอร์ฟรีก่อน ไม่ต้องสมัครสมาชิก</span>
               <button
                 type="button"
                 onClick={() => navigate('studio')}

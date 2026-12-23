@@ -411,6 +411,16 @@ const STAFF_PERM_LABELS: { id: string; label: string }[] = [
 ];
 
 // เกณฑ์สต็อกใกล้หมดใช้ค่าเดียวทั้งหน้า (ตรงกับป้าย "ใกล้หมด (≤2)" ในแถบงานด่วน)
+// คัดเลขใบจาก Discord มาติดเครื่องหมาย `TEST-XXXX` หรือคัดเลขอ้างอิง
+// สลิปจำลองมา ตัดให้เหลือเลขใบก่อนค้นและก่อนกรองบนจอ ไม่งั้นฐาน
+// ค้นเจอแล้วแต่ตัวกรองบนจอตัดทิ้งจนเห็นว่าไม่พบ
+const normalizeOrderQuery = (value: string) => {
+  let q = String(value || '').trim().toLowerCase();
+  q = q.replace(/^[`#\s]+/, '').replace(/[`\s]+$/, '').trim();
+  if (q.startsWith('test-slip-')) q = q.slice('test-slip-'.length).trim();
+  return q;
+};
+
 const LOW_STOCK_THRESHOLD = 2;
 const ADMIN_PAGE_SIZE = 10;
 
@@ -1039,7 +1049,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   // ค้นเลขออเดอร์ให้ถามฐานตรง ๆ ใบจำลองเพิ่งสร้างใน Discord จะได้เจอ
   // ทันที ไม่ต้องรีเฟรชหน้าเพราะรายการบนจอโหลดมาก่อนใบนั้นเกิด
   useEffect(() => {
-    const q = adminOrderQuery.trim();
+    const q = normalizeOrderQuery(adminOrderQuery);
     if (subTab !== 'owner' || q.length < 3) return;
     const timer = window.setTimeout(() => {
       fetch(`/api/admin/orders?q=${encodeURIComponent(q)}`, {
@@ -1065,7 +1075,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   // ค้นใบในหน้าเซิร์ฟก็ถามฐานตรง ๆ เหมือนกัน ใบจำลองเก่าที่หลุดรายการ
   // ล่าสุดของเซิร์ฟไปแล้วต้องค้นเลขเจอและกดปุ่มสลิปจำลองต่อได้เลย
   useEffect(() => {
-    const q = guildOrderQuery.trim();
+    const q = normalizeOrderQuery(guildOrderQuery);
     if (!selectedGuildId || q.length < 3) return;
     const guildId = selectedGuildId;
     const timer = window.setTimeout(() => {
@@ -3201,7 +3211,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   };
 
   const filteredAdminOrders = useMemo(() => adminOrders.filter(o => {
-    const q = adminOrderQuery.trim().toLowerCase();
+    const q = normalizeOrderQuery(adminOrderQuery);
     // พิมพ์เลขค้นแล้วต้องเจอใบนั้นเลย ตัวกรองสถานะที่ค้างอยู่ห้ามบัง
     if (!q && adminOrderFilter === 'service' && o.category !== 'service') return false;
     if (!q && adminOrderFilter !== 'all' && adminOrderFilter !== 'service' && o.status !== adminOrderFilter) return false;
@@ -3212,7 +3222,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   }), [adminOrders, adminOrderFilter, adminOrderQuery]);
 
   const visibleGuildOrders = useMemo(() => {
-    const q = guildOrderQuery.trim().toLowerCase();
+    const q = normalizeOrderQuery(guildOrderQuery);
     if (!q) return guildOrders;
     return guildOrders.filter(o =>
       [o.ref, o.title, o.contact, o.discordUserId, o.slipRef]

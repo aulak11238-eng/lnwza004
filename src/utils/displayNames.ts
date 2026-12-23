@@ -3,8 +3,8 @@
 export function displayLegacyTestName(text: string | null | undefined): string {
   return String(text ?? '')
     .replaceAll('Free Trial AI', 'AI ฟรี')
-    .replaceAll('เดโมทดลองเล่น', 'ตัวอย่างจำลอง')
-    .replaceAll('เดโมทดลอง', 'ตัวอย่างจำลอง')
+    .replaceAll('เดโมทดลองเล่น', 'ตัวอย่าง')
+    .replaceAll('เดโมทดลอง', 'ตัวอย่าง')
     .replaceAll('ทดลองคำสั่ง', 'กดใช้คำสั่ง')
     .replaceAll('โหมดทดลองเล่น', 'โหมดจำลอง')
     .replaceAll('ทดลองเล่น', 'เล่นจำลอง')
