@@ -173,7 +173,7 @@ function aiPackVisual(product: { id: string; title: string }): { tint: string; l
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   const tint = AI_PACK_PALETTES[hash % AI_PACK_PALETTES.length];
-  if (/ultra|flagship|premium|pro\b|โปร/.test(key)) return { tint, label: 'AI ระดับโปร' };
+  if (/ultra|flagship|premium|pro\b|โปร/.test(key)) return { tint, label: 'แพ็ก Pro' };
   if (/starter|basic|เริ่มต้น|ทดลอง/.test(key)) return { tint, label: 'AI เริ่มต้น' };
   if (/quota|credit|token|เครดิต|โควตา/.test(key)) return { tint, label: 'เครดิต AI' };
   if (/chat|คุย|ตอบ/.test(key)) return { tint, label: 'AI ตอบแชท' };
@@ -239,7 +239,7 @@ const CARD_SHORT_DESCRIPTIONS: Record<string, string> = {
   studio_card_set: 'การ์ดประกาศ 6 ห้อง พร้อมแบนเนอร์ 1200×400 แก้ได้ 1 รอบ',
   server_pro_bundle: 'จัดหมวด ห้อง ยศสีอัตโนมัติ พร้อมกันป่วน Audit Log และ Ticket',
   ai_starter_50k: 'เปิดใช้ /ai ในเซิร์ฟ โควตา 50,000 โทเคน/เดือน รีเซ็ตทุก 30 วัน',
-  ai_pro_250k: 'โควตา AI 250,000 โทเคน/เดือน ตอบยาวขึ้น ช่วยดูแลลูกค้าไวขึ้น',
+  ai_pro_250k: 'ใช้ได้ 250,000 โทเคนต่อเดือน ตอบครั้งละยาวกว่าแพ็กฟรี',
   ai_ultra_1m: 'จัดเซิร์ฟ Pro การ์ด 6 ห้อง แบนเนอร์ และ AI 1 ล้านโทเคน/เดือน'
 };
 
@@ -1366,10 +1366,10 @@ export function StorePage() {
           <div className="lg:col-span-7 space-y-2 sm:space-y-5">
             <div className="space-y-1.5 sm:space-y-3">
               <p className="star-chip max-sm:px-2.5 max-sm:py-0.5 max-sm:text-[11px]">
-                เมืองลอยฟ้าเก็บแสงดาว · ร้านและเครื่องมือ Discord
+                ร้าน meovv · ขายของและเครื่องมือสำหรับ Discord
               </p>
               <h1 className="text-[25px] sm:text-[48px] lg:text-[52px] font-extrabold leading-[1.22] sm:leading-[1.2] tracking-tight text-white [text-wrap:balance]">
-                พิมพ์บอก AI
+                บอกแบบที่อยากได้
                 <br />
                 ได้เซิร์ฟ Discord{' '}
                 <span className="aurora-text whitespace-nowrap">
@@ -1842,7 +1842,7 @@ export function StorePage() {
             {filteredProducts.map(product => {
               const isFav = favorites.includes(product.id);
               const stockText = product.unlimited
-                ? 'พร้อมบริการ'
+                ? 'มีของ'
                 : `เหลือ ${product.availableCount ?? 0} ชิ้น`;
               const imgSrc = resolveProductImage(product.id, product.image, product.category);
               const hasFlash = Boolean(product.flashSaleActive && Number(product.originalPrice || product.price) > Number(product.price));
@@ -1970,7 +1970,7 @@ export function StorePage() {
                         {getCardShortDescription(product)}
                       </p>
                       <p className="text-xs text-zinc-400 pt-0.5">
-                        {product.category === 'service' ? 'แบ่งจ่ายมัดจำ 50% ได้' : 'รับของทันทีหลังยอดจ่ายเข้า'}
+                        {product.category === 'service' ? 'แบ่งจ่ายมัดจำ 50% ได้' : 'จ่ายแล้วรับของเลย'}
                       </p>
                     </div>
 
@@ -3187,7 +3187,7 @@ export function StorePage() {
               <div>
                 <div className="text-xs text-zinc-400">
                   {detailProduct.category === 'service' ? 'บริการ Discord' : detailProduct.category === 'ai' ? 'แพ็ก AI ประจำเซิร์ฟ' : 'คีย์ดิจิทัล'} ·{' '}
-                  {detailProduct.unlimited ? 'พร้อมบริการ' : `เหลือ ${detailProduct.availableCount ?? 0} ชิ้น`}
+                  {detailProduct.unlimited ? 'มีของ' : `เหลือ ${detailProduct.availableCount ?? 0} ชิ้น`}
                 </div>
                 <h2 className="text-lg font-extrabold text-white mt-0.5">{detailProduct.title}</h2>
               </div>

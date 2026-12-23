@@ -39,7 +39,7 @@ export function getProductVisualMeta(product: {
     if (/ultra|flagship|premium|pro\b|โปร/.test(key)) {
       return {
         kind: 'ai-pro',
-        shortLabel: 'AI ระดับโปร',
+        shortLabel: 'แพ็ก Pro',
         backdropClass: 'from-[#2a0f2e] via-[#1b102c] to-[#0b0b12]',
         iconBgClass: 'bg-pink-500/20 border-pink-400/35 text-pink-200',
         accentTextClass: 'text-pink-300',

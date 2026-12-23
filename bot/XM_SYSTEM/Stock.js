@@ -32,7 +32,7 @@ function loadStore() {
 }
 
 function stockStatusBadge(p) {
-    if (p.unlimited) return '🟢 พร้อมบริการ';
+    if (p.unlimited) return '🟢 มีของ';
     const count = Math.max(0, Number(p.availableCount) || 0);
     if (count <= 0) return '🔴 ของหมดอยู่';
     if (count <= 3) return `🟡 ใกล้หมด (${count})`;
@@ -127,6 +127,7 @@ async function Handle(interaction) {
                     contact: interaction.user.username || userId,
                     discordUserId: userId,
                     verifiedDiscord: true,
+                    guildId: interaction.guildId || '',
                     note: 'ซื้อผ่านปุ่ม /stock ใน Discord'
                 });
             } catch (err) {
@@ -147,14 +148,39 @@ async function Handle(interaction) {
                 );
             }
 
+            // แพ็ก AI/สมาชิกต้องเปิดโควตาจริงตรงนี้ เดิมทางนี้ไม่เคยเรียกตัวเปิดสิทธิ์
+            // จ่ายแล้วได้แค่ข้อความ "เปิดสิทธิ์สำเร็จ" แต่โควตาไม่ขยับเงียบ ๆ
+            let entitlementErrors = [];
+            try {
+                const [{ createAiQuotaManager }, { createPlanManager }, { createOrderFinalizer }] = await Promise.all([
+                    import('../../lib/aiQuota.js'),
+                    import('../../lib/plans.js'),
+                    import('../../lib/orderFinalize.js')
+                ]);
+                const fin = createOrderFinalizer({
+                    db: store.db,
+                    planManager: createPlanManager(store.db),
+                    aiQuota: createAiQuotaManager(store.db)
+                }).finalizeOrderEntitlements(paidOrder, { guildId: interaction.guildId || '' });
+                entitlementErrors = fin.errors || [];
+                if (entitlementErrors.length) {
+                    store.markOrderAutoDeliverError(paidOrder.ref, `เปิดสิทธิ์ไม่ครบ: ${entitlementErrors.join(' | ')}`);
+                }
+            } catch (err) {
+                entitlementErrors = [err.message];
+                try { store.markOrderAutoDeliverError(paidOrder.ref, `เปิดสิทธิ์ไม่ครบ: ${err.message}`); } catch {}
+            }
+
             if (paidOrder.roleId && interaction.member?.roles) {
                 await interaction.member.roles.add(paidOrder.roleId).catch(() => null);
             }
-            const delivered = paidOrder.deliveredItem || 'เปิดสิทธิ์ / รับบริการแล้ว (ติดต่อทีมงานหากต้องการเพิ่มเติม)';
+            const delivered = entitlementErrors.length
+                ? `จ่ายแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${entitlementErrors.join(' | ')} ทีมงานกำลังตามให้ ไม่ต้องจ่ายซ้ำ`
+                : (paidOrder.deliveredItem || 'เปิดสิทธิ์ / รับบริการแล้ว (ติดต่อทีมงานหากต้องการเพิ่มเติม)');
             const remaining = store.listPublicStock().find(x => x.id === prod.id);
             const balance = store.getUserBalance(userId);
 
-            await interaction.editReply(`✅ สั่งซื้อ **${prod.title}** สำเร็จ! (ออเดอร์ ${paidOrder.ref})\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${balance.toFixed(2)} บาท)`);
+            await interaction.editReply(`${entitlementErrors.length ? '⏳' : '✅'} สั่งซื้อ **${prod.title}** ${entitlementErrors.length ? 'จ่ายแล้ว สิทธิ์กำลังตามเปิดให้' : 'สำเร็จ!'} (ออเดอร์ ${paidOrder.ref})\n**รหัส/ผลลัพธ์:** \`\`\`${delivered}\`\`\`\n(คงเหลือ ${balance.toFixed(2)} บาท)`);
             await interaction.user.send(`🎁 **${prod.title}** (เลขออเดอร์ ${paidOrder.ref})\n\`\`\`${delivered}\`\`\``).catch(() => null);
             await send(interaction.client, config.Channel_Order_Admin, {
                 embeds: [new EmbedBuilder()
