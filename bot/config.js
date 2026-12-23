@@ -16,6 +16,13 @@ const DEFAULT_BOT_CONFIG = Object.freeze({
     Channel_Order_Admin: '',
     Channel_Topup: '',
     Role_Topup_ID: '',
+    MainGuildId: '',
+    Role_Customer_ID: '',
+    Role_PlanPro_ID: '',
+    Role_PlanStudio_ID: '',
+    // เซิร์ฟหลักของร้านกับยศลูกค้าที่ได้หลังซื้อของจริง ว่าง = ยังไม่มอบยศเซิร์ฟหลัก
+    MainGuild_ID: '',
+    Role_Customer_ID: '',
     ApiKey: '',
     ProfitPercent: 50,
     Color: '#e12d84',
@@ -48,6 +55,12 @@ function sanitizeBotConfig(raw = {}) {
         Channel_Order_Admin: cleanId(src.Channel_Order_Admin),
         Channel_Topup: cleanId(src.Channel_Topup),
         Role_Topup_ID: cleanId(src.Role_Topup_ID),
+        MainGuildId: cleanId(src.MainGuildId),
+        Role_Customer_ID: cleanId(src.Role_Customer_ID),
+        Role_PlanPro_ID: cleanId(src.Role_PlanPro_ID),
+        Role_PlanStudio_ID: cleanId(src.Role_PlanStudio_ID),
+        MainGuild_ID: cleanId(src.MainGuild_ID),
+        Role_Customer_ID: cleanId(src.Role_Customer_ID),
         ApiKey: String(src.ApiKey || '').trim(),
         ProfitPercent: Number.isFinite(profit) && profit >= 0 && profit <= 500
             ? profit
@@ -76,6 +89,12 @@ function envOverrides(env = {}) {
     set('Channel_Order_Admin', env.MEOVV_CHANNEL_ORDER_ADMIN);
     set('Channel_Topup', env.MEOVV_CHANNEL_TOPUP);
     set('Role_Topup_ID', env.MEOVV_ROLE_TOPUP_ID);
+    set('MainGuildId', env.MEOVV_MAIN_GUILD_ID);
+    set('Role_Customer_ID', env.MEOVV_ROLE_CUSTOMER_ID);
+    set('Role_PlanPro_ID', env.MEOVV_ROLE_PLAN_PRO_ID);
+    set('Role_PlanStudio_ID', env.MEOVV_ROLE_PLAN_STUDIO_ID);
+    set('MainGuild_ID', env.MEOVV_MAIN_GUILD_ID);
+    set('Role_Customer_ID', env.MEOVV_ROLE_CUSTOMER_ID);
     set('ProfitPercent', env.MEOVV_PROFIT_PERCENT);
     set('Color', env.MEOVV_EMBED_COLOR);
     set('HomeImage', env.MEOVV_HOME_IMAGE);

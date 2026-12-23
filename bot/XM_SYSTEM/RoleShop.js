@@ -13,11 +13,12 @@ const {
     MessageFlags,
     PermissionFlagsBits
 } = require('discord.js');
-const { PAPIKACHII_VOUCHER } = require('papika-fetcher');
+const { grantMainGuildRolesForOrder } = require('./mainGuildRole');
 const config = require('../config.js');
 const store = require('./XM_Store');
 const { send } = require('./Shop');
 const { newOrderRef, topupRefForCode } = require('../../lib/orderRef.cjs');
+const { voucherNoPayoutMessage, voucherFailMessage, voucherDuplicateMessage, voucherAmountMismatchMessage, mainGuildRoleLine } = require('../../lib/voucherMessages.cjs');
 const { panelThumbnailUrl } = require('../XM_EM/XM_HoMe');
 // ภาพหัวแผงมงกุฎเคลื่อนไหวต้นฉบับจาก Google Noto Animated Emoji
 // ไฟล์ใหญ่เกินเพดานอัปโหลดอิโมจิ แต่วางเป็นภาพหัวแผง GIF ได้
@@ -33,7 +34,6 @@ const ANIMATED_EMOJI_CREDIT =
 const DATA_DIR = require('../dataDir.js').resolveDataDir();
 const GUILD_SETTINGS_PATH = path.join(DATA_DIR, 'guild_settings.json');
 const guildSettingsMerge = require('../../lib/guildSettingsMerge.cjs');
-const redeeming = new Set();
 // ล็อกในโปรเซสตามผู้ซื้อ+เซิร์ฟ+ยศ กดพร้อมกันสองครั้งรอผลรอบเดียวกัน
 // ส่วนกันซ้ำข้ามโปรเซส/หลังรีสตาร์ตอยู่ที่ออเดอร์ในฐานข้อมูล (guild_role_orders)
 const buying = new Map();
@@ -326,58 +326,74 @@ async function redeemToGuildPhone(guildId, user, voucherInput) {
     const settings = loadGuildSettings(guildId);
     const cleanPhone = String(settings.walletPhone || '').replace(/\D/g, '');
     if (!/^0[689]\d{8}$/.test(cleanPhone) || cleanPhone === '0800000000') {
-        return { ok: false, error: '⚠️ เติมซองยังไม่เปิด เจ้าของเซิร์ฟเวอร์ยังไม่ได้ตั้งเบอร์รับเงิน ยอดเงินในเซิร์ฟที่มีอยู่ซื้อยศได้ตามปกติ' };
+        return { ok: false, error: '⚠️ เติมซองยังไม่เปิด เจ้าของเซิร์ฟเวอร์ยังไม่ได้ตั้งเบอร์รับเงิน ซองของคุณยังไม่ถูกใช้ ยอดเงินในเซิร์ฟที่มีอยู่ซื้อยศได้ตามปกติ' };
     }
     const code = extractVoucherCode(voucherInput);
     if (!code) {
-        return { ok: false, error: '❌ ลิงก์ซองอั่งเปาไม่ถูกต้อง (ต้องเป็น https://gift.truemoney.com/campaign/?v=...)' };
+        return { ok: false, error: '❌ ลิงก์ซองอั่งเปาไม่ถูกต้อง (ต้องเป็น https://gift.truemoney.com/campaign/?v=...) ซองยังไม่ถูกใช้' };
     }
-    // คีย์กันเติมซ้ำใช้แฮชของรหัสซอง ไม่เก็บรหัสซองจริงลงประวัติเงิน
-    // เช็กก่อนเรียกผู้ให้บริการ ซองที่เคยเข้าเงินแล้วจะไม่ถูกส่งไปรับซ้ำ
-    const topupKey = `guild-topup:${crypto.createHash('sha256').update(code).digest('hex')}`;
-    if (redeeming.has(code) || store.read('topups')[code] || store.FindGuildWalletTx(topupKey)) {
-        return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้วหรือกำลังเช็กอยู่' };
-    }
-
-    redeeming.add(code);
+    // ตัวรับซองกลางตัวเดียวกับเว็บ/กระเป๋า: จองซองในฐานก่อนแตะผู้ให้บริการ
+    // ผูกซองกับเซิร์ฟนี้+ผู้ใช้คนนี้ ซองเดิมเอาไปเติมกระเป๋าเว็บหรือจ่ายออเดอร์ซ้ำไม่ได้
+    // เงินเข้าบัญชีเบอร์เจ้าของเซิร์ฟนี้เท่านั้น ไม่ไหลไปเบอร์ร้านหลัก
+    let redeemed;
     try {
-        const res = await PAPIKACHII_VOUCHER(`https://gift.truemoney.com/campaign/?v=${code}`, cleanPhone);
-        const amount = money(String(res?.amount ?? '').replace(/,/g, ''));
-        if (res?.ok !== 'success' || !(amount > 0)) {
-            return { ok: false, error: `❌ ${res?.mes_err || 'รับซองอั่งเปาไม่สำเร็จ'}` };
-        }
-        // เลขรายการเติมเงินเลขเดียวทั้งลูกค้า ห้องแจ้งเตือน และประวัติแอดมิน
-        // รายการเก่าที่มีเลขของมันอยู่แล้วใช้เลขเดิมต่อ กันคีย์กันซ้ำชนกัน
-        const topupRef = String(store.FindGuildWalletTx(topupKey)?.ref || '').trim() || topupRefForCode(code);
-        // เข้าเงินพร้อมประวัติในธุรกรรมเดียว คีย์เดิมซ้ำ = ไม่เข้าเงินรอบสอง
-        // แม้เครื่องพังหลังเข้าเงินแต่ก่อนบันทึก topups ด้านล่าง
+        const { redeemTrueMoneyVoucher } = await import('../../lib/voucher.js');
+        redeemed = await redeemTrueMoneyVoucher(DATA_DIR, voucherInput, cleanPhone, {
+            source: 'guild_roleshop', guildId, discordUserId: user.id, guild: true
+        });
+    } catch (err) {
+        console.error('RoleShop voucher error:', err?.message || err);
+        return { ok: false, error: '⚠️ เช็กซองอั่งเปาไม่ได้ตอนนี้ กดซองเดิมอีกทีหรือทักแอดมินพร้อมเวลาที่กด' };
+    }
+    if (!redeemed.ok) return { ok: false, error: `❌ ${redeemed.error}` };
+
+    const amount = money(redeemed.amount);
+    // คีย์กันเติมซ้ำใช้แฮชของรหัสซอง ไม่เก็บรหัสซองจริงลงประวัติเงิน
+    const topupKey = `guild-topup:${crypto.createHash('sha256').update(code).digest('hex')}`;
+    const topupRef = String(store.FindGuildWalletTx(topupKey)?.ref || '').trim() || topupRefForCode(code);
+    try {
         const credited = addGuildBalance(guildId, user.id, amount, {
             kind: 'guild_topup',
             ref: topupRef,
             note: 'เติมเงินด้วยซองอั่งเปา TrueMoney เข้ากระเป๋ายศ',
             idempotencyKey: topupKey
         });
-        if (credited.duplicate) {
-            return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้วหรือกำลังเช็กอยู่' };
+        if (credited.duplicate && redeemed.duplicate) {
+            return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้ว ไม่ได้เติมเงินซ้ำ' };
         }
-        const balance = credited.balance;
-        store.set('topups', code, {
-            source: 'guild_roleshop',
-            guildId,
-            userId: user.id,
-            amount,
-            at: new Date().toISOString()
-        });
-        const payer = String(res.name_owner || 'ไม่ระบุชื่อ')
-            .replace(/^(Mr|Mrs|Ms|Dr|นางสาว|นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*/i, '')
-            .trim()
-            .split(' ')[0];
-        return { ok: true, amount, balance, payer, settings, ref: topupRef };
+        return {
+            ok: true, amount, balance: credited.balance,
+            payer: redeemed.payer || 'ไม่ระบุชื่อ', settings, ref: topupRef,
+            duplicate: Boolean(redeemed.duplicate)
+        };
     } catch (err) {
-        console.error('RoleShop voucher error:', err);
-        return { ok: false, error: '⚠️ เช็กซองอั่งเปาไม่ได้ตอนนี้ ลองใหม่หน่อย' };
-    } finally {
-        redeeming.delete(code);
+        if (err.code === 'WALLET_IDEMPOTENCY_CONFLICT' || err.code === 'GUILD_WALLET_IDEMPOTENCY_CONFLICT') {
+            return { ok: false, error: '❌ ซองอั่งเปานี้ใช้ไปแล้ว ไม่ได้เติมเงินซ้ำ' };
+        }
+        console.error('RoleShop guild credit error:', err?.message || err);
+        return { ok: false, error: '⚠️ รับซองไว้แล้วแต่เติมเข้ากระเป๋าเซิร์ฟไม่จบ กดซองเดิมอีกทีหรือทักแอดมิน' };
+    }
+}
+
+
+// ซื้อยศเซิร์ฟไหนก็ได้ยศลูกค้าในเซิร์ฟหลักของร้านด้วย มอบทันทีหลังจ่ายสำเร็จ
+// มียศอยู่แล้วไม่มอบซ้ำ ยศสูงกว่าบอท/สิทธิ์ผู้ดูแลถูกบล็อกและบอกเหตุผลตรง ๆ
+async function grantMainGuildCustomerRole(interaction) {
+    try {
+        const out = await grantMainGuildRolesForOrder(
+            interaction.client, config,
+            { source: 'guild_role', title: 'ซื้อยศ', items: [] },
+            interaction.user.id, 'meovvverse guild role purchase'
+        );
+        if (!out.entries?.length) return '';
+        const entry = out.entries[0];
+        if (out.granted.includes(entry.roleId) || out.already.includes(entry.roleId)) {
+            return `\n👑 ${mainGuildRoleLine({ roleTitle: entry.title, guildName: out.guildName, confirmed: true })}`;
+        }
+        const problem = out.pending[0] || out.blocked[0];
+        return problem ? `\n⏳ ${mainGuildRoleLine({ roleTitle: entry.title, guildName: out.guildName, pending: true })} (${problem.reason})` : '';
+    } catch {
+        return '';
     }
 }
 
@@ -1018,7 +1034,7 @@ async function Handle(interaction) {
                 ]
             });
         }
-        return interaction.editReply(`✅ เติมเงินสำเร็จ **+${res.amount} บาท** (เข้าเบอร์ \`${maskPhone(res.settings.walletPhone)}\`)\nเลขรายการเติมเงิน: \`${res.ref}\`\nยอดคงเหลือในเซิร์ฟนี้: **${res.balance.toFixed(2)} บาท**`);
+        return interaction.editReply(`✅ เงินเข้าจริงแล้ว **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟนี้\nเลขรายการเติมเงิน: \`${res.ref}\`\nยอดคงเหลือในเซิร์ฟนี้: **${res.balance.toFixed(2)} บาท**\nยอดนี้ใช้ซื้อยศในเซิร์ฟนี้ได้เลย เลือกยศจากแผงร้านยศ`);
     }
 
     if (interaction.isModalSubmit() && id.startsWith('meovv_roleshop_voucher_modal:')) {
@@ -1030,17 +1046,22 @@ async function Handle(interaction) {
 
         const item = (res.settings.roleShopItems || []).find(x => x.id === itemId);
         if (!item) {
-            return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟแล้ว แต่ไม่พบแพ็กเกจยศนี้แล้ว (ยอดคงเหลือ ${res.balance.toFixed(2)} บาท)`);
+            return interaction.editReply(`✅ เงินเข้าจริงแล้ว **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟนี้ แต่ไม่พบรายการยศนี้แล้ว ยอดคงเหลือ ${res.balance.toFixed(2)} บาท ใช้ซื้อยศอื่นในเซิร์ฟนี้ได้เลย`);
         }
         const orderOut = await grantGuildRoleOrder(interaction, item, res.settings);
         if (!orderOut.ok) {
-            return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟแล้ว (คงเหลือ ${res.balance.toFixed(2)} บาท)\n${orderOut.error}`);
+            const stillDue = Math.max(0, Math.round((Number(item.price || 0) - Number(res.balance || 0)) * 100) / 100);
+            const mismatch = stillDue > 0
+                ? voucherAmountMismatchMessage({ amountReceived: res.amount, dueBefore: item.price, stillDue })
+                : `เงินเข้าจริงแล้ว +${res.amount} บาท เข้ากระเป๋าเซิร์ฟนี้ คงเหลือ ${res.balance.toFixed(2)} บาท`;
+            return interaction.editReply(`✅ ${mismatch}\n${orderOut.error}`);
         }
+        const mainRoleLine = await grantMainGuildCustomerRole(interaction);
         const expiryLine = orderOut.expiresAt ? `\n⏳ ${orderOut.renewed ? 'ต่ออายุแล้ว ' : ''}${expiryText(orderOut.expiresAt)}` : '';
         if (orderOut.duplicate) {
-            return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** เข้ากระเป๋าเซิร์ฟแล้ว รายการซื้อยศเดิมทำสำเร็จไปแล้ว ไม่หักเงินซ้ำ <@&${orderOut.role.id}>${expiryLine}\nเลขออเดอร์: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
+            return interaction.editReply(`✅ เงินเข้าจริงแล้ว **+${res.amount} บาท** รายการซื้อยศเดิมทำสำเร็จไปแล้ว ไม่หักเงินซ้ำ ได้ยศ <@&${orderOut.role.id}> ในเซิร์ฟนี้แล้ว${expiryLine}${mainRoleLine}\nเลขออเดอร์: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
         }
-        return interaction.editReply(`✅ รับซองอั่งเปา **+${res.amount} บาท** และมอบยศ <@&${orderOut.role.id}> สำเร็จ!${expiryLine}\nเลขออเดอร์: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
+        return interaction.editReply(`✅ เงินเข้าจริงแล้ว **+${res.amount} บาท** สิทธิ์ออกแล้ว ได้ยศ <@&${orderOut.role.id}> ในเซิร์ฟนี้ทันที${expiryLine}${mainRoleLine}\nใช้ห้องและสิทธิ์ของยศนี้ในเซิร์ฟนี้ได้เลย\nเลขออเดอร์: \`${orderOut.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${orderOut.remain.toFixed(2)} บาท\``);
     }
 
     if (interaction.isButton() && id.startsWith('meovv_roleshop_buy:')) {
@@ -1052,11 +1073,12 @@ async function Handle(interaction) {
         // ตัวกันกดซ้ำอยู่ใน grantGuildRoleOrder ใช้ร่วมกับทางจ่ายซองอั่งเปา
         const out = await grantGuildRoleOrder(interaction, item, settings);
         if (!out.ok) return interaction.editReply(out.error);
+        const mainRoleLine = await grantMainGuildCustomerRole(interaction);
         const expiryLine = out.expiresAt ? `\n⏳ ${out.renewed ? 'ต่ออายุแล้ว ' : ''}${expiryText(out.expiresAt)}` : '';
         if (out.duplicate) {
-            return interaction.editReply(`✅ รายการเดิมทำเสร็จแล้ว ไม่หักเงินซ้ำ ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}\nเลขออเดอร์: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
+            return interaction.editReply(`✅ รายการเดิมทำเสร็จแล้ว ไม่หักเงินซ้ำ ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}${mainRoleLine}\nเลขออเดอร์: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
         }
-        return interaction.editReply(`✅ ${out.renewed ? 'ต่ออายุ' : 'ซื้อ'} **${item.title}** สำเร็จ! ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}\nเลขออเดอร์: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
+        return interaction.editReply(`✅ ${out.renewed ? 'ต่ออายุ' : 'ซื้อ'} **${item.title}** สำเร็จ! ได้ยศ <@&${out.role.id}> แล้ว${expiryLine}${mainRoleLine}\nเลขออเดอร์: \`${out.ref}\` · ยอดคงเหลือในเซิร์ฟนี้: \`${out.remain.toFixed(2)} บาท\``);
     }
 }
 

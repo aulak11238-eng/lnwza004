@@ -19,6 +19,8 @@ const fs = require('fs');
 const path = require('path');
 const { SlashCommandBuilder, AttachmentBuilder, MessageFlags, PermissionFlagsBits } = require('discord.js');
 const config = require('../config.js');
+const { voucherNoPayoutMessage, voucherAmountMismatchMessage, voucherOrderSuccessMessage, mainGuildRoleLine } = require('../../lib/voucherMessages.cjs');
+const { grantMainGuildRolesForOrder } = require('./mainGuildRole');
 
 const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
@@ -351,6 +353,30 @@ function walletPhone(libs) {
     return libs.store.sanitizeBotConfig(libs.store.readBotConfigRaw()).WalletPhone;
 }
 
+// ปลายทางเงินตามเจ้าของออเดอร์: ออเดอร์ยศเข้าเบอร์เจ้าของเซิร์ฟนั้นเท่านั้น
+// เซิร์ฟไม่ตั้งเบอร์ = คืนว่างให้บล็อกการจ่าย ไม่หยิบเบอร์ร้านหลักมาแทน
+function orderWalletPhone(libs, order) {
+    if (order?.source === 'guild_role') {
+        const guildId = String(order.guildId || order.items?.[0]?.guildId || '').trim();
+        const gs = /^\d{15,22}$/.test(guildId) ? libs.store.getGuildSettings(guildId) : null;
+        const phone = String(gs?.walletPhone || '').replace(/\D/g, '');
+        return /^0[689]\d{8}$/.test(phone) && phone !== '0800000000' ? phone : '';
+    }
+    return walletPhone(libs);
+}
+
+function shopConfig(libs) {
+    const cfg = libs.store.sanitizeBotConfig(libs.store.readBotConfigRaw());
+    // ค่าจากสภาพแวดล้อมทับไฟล์เฉพาะตัวที่ตั้งไว้จริง
+    return {
+        ...cfg,
+        MainGuildId: process.env.MEOVV_MAIN_GUILD_ID || cfg.MainGuildId || config.MainGuildId || '',
+        Role_Customer_ID: process.env.MEOVV_ROLE_CUSTOMER_ID || cfg.Role_Customer_ID || config.Role_Customer_ID || '',
+        Role_PlanPro_ID: process.env.MEOVV_ROLE_PLAN_PRO_ID || cfg.Role_PlanPro_ID || config.Role_PlanPro_ID || '',
+        Role_PlanStudio_ID: process.env.MEOVV_ROLE_PLAN_STUDIO_ID || cfg.Role_PlanStudio_ID || config.Role_PlanStudio_ID || ''
+    };
+}
+
 // แก้ข้อความเดิมเป็นแผงปุ่มแบบใหม่ ต้องล้างข้อความและการ์ดฝังเดิมออก
 // ไม่งั้น Discord ปฏิเสธทั้งข้อความ ปุ่มเลยเหมือนกดแล้วพัง
 function toUpdatePayload(payload) {
@@ -524,6 +550,10 @@ async function onOrderPaid(libs, interaction, order) {
             const member = guild.members.cache.get(recipientId)
                 || await guild.members.fetch(recipientId).catch(() => null);
             if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟเวอร์นี้ เลยให้ยศไม่ได้');
+            const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+            if (!me || Number(role.position) >= Number(me.roles.highest.position)) {
+                throw new Error(`ยศ ${role.name} อยู่สูงกว่ายศบอท แอดมินต้องลากยศบอทขึ้นเหนือยศนี้ก่อน`);
+            }
             if (!member.roles.cache.has(role.id)) {
                 await member.roles.add(role, `meovv Discord Store ${order.ref}`);
             }
@@ -539,6 +569,42 @@ async function onOrderPaid(libs, interaction, order) {
     if (result.blockedRoles.length) {
         console.warn(`[DiscordStoreV2] ⛔ บล็อกยศสิทธิ์สูงออเดอร์ ${order.ref}: ${result.blockedRoles.map(r => r.reason).join(' | ')}`);
     }
+    // ยศในเซิร์ฟหลักของร้าน: ลูกค้าทุกออเดอร์ + ยศแพ็ก + ยศสินค้า
+    // มอบทันทีหลังจ่ายครบทุกช่องทาง กันมอบซ้ำด้วยเช็กยศที่มีอยู่ก่อน
+    // ยศสิทธิ์ผู้ดูแล/สูงกว่าบอทถูกบล็อกและบอกเหตุผล ไม่มอบเงียบ
+    result.mainGuildRole = null;
+    result.mainGuildRoles = [];
+    if (!order.isTest && ['paid', 'delivered'].includes(order.status)) {
+        try {
+            const recipientId = String(order.giftDiscordId || order.discordUserId || '');
+            const out = await grantMainGuildRolesForOrder(
+                interaction.client, shopConfig(libs), order, recipientId,
+                `meovvverse order ${order.ref}`
+            );
+            for (const entry of out.entries || []) {
+                const confirmed = out.granted.includes(entry.roleId) || out.already.includes(entry.roleId);
+                const problem = [...out.pending, ...out.blocked].find(x => x.roleId === entry.roleId);
+                result.mainGuildRoles.push({
+                    roleId: entry.roleId, roleName: entry.title,
+                    guildId: out.guildId, guildName: out.guildName,
+                    confirmed, pending: !confirmed, reason: problem?.reason || ''
+                });
+                if (confirmed && entry.durationDays > 0) {
+                    try {
+                        libs.store.recordRoleGrant({
+                            guildId: out.guildId, discordUserId: recipientId,
+                            roleId: entry.roleId, roleTitle: entry.title,
+                            orderRef: order.ref, durationDays: entry.durationDays
+                        });
+                    } catch {}
+                }
+            }
+            result.mainGuildRole = result.mainGuildRoles[0] || null;
+        } catch (err) {
+            console.error(`[DiscordStoreV2] มอบยศเซิร์ฟหลักออเดอร์ ${order.ref} ไม่สำเร็จ: ${err.message}`);
+            result.mainGuildRole = { confirmed: false, pending: true, roleName: 'ลูกค้า', guildName: '' };
+        }
+    }
     result.entitlement = entitlement;
     return result;
 }
@@ -550,7 +616,16 @@ function fulfillmentNote(result) {
         if (grant.kind === 'ai_pack') notes.push('🤖 เปิดโควตา AI ประจำเซิร์ฟเวอร์แล้ว');
     }
     for (const err of result?.entitlement?.errors || []) notes.push(`⏳ ${err}`);
-    if (result?.grantedRoles?.length) notes.push('👑 ให้ยศผู้รับแล้ว');
+    if (result?.grantedRoles?.length) notes.push('👑 มอบยศของสินค้าในเซิร์ฟนี้ให้ผู้รับแล้ว');
+    for (const mainRole of result?.mainGuildRoles?.length ? result.mainGuildRoles : (result?.mainGuildRole ? [result.mainGuildRole] : [])) {
+        notes.push(mainGuildRoleLine({
+            roleTitle: mainRole.roleName,
+            guildName: mainRole.guildName,
+            confirmed: Boolean(mainRole.confirmed),
+            pending: Boolean(mainRole.pending)
+        }));
+        if (mainRole.pending && mainRole.reason) notes.push(mainRole.reason);
+    }
     for (const blocked of result?.blockedRoles || []) notes.push(`⛔ ไม่ได้ให้ยศ: ${blocked.reason}`);
     for (const pending of result?.pendingRoles || []) notes.push(`⏳ ยศยังให้ไม่ได้: ${pending.reason} (กดเช็กสถานะเพื่อลองใหม่)`);
     if (result?.deliveryError) notes.push('📩 ส่ง DM ของให้ผู้รับไม่ได้ (อาจปิด DM) ผู้รับกดเช็กสถานะออเดอร์เพื่อดูของได้');
@@ -560,12 +635,12 @@ function fulfillmentNote(result) {
 async function sendCheckout(interaction, libs, order, { replacePanel = false } = {}) {
     let walletBalance = null;
     try { walletBalance = libs.store.getUserBalance(interaction.user.id); } catch {}
-    const plan = libs.v2.planCheckout({ order, walletPhone: walletPhone(libs), walletBalance });
+    const plan = libs.v2.planCheckout({ order, walletPhone: orderWalletPhone(libs, order), walletBalance });
     let promptPayPayload = '';
     let qrFile = null;
     if (plan.configured && plan.amountDue > 0) {
         try {
-            promptPayPayload = libs.payments.buildPromptPayPayload(walletPhone(libs), plan.amountDue);
+            promptPayPayload = libs.payments.buildPromptPayPayload(orderWalletPhone(libs, order), plan.amountDue);
             const QRCode = require('qrcode');
             const buffer = await QRCode.toBuffer(promptPayPayload, { width: 320, margin: 2 });
             qrFile = new AttachmentBuilder(buffer, { name: 'promptpay-qr.png' });
@@ -618,6 +693,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 
         let paidOrder = null;
         let pendingReview = false;
+        let voucherPaid = null;
         if (kind === 'wallet') {
             // หักกระเป๋าเว็บจ่ายใบนี้ ไม่ต้องมีเบอร์รับเงินของร้าน
             // ยอดไม่พอตัวหักเงินโยนกลับมาเอง ไม่หักครึ่งเดียว
@@ -632,15 +708,20 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
             pendingReview = Boolean(result.pendingReview);
         } else {
             const voucherUrl = String(interaction.fields.getTextInputValue('voucher_url') || '').trim();
+            const phone = String(orderWalletPhone(libs, order) || '').replace(/\D/g, '');
+            if (!/^0\d{9}$/.test(phone) || phone === '0800000000') {
+                return interaction.editReply(`❌ ${voucherNoPayoutMessage({ guild: order.source === 'guild_role' })}`);
+            }
             const redeemed = await libs.voucher.redeemTrueMoneyVoucher(
-                BOT_DATA_DIR, voucherUrl, walletPhone(libs),
-                { source: 'discord_store_v2', orderRef: ref }
+                libs.dataDir || BOT_DATA_DIR, voucherUrl, phone,
+                { source: 'discord_store_v2', orderRef: ref, discordUserId: userId }
             );
             if (!redeemed.ok) return interaction.editReply(`❌ ${redeemed.error}`);
+            voucherPaid = { amount: redeemed.amount, dueBefore: remaining, duplicate: Boolean(redeemed.duplicate) };
             paidOrder = libs.store.recordVoucherOrderPayment(ref, redeemed.amount, redeemed.code, 'voucher');
         }
 
-        return finishPayment(interaction, libs, paidOrder, pendingReview, userId);
+        return finishPayment(interaction, libs, paidOrder, pendingReview, userId, voucherPaid);
     } catch (err) {
         const message = `❌ ${err.message || 'จ่ายเงินไม่สำเร็จ ลองใหม่หน่อย'}`;
         if (interaction.deferred || interaction.replied) return interaction.editReply(message).catch(() => interaction.followUp({ content: message, ...EPHEMERAL }).catch(() => null));
@@ -652,7 +733,7 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 
 // ปิดงานหลังระบบเดิมตัดสินการชำระแล้ว ใช้ร่วมกันทุกช่องทางจ่ายในแชท
 // (ข้อความ QR / รูปสลิป / ซองอั่งเปา) จ่ายครบจึง finalize เปิดสิทธิ์+ส่งของ
-async function finishPayment(interaction, libs, paidOrder, pendingReview, userId) {
+async function finishPayment(interaction, libs, paidOrder, pendingReview, userId, voucherPaid = null) {
     if (pendingReview) {
         await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
         return interaction.reply(libs.v2.buildOrderStatusPayload({
@@ -665,15 +746,38 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
         await notifyAdmin(interaction, paidOrder, 'รับจ่ายบางส่วนจากร้านในแชท');
         await interaction.reply(libs.v2.buildOrderStatusPayload({
             order: paidOrder, viewerId: userId, accentColor: accentColor(),
-            deliveryNote: `💰 รับยอดแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย`
+            deliveryNote: voucherPaid
+                ? voucherAmountMismatchMessage({
+                    amountReceived: voucherPaid.amount, dueBefore: voucherPaid.dueBefore,
+                    stillDue, orderRef: paidOrder.ref
+                })
+                : `เงินเข้าจริงแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย จ่ายครบเมื่อไหร่ สิทธิ์กับยศออกให้ทันที`
         }));
         return sendCheckout(interaction, libs, paidOrder);
     }
     const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
     await notifyAdmin(interaction, paidOrder, 'จ่ายสำเร็จจากร้านในแชท');
+    const excess = voucherPaid
+        ? Math.max(0, Math.round((Number(voucherPaid.amount || 0) - Number(voucherPaid.dueBefore || 0)) * 100) / 100)
+        : 0;
+    const successNote = voucherPaid
+        ? voucherOrderSuccessMessage({
+            amount: voucherPaid.amount,
+            orderRef: paidOrder.ref,
+            title: paidOrder.title,
+            excess,
+            entitlementLabel: (fulfillment.entitlement?.grants || []).length ? 'แพ็กหรือโควตาที่ซื้อ' : '',
+            whereUse: paidOrder.deliveredItem
+                ? 'ของที่ซื้ออยู่ในข้อความนี้และส่งเข้า DM ให้แล้ว สิทธิ์ประจำเซิร์ฟใช้ในเซิร์ฟนี้ได้เลย'
+                : 'สิทธิ์ใช้ในเซิร์ฟนี้ได้เลย เช็กของที่ซื้อซ้ำได้จากปุ่มรีเฟรชสถานะ',
+            roleLines: [fulfillmentNote(fulfillment)],
+            entitlementErrors: fulfillment.entitlement?.errors || [],
+            duplicate: voucherPaid.duplicate
+        })
+        : fulfillmentNote(fulfillment);
     return interaction.reply(libs.v2.buildOrderStatusPayload({
         order: paidOrder, viewerId: userId, accentColor: accentColor(),
-        deliveryNote: fulfillmentNote(fulfillment)
+        deliveryNote: successNote
     }));
 }
 

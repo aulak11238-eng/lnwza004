@@ -8110,6 +8110,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                         console.warn(`⛔ บล็อก grant_role: ${guard.reason}`);
                         return;
                     }
+                    const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
+                    if (!me || Number(role.position) >= Number(me.roles.highest.position)) {
+                        console.warn(`⛔ บล็อก grant_role: ยศ ${role.name} อยู่สูงกว่ายศบอท แอดมินต้องลากยศบอทขึ้นเหนือยศนี้ก่อน`);
+                        return;
+                    }
+                    if (member.roles.cache.has(role.id)) return;
                     try {
                         await member.roles.add(role, reason || 'meovv Web Store VIP');
                         console.log(`✅ มอบยศ ${role.name} (${roleId}) ให้ ${member.user.tag} (${userId}) สำเร็จ`);
