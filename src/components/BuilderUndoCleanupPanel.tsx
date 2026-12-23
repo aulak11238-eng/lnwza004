@@ -80,7 +80,14 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
     entryId?: number;
     mode: 'delete' | 'archive';
     count: number;
+    // ผลดูก่อนลบจริง โชว์ให้เจ้าของอ่านก่อนกดยืนยันชั้นสุดท้าย
+    // ห้องมีข้อความคนและยศมีคนถืออยู่บอกชัดในบรรทัดเหล่านี้
+    previewLines?: string[];
+    previewId?: string;
+    confirmCode?: string;
+    deletableCount?: number;
   } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
 
   const [cleanupLoading, setCleanupLoading] = useState(false);
   const [liveItems, setLiveItems] = useState<LiveResource[]>([]);
@@ -182,6 +189,62 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
     }));
   };
 
+  // ผลรายชิ้น: ข้ามหรือพลาดชิ้นไหนเพราะอะไร บอกชื่อกับเหตุผลทุกชิ้น
+  // ไม่สรุปแค่ตัวเลขรวมแล้วปล่อยเจ้าของเดาเองว่าอะไรค้างอยู่
+  const resultDetailText = (result: any): string => {
+    const parts: string[] = [];
+    for (const item of Array.isArray(result?.skipped) ? result.skipped : []) {
+      parts.push(`ข้าม "${displayLegacyTestName(String(item?.name || ''))}": ${String(item?.reason || 'ลบไม่ได้')}`);
+    }
+    for (const item of Array.isArray(result?.errors) ? result.errors : []) {
+      parts.push(`ลบ "${displayLegacyTestName(String(item?.name || ''))}" ไม่สำเร็จ: ${String(item?.error || 'ลบไม่สำเร็จ')}`);
+    }
+    return parts.length ? ` · ${parts.join(' · ')}` : '';
+  };
+
+  // กดลบต้องดูก่อนลบจริงก่อนเสมอ เห็นผลกระทบ ห้องมีข้อความคน
+  // และยศมีคนถืออยู่ครบ แล้วค่อยกดยืนยันชั้นสุดท้ายเอง
+  const requestDeleteConfirm = async (
+    type: 'undo' | 'cleanup',
+    items: { kind: string; id: string }[],
+    entryId?: number
+  ) => {
+    if (!items.length) {
+      onNotify('ติ๊กเลือกรายการที่จะลบก่อน', 'err');
+      return;
+    }
+    setPreviewBusy(true);
+    try {
+      const res = await fetch('/api/bot/guild-cleanup/preview', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guildId, items })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        onNotify(data.error || 'ตรวจผลกระทบก่อนลบไม่สำเร็จ', 'err');
+        return;
+      }
+      setPendingConfirm({
+        type,
+        entryId,
+        mode: 'delete',
+        count: items.length,
+        previewLines: Array.isArray(data.preview?.lines)
+          ? data.preview.lines.map((line: unknown) => displayLegacyTestName(String(line)))
+          : [],
+        previewId: data.preview?.previewId || '',
+        confirmCode: data.preview?.confirmCode || '',
+        deletableCount: Number(data.preview?.deletableCount) || 0
+      });
+    } catch {
+      onNotify('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ', 'err');
+    } finally {
+      setPreviewBusy(false);
+    }
+  };
+
   const executeUndo = async (entryId: number, mode: 'delete' | 'archive') => {
     const entry = history.find((h) => h.id === entryId);
     if (!entry) return;
@@ -208,9 +271,8 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
       }
       const deletedCount = data.result?.deleted?.length || 0;
       const archivedCount = data.result?.archived?.length || 0;
-      const skippedCount = data.result?.skipped?.length || 0;
       onNotify(
-        `${mode === 'archive' ? `ซ่อนเก็บ ${archivedCount}` : `ลบ ${deletedCount}`} รายการแล้ว${skippedCount ? ` (ข้าม ${skippedCount} เพื่อความปลอดภัย)` : ''}`,
+        `${mode === 'archive' ? `ซ่อนเก็บ ${archivedCount}` : `ลบ ${deletedCount}`} รายการแล้ว${resultDetailText(data.result)}`,
         'ok'
       );
       setSelectedHistoryIds((prev) => ({ ...prev, [entryId]: [] }));
@@ -222,39 +284,32 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
     }
   };
 
-  const executeCleanup = async (mode: 'delete' | 'archive') => {
+  const executeCleanup = async (
+    mode: 'delete' | 'archive',
+    preview?: { previewId?: string; confirmCode?: string }
+  ) => {
     const picked = liveItems.filter((item) => selectedCleanupKeys.includes(`${item.kind}:${item.id}`));
     if (!picked.length) {
       onNotify('ติ๊กเลือกห้องหรือยศก่อน', 'err');
       return;
     }
+    if (mode === 'delete' && !preview?.previewId) {
+      onNotify('กดดูก่อนลบก่อน ยังลบเลยไม่ได้', 'err');
+      return;
+    }
     setPendingConfirm(null);
     setCleanupBusy(true);
     try {
-      let previewId = '';
-      let confirmCode = '';
-      if (mode === 'delete') {
-        const previewRes = await fetch('/api/bot/guild-cleanup/preview', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ guildId, items: picked })
-        });
-        const previewData = await previewRes.json().catch(() => ({}));
-        if (!previewRes.ok || !previewData.ok) {
-          onNotify(previewData.error || 'ตรวจผลกระทบก่อนลบไม่สำเร็จ', 'err');
-          return;
-        }
-        previewId = previewData.preview?.previewId || '';
-        confirmCode = previewData.preview?.confirmCode || '';
-      }
       const res = await fetch('/api/bot/guild-cleanup', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          guildId, mode, items: picked, previewId, confirmCode,
-          doubleConfirmed: true, confirmMembers: true
+          guildId, mode, items: picked,
+          previewId: preview?.previewId || '',
+          confirmCode: preview?.confirmCode || '',
+          // เจ้าของอ่านผลดูก่อนลบและกดยืนยันชั้นสุดท้ายเองแล้ว
+          doubleConfirmed: true, confirmMembers: true, confirmHumanMessages: true
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -264,9 +319,8 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
       }
       const deletedCount = data.result?.deleted?.length || 0;
       const archivedCount = data.result?.archived?.length || 0;
-      const skippedCount = data.result?.skipped?.length || 0;
       onNotify(
-        `${mode === 'archive' ? `ซ่อนเก็บแล้ว ${archivedCount}` : `ลบ ${deletedCount}`} รายการ${skippedCount ? ` (ข้าม ${skippedCount} เพื่อความปลอดภัย)` : ''}`,
+        `${mode === 'archive' ? `ซ่อนเก็บแล้ว ${archivedCount}` : `ลบ ${deletedCount}`} รายการ${resultDetailText(data.result)}`,
         'ok'
       );
       await loadLiveResources();
@@ -321,8 +375,15 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
               <p className="text-amber-200/80 mt-0.5">
                 {pendingConfirm.mode === 'archive'
                   ? 'ห้องที่เลือกจะย้ายไปหมวด 📦-archive และซ่อนจาก @everyone (กู้คืนได้)'
-                  : 'จะข้ามยศ @everyone ยศบอท ยศที่สูงกว่าบอท และห้องสุดท้ายให้เอง'}
+                  : 'อ่านผลกระทบรายชิ้นด้านล่างให้ครบก่อนกดยืนยันชั้นสุดท้าย ของที่ลบไม่ได้จะบอกเหตุผลไว้'}
               </p>
+              {pendingConfirm.mode === 'delete' && pendingConfirm.previewLines && (
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-lg bg-black/30 p-2.5 space-y-1 text-[11px] leading-5 text-amber-50/90">
+                  {pendingConfirm.previewLines.map((line, i) => (
+                    <div key={i} className="whitespace-pre-wrap break-words">{line}</div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -335,18 +396,21 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
             </button>
             <button
               type="button"
+              disabled={pendingConfirm.mode === 'delete' && !pendingConfirm.deletableCount}
               onClick={() => {
                 if (pendingConfirm.type === 'undo' && pendingConfirm.entryId) {
                   void executeUndo(pendingConfirm.entryId, pendingConfirm.mode);
                 } else {
-                  void executeCleanup(pendingConfirm.mode);
+                  void executeCleanup(pendingConfirm.mode, pendingConfirm);
                 }
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-40 ${
                 pendingConfirm.mode === 'archive' ? 'bg-sky-600 hover:bg-sky-500' : 'bg-red-600 hover:bg-red-500'
               }`}
             >
-              ยืนยัน
+              {pendingConfirm.mode === 'delete' && !pendingConfirm.deletableCount
+                ? 'ลบไม่ได้ตามเหตุผลด้านบน'
+                : 'ยืนยันชั้นสุดท้าย'}
             </button>
           </div>
         </div>
@@ -472,8 +536,19 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
                           </button>
                           <button
                             type="button"
-                            disabled={Boolean(undoBusyKey)}
-                            onClick={() => setPendingConfirm({ type: 'undo', entryId: entry.id, mode: 'delete', count: pickedCount })}
+                            disabled={Boolean(undoBusyKey) || previewBusy}
+                            onClick={() => {
+                              const pickedIds = selectedHistoryIds[entry.id]?.length
+                                ? selectedHistoryIds[entry.id]
+                                : activeItems.map((i) => i.id);
+                              void requestDeleteConfirm(
+                                'undo',
+                                entry.items
+                                  .filter((i) => pickedIds.includes(i.id))
+                                  .map((i) => ({ kind: i.kind, id: i.id })),
+                                entry.id
+                              );
+                            }}
                             className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1 text-[11px] text-red-200 hover:bg-red-500/25 cursor-pointer"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -550,8 +625,13 @@ export const BuilderUndoCleanupPanel: React.FC<BuilderUndoCleanupPanelProps> = (
               </button>
               <button
                 type="button"
-                disabled={!selectedCleanupKeys.length || cleanupBusy}
-                onClick={() => setPendingConfirm({ type: 'cleanup', mode: 'delete', count: selectedCleanupKeys.length })}
+                disabled={!selectedCleanupKeys.length || cleanupBusy || previewBusy}
+                onClick={() => void requestDeleteConfirm(
+                  'cleanup',
+                  liveItems
+                    .filter((item) => selectedCleanupKeys.includes(`${item.kind}:${item.id}`))
+                    .map((item) => ({ kind: item.kind, id: item.id }))
+                )}
                 className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 disabled:opacity-40 px-2.5 py-1 text-[11px] text-red-200 cursor-pointer"
               >
                 <Trash2 className="h-3 w-3" />

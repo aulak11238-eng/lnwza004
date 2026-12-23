@@ -4,6 +4,7 @@ import { getCloudBoundDiscordId } from '../utils/cloudBinding';
 import { clearRecentOrderRefs } from '../utils/recentOrders';
 import { isSingleUnitProduct, maxQtyForProduct } from '../utils/cartRules';
 import { createWalletRefresher, WALLET_CHANGED_EVENT } from '../utils/walletSync';
+import { recordShopFunnel } from '../utils/shopFunnel';
 
 const LAST_DISCORD_UID_KEY = 'meovv_last_discord_uid';
 const ACCOUNT_LOCAL_KEYS = [
@@ -679,10 +680,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : i
           )
         );
+        recordShopFunnel('add_cart', item.productId);
         showToast(`เพิ่ม "${item.title}" ลงตะกร้าแล้ว`, 'success');
         return;
       }
       setCart(prev => [...prev, { ...item, maxQty, qty: 1 }]);
+      recordShopFunnel('add_cart', item.productId);
       showToast(`เพิ่ม "${item.title}" ลงตะกร้าแล้ว`, 'success');
     },
     [cart, showToast]

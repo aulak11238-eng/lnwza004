@@ -75,6 +75,7 @@ import { AnimatedEmoji } from '../components/AnimatedEmoji';
 import { TICKET_PANEL_IMAGE_URL, cardImageUrl } from '../../lib/freeImages.js';
 import { getProductVisualMeta, resolveProductImage, type ProductVisualKind } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
+import { recordShopFunnel } from '../utils/shopFunnel';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
@@ -292,6 +293,7 @@ export function StorePage() {
     addSavedCoupon,
     removeSavedCoupon,
     cleanupDeadSavedCoupons,
+    setSelectedGuildId,
     showToast
   } = useApp();
 
@@ -566,6 +568,15 @@ export function StorePage() {
     fetchReviews();
     fetchSiteAndAlerts();
   }, [fetchCatalog, fetchReviews, fetchSiteAndAlerts]);
+
+  // เปิดดูรายละเอียดสินค้า = ขั้นแรกของตัวเลข funnel ฝั่งเว็บ
+  const viewedProductRef = useRef('');
+  useEffect(() => {
+    const id = detailProduct?.id || '';
+    if (!id || viewedProductRef.current === id) return;
+    viewedProductRef.current = id;
+    recordShopFunnel('view_product', id);
+  }, [detailProduct?.id]);
 
   // เปิดลิงก์สินค้าตรง (/store/<ชื่อ>-<รหัส>) ต้องเจอสินค้าตัวนั้นเลย ไม่ใช่หน้ารวมเฉย ๆ
   const [deepLinkDone, setDeepLinkDone] = useState(false);
@@ -888,6 +899,27 @@ export function StorePage() {
     setResumeSecret('');
     setCheckoutOpen(true);
   };
+
+  // ลิงก์ต่ออายุจากข้อความเตือนใน Discord: /store?renew=plan_pro_30d&guild=…
+  // หยิบแพ็กเดิมเข้าหน้าจ่ายและเลือกเซิร์ฟเดิมให้เลย กดจ่ายต่อได้ทันที
+  // สิทธิ์นับต่อจากวันหมดเดิมฝั่งเซิร์ฟเวอร์ ไม่ขาดช่วง
+  const [renewLinkDone, setRenewLinkDone] = useState(false);
+  useEffect(() => {
+    if (renewLinkDone || !products.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const renewId = String(params.get('renew') || '').trim();
+    if (!renewId) { setRenewLinkDone(true); return; }
+    if (!['plan_pro_30d', 'plan_studio_30d'].includes(renewId)) { setRenewLinkDone(true); return; }
+    const product = products.find(p => p.id === renewId);
+    if (!product) return;
+    setRenewLinkDone(true);
+    const guildId = String(params.get('guild') || '').trim();
+    if (/^\d{15,22}$/.test(guildId)) setSelectedGuildId(guildId);
+    showToast(`ต่ออายุ ${product.title} ให้เซิร์ฟเดิม สิทธิ์นับต่อจากวันหมดเดิม ไม่ขาดช่วง`, 'success');
+    handleInstantBuy(product);
+    // ทำครั้งเดียวตอนเปิดลิงก์ ค่าที่ใช้เป็นค่าตั้งต้นของรอบนี้
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renewLinkDone, products]);
 
   const resolveDecosPrice = (item: XmDecosProduct): number =>
     Number(item.salePrice ?? item.price ?? 0);

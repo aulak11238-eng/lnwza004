@@ -68,6 +68,7 @@ import {
 import { displayLegacyTestName } from '../utils/displayNames';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
+import { DataHealthBanner } from '../components/DataHealthBanner';
 import { SectionSkeleton } from '../components/LoadingSkeleton';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
 import { GuildCleanupPanel } from '../components/GuildCleanupPanel';
@@ -571,6 +572,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     Role_PlanStudio_ID: ''
   });
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
+  // ตัวเลข funnel ขายของ 30 วัน แยกเว็บ/Discord ของจำลองแยกถัง
+  const [shopFunnel, setShopFunnel] = useState<{
+    real: Record<string, { labelTh: string; steps: Array<{ step: string; labelTh: string; events: number; actors: number; valueThb: number; conversionFromPrevPercent: number | null }> }>;
+    simulated: { labelTh: string; channels: Record<string, { labelTh: string; steps: Array<{ step: string; labelTh: string; events: number }> }> };
+    noteTh: string;
+  } | null>(null);
   const [adminOrders, setAdminOrders] = useState<WebOrder[]>([]);
   const [guildOrders, setGuildOrders] = useState<WebOrder[]>([]);
   const [guildOrderQuery, setGuildOrderQuery] = useState('');
@@ -641,6 +648,18 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       guildSettingsCount: number;
       existingStockCount: number;
       existingCouponCount: number;
+      orderCount?: number;
+      realOrderCount?: number;
+      simulatedOrderCount?: number;
+      realPaidOrders?: number;
+      realRevenue?: number;
+      simulatedPaidOrders?: number;
+      simulatedRevenue?: number;
+      walletAccountCount?: number;
+      walletTotalSatang?: number;
+      guildWalletAccountCount?: number;
+      guildWalletTotalSatang?: number;
+      stockKeysOmitted?: number;
     };
   } | null>(null);
   const [restoringBackup, setRestoringBackup] = useState(false);
@@ -939,7 +958,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               .catch(() => null)
           : Promise.resolve(null);
 
-      const [bj, cj, oj, sj, aj, cpj, arcJ, econJ, seaJ, clj, stfJ, audJ, scJson, quotaJ, banJ] = await Promise.all([
+      const [bj, cj, oj, sj, aj, cpj, arcJ, econJ, seaJ, clj, stfJ, audJ, scJson, quotaJ, banJ, funnelJ] = await Promise.all([
         safeJson('/api/bot/status', isOwner),
         safeJson('/api/bot/config', isOwner),
         safeJson('/api/admin/orders', can('orders')),
@@ -954,7 +973,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
         safeJson('/api/admin/audit-logs?limit=60', isOwner),
         safeJson('/api/admin/site-config', isOwner),
         safeJson('/api/admin/ai-quotas', isOwner),
-        safeJson('/api/admin/store-bans', isOwner)
+        safeJson('/api/admin/store-bans', isOwner),
+        safeJson('/api/admin/analytics-ops?days=30', isOwner)
       ]);
       if (seq !== ownerLoadSeqRef.current) return;
 
@@ -991,6 +1011,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (oj?.ok && Array.isArray(oj.orders)) setAdminOrders(oj.orders);
       if (sj?.ok && Array.isArray(sj.products)) setAdminStock(sj.products);
       if (aj?.ok && aj.analytics) setAnalytics(aj.analytics);
+      if (funnelJ?.ok && funnelJ.analytics?.shopFunnel) setShopFunnel(funnelJ.analytics.shopFunnel);
       if (cpj?.ok && Array.isArray(cpj.coupons)) setAdminCoupons(cpj.coupons);
       if (arcJ?.ok && arcJ.config) {
         setArcadeOverview(arcJ);
@@ -2324,7 +2345,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('ดาวน์โหลดไฟล์สำรองเข้ารหัสแล้ว เก็บรหัสผ่านแยกจากไฟล์', 'success');
+      // ล้างรหัสผ่านออกจากหน้าจอทันทีหลังดาวน์โหลด ไม่ค้างไว้ให้คนอื่นเห็น
+      setBackupPassword('');
+      setBackupPasswordConfirm('');
+      showToast('ดาวน์โหลดไฟล์สำรองเข้ารหัสแล้ว เก็บรหัสผ่านแยกจากไฟล์ ไฟล์นี้ไม่มีเบอร์รับเงินและรหัสลับ', 'success');
     } catch {
       showToast('สำรองข้อมูลไม่สำเร็จ', 'error');
     }
@@ -2357,11 +2381,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
     const snapshotToRestore = backupPreview.snapshot;
     askConfirm({
       title: 'กู้คืนฐานข้อมูลจากไฟล์สำรอง?',
-      description: `ข้อมูลตอนนี้จะเขียนทับด้วยไฟล์สำรอง (สินค้า ${backupPreview.summary.stockCount} รายการ · คูปอง ${backupPreview.summary.couponCount} รายการ · ตั้งค่าเซิร์ฟ ${backupPreview.summary.guildSettingsCount} เซิร์ฟ) จะเก็บข้อมูลตอนนี้ไว้ก่อน กดเลิกทำหลังกู้คืนย้อนกลับได้`,
+      description: `สินค้า คูปอง และตั้งค่าเซิร์ฟในไฟล์จะอัปเดตทับรายการเดิม (สินค้า ${backupPreview.summary.stockCount} รายการ · คูปอง ${backupPreview.summary.couponCount} รายการ · ตั้งค่าเซิร์ฟ ${backupPreview.summary.guildSettingsCount} เซิร์ฟ) ออเดอร์ ${backupPreview.summary.orderCount ?? 0} ใบและยอดกระเป๋าจะเติมเฉพาะที่ยังไม่มี ไม่ลดยอดปัจจุบันและไม่เขียนทับออเดอร์ที่มีอยู่ ไฟล์ไม่มีเบอร์รับเงินและคีย์สต็อก กู้แล้วกรอกเบอร์รับเงินเอง ส่วนคีย์เดิมบนเครื่องนี้ยังอยู่ จะเก็บข้อมูลตอนนี้ไว้ก่อน กดเลิกทำหลังกู้คืนย้อนกลับได้`,
       confirmLabel: 'ยืนยันกู้คืนฐานข้อมูล',
       tone: 'danger',
       requireText: 'กู้คืน',
-      requireTextHint: 'งานนี้เขียนทับข้อมูลทั้งร้าน พิมพ์คำว่า',
+      requireTextHint: 'งานนี้อัปเดตข้อมูลทั้งร้าน พิมพ์คำว่า',
       onConfirm: async () => {
         setRestoringBackup(true);
         try {
@@ -5103,14 +5127,15 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 </span>
               </div>
             </div>
+            {ownerAuthInfo.isOwner && <DataHealthBanner headers={adminHeaders} />}
             {ownerAuthInfo.isOwner && (
-              <details className="w-full">
+              <details id="admin-backup-restore" className="w-full scroll-mt-32">
                 <summary className="min-h-[44px] inline-flex items-center px-2 text-xs font-semibold text-zinc-300 underline underline-offset-4 hover:text-white cursor-pointer">
                   สำรองและกู้คืนข้อมูล
                 </summary>
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] p-3.5">
                 <p className="w-full text-xs text-zinc-400 leading-relaxed">
-                  กู้คืนจากไฟล์จะเขียนทับข้อมูลปัจจุบัน และล้างรูปเก่าจะย้ายไฟล์ไปถังพัก ทั้งสองอย่างต้องพิมพ์คำยืนยันก่อนทำจริง
+                  ตั้งรหัสผ่านแล้วกดสำรองข้อมูลเข้ารหัส เก็บไฟล์ไว้นอกเครื่องก่อนเผยแพร่รุ่นใหม่ทุกครั้ง ไฟล์ไม่มีเบอร์รับเงิน คีย์สต็อก และรหัสลับ กู้คืนแล้วกรอกเบอร์รับเงินเองและเติมคีย์สต็อกกลับเอง ออเดอร์กับยอดกระเป๋าเติมเฉพาะที่ยังไม่มี ไม่ลดยอดปัจจุบัน ส่วนล้างรูปเก่าจะย้ายไฟล์ไปถังพัก ทั้งกู้คืนและล้างรูปต้องพิมพ์คำยืนยันก่อนทำจริง
                 </p>
                 <input
                   type="password"
@@ -5141,7 +5166,7 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
                 <span className="text-xs text-rose-200/80 font-medium">การกระทำที่มีผลกระทบ:</span>
                 <label
-                  title="เขียนทับข้อมูลปัจจุบัน ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
+                  title="อัปเดตสินค้า คูปอง และตั้งค่าเซิร์ฟจากไฟล์ เติมออเดอร์และยอดที่ยังไม่มี ต้องพิมพ์คำยืนยันก่อนกู้คืนจริง"
                   className="btn-danger-quiet min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -5264,6 +5289,38 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   title={ownerEmptyTitle('ยังไม่มีข้อมูลกราฟยอดขายรายวัน')}
                   description="เมื่อมีออเดอร์ที่จ่ายแล้ว กราฟยอดขายย้อนหลัง 7 วันและยอดวันนี้จะแสดงที่นี่"
                 />
+              )}
+
+              {shopFunnel && (
+                <div className="space-y-3 pt-1">
+                  <div className="text-sm font-bold text-white">ลูกค้าเดินถึงขั้นไหน (30 วันล่าสุด)</div>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {Object.values(shopFunnel.real).map(ch => (
+                      <div key={ch.labelTh} className="border border-white/[0.08] rounded-2xl p-4 space-y-2">
+                        <div className="text-xs font-bold text-rose-200">{ch.labelTh}</div>
+                        {ch.steps.map(s => (
+                          <div key={s.step} className="flex items-baseline justify-between gap-3 text-sm">
+                            <span className="text-zinc-300">{s.labelTh}</span>
+                            <span className="font-mono tabular-nums text-white">
+                              {s.events.toLocaleString('th-TH')} ครั้ง
+                              {s.conversionFromPrevPercent !== null && (
+                                <span className="text-zinc-400"> · {s.conversionFromPrevPercent}% จากขั้นก่อน</span>
+                              )}
+                              {s.step === 'paid' && s.valueThb > 0 && (
+                                <span className="text-emerald-300"> · ฿{s.valueThb.toLocaleString('th-TH')}</span>
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-xs text-zinc-400">
+                    {shopFunnel.simulated.labelTh}: {Object.values(shopFunnel.simulated.channels).map(ch =>
+                      `${ch.labelTh} ${ch.steps.map(s => `${s.labelTh} ${s.events}`).join(' · ')}`).join(' | ')}
+                  </div>
+                  <div className="text-xs text-zinc-500">{shopFunnel.noteTh}</div>
+                </div>
               )}
             </div>
           )}
@@ -7492,9 +7549,40 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <span className="text-zinc-400">การตั้งค่าเซิร์ฟเวอร์</span>
                 <strong className="font-mono text-white">{backupPreview.summary.guildSettingsCount} เซิร์ฟ</strong>
               </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">ออเดอร์จริงในไฟล์</span>
+                <strong className="font-mono text-white">
+                  {backupPreview.summary.realOrderCount ?? 0} ใบ · จ่ายแล้ว {backupPreview.summary.realPaidOrders ?? 0} ใบ · ฿{Number(backupPreview.summary.realRevenue || 0).toLocaleString('th-TH')}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">ออเดอร์จำลองในไฟล์ ไม่นับยอดขายจริง</span>
+                <strong className="font-mono text-white">
+                  {backupPreview.summary.simulatedOrderCount ?? 0} ใบ · ฿{Number(backupPreview.summary.simulatedRevenue || 0).toLocaleString('th-TH')} จำลอง
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">ยอดกระเป๋าร้านหลักในไฟล์</span>
+                <strong className="font-mono text-white">
+                  {backupPreview.summary.walletAccountCount ?? 0} บัญชี · ฿{(Number(backupPreview.summary.walletTotalSatang || 0) / 100).toLocaleString('th-TH')}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">ยอดกระเป๋าเซิร์ฟในไฟล์</span>
+                <strong className="font-mono text-white">
+                  {backupPreview.summary.guildWalletAccountCount ?? 0} บัญชี · ฿{(Number(backupPreview.summary.guildWalletTotalSatang || 0) / 100).toLocaleString('th-TH')}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">คีย์สต็อกที่ไม่ได้อยู่ในไฟล์</span>
+                <strong className="font-mono text-white">{backupPreview.summary.stockKeysOmitted ?? 0} ชิ้น</strong>
+              </div>
             </div>
-            <p className="text-[11px] text-amber-200">
-              ขั้นต่อไปต้องพิมพ์คำว่า "กู้คืน" ให้ตรงก่อนถึงจะเขียนทับข้อมูลจริง และเลิกทำย้อนกลับได้หลังกู้คืน
+            <p className="text-[11px] leading-relaxed text-amber-200">
+              ออเดอร์กับยอดกระเป๋าเติมเฉพาะที่ยังไม่มี ไม่ลดยอดปัจจุบันและไม่เขียนทับออเดอร์ที่มีอยู่
+              ไฟล์ไม่มีเบอร์รับเงินและคีย์สต็อก กู้แล้วกรอกเบอร์รับเงินเอง ส่วนคีย์เดิมบนเครื่องนี้ยังอยู่
+              ถ้ากู้ลงเครื่องใหม่ต้องเติมคีย์สต็อกกลับเอง ขั้นต่อไปต้องพิมพ์คำว่า "กู้คืน" ให้ตรงก่อนทำจริง
+              และเลิกทำย้อนกลับได้หลังกู้คืน
             </p>
             <div className="flex gap-2">
               <button

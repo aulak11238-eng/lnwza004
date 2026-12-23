@@ -676,7 +676,8 @@ export function GuildCleanupPanel({
           confirmCode: target.confirmCode,
           confirmName: typedConfirm,
           doubleConfirmed: acknowledged,
-          confirmMembers: acknowledged
+          confirmMembers: acknowledged,
+          confirmHumanMessages: acknowledged
         },
         `ลบ${kindWord}`
       );
