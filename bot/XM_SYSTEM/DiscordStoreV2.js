@@ -512,15 +512,36 @@ async function replyError(interaction, message) {
 }
 
 // แจ้งห้องแอดมินแบบ best-effort (ไม่ใส่ของที่ส่งมอบ/ข้อมูลลับ)
+// ห้องแจ้งเตือนที่เซิร์ฟตั้งไว้เองชนะเสมอ ห้องรวมเก่าใช้เฉพาะเมื่อเซิร์ฟ
+// ไม่ได้ตั้งไว้ เดิมหยิบห้องรวมอย่างเดียว ค่าเก่าชี้ห้องกฎกติกาออเดอร์
+// จากร้านในแชทเลยลงห้องกฎแทนห้องแจ้งเตือนที่ตั้งไว้ทุกใบ
 async function notifyAdmin(interaction, order, headline) {
     try {
-        const channelId = String(
+        const guildId = String(interaction.guildId || interaction.guild?.id || '');
+        let guildSettings = null;
+        try {
+            guildSettings = /^\d{15,22}$/.test(guildId)
+                ? libsCache?.store.getGuildSettings(guildId) : null;
+        } catch {}
+        const globalChannelId = String(
             libsCache?.store.sanitizeBotConfig(libsCache.store.readBotConfigRaw()).Channel_Order_Admin
             || config.Channel_Order_Admin || ''
         ).replace(/[^0-9]/g, '');
+        const channelId = libsCache?.v2?.resolveOrderNotifyChannelId
+            ? libsCache.v2.resolveOrderNotifyChannelId({ guildSettings, globalChannelId })
+            : globalChannelId;
         if (!/^\d{15,22}$/.test(channelId)) return;
         const channel = interaction.client.channels.cache.get(channelId)
             || await interaction.client.channels.fetch(channelId).catch(() => null);
+        // ห้องปลายทางชื่อห้องกฎกติกาไม่ใช่ห้องแจ้งเตือน ไม่ส่งลงห้องนั้น
+        // เงียบ ๆ ให้บันทึกเหตุผลไว้ แอดมินจะได้ตั้งห้องแจ้งเตือนให้ถูก
+        const isRulesRoom = libsCache?.v2?.isRulesChannelName
+            ? libsCache.v2.isRulesChannelName(channel?.name)
+            : /กฎ|กติกา|ระเบียบ|\brules?\b/i.test(String(channel?.name || ''));
+        if (channel && isRulesRoom) {
+            console.warn(`[DiscordStoreV2] แจ้งออเดอร์ ${order.ref} ไม่ได้: ห้องปลายทางที่ตั้งไว้เป็นห้องกฎกติกา ตั้งห้องแจ้งเตือนประจำเซิร์ฟก่อน`);
+            return;
+        }
         if (channel?.isTextBased()) {
             await channel.send(`🛍️ **${headline}**\nออเดอร์ \`${order.ref}\` · ${order.title}\nยอด ฿${order.price} · จ่ายแล้ว ฿${order.paidAmount} · สถานะ ${order.status}\nผู้ซื้อ <@${order.discordUserId}>${order.giftDiscordId ? ` · ของขวัญให้ <@${order.giftDiscordId}>` : ''}`);
         }

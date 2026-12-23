@@ -29,18 +29,28 @@ const fakeNet = {
     buyResult: null, // ผลที่ BuyProduct จะคืน
     voucher: null // ผลรับซองอั่งเปาจำลอง ตั้งเฉพาะเทสต์ที่ต้องใช้
 };
+// ทางรับซองปัจจุบันเรียก API ผ่าน fetch ตรง ๆ ไม่ผ่าน papika แล้ว
+// ดัก fetch ทั้งไฟล์: โฮสต์รับซองคืนผลจำลองจาก fakeNet.voucher
+// โฮสต์อื่นโยนทิ้งเลย เทสต์ห้ามออกเครือข่ายจริงและห้ามส่งเบอร์/รหัสซองออกไป
+globalThis.fetch = async (url) => {
+    const target = new URL(String(url));
+    if (target.hostname !== 'foryou.xworms.xyz') {
+        throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง');
+    }
+    if (!fakeNet.voucher) throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง');
+    return {
+        ok: true,
+        json: async () => ({
+            success: true,
+            amount: fakeNet.voucher.amount,
+            name_owner: fakeNet.voucher.name_owner
+        })
+    };
+};
 const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
     if (/(^|\/)config(\.js)?$/.test(request)) {
         return { Color: '#e12d84', ProfitPercent: 0, Channel_Order_Customer: '', Channel_Order_Admin: '', Channel_Topup: '' };
-    }
-    if (request === 'papika-fetcher') {
-        return {
-            PAPIKACHII_VOUCHER: async () => {
-                if (fakeNet.voucher) return fakeNet.voucher;
-                throw new Error('เทสต์ห้ามเรียกเครือข่ายจริง');
-            }
-        };
     }
     if (request.includes('XM_API/XM_GetProduct')) {
         return {
@@ -511,8 +521,8 @@ test('ร้านยศ: ปุ่มยอดเงินชนกับจ่
         // ซองเข้าเงิน 10 ยอดก่อนหัก 110 หักค่ายศ 59 ครั้งเดียวเหลือ 51
         assert.deepEqual(added, [vip.id]);
         assert.equal(RoleShop.getGuildBalance(GUILD, user.id), 51);
-        assert.match(allText(byButton.seen), /สำเร็จ|ไม่หักเงินซ้ำ/);
-        assert.match(allText(byVoucher.seen), /สำเร็จ|ไม่หักเงินซ้ำ/);
+        assert.match(allText(byButton.seen), /สำเร็จ|ไม่หักเงินซ้ำ|สิทธิ์ออกแล้ว/);
+        assert.match(allText(byVoucher.seen), /สำเร็จ|ไม่หักเงินซ้ำ|สิทธิ์ออกแล้ว/);
     } finally {
         fakeNet.voucher = null;
     }

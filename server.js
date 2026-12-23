@@ -100,6 +100,7 @@ const { voucherNoPayoutMessage, voucherTopupSuccessMessage, voucherOrderSuccessM
 
 const { orderPayPath, orderDueAmount, isPayableOrder, paymentDeadlineAt, voucherLinkErrorTh } = orderRefPkg;
 import { createCatCardStore, resolveCatCardDataDir, MAIN_CARDS } from './lib/catCards.js';
+import { assertPersistentDataDir } from './lib/dataPersistence.js';
 import { createCatGameApi } from './lib/catGameApi.js';
 import {
   LOW_STOCK_THRESHOLD,
@@ -172,7 +173,22 @@ const STORE_DATA_DIR = resolveCatCardDataDir({
   baseDir: __dirname,
   fallbackDir: BOT_DATA_DIR
 });
-const store = createStoreManager(__dirname, BOT_DIR, { dataDir: STORE_DATA_DIR });
+// เครื่องใช้งานจริงตั้ง MEOVV_REQUIRE_PERSISTENT_DATA=1 ได้ ระบบจะหยุด
+// เริ่มทันทีถ้าโฟลเดอร์ข้อมูลยังอยู่ในตัวแอป กันเผยแพร่เครื่องใหม่แล้ว
+// เปิดฐานว่างรับออเดอร์ทับข้อมูลเดิมที่ยังกู้ได้โดยไม่มีใครรู้
+assertPersistentDataDir({
+  appRootDir: __dirname,
+  dataDir: STORE_DATA_DIR,
+  configuredDir: process.env.MEOVV_XM_DATA_DIR,
+  requirePersistent: process.env.MEOVV_REQUIRE_PERSISTENT_DATA === '1'
+});
+const store = createStoreManager(__dirname, BOT_DIR, {
+  dataDir: STORE_DATA_DIR,
+  configuredDataDir: process.env.MEOVV_XM_DATA_DIR || ''
+});
+for (const warning of store.getDataHealth().warnings) {
+  console.warn(`[data] ⚠️ ${warning}`);
+}
 attachSessionDb(store.db);
 const aiQuota = createAiQuotaManager(store.db);
 const adminUpgrade = createAdminUpgradeManager(store.db);
@@ -242,8 +258,19 @@ function persistCreatorOs() {
   } catch { return false; }
 }
 
+// ไฟล์ปลดล็อกแอดมินอยู่โฟลเดอร์ข้อมูลเดียวกับร้านเสมอ เดิมค้างที่
+// โฟลเดอร์ตั้งต้นของบอท ตั้งโฟลเดอร์ข้อมูลถาวรแล้วสองชุดแยกกัน
+// คัดลอกไฟล์เดิมตามไปครั้งเดียวถ้าปลายทางยังไม่มี ไม่ลบต้นฉบับ
+try {
+  const legacyAuthPath = path.join(BOT_DATA_DIR, '.admin.json');
+  const authPath = path.join(STORE_DATA_DIR, '.admin.json');
+  if (legacyAuthPath !== authPath && fs.existsSync(legacyAuthPath) && !fs.existsSync(authPath)) {
+    fs.mkdirSync(STORE_DATA_DIR, { recursive: true });
+    fs.copyFileSync(legacyAuthPath, authPath);
+  }
+} catch {}
 const auth = createAuthManager(
-  BOT_DATA_DIR,
+  STORE_DATA_DIR,
   () => store.sanitizeBotConfig(store.readBotConfigRaw()).AdminID,
   (discordUserId) => store.getStaffRecord(discordUserId)
 );
@@ -1077,7 +1104,7 @@ app.get('/api/health', (_req, res) => {
 
 const UPLOADS_DIR = path.join(__dirname, 'public', 'uploads');
 // ถังพักรูปที่ล้างแล้ว อยู่นอก public จึงไม่ถูกเสิร์ฟ เลิกทำย้ายกลับได้จริง
-const UPLOADS_TRASH_DIR = path.join(BOT_DATA_DIR, 'upload-trash');
+const UPLOADS_TRASH_DIR = path.join(STORE_DATA_DIR, 'upload-trash');
 // รูปสลิปอยู่นอก public เสมอ เสิร์ฟผ่าน /api/private/slips ที่ตรวจสิทธิ์ทุกครั้ง
 // (บอท Discord เขียนลงโฟลเดอร์เดียวกันนี้ ดู bot/XM_SYSTEM/DiscordStoreV2.js)
 const PRIVATE_SLIPS_DIR = process.env.MEOVV_PRIVATE_SLIPS_DIR
@@ -4090,6 +4117,10 @@ app.get('/api/admin/overview', (req, res) => {
     errors: []
   }, { lowStockThreshold: LOW_STOCK_THRESHOLD });
   overview.aiQuotas = summarizeAiQuotas(aiQuotas);
+  // หลังบ้านเห็นทันทีถ้าเครื่องนี้เปิดฐานใหม่หรือโฟลเดอร์ข้อมูลไม่ถาวร
+  // ส่งเฉพาะจำนวนกับคำเตือน ไม่ส่งเส้นทางไฟล์บนเครื่องออกไป
+  const { dataDir: _dataDir, ...dataHealth } = store.getDataHealth();
+  overview.dataHealth = dataHealth;
   res.json({ ok: true, overview, role: actor.isOwner ? 'owner' : 'staff', lowStockThreshold: LOW_STOCK_THRESHOLD });
 });
 app.get('/api/admin/export/orders.csv', (req, res) => {
