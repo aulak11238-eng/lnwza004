@@ -272,7 +272,9 @@ test('สายไฟบอท: กันซ้ำ ปักหมุดแผ�
     // ห้องระบบอยู่ใต้หมวดหมู่ประจำ ห้องเดิมที่มีหมวดแล้วไม่ถูกย้าย
     assert.ok(src.includes('categoryForRoomKey'));
     assert.ok(src.includes('ensureSetupCategory'));
-    assert.ok(src.includes('category && proven && !room.parentId'));
+    // ห้องระบบที่พิสูจน์ได้ย้ายเข้าหมวดหลักชุดเดียว ห้องใต้หมวดชื่อเดียวกัน
+    // คนละใบก็รวมได้ ห้องใต้หมวดที่เจ้าของตั้งเองคนละหน้าที่ไม่แตะ
+    assert.ok(src.includes('provenRoom && (!oldParent || oldKey === categoryDef.id)'));
     // ลบห้อง/ยศจากเว็บและสร้างห้อง/ยศใช้งานมีบันทึกในห้องแจ้งเตือน
     assert.ok(src.includes('runCleanupDelete(guild, msg.items, actor, { auditHere: true, alertOnly: true })'));
     assert.ok(src.includes('createTestResourceInGuild(guild, kind, actor, { auditHere: true, alertOnly: true })'));

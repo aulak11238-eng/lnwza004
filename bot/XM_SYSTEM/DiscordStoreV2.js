@@ -40,7 +40,7 @@ function loadLibs() {
     if (!libsPromise && Date.now() < libsRetryAt) return Promise.resolve(null);
     if (!libsPromise) {
         libsPromise = (async () => {
-            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib, discordSync] = await Promise.all([
+            const [v2, storeLib, payments, voucher, adminUpgrade, plans, aiQuotaLib, orderFinalize, slipImage, testModeLib, couponsLib, reviewsLib, aiSupportLib, discordSync, analyticsLib] = await Promise.all([
                 import('../../lib/discordStoreV2.js'),
                 import('../../lib/store.js'),
                 import('../../lib/payments.js'),
@@ -54,7 +54,8 @@ function loadLibs() {
                 import('../../lib/coupons.js'),
                 import('../../lib/reviews.js'),
                 import('../../lib/aiSupport.js'),
-                import('../../lib/discordSync.js')
+                import('../../lib/discordSync.js'),
+                import('../../lib/analyticsOps.js')
             ]);
             // โฟลเดอร์ข้อมูลเดียวกับแผงโหมดจำลองและแผงขายยศเสมอ
             // เส้นทางสัมพัทธ์ยึดรากโปรเจกต์ ไม่ยึด cwd ของโปรเซส ไม่งั้น
@@ -79,6 +80,8 @@ function loadLibs() {
                     aiQuota: aiQuotaLib.createAiQuotaManager(store.db)
                 }),
                 bans: adminUpgrade.createAdminUpgradeManager(store.db),
+                // ตัวเลข funnel ฝั่ง Discord ฐานเดียวกับเว็บ แยกช่องกันตอนสรุป
+                analytics: (() => { try { return analyticsLib.createAnalytics(store.db, { salt: process.env.SESSION_SECRET || '' }); } catch { return null; } })(),
                 couponsLib,
                 aiSupportLib,
                 // รีวิวจริงจากตารางเดิม ถ้าเปิดไม่ได้แผงร้านยังต้องใช้ได้ (โชว์ว่าไม่มีรีวิว)
@@ -142,6 +145,7 @@ const commands = [
 
 // ---------- ตัวช่วย ----------
 const inFlightOrders = new Set(); // กันกดจ่ายออเดอร์เดิมซ้ำพร้อมกัน
+const inFlightCheckouts = new Set(); // กันกดสร้างออเดอร์จากตะกร้าเดิมซ้ำพร้อมกัน
 const paymentCooldown = new Map(); // userId -> เวลาส่งสลิป/ซองครั้งล่าสุด
 const askCooldown = new Map(); // userId -> เวลาถาม AI ประจำร้านครั้งล่าสุด
 
@@ -330,13 +334,17 @@ function cartPayload(libs, interaction) {
             couponPreview = null;
         }
     }
+    const guildCtx = guildOptionsFor(interaction, libs, session.giftUserId || interaction.user.id);
     return libs.v2.buildCartPayload({
         session,
         products,
         ownerId: interaction.user.id,
         accentColor: accentColor(),
         couponPreview,
-        coupons: publicCouponSummaries(libs)
+        coupons: publicCouponSummaries(libs),
+        guildOptions: guildCtx.options,
+        mainGuildId: guildCtx.mainGuildId,
+        currentGuildId: guildCtx.currentGuildId
     });
 }
 
@@ -375,6 +383,74 @@ function shopConfig(libs) {
         Role_PlanPro_ID: process.env.MEOVV_ROLE_PLAN_PRO_ID || cfg.Role_PlanPro_ID || config.Role_PlanPro_ID || '',
         Role_PlanStudio_ID: process.env.MEOVV_ROLE_PLAN_STUDIO_ID || cfg.Role_PlanStudio_ID || config.Role_PlanStudio_ID || ''
     };
+}
+
+function mainGuildIdOf(libs) {
+    const id = String(shopConfig(libs).MainGuildId || '').replace(/[^0-9]/g, '');
+    return /^\d{15,22}$/.test(id) ? id : '';
+}
+
+// ตัวเลือกเซิร์ฟปลายทางในตะกร้า: เซิร์ฟหลักตั้งไว้ก่อน เซิร์ฟที่กดอยู่
+// และเซิร์ฟที่บอทอยู่และผู้รับสิทธิ์เป็นสมาชิกตามแคช ไม่โชว์ชื่อเซิร์ฟ
+// ที่ผู้ซื้อไม่ได้อยู่ เซิร์ฟที่แคชสมาชิกไม่ครบใส่รหัสเองได้จากปุ่มในตะกร้า
+function guildOptionsFor(interaction, libs, recipientId = '') {
+    const mainGuildId = mainGuildIdOf(libs);
+    const currentGuildId = /^\d{15,22}$/.test(String(interaction.guildId || ''))
+        ? String(interaction.guildId) : '';
+    const options = [];
+    const seen = new Set();
+    const push = (id, name) => {
+        if (!/^\d{15,22}$/.test(String(id || '')) || seen.has(id) || options.length >= 25) return;
+        seen.add(id);
+        options.push({ id, name: name || '', isMain: id === mainGuildId, isCurrent: id === currentGuildId });
+    };
+    if (mainGuildId) {
+        push(mainGuildId, interaction.client?.guilds?.cache?.get(mainGuildId)?.name || 'เซิร์ฟหลักของร้าน');
+    }
+    if (currentGuildId) push(currentGuildId, interaction.guild?.name || '');
+    for (const guild of interaction.client?.guilds?.cache?.values() || []) {
+        if (options.length >= 25) break;
+        if (guild.members?.cache?.has(interaction.user.id)
+            || (recipientId && guild.members?.cache?.has(recipientId))) {
+            push(guild.id, guild.name || '');
+        }
+    }
+    return { options, mainGuildId, currentGuildId };
+}
+
+// ตรวจเซิร์ฟที่เลือกจากค่าจริงตอนกด ไม่เชื่อค่าจากเมนู/ตะกร้าเดิมอย่างเดียว
+// บอทต้องอยู่ในเซิร์ฟนั้น และผู้รับสิทธิ์ต้องเป็นสมาชิก (ยกเว้นเซิร์ฟหลัก
+// ที่โควตาเปิดรอได้และยศจะค้างบอกเหตุผลถ้ายังไม่ได้เข้าเซิร์ฟหลัก)
+async function validateChosenGuild(interaction, libs, guildId, recipientId) {
+    const cleanId = String(guildId || '').trim();
+    if (!/^\d{15,22}$/.test(cleanId)) {
+        return { ok: false, error: 'รหัสเซิร์ฟเวอร์ต้องเป็นตัวเลข 15–22 หลัก เช็กอีกครั้งหน่อย' };
+    }
+    const guild = interaction.client?.guilds?.cache?.get(cleanId)
+        || await interaction.client?.guilds?.fetch(cleanId).catch(() => null);
+    if (!guild) {
+        return { ok: false, error: 'บอทยังไม่อยู่ในเซิร์ฟนี้ เลยเปิดสิทธิ์ให้ไม่ได้ เชิญบอทเข้าเซิร์ฟนั้นก่อน หรือเลือกเซิร์ฟอื่นในตะกร้า' };
+    }
+    if (cleanId !== mainGuildIdOf(libs)) {
+        const member = guild.members.cache.get(recipientId)
+            || await guild.members.fetch(recipientId).catch(() => null);
+        if (!member) {
+            return { ok: false, error: 'ผู้รับสิทธิ์ยังไม่ได้อยู่ในเซิร์ฟที่เลือก เข้าเซิร์ฟนั้นก่อน หรือเลือกเซิร์ฟอื่นในตะกร้า' };
+        }
+    }
+    return { ok: true, guild, name: guild.name || '' };
+}
+
+function statusPayload(libs, interaction, order, deliveryNote = '') {
+    const targetGuildId = libs.v2.destinationGuildIdForOrder(order);
+    return libs.v2.buildOrderStatusPayload({
+        order,
+        viewerId: interaction.user.id,
+        accentColor: accentColor(),
+        deliveryNote,
+        targetGuildName: interaction.client?.guilds?.cache?.get(targetGuildId)?.name || '',
+        mainGuildId: mainGuildIdOf(libs)
+    });
 }
 
 // แก้ข้อความเดิมเป็นแผงปุ่มแบบใหม่ ต้องล้างข้อความและการ์ดฝังเดิมออก
@@ -517,7 +593,9 @@ async function replyError(interaction, message) {
 // จากร้านในแชทเลยลงห้องกฎแทนห้องแจ้งเตือนที่ตั้งไว้ทุกใบ
 async function notifyAdmin(interaction, order, headline) {
     try {
-        const guildId = String(interaction.guildId || interaction.guild?.id || '');
+        const guildId = String(
+            libsCache?.v2?.destinationGuildIdForOrder?.(order)
+            || interaction.guildId || interaction.guild?.id || '');
         let guildSettings = null;
         try {
             guildSettings = /^\d{15,22}$/.test(guildId)
@@ -549,20 +627,51 @@ async function notifyAdmin(interaction, order, headline) {
 }
 let libsCache = null;
 
+// ตัวเลข funnel ฝั่ง Discord: ดูสินค้า ใส่ตะกร้า สร้างออเดอร์ จ่ายสำเร็จ ได้สิทธิ์
+// บันทึกพลาดห้ามขวางการขาย ใบจำลองแยกถังใน analytics เอง
+function recordFunnel(libs, event) {
+    try { libs?.analytics?.record({ channel: 'discord', ...event }); } catch {}
+}
+function recordOrderFunnel(libs, order, step) {
+    try { libs?.analytics?.recordShopOrderStep(order, step, { channel: 'discord' }); } catch {}
+}
+
 // ส่งของ/ให้ยศหลังระบบเดิมยืนยันชำระแล้ว — hook ที่ระบบเดิมเรียกซ้ำได้ (ทำซ้ำได้ไม่ซ้ำซ้อน)
 // ใช้ทั้งหลังจ่ายในแชท และตอนผู้ใช้กดเช็กสถานะ (ลองให้ยศ/ส่ง DM ที่ค้างซ้ำให้เอง)
 async function onOrderPaid(libs, interaction, order) {
-    const guild = interaction.guild || null;
+    // สิทธิ์ลงเซิร์ฟปลายทางที่บันทึกในออเดอร์เท่านั้น ไม่ใช้เซิร์ฟที่กดจ่าย/
+    // กดเช็กสถานะแทน ใบผูกเซิร์ฟที่ยังไม่ระบุปลายทางไม่เปิดสิทธิ์เดาเอง
+    const targetGuildId = libs.v2.destinationGuildIdForOrder(order);
+    const needsTargetGuild = libs.v2.orderNeedsTargetGuild(order);
+    const guild = targetGuildId
+        ? (interaction.guild?.id === targetGuildId
+            ? interaction.guild
+            : interaction.client?.guilds?.cache?.get(targetGuildId)
+                || await interaction.client?.guilds?.fetch(targetGuildId).catch(() => null))
+        : null;
     // เปิดโควตา AI/สิทธิ์แพ็กผ่าน hook เดียวกับเว็บก่อนส่งของ/ให้ยศ
     // ทำซ้ำได้ไม่ซ้ำซ้อน: กดเช็กสถานะซ้ำไม่เปิดซ้ำ ไม่รีเซ็ตโทเคนที่ใช้ไป
-    const entitlement = libs.finalizer.finalizeOrderEntitlements(order, { guildId: guild?.id || interaction.guildId || '' });
+    const entitlement = needsTargetGuild && !targetGuildId
+        ? {
+            grants: [], duplicates: [],
+            pending: [{ kind: 'target_guild', reason: 'missing_target_guild' }],
+            errors: ['ออเดอร์นี้ยังไม่ได้เลือกเซิร์ฟที่จะเปิดสิทธิ์ เลือกเซิร์ฟในหน้าจ่ายเงินก่อน สิทธิ์ถึงจะเปิดให้ถูกเซิร์ฟ']
+        }
+        : libs.finalizer.finalizeOrderEntitlements(order, { guildId: targetGuildId });
+    if (['paid', 'delivered'].includes(order.status) && Number(order.price || 0) > 0
+        && Number(order.paidAmount || 0) >= Number(order.price || 0) - 0.01 && !order.refundedAt) {
+        recordOrderFunnel(libs, order, 'paid');
+        if (order.status === 'delivered' || entitlement.grants.length > 0 || entitlement.duplicates.length > 0) {
+            recordOrderFunnel(libs, order, 'entitlement_granted');
+        }
+    }
     if (entitlement.errors.length) {
         console.error(`[DiscordStoreV2] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlement.errors.join(' | ')}`);
     }
     const result = await libs.v2.fulfillPaidOrder({
         order,
         ledger: libs.ledger,
-        guildId: guild?.id || '',
+        guildId: targetGuildId,
         getRole: async roleId => {
             if (!guild) return null;
             return guild.roles.cache.get(roleId) || await guild.roles.fetch(roleId).catch(() => null);
@@ -570,7 +679,7 @@ async function onOrderPaid(libs, interaction, order) {
         grantRole: async (role, recipientId) => {
             const member = guild.members.cache.get(recipientId)
                 || await guild.members.fetch(recipientId).catch(() => null);
-            if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟเวอร์นี้ เลยให้ยศไม่ได้');
+            if (!member) throw new Error('ผู้รับไม่ได้อยู่ในเซิร์ฟที่จะเปิดสิทธิ์ เลยให้ยศไม่ได้');
             const me = guild.members.me || await guild.members.fetchMe().catch(() => null);
             if (!me || Number(role.position) >= Number(me.roles.highest.position)) {
                 throw new Error(`ยศ ${role.name} อยู่สูงกว่ายศบอท แอดมินต้องลากยศบอทขึ้นเหนือยศนี้ก่อน`);
@@ -590,7 +699,26 @@ async function onOrderPaid(libs, interaction, order) {
     if (result.blockedRoles.length) {
         console.warn(`[DiscordStoreV2] ⛔ บล็อกยศสิทธิ์สูงออเดอร์ ${order.ref}: ${result.blockedRoles.map(r => r.reason).join(' | ')}`);
     }
-    // ยศในเซิร์ฟหลักของร้าน: ลูกค้าทุกออเดอร์ + ยศแพ็ก + ยศสินค้า
+    result.targetGuildId = targetGuildId;
+    result.targetGuildName = guild?.name || '';
+    // ยศสินค้าแบบมีวันหมดอายุในเซิร์ฟปลายทาง บันทึกไว้ถอดยศเมื่อครบกำหนด
+    if (targetGuildId && result.grantedRoles.length) {
+        const recipientId = String(order.giftDiscordId || order.discordUserId || '');
+        for (const roleId of result.grantedRoles) {
+            const item = (Array.isArray(order.items) ? order.items : [])
+                .find(i => String(i?.roleId || '') === roleId && Number(i?.durationDays) > 0);
+            if (!item) continue;
+            try {
+                libs.store.recordRoleGrant({
+                    guildId: targetGuildId, discordUserId: recipientId,
+                    roleId, roleTitle: item.title || order.title,
+                    orderRef: order.ref, durationDays: Number(item.durationDays)
+                });
+            } catch {}
+        }
+    }
+    // ยศในเซิร์ฟหลักของร้าน: ลูกค้าทุกออเดอร์ + ยศแพ็ก
+    // ยศสินค้าไปลงเซิร์ฟปลายทางด้านบนแล้ว ปลายทางไม่ใช่เซิร์ฟหลักจึงไม่มอบซ้ำที่นี่
     // มอบทันทีหลังจ่ายครบทุกช่องทาง กันมอบซ้ำด้วยเช็กยศที่มีอยู่ก่อน
     // ยศสิทธิ์ผู้ดูแล/สูงกว่าบอทถูกบล็อกและบอกเหตุผล ไม่มอบเงียบ
     result.mainGuildRole = null;
@@ -598,9 +726,11 @@ async function onOrderPaid(libs, interaction, order) {
     if (!order.isTest && ['paid', 'delivered'].includes(order.status)) {
         try {
             const recipientId = String(order.giftDiscordId || order.discordUserId || '');
+            const cfg = shopConfig(libs);
             const out = await grantMainGuildRolesForOrder(
-                interaction.client, shopConfig(libs), order, recipientId,
-                `meovvverse order ${order.ref}`
+                interaction.client, cfg, order, recipientId,
+                `meovvverse order ${order.ref}`,
+                { includeProductRoles: !targetGuildId || targetGuildId === mainGuildIdOf(libs) }
             );
             for (const entry of out.entries || []) {
                 const confirmed = out.granted.includes(entry.roleId) || out.already.includes(entry.roleId);
@@ -632,12 +762,13 @@ async function onOrderPaid(libs, interaction, order) {
 
 function fulfillmentNote(result) {
     const notes = [];
+    const targetName = result?.targetGuildName || 'เซิร์ฟที่เลือกไว้';
     for (const grant of result?.entitlement?.grants || []) {
-        if (grant.kind === 'plan') notes.push(`⭐ เปิดแพ็ก ${grant.planId} ให้เซิร์ฟเวอร์นี้แล้ว${grant.expiresAt ? ` (ถึง ${String(grant.expiresAt).slice(0, 10)})` : ''}`);
-        if (grant.kind === 'ai_pack') notes.push('🤖 เปิดโควตา AI ประจำเซิร์ฟเวอร์แล้ว');
+        if (grant.kind === 'plan') notes.push(`⭐ เปิดแพ็ก ${grant.planId} ให้เซิร์ฟ ${targetName} แล้ว${grant.expiresAt ? ` (ถึง ${String(grant.expiresAt).slice(0, 10)})` : ''}`);
+        if (grant.kind === 'ai_pack') notes.push(`🤖 เปิดโควตา AI ประจำเซิร์ฟ ${targetName} แล้ว`);
     }
     for (const err of result?.entitlement?.errors || []) notes.push(`⏳ ${err}`);
-    if (result?.grantedRoles?.length) notes.push('👑 มอบยศของสินค้าในเซิร์ฟนี้ให้ผู้รับแล้ว');
+    if (result?.grantedRoles?.length) notes.push(`👑 มอบยศของสินค้าในเซิร์ฟ ${targetName} ให้ผู้รับแล้ว`);
     for (const mainRole of result?.mainGuildRoles?.length ? result.mainGuildRoles : (result?.mainGuildRole ? [result.mainGuildRole] : [])) {
         notes.push(mainGuildRoleLine({
             roleTitle: mainRole.roleName,
@@ -659,7 +790,7 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
     const plan = libs.v2.planCheckout({ order, walletPhone: orderWalletPhone(libs, order), walletBalance });
     let promptPayPayload = '';
     let qrFile = null;
-    if (plan.configured && plan.amountDue > 0) {
+    if (plan.configured && plan.amountDue > 0 && plan.guildGateOk !== false) {
         try {
             promptPayPayload = libs.payments.buildPromptPayPayload(orderWalletPhone(libs, order), plan.amountDue);
             const QRCode = require('qrcode');
@@ -670,6 +801,8 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
         }
     }
     const base = webBaseUrl();
+    const guildCtx = guildOptionsFor(
+        interaction, libs, order?.giftDiscordId || order?.discordUserId || interaction.user.id);
     const payload = libs.v2.buildCheckoutPayload({
         order,
         plan,
@@ -680,7 +813,11 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
         // ไม่ใส่รหัสลับใบเสร็จในลิงก์ คนกดต้องล็อกอินเจ้าของใบก่อนจ่าย
         webOrderUrl: base ? `${base}${require('../../lib/orderRef.cjs').orderPayPath(order?.ref)}` : '',
         accentColor: accentColor(),
-        testMode: guildTestModeOn(libs, interaction.guildId)
+        testMode: guildTestModeOn(libs, interaction.guildId),
+        guildOptions: guildCtx.options,
+        mainGuildId: guildCtx.mainGuildId,
+        currentGuildId: guildCtx.currentGuildId,
+        targetGuildName: interaction.client?.guilds?.cache?.get(plan.targetGuildId)?.name || ''
     });
     const message = { ...payload, ...(qrFile ? { files: [qrFile] } : {}) };
     // กดสร้างออเดอร์จากตะกร้า: แก้แผงตะกร้าเดิมเป็นหน้าจ่ายเงินเลย
@@ -710,6 +847,13 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
         }
         const banned = banMessage(libs, userId);
         if (banned) return interaction.editReply(`❌ ${banned}`);
+        // สินค้าผูกเซิร์ฟแต่ใบยังไม่ระบุปลายทาง ห้ามแตะเงินทุกช่องทาง
+        // ส่งหน้าจ่ายเงินที่มีตัวเลือกเซิร์ฟกลับไปให้เลือกก่อน
+        const guildGate = libs.v2.validateOrderTargetGuild(order);
+        if (!guildGate.ok) {
+            await interaction.editReply(`❌ ${guildGate.error}`);
+            return sendCheckout(interaction, libs, order);
+        }
         const remaining = Math.max(0, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
 
         let paidOrder = null;
@@ -757,23 +901,19 @@ async function handlePaymentSubmit(interaction, libs, ref, kind) {
 async function finishPayment(interaction, libs, paidOrder, pendingReview, userId, voucherPaid = null) {
     if (pendingReview) {
         await notifyAdmin(interaction, paidOrder, 'รับสลิปจากร้านในแชท (รอตรวจยอด)');
-        return interaction.reply(libs.v2.buildOrderStatusPayload({
-            order: paidOrder, viewerId: userId, accentColor: accentColor(),
-            deliveryNote: '🧾 รับสลิปแล้ว ยังยืนยันยอดกับธนาคารเองไม่ได้ เลยรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'
-        }));
+        return interaction.reply(statusPayload(libs, interaction, paidOrder,
+            '🧾 รับสลิปแล้ว ยังยืนยันยอดกับธนาคารเองไม่ได้ เลยรอแอดมินตรวจก่อนส่งของ (ยังไม่ส่งของตอนนี้)'));
     }
     const stillDue = Math.max(0, Math.round((Number(paidOrder.price) - Number(paidOrder.paidAmount || 0)) * 100) / 100);
     if (stillDue > 0 && !['paid', 'delivered'].includes(paidOrder.status)) {
         await notifyAdmin(interaction, paidOrder, 'รับจ่ายบางส่วนจากร้านในแชท');
-        await interaction.reply(libs.v2.buildOrderStatusPayload({
-            order: paidOrder, viewerId: userId, accentColor: accentColor(),
-            deliveryNote: voucherPaid
+        await interaction.reply(statusPayload(libs, interaction, paidOrder,
+            voucherPaid
                 ? voucherAmountMismatchMessage({
                     amountReceived: voucherPaid.amount, dueBefore: voucherPaid.dueBefore,
                     stillDue, orderRef: paidOrder.ref
                 })
-                : `เงินเข้าจริงแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย จ่ายครบเมื่อไหร่ สิทธิ์กับยศออกให้ทันที`
-        }));
+                : `เงินเข้าจริงแล้วบางส่วน ยังค้างอีก ฿${stillDue} จ่ายเพิ่มด้านล่างได้เลย จ่ายครบเมื่อไหร่ สิทธิ์กับยศออกให้ทันที`));
         return sendCheckout(interaction, libs, paidOrder);
     }
     const fulfillment = await onOrderPaid(libs, interaction, paidOrder);
@@ -789,17 +929,14 @@ async function finishPayment(interaction, libs, paidOrder, pendingReview, userId
             excess,
             entitlementLabel: (fulfillment.entitlement?.grants || []).length ? 'แพ็กหรือโควตาที่ซื้อ' : '',
             whereUse: paidOrder.deliveredItem
-                ? 'ของที่ซื้ออยู่ในข้อความนี้และส่งเข้า DM ให้แล้ว สิทธิ์ประจำเซิร์ฟใช้ในเซิร์ฟนี้ได้เลย'
-                : 'สิทธิ์ใช้ในเซิร์ฟนี้ได้เลย เช็กของที่ซื้อซ้ำได้จากปุ่มรีเฟรชสถานะ',
+                ? `ของที่ซื้ออยู่ในข้อความนี้และส่งเข้า DM ให้แล้ว สิทธิ์ประจำเซิร์ฟใช้ในเซิร์ฟ ${fulfillment.targetGuildName || 'ที่เลือกไว้'} ได้เลย`
+                : `สิทธิ์ใช้ในเซิร์ฟ ${fulfillment.targetGuildName || 'ที่เลือกไว้'} ได้เลย เช็กของที่ซื้อซ้ำได้จากปุ่มรีเฟรชสถานะ`,
             roleLines: [fulfillmentNote(fulfillment)],
             entitlementErrors: fulfillment.entitlement?.errors || [],
             duplicate: voucherPaid.duplicate
         })
         : fulfillmentNote(fulfillment);
-    return interaction.reply(libs.v2.buildOrderStatusPayload({
-        order: paidOrder, viewerId: userId, accentColor: accentColor(),
-        deliveryNote: successNote
-    }));
+    return interaction.reply(statusPayload(libs, interaction, paidOrder, successNote));
 }
 
 // /pay-slip: รับรูปสลิปจากไฟล์แนบ Discord ถอด QR บนสลิปแล้วให้ระบบเดิมตัดสิน
@@ -828,6 +965,13 @@ async function handleSlipImageSubmit(interaction, libs) {
         }
         const banned = banMessage(libs, userId);
         if (banned) return interaction.editReply(`❌ ${banned}`);
+        // สินค้าผูกเซิร์ฟแต่ใบยังไม่ระบุปลายทาง ห้ามแตะเงินทุกช่องทาง
+        // ส่งหน้าจ่ายเงินที่มีตัวเลือกเซิร์ฟกลับไปให้เลือกก่อน
+        const guildGate = libs.v2.validateOrderTargetGuild(order);
+        if (!guildGate.ok) {
+            await interaction.editReply(`❌ ${guildGate.error}`);
+            return sendCheckout(interaction, libs, order);
+        }
         const remaining = Math.max(0, Math.round((Number(order.price) - Number(order.paidAmount || 0)) * 100) / 100);
 
         // ตรวจชนิด/ขนาด/ไฟล์จริงก่อนแตะเงิน (lib/slipImage.js)
@@ -881,6 +1025,7 @@ async function openCatalog(interaction) {
     if (!libs) return replyError(interaction, DISABLED_MESSAGE);
     const banned = banMessage(libs, interaction.user.id);
     if (banned) return replyError(interaction, banned);
+    recordFunnel(libs, { step: 'view_product', actorId: interaction.user.id });
     // ทางเรียกอื่นตอบรับแบบแก้แผงสาธารณะไปก่อนแล้ว ห้ามแก้ทับแผงนั้น
     // ส่งแคตตาล็อกเป็นข้อความส่วนตัวใหม่แทน
     if ((interaction.deferred || interaction.replied)
@@ -890,6 +1035,43 @@ async function openCatalog(interaction) {
         return interaction.followUp(catalogPayload(libs, interaction));
     }
     return interaction.reply(catalogPayload(libs, interaction));
+}
+
+// เลือกเซิร์ฟปลายทางลงตะกร้า ตรวจเจ้าของตะกร้าจาก custom_id มาก่อนแล้ว
+// ตรงนี้ตรวจเซิร์ฟ/ผู้รับจากค่าจริงอีกชั้นก่อนบันทึก
+async function applyTargetGuildToCart(interaction, libs, chosenGuildId) {
+    const guildId = interaction.guildId || '';
+    const userId = interaction.user.id;
+    const session = libs.carts.get(guildId, userId);
+    const chosen = await validateChosenGuild(
+        interaction, libs, chosenGuildId, session.giftUserId || userId);
+    if (!chosen.ok) return replyError(interaction, chosen.error);
+    libs.carts.setTargetGuild(guildId, userId, String(chosenGuildId).trim(), chosen.name);
+    return interaction.update(cartPayload(libs, interaction));
+}
+
+// ใบเก่าที่ยังไม่ระบุปลายทาง เลือกเซิร์ฟในหน้าจ่ายเงินแล้วบันทึกใบนั้นเลย
+// ระบุไปแล้วเปลี่ยนเองไม่ได้ กันสลับปลายทางหลังสร้างออเดอร์เงียบ ๆ
+async function applyTargetGuildToOrder(interaction, libs, ref, chosenGuildId) {
+    const userId = interaction.user.id;
+    const order = libs.store.getOrderRaw(ref);
+    if (!order) return replyError(interaction, 'ไม่พบออเดอร์นี้');
+    if (String(order.discordUserId) !== userId) {
+        return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ เลือกเซิร์ฟแทนกันไม่ได้');
+    }
+    if (['paid', 'delivered', 'cancelled'].includes(String(order.status || ''))) {
+        return interaction.reply(statusPayload(libs, interaction, order,
+            'สถานะล่าสุดของออเดอร์ใบนี้ตามด้านบน'));
+    }
+    const existing = libs.v2.destinationGuildIdForOrder(order);
+    if (existing && existing !== String(chosenGuildId).trim()) {
+        return replyError(interaction, 'ออเดอร์นี้ระบุเซิร์ฟไว้แล้ว เปลี่ยนเซิร์ฟเองไม่ได้ แจ้งแอดมินพร้อมเลขออเดอร์หน่อย');
+    }
+    const chosen = await validateChosenGuild(
+        interaction, libs, chosenGuildId, order.giftDiscordId || userId);
+    if (!chosen.ok) return replyError(interaction, chosen.error);
+    const updated = libs.store.setOrderGuildId(ref, String(chosenGuildId).trim());
+    return sendCheckout(interaction, libs, updated, { replacePanel: true });
 }
 
 // ---------- Handle ----------
@@ -902,7 +1084,7 @@ async function Handle(interaction) {
     // ตอบรับทันทีก่อนโหลดระบบร้านทุกทาง รวมส่งฟอร์มที่ต้องรอซิงก์ข้อความ
     // สาธารณะ ยกเว้นปุ่มที่ต้องเปิดฟอร์ม เพราะตอบรับก่อนแล้วเปิดฟอร์มไม่ได้
     // ปุ่มบนข้อความส่วนตัวแก้แผงเดิม ปุ่มบนสาธารณะ/คำสั่ง/ฟอร์มตอบส่วนตัว
-    const modalOpeningActions = ['ref', 'coupon', 'ask_ai', 'slip', 'voucher', 'test_slip'];
+    const modalOpeningActions = ['ref', 'coupon', 'ask_ai', 'slip', 'voucher', 'test_slip', 'target_guild_manual', 'order_guild_manual'];
     const actionName = customId.split(':')[1] || '';
     installResponseRouting(interaction);
     if (!modalOpeningActions.includes(actionName)) {
@@ -1010,6 +1192,16 @@ async function Handle(interaction) {
                     accentColor: accentColor()
                 }));
             }
+            if (action === 'target_guild_submit') {
+                const chosenId = String(interaction.fields.getTextInputValue('target_guild_id') || '')
+                    .replace(/\s+/g, '');
+                return applyTargetGuildToCart(interaction, libs, chosenId);
+            }
+            if (action === 'order_guild_submit') {
+                const chosenId = String(interaction.fields.getTextInputValue('target_guild_id') || '')
+                    .replace(/\s+/g, '');
+                return applyTargetGuildToOrder(interaction, libs, arg, chosenId);
+            }
             if (action === 'ref_submit') {
                 const code = String(interaction.fields.getTextInputValue('referral_code') || '').trim();
                 const refCheck = v2.checkReferralCode({
@@ -1035,6 +1227,14 @@ async function Handle(interaction) {
         if (interaction.isStringSelectMenu() && action === 'category') {
             carts.setCategory(guildId, userId, interaction.values?.[0] || 'all');
             return interaction.update(catalogPayload(libs, interaction));
+        }
+
+        if (interaction.isStringSelectMenu() && action === 'target_guild') {
+            return applyTargetGuildToCart(interaction, libs, interaction.values?.[0] || '');
+        }
+
+        if (interaction.isStringSelectMenu() && action === 'order_guild') {
+            return applyTargetGuildToOrder(interaction, libs, arg, interaction.values?.[0] || '');
         }
 
         if (interaction.isStringSelectMenu() && action === 'pick') {
@@ -1088,6 +1288,19 @@ async function Handle(interaction) {
             }
             case 'ask_ai':
                 return interaction.showModal(v2.buildAskAiModal({ ownerId: userId }));
+            case 'target_guild_manual':
+                return interaction.showModal(v2.buildTargetGuildModal({ ownerId: userId }));
+            case 'order_guild_manual': {
+                const order = libs.store.getOrderRaw(arg);
+                if (!order) return replyError(interaction, 'ไม่พบออเดอร์นี้');
+                if (String(order.discordUserId) !== userId) {
+                    return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ เลือกเซิร์ฟแทนกันไม่ได้');
+                }
+                if (v2.validateOrderTargetGuild(order).ok) {
+                    return sendCheckout(interaction, libs, order, { replacePanel: true });
+                }
+                return interaction.showModal(v2.buildTargetGuildModal({ ownerId: userId, ref: arg }));
+            }
             case 'wallet_pay':
                 return handlePaymentSubmit(interaction, libs, arg, 'wallet');
             case 'slip':
@@ -1100,10 +1313,11 @@ async function Handle(interaction) {
                     return replyError(interaction, 'ออเดอร์นี้ไม่ใช่ของคุณ จ่ายแทนกันไม่ได้');
                 }
                 if (['paid', 'delivered', 'cancelled'].includes(String(order.status || ''))) {
-                    return interaction.reply(v2.buildOrderStatusPayload({
-                        order, viewerId: userId, accentColor: accentColor(),
-                        deliveryNote: 'สถานะล่าสุดของออเดอร์ใบนี้ตามด้านบน ไม่ต้องจ่ายซ้ำ'
-                    }));
+                    return interaction.reply(statusPayload(libs, interaction, order,
+                        'สถานะล่าสุดของออเดอร์ใบนี้ตามด้านบน ไม่ต้องจ่ายซ้ำ'));
+                }
+                if (!v2.validateOrderTargetGuild(order).ok) {
+                    return sendCheckout(interaction, libs, order, { replacePanel: true });
                 }
                 return interaction.showModal(action === 'slip'
                     ? v2.buildSlipModal({ ownerId: userId, ref: arg })
@@ -1228,41 +1442,76 @@ async function Handle(interaction) {
                 }));
             }
             case 'checkout': {
-                const banned = banMessage(libs, userId);
-                if (banned) return replyError(interaction, banned);
-                const session = carts.get(guildId, userId);
-                const stockCheck = v2.validateCartStock(session, catalogProducts(libs));
-                if (!stockCheck.ok) return replyError(interaction, stockCheck.error);
-                if (session.couponCode) {
-                    const preview = libs.store.previewCoupon({
-                        code: session.couponCode, price: stockCheck.subtotal, guildId: ''
-                    });
-                    if (!preview.valid) {
-                        carts.setCoupon(guildId, userId, '');
-                        return replyError(interaction, `คูปองใช้ไม่ได้แล้ว: ${preview.reason} (เอาคูปองออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
-                    }
+                const checkoutKey = `${guildId || 'dm'}:${userId}`;
+                if (inFlightCheckouts.has(checkoutKey)) {
+                    return replyError(interaction, 'กำลังสร้างออเดอร์จากตะกร้านี้อยู่ รอสักครู่ ไม่ต้องกดซ้ำ');
                 }
-                const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: session.giftUserId });
-                if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
-                if (session.referralCode) {
-                    const refCheck = v2.checkReferralCode({
-                        code: session.referralCode, buyerId: userId,
-                        resolveReferrer: (c, buyer) => libs.store.resolveReferrerByCode(c, buyer)
+                inFlightCheckouts.add(checkoutKey);
+                try {
+                    const banned = banMessage(libs, userId);
+                    if (banned) return replyError(interaction, banned);
+                    const session = carts.get(guildId, userId);
+                    const products = catalogProducts(libs);
+                    const stockCheck = v2.validateCartStock(session, products);
+                    if (!stockCheck.ok) return replyError(interaction, stockCheck.error);
+                    // สินค้าผูกเซิร์ฟต้องเลือกปลายทางก่อนสร้างออเดอร์ทุกครั้ง
+                    // ค่าเริ่มต้นเซิร์ฟหลักโชว์ในตะกร้าแล้ว เปลี่ยนได้ก่อนกดจ่าย
+                    const guildCtx = guildOptionsFor(interaction, libs, session.giftUserId || userId);
+                    const guildCheck = v2.validateCartTargetGuild({
+                        session, products,
+                        guildOptions: guildCtx.options,
+                        mainGuildId: guildCtx.mainGuildId,
+                        currentGuildId: guildCtx.currentGuildId
                     });
-                    if (!refCheck.ok) {
-                        carts.setReferral(guildId, userId, '');
-                        return replyError(interaction, `${refCheck.error} (เอารหัสออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
+                    if (!guildCheck.ok) return interaction.update(cartPayload(libs, interaction));
+                    if (guildCheck.needsTargetGuild) {
+                        const chosen = await validateChosenGuild(
+                            interaction, libs, guildCheck.targetGuildId,
+                            session.giftUserId || userId);
+                        if (!chosen.ok) return replyError(interaction, chosen.error);
                     }
+                    if (session.couponCode) {
+                        const preview = libs.store.previewCoupon({
+                            code: session.couponCode, price: stockCheck.subtotal, guildId: ''
+                        });
+                        if (!preview.valid) {
+                            carts.setCoupon(guildId, userId, '');
+                            return replyError(interaction, `คูปองใช้ไม่ได้แล้ว: ${preview.reason} (เอาคูปองออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
+                        }
+                    }
+                    const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: session.giftUserId });
+                    if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
+                    if (session.referralCode) {
+                        const refCheck = v2.checkReferralCode({
+                            code: session.referralCode, buyerId: userId,
+                            resolveReferrer: (c, buyer) => libs.store.resolveReferrerByCode(c, buyer)
+                        });
+                        if (!refCheck.ok) {
+                            carts.setReferral(guildId, userId, '');
+                            return replyError(interaction, `${refCheck.error} (เอารหัสออกจากตะกร้าให้แล้ว กดสร้างออเดอร์อีกครั้งได้)`);
+                        }
+                    }
+                    const order = libs.store.createWebOrder(v2.buildOrderInputFromCart({
+                        session,
+                        buyerId: userId,
+                        buyerName: interaction.user.username,
+                        guildId,
+                        targetGuildId: guildCheck.needsTargetGuild ? guildCheck.targetGuildId : '',
+                        needsTargetGuild: guildCheck.needsTargetGuild,
+                        // กดซ้ำ/ส่งซ้ำจาก interaction เดิมคืนใบเดิม ไม่สร้างใบซ้ำ
+                        idempotencyKey: interaction.id ? `dsv2-${interaction.id}` : ''
+                    }));
+                    if (guildCheck.needsTargetGuild
+                        && String(order.guildId || '') !== guildCheck.targetGuildId) {
+                        return replyError(interaction, 'มีออเดอร์เดิมที่รอจ่ายอยู่แต่ระบุเซิร์ฟไว้ต่างจากที่เลือก เลยไม่สร้างใบซ้ำและไม่ให้จ่ายใบนั้นแทน แจ้งแอดมินพร้อมเลขออเดอร์หน่อย');
+                    }
+                    carts.clear(guildId, userId);
+                    if (!order.duplicate) recordOrderFunnel(libs, order, 'order_created');
+                    void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอจ่าย)');
+                    return await sendCheckout(interaction, libs, order, { replacePanel: true });
+                } finally {
+                    inFlightCheckouts.delete(checkoutKey);
                 }
-                const order = libs.store.createWebOrder(v2.buildOrderInputFromCart({
-                    session,
-                    buyerId: userId,
-                    buyerName: interaction.user.username,
-                    guildId
-                }));
-                carts.clear(guildId, userId);
-                void notifyAdmin(interaction, order, 'ออเดอร์ใหม่จากร้านในแชท (รอจ่าย)');
-                return sendCheckout(interaction, libs, order, { replacePanel: true });
             }
             case 'status': {
                 const order = libs.store.getOrderRaw(arg);
@@ -1276,9 +1525,7 @@ async function Handle(interaction) {
                     // ลองส่งของ/ให้ยศที่ค้างซ้ำ (ทำซ้ำได้ไม่ซ้ำซ้อน ไม่ส่งซ้ำของที่สำเร็จแล้ว)
                     note = fulfillmentNote(await onOrderPaid(libs, interaction, order));
                 }
-                const payload = v2.buildOrderStatusPayload({
-                    order, viewerId: userId, accentColor: accentColor(), deliveryNote: note
-                });
+                const payload = statusPayload(libs, interaction, order, note);
                 return interaction.update(payload).catch(() => interaction.reply(payload));
             }
             case 'help': {
@@ -1302,6 +1549,7 @@ async function addToCart(interaction, libs, productId) {
     if (!product.inStock) return replyError(interaction, `สินค้า “${product.title}” ของหมดอยู่`);
     const added = libs.carts.add(interaction.guildId || '', interaction.user.id, product.id, product);
     if (!added.ok) return replyError(interaction, added.error);
+    recordFunnel(libs, { step: 'add_cart', actorId: interaction.user.id, ref: product.id });
     return interaction.update(catalogPayload(libs, interaction));
 }
 

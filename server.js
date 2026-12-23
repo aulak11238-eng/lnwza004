@@ -11,7 +11,8 @@ import { createBotManager } from './lib/botManager.js';
 import { createGuildCleanupService, executeCleanup, buildPreviewLines } from './lib/guildCleanup.js';
 import { getAiConfig, callDeepSeek, fallbackChatReply, fallbackBlueprint, ensureVoiceChannelsWhenRequested } from './lib/ai.js';
 import { redeemTrueMoneyVoucher } from './lib/voucher.js';
-import { mainGuildConfig, mainGuildRoleEntries } from './lib/mainGuildRoles.js';
+import { planOrderRoleGrants } from './lib/mainGuildRoles.js';
+import { destinationGuildIdForOrder } from './lib/discordStoreV2.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { buildPromptPayPayload, verifySlipViaApi } from './lib/payments.js';
 import {
@@ -35,6 +36,7 @@ import { AI_PLAN_PRESETS, createAiQuotaManager, extractGuildIdFromOrder } from '
 import { buildEntitlementView } from './lib/entitlementView.js';
 import { createPlanManager, listPlans } from './lib/plans.js';
 import { createOrderFinalizer } from './lib/orderFinalize.js';
+import { createRenewalReminders } from './lib/renewalReminders.js';
 import { createPostPayQueue } from './lib/postPayQueue.js';
 import { createReviewManager } from './lib/reviews.js';
 import { createFreeUsageStore } from './lib/freeUsage.js';
@@ -206,6 +208,8 @@ const rustShadow = createRustShadow({
   recordCommerce: (result, opts) => ledgerPromotion.recordCommerceRun(result, opts)
 });
 const analytics = createAnalytics(store.db, { salt: process.env.SESSION_SECRET || '' });
+// เตือนก่อนแพ็กหมดอายุและก่อนใบค้างจ่ายหมดเวลา กันซ้ำในตัว (lib/renewalReminders.js)
+const renewalReminders = createRenewalReminders(store.db);
 const aiAgent = createAiAgent({ router: aiRouter });
 const community = createCommunity();
 const adminGuard = createAdminGuard({ env: process.env });
@@ -887,11 +891,18 @@ app.get('/robots.txt', (_req, res) => {
 });
 app.post('/api/analytics/event', aiLimiter, (req, res) => {
   const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  // หน้าเว็บส่งได้เฉพาะดูสินค้า/ใส่ตะกร้า ขั้นเงิน (สร้างออเดอร์ จ่าย ได้สิทธิ์)
+  // เซิร์ฟเวอร์บันทึกเองจากออเดอร์จริง ใครส่งขั้นเงินมาจากเบราว์เซอร์ก็ปั่นตัวเลขไม่ได้
+  const step = String(req.body?.step || '');
+  if (!['view_product', 'add_cart'].includes(step)) {
+    return res.status(400).json({ ok: false, error: 'ขั้นเหตุการณ์นี้หน้าเว็บส่งไม่ได้' });
+  }
+  const ref = String(req.body?.ref || '').trim();
   const result = analytics.record({
-    channel: String(req.body?.channel || 'web'),
-    step: String(req.body?.step || ''),
+    channel: 'web',
+    step,
     actorId: session?.user?.id || String(req.body?.deviceId || '').slice(0, 128),
-    ref: String(req.body?.ref || '')
+    ref: /^[A-Za-z0-9_-]{1,80}$/.test(ref) ? ref : ''
   });
   if (!result.ok) return res.status(400).json({ ok: false, error: result.reasonTh });
   res.json({ ok: true });
@@ -2600,6 +2611,10 @@ app.post('/api/store/orders', orderLimiter, async (req, res) => {
       });
     }
     const order = store.createWebOrder(body);
+    // ตัวเลข funnel ขั้นสร้างออเดอร์ นับครั้งเดียวต่อใบ ใบจำลองแยกถังเอง
+    if (!order.duplicate) {
+      try { analytics.recordShopOrderStep(order, 'order_created', { channel: 'web' }); } catch {}
+    }
     bot.notifyWebOrder(order, order.giftDiscordId ? 'ออเดอร์ของขวัญใหม่จาก /store' : 'ออเดอร์ใหม่จาก /store');
     if (!order.duplicate && order.status === 'pending_payment') {
       bot.sendCustomerOrderDm(order, 'ออเดอร์ของคุณรอจ่ายเงินอยู่ กดจ่ายต่อใบเดิมได้เลย');
@@ -2779,26 +2794,12 @@ function triggerOrderRoles(order) {
     }
   };
 
-  // ออเดอร์ยศประจำเซิร์ฟ: ยศของเซิร์ฟนั้นมอบในเซิร์ฟนั้น
-  if (order.source === 'guild_role') {
-    const targetGuildId = String(order.guildId || order.items?.[0]?.guildId || '').trim();
-    const entries = new Map();
-    if (order.roleId) entries.set(String(order.roleId), { roleId: String(order.roleId), title: order.title, durationDays: 0 });
-    for (const item of Array.isArray(order.items) ? order.items : []) {
-      if (item.roleId) entries.set(String(item.roleId), {
-        roleId: String(item.roleId), title: item.title || order.title,
-        durationDays: Number(item.durationDays) || 0
-      });
-    }
-    for (const entry of entries.values()) grant(targetGuildId, entry);
-  }
-
-  // ทุกออเดอร์จ่ายครบได้ยศในเซิร์ฟหลักของร้าน: ยศลูกค้า + ยศแพ็ก + ยศสินค้า
-  // ซื้อบนเว็บหรือใน Discord ก็มอบทันที ไม่รอแอดมิน
+  // ยศสินค้าลงเซิร์ฟปลายทางที่บันทึกในออเดอร์ ยศลูกค้าและยศแพ็ก
+  // ลงเซิร์ฟหลักเสมอ ซื้อบนเว็บหรือใน Discord ก็มอบทันที ไม่รอแอดมิน
   const cfg = shopConfig();
-  const { guildId: mainGuildId } = mainGuildConfig(cfg);
-  if (mainGuildId) {
-    for (const entry of mainGuildRoleEntries(order, cfg)) grant(mainGuildId, entry, true);
+  const destinationGuildId = destinationGuildIdForOrder(order);
+  for (const entry of planOrderRoleGrants(order, cfg, destinationGuildId)) {
+    grant(entry.guildId, entry, entry.mainGuild);
   }
   return {
     triggered: anyTriggered,
@@ -2830,11 +2831,11 @@ async function runPostPayJob(order, job) {
   }
   if (job.kind === 'role_grant') {
     const mainRole = mainGuildRoleConfig();
-    const expectedRoles = new Set([
-      ...(order.roleId ? [String(order.roleId)] : []),
-      ...(Array.isArray(order.items) ? order.items.filter(i => i.roleId).map(i => String(i.roleId)) : []),
-      ...(!isSimulatedOrder(order) ? mainGuildRoleEntries(order, shopConfig()).map(e => e.roleId) : [])
-    ]);
+    const expectedRoles = new Set(
+      isSimulatedOrder(order)
+        ? []
+        : planOrderRoleGrants(order, shopConfig(), destinationGuildIdForOrder(order)).map(e => e.roleId)
+    );
     if (!expectedRoles.size || !['paid', 'delivered'].includes(order.status)) return { triggered: false, expected: expectedRoles.size, roles: [] };
     const recipientId = String(order.giftDiscordId || order.discordUserId || '').trim();
     if (!/^\d{15,22}$/.test(recipientId)) {
@@ -2895,6 +2896,20 @@ async function finalizePaidOrderDelivery(updated) {
 
   // เปิดโควตา AI/สิทธิ์แพ็กผ่าน hook ร่วมกับฝั่งแชท (idempotent กันเปิดซ้ำ)
   const entitlementResult = orderFinalizer.finalizeOrderEntitlements(order);
+  // ตัวเลข funnel ขั้นจ่ายสำเร็จ/ได้สิทธิ์ บันทึกที่นี่จุดเดียวของฝั่งเว็บ
+  // กันนับซ้ำด้วยเลขใบใน analytics เอง กดเช็กสถานะซ้ำตัวเลขไม่บวม
+  if (['paid', 'delivered'].includes(order.status)
+    && Number(order.paidAmount || 0) >= Number(order.price || 0) - 0.01
+    && Number(order.price || 0) > 0 && !order.refundedAt) {
+    try {
+      analytics.recordShopOrderStep(order, 'paid');
+      if (order.status === 'delivered'
+        || entitlementResult.grants.length > 0
+        || entitlementResult.duplicates.length > 0) {
+        analytics.recordShopOrderStep(order, 'entitlement_granted');
+      }
+    } catch {}
+  }
   if (entitlementResult.errors.length) {
     console.error(`[finalize] ออเดอร์ ${order.ref} เปิดสิทธิ์ไม่ครบ: ${entitlementResult.errors.join(' | ')}`);
     // ติดธงบนออเดอร์ให้เห็นทั้งแอดมินและลูกค้า ไม่ใช่แค่บรรทัดใน log เซิร์ฟเวอร์
@@ -4457,8 +4472,8 @@ app.post('/api/bot/deploy-history/:id/undo', async (req, res) => {
 // ลบห้อง/ยศแบบดูก่อนลบ: ขอ preview ก่อน เห็นผลกระทบและรหัสยืนยัน
 // แล้วค่อยส่งลบพร้อมรหัสหรือชื่อเป๊ะ ๆ ห้องระบบสำคัญยืนยันสองชั้น
 // ยศมีคนถืออยู่ต้องยืนยันจำนวนคน โหมดซ่อนเก็บ (archive) ใช้ทางเดิม
-async function guildCleanupSnapshot(guildId) {
-  const out = await bot.guildCleanupSnapshot(guildId);
+async function guildCleanupSnapshot(guildId, items = []) {
+  const out = await bot.guildCleanupSnapshot(guildId, items);
   if (!out.ok || !out.snapshot) return out;
   // ค่าตั้งบนเว็บสดกว่ากระจกฝั่งบอท ใช้ของเว็บตัดสินว่าผูกระบบอะไรไว้
   return { ...out, snapshot: { ...out.snapshot, settings: store.getGuildSettings(guildId) } };
@@ -4470,7 +4485,7 @@ app.post('/api/bot/guild-cleanup/preview', async (req, res) => {
   if (!gate.ok) return;
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (!items.length) return res.status(400).json({ ok: false, error: 'เลือกห้อง หมวดหมู่ หรือยศที่จะดูก่อนลบ' });
-  const snap = await guildCleanupSnapshot(guildId);
+  const snap = await guildCleanupSnapshot(guildId, items);
   if (!snap.ok) return res.status(400).json(snap);
   const preview = guildCleanup.preview(snap.snapshot, items, { actorId: gate.actor.id });
   if (!preview.ok) return res.status(400).json(preview);
@@ -4494,7 +4509,7 @@ app.post('/api/bot/guild-cleanup', async (req, res) => {
 
   const gate = requireGuildManagerActor(req, res, guildId);
   if (!gate.ok) return;
-  const snap = await guildCleanupSnapshot(guildId);
+  const snap = await guildCleanupSnapshot(guildId, items);
   if (!snap.ok) return res.status(400).json(snap);
   const result = await executeCleanup({
     service: guildCleanup,
@@ -4507,7 +4522,8 @@ app.post('/api/bot/guild-cleanup', async (req, res) => {
       confirmName: req.body?.confirmName,
       confirmNames: req.body?.confirmNames,
       doubleConfirmed: req.body?.doubleConfirmed === true,
-      confirmMembers: req.body?.confirmMembers === true
+      confirmMembers: req.body?.confirmMembers === true,
+      confirmHumanMessages: req.body?.confirmHumanMessages === true
     },
     // ลบทีละชิ้นผ่านบอท บอทตรวจสิทธิ์คนสั่ง สิทธิ์บอท และของห้ามลบ
     // จากสภาพล่าสุดอีกชั้น ของหายไปแล้วตอบว่าหายไปแล้ว ไม่พัง
@@ -6134,6 +6150,14 @@ async function startServer() {
             store.markRoleReminderSent(r.id);
           }
         }
+        // เตือนแพ็กสมาชิกใกล้หมดอายุ (7/3/1 วัน) และใบค้างจ่ายใกล้หมดเวลา (12/2 ชั่วโมง)
+        // กันทักซ้ำใน renewalReminders ส่งพลาดปล่อยจองไว้ทักรอบถัดไป
+        try {
+          await renewalReminders.runSweep({
+            orders: store.readWebOrders(),
+            send: reminder => bot.sendShopReminderDm(reminder)
+          });
+        } catch {}
         const dueEmbeds = store.listDueScheduledEmbeds();
         for (const item of dueEmbeds) {
           const res = await bot.sendEmbedToChannel(item.channelId, item.embeds, item.buttons, '', item.guildId).catch(() => null);

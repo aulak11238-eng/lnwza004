@@ -1854,6 +1854,68 @@ function wrapInteractionReplies(interaction, transform) {
     }
 }
 
+// หมวดหลักชุดเดียวใช้ร่วมกันทั้งตัวสร้างเซิร์ฟจากแบบร่างและปุ่มตั้งค่า
+// ทั้งหมด ใช้หมวดเดิมที่บันทึกไว้หรือชื่อมาตรฐานก่อนเสมอ สร้างใหม่เฉพาะ
+// เมื่อยังไม่มี คืน { category, created } ตัวสร้างแบบร่างจะได้จดเฉพาะ
+// หมวดที่สร้างจริงลงประวัติย้อนกลับ ไม่จดหมวดเดิมของเจ้าของ
+const unifiedSetupCategoryLocks = new Map();
+function ensureUnifiedSetupCategory(guild, categoryDef, memberRole, staffRole, botUserId = '') {
+    const lockKey = `${guild?.id || ''}:${categoryDef?.id || ''}`;
+    const previous = unifiedSetupCategoryLocks.get(lockKey) || Promise.resolve();
+    const run = previous.catch(() => null)
+        .then(() => ensureUnifiedSetupCategoryInner(
+            guild, categoryDef, memberRole, staffRole, botUserId));
+    unifiedSetupCategoryLocks.set(lockKey, run);
+    run.finally(() => {
+        if (unifiedSetupCategoryLocks.get(lockKey) === run) {
+            unifiedSetupCategoryLocks.delete(lockKey);
+        }
+    }).catch(() => null);
+    return run;
+}
+async function ensureUnifiedSetupCategoryInner(guild, categoryDef, memberRole, staffRole, botUserId = '') {
+    if (!guild || !categoryDef) return { category: null, created: false };
+    const storedId = loadBotLocalSettings(guild.id).setupCategoryIds?.[categoryDef.id];
+    let category = storedId ? guild.channels.cache.get(storedId) : null;
+    if (!category || category.type !== ChannelType.GuildCategory) {
+        category = guild.channels.cache.find(c =>
+            c.type === ChannelType.GuildCategory && c.name === categoryDef.name) || null;
+    }
+    let created = false;
+    if (!category) {
+        const botOv = categoryDef.visibility === 'public'
+            ? null : botRoomOverwrite(botUserId);
+        const overwrites = categoryDef.visibility === 'staff'
+            ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
+                ...(botOv ? [botOv] : [])]
+            : categoryDef.visibility === 'member'
+                ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+                    ...(memberRole ? [{ id: memberRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
+                    ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
+                    ...(botOv ? [botOv] : [])]
+                : [];
+        category = await createSetupChannel(guild, {
+            name: categoryDef.name,
+            type: ChannelType.GuildCategory,
+            permissionOverwrites: overwrites,
+            reason: 'meovv หมวดหมู่ห้องชุดเดียว'
+        }).catch(() => null);
+        if (!category) return { category: null, created: false };
+        created = true;
+    }
+    // หมวดเดิมปิด @everyone แต่ไม่มีสิทธิ์บอทแยกไว้ สร้างห้องใต้หมวด
+    // หรือวางแผงจะพังสิทธิ์ทั้งที่สิทธิ์รวมของบอทครบ ซ่อมเฉพาะหมวดหลัก
+    await ensureBotCanUseRoom(category, botUserId);
+    saveBotLocalSettings(guild.id, {
+        setupCategoryIds: {
+            ...loadBotLocalSettings(guild.id).setupCategoryIds,
+            [categoryDef.id]: category.id
+        }
+    });
+    return { category, created };
+}
+
 async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
     // เตรียมอิโมจิเคลื่อนไหวประจำเซิร์ฟเวอร์ก่อนวางแผงทุกใบ ทางนี้เดิม
     // ไม่เคยเตรียมเลย แผงจากแบบร่างจึงได้ปุ่มนิ่งแม้เซิร์ฟเวอร์มีตัวขยับ
@@ -1908,24 +1970,74 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
         onProgress(step, totalSteps, `ยศ: ${r.name} ${existing ? '(มีอยู่แล้ว)' : '(สร้างใหม่)'}`);
     }
 
-    const memberRole = guild.roles.cache.find(x => x.name.toLowerCase().includes('member')) || [...roleMap.values()].find(Boolean);
-    const staffRole = [...roleMap.values()].find(x => x.permissions.has(PermissionFlagsBits.ManageMessages));
+    const guildSettingsForRoles = loadGuildSettings(guild.id);
+    const memberRole = guild.roles.cache.get(guildSettingsForRoles.autoRoleId || '')
+        || guild.roles.cache.find(x => x.name === 'สมาชิก' && !x.managed)
+        || guild.roles.cache.find(x => x.name.toLowerCase().includes('member'))
+        || [...roleMap.values()].find(Boolean);
+    const staffRole = guild.roles.cache.get(guildSettingsForRoles.staffRoleId || '')
+        || [...roleMap.values()].find(x => x.permissions.has(PermissionFlagsBits.ManageMessages));
 
     const botUserId = guild.client?.user?.id || guild.members?.me?.id || '';
     // แผงต้อนรับวางหลังสร้างห้องครบ จะได้รู้ห้องยืนยันตัวตนจริงและ
     // ใส่ปุ่มลิงก์ไปห้องนั้นได้ ไม่ว่าห้องต้อนรับมาก่อนห้องยืนยันหรือไม่
     const blueprintWelcomeRooms = [];
     let blueprintVerifyRoomId = loadBotLocalSettings(guild.id).setupRoomIds?.verify || '';
+    await autoSetupReady;
     for (const cat of (bp.cats || [])) {
         step++;
-        // ใช้หมวด/ห้องเดิมชื่อเดียวกันแทนสร้างซ้ำทุกครั้งที่กดสร้าง
-        let parent = guild.channels.cache.find(c => c.type === ChannelType.GuildCategory && c.name === cat.name);
-        if (!parent) {
-            parent = await guild.channels.create({ name: cat.name, type: ChannelType.GuildCategory });
-            createdCats++;
-            createdItems.push({ id: parent.id, kind: 'category', name: parent.name, parentId: null });
-        }
-        onProgress(step, totalSteps, `หมวดหมู่: ${cat.name}`);
+        // หมวดแบบร่างที่ทำหน้าที่เดียวกับหมวดหลัก (WELCOME/SHOP/STAFF
+        // หรือชื่อไทยใกล้กัน) รวมเข้าหมวดหลักชุดเดียวกับปุ่มตั้งค่า
+        // ทั้งหมด ไม่สร้างหมวดซ้ำเชิงหน้าที่อีก หมวดชื่อเดิมสร้างเฉพาะ
+        // เมื่อมีห้องแต่งเองที่ต้องใช้หมวดนั้นจริง และสร้างตอนใช้เท่านั้น
+        // ห้องเดิมใช้ต่อครบทุกห้องจะไม่เหลือหมวดเปล่าเกิดใหม่
+        const catPlan = autoSetupApi?.planBlueprintCategory
+            ? autoSetupApi.planBlueprintCategory(cat)
+            : { categoryId: '', needsBlueprintCategory: true };
+        const unifiedParents = new Map();
+        let blueprintParent = null;
+        let blueprintParentResolved = false;
+        const ensureBlueprintParent = async () => {
+            if (blueprintParentResolved) return blueprintParent;
+            blueprintParentResolved = true;
+            blueprintParent = guild.channels.cache.find(c =>
+                c.type === ChannelType.GuildCategory && c.name === cat.name) || null;
+            if (!blueprintParent) {
+                blueprintParent = await guild.channels.create({
+                    name: cat.name, type: ChannelType.GuildCategory
+                });
+                createdCats++;
+                createdItems.push({
+                    id: blueprintParent.id, kind: 'category',
+                    name: blueprintParent.name, parentId: null
+                });
+            }
+            return blueprintParent;
+        };
+        const parentForChannel = async ch => {
+            const targetId = autoSetupApi?.blueprintRoomCategoryId
+                ? autoSetupApi.blueprintRoomCategoryId(ch, catPlan) : '';
+            const def = targetId ? autoSetupApi?.SETUP_CATEGORIES?.[targetId] : null;
+            if (def) {
+                if (!unifiedParents.has(targetId)) {
+                    const out = await ensureUnifiedSetupCategory(
+                        guild, def, memberRole, staffRole, botUserId).catch(() => null);
+                    if (out?.created && out.category) {
+                        createdCats++;
+                        createdItems.push({
+                            id: out.category.id, kind: 'category',
+                            name: out.category.name, parentId: null
+                        });
+                    }
+                    unifiedParents.set(targetId, out?.category || null);
+                }
+                if (unifiedParents.get(targetId)) return unifiedParents.get(targetId);
+            }
+            return ensureBlueprintParent();
+        };
+        const catLabel = catPlan.categoryId
+            ? autoSetupApi.SETUP_CATEGORIES[catPlan.categoryId].name : cat.name;
+        onProgress(step, totalSteps, `หมวดหมู่: ${catLabel}`);
         for (const ch of (cat.chs || [])) {
             const ov = [];
             if (ch.access === 'member' && memberRole) {
@@ -1967,23 +2079,54 @@ async function autoBuildFromBlueprint(guild, bp, onProgress = () => {}) {
                 : null;
             let createdCh = (storedSystemRoom && storedSystemRoom.type === wantType
                 ? storedSystemRoom : null)
-                || guild.channels.cache.find(c => c.type === wantType && c.name === ch.name && c.parentId === parent.id)
                 || guild.channels.cache.find(c => c.type === wantType && c.name === ch.name)
                 || sameSystemRoom;
             const topic = ch.type === 'voice' ? '' : cleanRoomTopic(ch.topic || '');
             if (!createdCh) {
+                const parent = await parentForChannel(ch);
                 createdCh = await guild.channels.create({
                     name: ch.name,
                     type: wantType,
-                    parent: parent.id,
+                    ...(parent ? { parent: parent.id } : {}),
                     permissionOverwrites: ov,
                     ...(topic ? { topic } : {})
                 });
                 createdChannels++;
-                createdItems.push({ id: createdCh.id, kind: 'channel', name: createdCh.name, parentId: parent.id });
-            } else if (topic && /meovv:auto:/i.test(String(createdCh.topic || ''))) {
-                // หัวข้อห้องเดิมโชว์รหัสระบบอยู่ ทำความสะอาดเป็นภาษาไทยให้เลย
-                await createdCh.setTopic(cleanRoomTopic(createdCh.topic, topic), 'meovv หัวข้อห้องภาษาไทย').catch(() => null);
+                createdItems.push({
+                    id: createdCh.id, kind: 'channel', name: createdCh.name,
+                    parentId: parent?.id || null
+                });
+            } else {
+                if (topic && /meovv:auto:/i.test(String(createdCh.topic || ''))) {
+                    // หัวข้อห้องเดิมโชว์รหัสระบบอยู่ ทำความสะอาดเป็นภาษาไทยให้เลย
+                    await createdCh.setTopic(cleanRoomTopic(createdCh.topic, topic), 'meovv หัวข้อห้องภาษาไทย').catch(() => null);
+                }
+                // ห้องเดิมค้างอยู่ใต้หมวดชื่อเดียวกันคนละชื่อ (WELCOME
+                // คู่หมวดเริ่มต้นใช้งาน) ย้ายเข้าหมวดหลักให้โครงเหลือชุด
+                // เดียว ห้องอยู่ใต้หมวดที่เจ้าของตั้งชื่อเองคนละหน้าที่
+                // ไม่ย้าย ห้องระบบที่ลอยไม่มีหมวดจัดเข้าหมวดหลักให้เลย
+                const targetId = autoSetupApi?.blueprintRoomCategoryId
+                    ? autoSetupApi.blueprintRoomCategoryId(ch, catPlan) : '';
+                const currentParent = createdCh.parentId
+                    ? guild.channels.cache.get(createdCh.parentId) : null;
+                const currentKey = currentParent && autoSetupApi?.setupCategoryKeyFromName
+                    ? autoSetupApi.setupCategoryKeyFromName(currentParent.name) : '';
+                if (targetId && createdCh.setParent
+                    && ((!currentParent && systemKey) || currentKey === targetId)) {
+                    const parent = await parentForChannel(ch).catch(() => null);
+                    if (parent && String(createdCh.parentId || '') !== String(parent.id)) {
+                        const moved = await createdCh.setParent(parent.id, {
+                            lockPermissions: false,
+                            reason: 'meovv รวมห้องเข้าหมวดหลักชุดเดียว'
+                        }).then(() => true).catch(() => false);
+                        if (!moved) {
+                            panelErrors.push(
+                                `ห้อง #${createdCh.name} ย้ายเข้าหมวด ${parent.name} ไม่ได้ `
+                                + 'บอทอาจขาดสิทธิ์จัดการห้อง เจ้าของเติมสิทธิ์แล้วกดสร้างอีกครั้ง '
+                                + 'ใช้ห้องเดิม ไม่สร้างซ้ำ');
+                        }
+                    }
+                }
             }
             // ห้องเดิมจากแบบร่างที่ปิด @everyone ไว้ บอทต้องเห็นห้องก่อนวางแผง
             // ซ่อมไม่ได้บอกชื่อห้องกับทางแก้ ไม่ปล่อยแผงพังเงียบ ๆ
@@ -3211,7 +3354,7 @@ function buildClient(withMembersIntent = true) {
             || member.permissions.has(PermissionFlagsBits.ManageGuild)));
     }
 
-    async function buildCleanupSnapshot(guild, { countMembers = true } = {}) {
+    async function buildCleanupSnapshot(guild, { countMembers = true, evidenceIds = [] } = {}) {
         const [chCol, roleCol] = await Promise.all([
             guild.channels.fetch().catch(() => guild.channels.cache),
             guild.roles.fetch().catch(() => guild.roles.cache)
@@ -3231,6 +3374,42 @@ function buildClient(withMembersIntent = true) {
         }
         const botMember = (await refreshBotPermissionState(guild)).me;
         const roleIds = new Set([...roleCol.values()].filter(Boolean).map(r => r.id));
+        // สแกนข้อความคนเฉพาะห้องที่เลือกจะลบ ไม่สแกนทุกห้องในเซิร์ฟ
+        // อ่านประวัติไม่ได้ถือว่าไม่รู้ว่ามีข้อความคนไหม ตัวตัดสินจะ
+        // เตือนและให้ยืนยันสองชั้น ไม่ลบเงียบ ๆ จากรายการรวม
+        const evidenceById = new Map();
+        for (const id of [...new Set((evidenceIds || []).map(String))].slice(0, 50)) {
+            const room = guild.channels.cache.get(id);
+            if (!room?.isTextBased?.() || !room.messages?.fetch) continue;
+            const seen = new Set();
+            let humanCount = 0;
+            let historyKnown = false;
+            const pinned = await room.messages.fetchPinned?.().catch(() => null);
+            if (pinned) {
+                for (const message of pinned.values()) {
+                    if (!message.author?.bot && !seen.has(String(message.id))) {
+                        seen.add(String(message.id));
+                        humanCount++;
+                    }
+                }
+            }
+            const batch = await room.messages.fetch({ limit: 100 }).catch(() => null);
+            if (batch) {
+                for (const message of batch.values()) {
+                    if (!message.author?.bot && !seen.has(String(message.id))) {
+                        seen.add(String(message.id));
+                        humanCount++;
+                    }
+                }
+                historyKnown = batch.size < 100;
+            }
+            evidenceById.set(id, {
+                hasHumanMessage: humanCount > 0,
+                humanMessageCount: humanCount,
+                historyKnown,
+                scanned: batch?.size || 0
+            });
+        }
         return {
             guildId: guild.id,
             guildName: guild.name,
@@ -3255,7 +3434,8 @@ function buildClient(withMembersIntent = true) {
                 overwriteRoleIds: ch.permissionOverwrites?.cache
                     ? [...ch.permissionOverwrites.cache.keys()].filter(id => roleIds.has(id))
                     : [],
-                hasBotOverwrite: roomHasBotOverwrite(ch, client.user?.id || '')
+                hasBotOverwrite: roomHasBotOverwrite(ch, client.user?.id || ''),
+                ...(evidenceById.get(ch.id) || {})
             })),
             roles: [...roleCol.values()].filter(Boolean).map(r => ({
                 id: r.id,
@@ -3268,7 +3448,8 @@ function buildClient(withMembersIntent = true) {
                 mentionable: Boolean(r.mentionable)
             })),
             settings: loadGuildSettings(guild.id),
-            setupRoomIds: loadBotLocalSettings(guild.id).setupRoomIds || {}
+            setupRoomIds: loadBotLocalSettings(guild.id).setupRoomIds || {},
+            setupCategoryIds: loadBotLocalSettings(guild.id).setupCategoryIds || {}
         };
     }
 
@@ -3337,7 +3518,9 @@ function buildClient(withMembersIntent = true) {
     async function runCleanupDelete(guild, items, actor, { auditHere = false, alertOnly = false } = {}) {
         const api = await cleanupApi();
         if (!api) return { ok: false, error: 'ตัวลบห้อง/ยศยังโหลดไม่เสร็จ ลองใหม่' };
-        const snapshot = await buildCleanupSnapshot(guild);
+        const snapshot = await buildCleanupSnapshot(guild, {
+            evidenceIds: (items || []).map(item => item?.id)
+        });
         const service = api.createGuildCleanupService();
         const preview = service.preview(snapshot, items, { actorId: actor?.id || '' });
         if (!preview.ok) return preview;
@@ -3350,7 +3533,8 @@ function buildClient(withMembersIntent = true) {
                 previewId: preview.previewId,
                 confirmCode: preview.confirmCode,
                 doubleConfirmed: true,
-                confirmMembers: true
+                confirmMembers: true,
+                confirmHumanMessages: true
             },
             deleteItem: item => deleteCleanupItemInGuild(guild, item, actor?.tag),
             audit: auditHere ? entry => auditCleanupFromBot(guild, actor, entry, { alertOnly }) : null
@@ -3556,7 +3740,9 @@ function buildClient(withMembersIntent = true) {
         if (!api) {
             return interaction.reply({ content: 'ตัวลบห้อง/ยศยังโหลดไม่เสร็จ ลองใหม่', flags: MessageFlags.Ephemeral });
         }
-        const snapshot = await buildCleanupSnapshot(interaction.guild);
+        const snapshot = await buildCleanupSnapshot(interaction.guild, {
+            evidenceIds: (items || []).map(item => item?.id)
+        });
         const preview = api && guildCleanupService.preview(snapshot, items, { actorId: interaction.user.id });
         if (!preview.ok) {
             return interaction.reply({ content: preview.error, flags: MessageFlags.Ephemeral });
@@ -3568,6 +3754,8 @@ function buildClient(withMembersIntent = true) {
             requiresDoubleConfirm: preview.requiresDoubleConfirm,
             requiresMemberAck: preview.requiresMemberAck,
             memberAckText: preview.memberAckText,
+            requiresHumanAck: preview.requiresHumanAck,
+            humanAckText: preview.humanAckText,
             names: preview.items.filter(i => i.exists).map(i => i.name)
         });
         if (cleanupPreviewItems.size > 200) {
@@ -3669,6 +3857,7 @@ function buildClient(withMembersIntent = true) {
                     .setDescription([
                         `กำลังจะลบ: ${stored.names.join(', ')}`,
                         stored.memberAckText ? `ยศมีคนใช้อยู่: ${stored.memberAckText} ลบแล้วยศหายจากตัวทุกคนทันที` : '',
+                        stored.humanAckText ? `ข้อความของสมาชิก: ${stored.humanAckText} ลบแล้วกู้คืนไม่ได้` : '',
                         'ห้องระบบสำคัญลบแล้วระบบที่ผูกไว้จะหยุดทำงานจนกว่าจะตั้งห้องใหม่แทน ข้อความในห้องกู้คืนไม่ได้',
                         'แน่ใจจริง ๆ ค่อยกดปุ่มแดงด้านล่าง'
                     ].filter(Boolean).join('\n'));
@@ -3693,7 +3882,9 @@ function buildClient(withMembersIntent = true) {
             cleanupInFlight.add(lockKey);
             try {
                 await interaction.deferUpdate();
-                const snapshot = await buildCleanupSnapshot(guild);
+                const snapshot = await buildCleanupSnapshot(guild, {
+                    evidenceIds: (stored.items || []).map(item => item?.id)
+                });
                 const result = await api.executeCleanup({
                     service: guildCleanupService,
                     snapshot,
@@ -3703,7 +3894,8 @@ function buildClient(withMembersIntent = true) {
                         previewId: parsed.previewId,
                         confirmCode: parsed.confirmCode,
                         doubleConfirmed: parsed.action === 'confirm2' || !stored.requiresDoubleConfirm,
-                        confirmMembers: true
+                        confirmMembers: true,
+                        confirmHumanMessages: true
                     },
                     deleteItem: item => deleteCleanupItemInGuild(guild, item, actor.tag),
                     audit: entry => auditCleanupFromBot(guild, actor, entry)
@@ -4887,6 +5079,49 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                     `<#${action.id}> ${action.reasonTh} ห้องหลักที่เก็บไว้คือ ${keeperMention}`);
             }
         }
+        // หมวดซ้ำเชิงหน้าที่ที่ว่างแล้ว (WELCOME คู่หมวดเริ่มต้นใช้งาน
+        // เป็นต้น) ลบต่อในรอบเดียวกัน ยังมีห้องอยู่ข้างในเก็บไว้พร้อม
+        // เหตุผลรายหมวด ไม่ย้ายหรือลบห้องของสมาชิกเอง
+        if (guildCleanupApi?.planDuplicateSetupCategorySweep) {
+            const categoryPlan = guildCleanupApi.planDuplicateSetupCategorySweep({
+                guildId: guild.id,
+                bot: { id: client.user?.id || '' },
+                channels: [...guild.channels.cache.values()].map(c => ({
+                    id: c.id, name: c.name, type: c.type,
+                    parentId: c.parentId || '', topic: c.topic || ''
+                })),
+                setupCategoryIds: loadBotLocalSettings(guild.id).setupCategoryIds || {}
+            });
+            for (const action of categoryPlan.actions) {
+                const category = guild.channels.cache.get(action.id);
+                if (!category) continue;
+                if (action.action !== 'delete_category') {
+                    pushKept(action.id, action.reasonTh);
+                    continue;
+                }
+                // เช็กว่างซ้ำตรงนี้อีกชั้นก่อนลบ ไม่เชื่อแผนอย่างเดียว
+                const stillHasChildren = [...guild.channels.cache.values()]
+                    .some(c => String(c.parentId || '') === String(action.id));
+                if (stillHasChildren) {
+                    pushKept(action.id,
+                        `หมวด "${action.name}" ยังมีห้องอยู่ข้างใน เก็บไว้ก่อน `
+                        + 'ไม่ย้ายหรือลบห้องของสมาชิกเอง');
+                    continue;
+                }
+                const deleted = await category.delete(
+                    'meovv ลบหมวดซ้ำเชิงหน้าที่ที่ว่างแล้ว')
+                    .then(() => true).catch(() => false);
+                if (deleted) {
+                    removed.push(
+                        `หมวด "${action.name}" ทำหน้าที่เดียวกับหมวดหลัก `
+                        + `"${action.keeperName}" และว่างแล้ว ลบหมวดซ้ำแล้ว`);
+                } else {
+                    pushKept(action.id,
+                        `หมวด "${action.name}" ว่างแล้วแต่ลบไม่ได้ บอทอาจขาดสิทธิ์`
+                        + 'จัดการห้อง เจ้าของเติมสิทธิ์แล้วกดตั้งค่าทั้งหมดอีกครั้ง');
+                }
+            }
+        }
         return { removed, kept };
     }
 
@@ -5203,61 +5438,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         return run;
     }
 
-    // หมวดหมู่ประจำห้องระบบ: ใช้หมวดเดิมก่อนเสมอ สร้างใหม่เฉพาะเมื่อไม่มี
-    // สิทธิ์หมวดตรงกับห้องข้างใน ห้องเดิมที่มีหมวดอยู่แล้วไม่ถูกย้าย
-    const setupCategoryLocks = new Map();
-    function ensureSetupCategory(guild, categoryDef, memberRole, staffRole) {
-        const lockKey = `${guild?.id || ''}:${categoryDef?.id || ''}`;
-        const previous = setupCategoryLocks.get(lockKey) || Promise.resolve();
-        const run = previous.catch(() => null)
-            .then(() => ensureSetupCategoryInner(guild, categoryDef, memberRole, staffRole));
-        setupCategoryLocks.set(lockKey, run);
-        run.finally(() => {
-            if (setupCategoryLocks.get(lockKey) === run) setupCategoryLocks.delete(lockKey);
-        }).catch(() => null);
-        return run;
-    }
-    async function ensureSetupCategoryInner(guild, categoryDef, memberRole, staffRole) {
-        if (!guild || !categoryDef) return null;
-        const storedId = loadBotLocalSettings(guild.id).setupCategoryIds?.[categoryDef.id];
-        let category = storedId ? guild.channels.cache.get(storedId) : null;
-        if (!category || category.type !== ChannelType.GuildCategory) {
-            category = guild.channels.cache.find(c =>
-                c.type === ChannelType.GuildCategory && c.name === categoryDef.name) || null;
-        }
-        if (!category) {
-            const botOv = categoryDef.visibility === 'public'
-                ? null : botRoomOverwrite(client.user?.id || '');
-            const overwrites = categoryDef.visibility === 'staff'
-                ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-                    ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
-                    ...(botOv ? [botOv] : [])]
-                : categoryDef.visibility === 'member'
-                    ? [{ id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-                        ...(memberRole ? [{ id: memberRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
-                        ...(staffRole ? [{ id: staffRole.id, allow: [PermissionFlagsBits.ViewChannel] }] : []),
-                        ...(botOv ? [botOv] : [])]
-                    : [];
-            category = await createSetupChannel(guild, {
-                name: categoryDef.name,
-                type: ChannelType.GuildCategory,
-                permissionOverwrites: overwrites,
-                reason: 'meovv หมวดหมู่ห้องตั้งค่าอัตโนมัติ'
-            }).catch(() => null);
-            if (!category) return null;
-        }
-        // หมวดเดิมปิด @everyone แต่ไม่มีสิทธิ์บอทแยกไว้ สร้างห้องใต้หมวด
-        // หรือวางแผงจะพังสิทธิ์ทั้งที่สิทธิ์รวมของบอทครบ ซ่อมเฉพาะหมวด
-        // ระบบที่ตัวติดตั้งใช้เอง ไม่แตะหมวดที่คนสร้างไว้ใช้งานอื่น
-        // หมวดสาธารณะที่ถูกปิดสิทธิ์ไว้ก็ซ่อม ตัวซ่อมไม่แตะหมวดที่ใช้ได้แล้ว
-        await ensureBotCanUseRoom(category, client.user?.id || '');
-        saveBotLocalSettings(guild.id, {
-            setupCategoryIds: {
-                ...loadBotLocalSettings(guild.id).setupCategoryIds,
-                [categoryDef.id]: category.id
-            }
-        });
-        return category;
+    // หมวดหลักชุดเดียวตัวเดียวกับตัวสร้างเซิร์ฟจากแบบร่าง
+    // ไม่สร้างหมวดซ้ำเชิงหน้าที่จากสองทางอีก
+    async function ensureSetupCategory(guild, categoryDef, memberRole, staffRole) {
+        const out = await ensureUnifiedSetupCategory(
+            guild, categoryDef, memberRole, staffRole, client.user?.id || '');
+        return out?.category || null;
     }
 
     async function ensureSetupRoomInner(guild, { key, name, visibility, topic, type = 'text' }, memberRole, staffRole) {
@@ -5405,11 +5591,54 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             if ((proven || !String(room.topic || '').trim()) && nextTopic !== String(room.topic || '')) {
                 await room.setTopic(nextTopic, 'meovv หัวข้อห้องภาษาไทย').catch(() => null);
             }
-            // ห้องระบบเดิมที่ยังลอยไม่มีหมวด ย้ายเข้าหมวดประจำให้
-            // ห้องที่มีหมวดอยู่แล้วหรือพิสูจน์ไม่ได้ว่าเป็นห้องระบบ ไม่แตะ
-            if (category && proven && !room.parentId && room.setParent) {
-                await room.setParent(category.id, { lockPermissions: false, reason: 'meovv จัดห้องระบบเข้าหมวดหมู่' })
-                    .catch(() => null);
+        }
+        // ห้องระบบเดิมที่ลอยไม่มีหมวด หรือค้างอยู่ใต้หมวดชื่อเดียวกัน
+        // คนละชื่อจากแบบร่าง (WELCOME/SHOP/STAFF) ย้ายเข้าหมวดหลัก
+        // ชุดเดียวให้ ห้องอยู่ใต้หมวดที่เจ้าของตั้งชื่อเองคนละหน้าที่
+        // หรือพิสูจน์ไม่ได้ว่าเป็นห้องระบบ ไม่แตะหมวดของเขา
+        if (category && room.setParent
+            && String(room.parentId || '') !== String(category.id)) {
+            const provenRoom = onboardingApi?.isProvenSystemSetupRoom
+                ? onboardingApi.isProvenSystemSetupRoom(room, key, storedIds[key] || '')
+                : /meovv:auto:/i.test(String(room.topic || ''));
+            const oldParent = room.parentId
+                ? guild.channels.cache.get(room.parentId) : null;
+            const oldKey = oldParent && autoSetupApi?.setupCategoryKeyFromName
+                ? autoSetupApi.setupCategoryKeyFromName(oldParent.name) : '';
+            if (provenRoom && (!oldParent || oldKey === categoryDef.id)) {
+                const moved = await room.setParent(category.id, {
+                    lockPermissions: false,
+                    reason: 'meovv รวมห้องระบบเข้าหมวดหลักชุดเดียว'
+                }).then(() => true).catch(() => false);
+                if (moved && oldParent && oldKey === categoryDef.id) {
+                    // หมวดชื่อเดียวกันใบเดิมว่างแล้ว ลบหมวดซ้ำทิ้งและ
+                    // รายงานให้เจ้าของเห็น ยังมีห้องอื่นอยู่เก็บไว้พร้อม
+                    // เหตุผล ไม่ย้ายหรือลบห้องของสมาชิกเอง
+                    const remaining = [...guild.channels.cache.values()]
+                        .filter(c => String(c.parentId || '') === String(oldParent.id)
+                            && String(c.id) !== String(room.id));
+                    if (!remaining.length && oldParent.delete) {
+                        const removedCat = await oldParent.delete(
+                            'meovv ลบหมวดซ้ำเชิงหน้าที่ที่ว่างแล้ว')
+                            .then(() => true).catch(() => false);
+                        duplicateReport.removed.push(removedCat
+                            ? `หมวด "${oldParent.name}" ทำหน้าที่เดียวกับหมวดหลัก "${category.name}" และว่างแล้ว ลบหมวดซ้ำแล้ว ห้องหลักที่เก็บไว้คือ <#${room.id}>`
+                            : `หมวด "${oldParent.name}" ว่างแล้วแต่ลบไม่ได้ บอทอาจขาดสิทธิ์จัดการห้อง เจ้าของเติมสิทธิ์แล้วกดตั้งค่าทั้งหมดอีกครั้ง`);
+                        recordSetupDuplicateReport(guild.id, key, duplicateReport);
+                    } else if (remaining.length) {
+                        duplicateReport.kept.push(
+                            `หมวด "${oldParent.name}" ทำหน้าที่เดียวกับหมวดหลัก "${category.name}" `
+                            + `แต่ยังมีห้องอยู่ข้างใน ${remaining.length} ห้อง เก็บไว้ก่อน `
+                            + 'ไม่ย้ายหรือลบห้องของสมาชิกเอง เจ้าของย้ายห้องที่อยากเก็บ'
+                            + 'เข้าหมวดหลักแล้วกดตั้งค่าทั้งหมดอีกครั้ง');
+                        recordSetupDuplicateReport(guild.id, key, duplicateReport);
+                    }
+                } else if (!moved) {
+                    duplicateReport.kept.push(
+                        `<#${room.id}> ย้ายเข้าหมวดหลัก "${category.name}" ไม่ได้ `
+                        + 'บอทอาจขาดสิทธิ์จัดการห้อง เจ้าของเติมสิทธิ์แล้วกดตั้งค่าทั้งหมดอีกครั้ง ใช้ห้องเดิม ไม่สร้างซ้ำ');
+                    recordSetupDuplicateReport(guild.id, key, duplicateReport);
+                }
             }
         }
         // ห้องหลักที่รับมาใช้ต่อ บอทต้องวางแผงและอ่านประวัติได้จริง
@@ -7657,7 +7886,12 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             try {
                 const guild = client.guilds.cache.get(msg.guildId) || await client.guilds.fetch(msg.guildId).catch(() => null);
                 if (!guild) return replyRpc(false, {}, 'บอทไม่ได้อยู่ในเซิร์ฟเวอร์นี้');
-                return replyRpc(true, { snapshot: await buildCleanupSnapshot(guild) });
+                return replyRpc(true, {
+                    snapshot: await buildCleanupSnapshot(guild, {
+                        evidenceIds: (Array.isArray(msg.items) ? msg.items : [])
+                            .map(item => item?.id)
+                    })
+                });
             } catch (err) {
                 return replyRpc(false, {}, err.message);
             }
@@ -8240,19 +8474,23 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 if (d.deliveredItem) {
                     embed.addFields({ name: 'สินค้า / รหัสที่ได้รับ', value: `\`\`\`${String(d.deliveredItem).slice(0, 900)}\`\`\`` });
                 }
-                const dmComponents = /^https:\/\//.test(String(d.payUrl || ''))
+                // ปุ่มเดียวใน DM: จ่ายต่อใบเดิม / ต่ออายุแพ็ก / ต่ออายุยศ แล้วแต่ข้อความ
+                const dmActionUrl = /^https:\/\//.test(String(d.actionUrl || d.payUrl || ''))
+                    ? String(d.actionUrl || d.payUrl) : '';
+                const dmActionLabel = String(d.actionLabel || 'จ่ายต่อใบนี้').slice(0, 80);
+                const dmComponents = dmActionUrl
                     ? [new ActionRowBuilder().addComponents(
                         new ButtonBuilder()
-                            .setLabel('จ่ายต่อใบนี้')
+                            .setLabel(dmActionLabel)
                             .setStyle(ButtonStyle.Link)
-                            .setURL(String(d.payUrl))
+                            .setURL(dmActionUrl)
                     )]
                     : [];
                 if (d.paymentDeadlineText) {
                     embed.addFields({ name: 'เส้นตายจ่าย', value: String(d.paymentDeadlineText).slice(0, 1000) });
                 }
                 if (dmComponents.length) {
-                    embed.addFields({ name: 'จ่ายต่อใบเดิม', value: String(d.payUrl) });
+                    embed.addFields({ name: dmActionLabel, value: dmActionUrl });
                 }
                 await user.send({ embeds: [embed], components: dmComponents }).catch(() => null);
             } catch {}

@@ -11,6 +11,24 @@ const ROOT_DIR = path.join(__dirname, '..', '..');
 const BOT_DIR = path.join(__dirname, '..');
 const buying = new Set();
 
+
+const DISCORD_ID_RE = /^\d{15,22}$/;
+
+// เซิร์ฟปลายทางที่บันทึกไว้ในออเดอร์ ใช้เปิดสิทธิ์และมอบยศสินค้า
+// อ่านจากช่อง guildId ก่อน รองลงมาคือรายการย่อยและป้ายในหมายเหตุ
+// ไม่ใช้เซิร์ฟที่กดปุ่มแทนปลายทางที่บันทึกไว้เด็ดขาด
+function destinationGuildIdForStockOrder(order) {
+    const direct = String(order?.guildId || order?.guild_id || '').trim();
+    if (DISCORD_ID_RE.test(direct)) return direct;
+    const itemGuild = String((Array.isArray(order?.items) ? order.items : [])
+        .find(i => DISCORD_ID_RE.test(String(i?.guildId || '').trim()))?.guildId || '').trim();
+    if (itemGuild) return itemGuild;
+    const note = String(order?.note || '');
+    const labeled = note.match(/เซิร์ฟเวอร์ที่จะเปิดสิทธิ์:\s*(\d{15,22})\b/)
+        || note.match(/(?:guild|เซิร์ฟ(?:เวอร์)?(?:\s*id)?)\s*[:#]\s*(\d{15,22})/i);
+    return labeled ? labeled[1] : '';
+}
+
 let storePromise = null;
 let storeOverride = null;
 
@@ -157,11 +175,12 @@ async function Handle(interaction) {
                     import('../../lib/plans.js'),
                     import('../../lib/orderFinalize.js')
                 ]);
+                const destinationGuildId = destinationGuildIdForStockOrder(paidOrder);
                 const fin = createOrderFinalizer({
                     db: store.db,
                     planManager: createPlanManager(store.db),
                     aiQuota: createAiQuotaManager(store.db)
-                }).finalizeOrderEntitlements(paidOrder, { guildId: interaction.guildId || '' });
+                }).finalizeOrderEntitlements(paidOrder, { guildId: destinationGuildId });
                 entitlementErrors = fin.errors || [];
                 if (entitlementErrors.length) {
                     store.markOrderAutoDeliverError(paidOrder.ref, `เปิดสิทธิ์ไม่ครบ: ${entitlementErrors.join(' | ')}`);
@@ -171,8 +190,23 @@ async function Handle(interaction) {
                 try { store.markOrderAutoDeliverError(paidOrder.ref, `เปิดสิทธิ์ไม่ครบ: ${err.message}`); } catch {}
             }
 
-            if (paidOrder.roleId && interaction.member?.roles) {
-                await interaction.member.roles.add(paidOrder.roleId).catch(() => null);
+            // ยศสินค้ามอบในเซิร์ฟปลายทางที่บันทึกในออเดอร์เท่านั้น
+            // ปลายทางคนละเซิร์ฟกับที่กด ต้องไปมอบที่นั่น ไม่มอบผิดเซิร์ฟ
+            if (paidOrder.roleId) {
+                const destinationGuildId = destinationGuildIdForStockOrder(paidOrder);
+                try {
+                    if (destinationGuildId && destinationGuildId !== interaction.guildId) {
+                        const guild = interaction.client.guilds.cache.get(destinationGuildId)
+                            || await interaction.client.guilds.fetch(destinationGuildId).catch(() => null);
+                        const member = guild
+                            ? (guild.members.cache.get(userId)
+                                || await guild.members.fetch(userId).catch(() => null))
+                            : null;
+                        if (member?.roles) await member.roles.add(paidOrder.roleId);
+                    } else if (destinationGuildId && interaction.member?.roles) {
+                        await interaction.member.roles.add(paidOrder.roleId);
+                    }
+                } catch {}
             }
             const delivered = entitlementErrors.length
                 ? `จ่ายแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${entitlementErrors.join(' | ')} ทีมงานกำลังตามให้ ไม่ต้องจ่ายซ้ำ`
@@ -206,5 +240,6 @@ module.exports = {
     StockPanel,
     Handle,
     // เทสต์จำลองในเครื่องฉีด store ชั่วคราวเข้ามาแทน ไม่แตะข้อมูลจริง
-    __setStoreForTest(store) { storeOverride = store || null; }
+    __setStoreForTest(store) { storeOverride = store || null; },
+    destinationGuildIdForStockOrder
 };

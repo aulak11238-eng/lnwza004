@@ -54,10 +54,10 @@ async function grantRolesInGuild(client, guildId, userId, roleEntries, reason = 
 }
 
 // ยศเซิร์ฟหลักของออเดอร์ ใช้กติกาเดียวกับเว็บ (lib/mainGuildRoles.js)
-async function grantMainGuildRolesForOrder(client, cfg, order, userId, reason = '') {
+async function grantMainGuildRolesForOrder(client, cfg, order, userId, reason = '', options = {}) {
     const { mainGuildConfig, mainGuildRoleEntries } = await import('../../lib/mainGuildRoles.js');
     const { guildId } = mainGuildConfig(cfg || {});
-    const entries = mainGuildRoleEntries(order, cfg || {});
+    const entries = mainGuildRoleEntries(order, cfg || {}, options);
     if (!guildId || !entries.length) return { granted: [], already: [], pending: [], blocked: [], guildName: '', entries: [] };
     const out = await grantRolesInGuild(client, guildId, userId, entries, reason);
     return { ...out, entries, guildId };
