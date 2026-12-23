@@ -428,7 +428,7 @@ function saveBotLocalSettings(guildId, patch) {
 const BOT_LOCAL_FILL_KEYS = [
     'setupTemplateId', 'customerRoleId', 'adminAlertChannelId',
     'setupRoomIds', 'setupCategoryIds', 'panelRegistry', 'roleShopPanels',
-    'autoRoleId', 'staffRoleId', 'welcomeChannelId',
+    'autoRoleId', 'staffRoleId', 'welcomeChannelId', 'ticketCategoryId',
     'paymentLogChannelId', 'ticketLogChannelId'
 ];
 function mergeBotLocalSettings(base, guildId) {
@@ -5700,6 +5700,7 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
                 setupTemplateId: tpl.id, customerRoleId: customerRole?.id || undefined,
                 autoRoleId: memberRole?.id || undefined, staffRoleId: staffRole?.id || undefined,
                 welcomeChannelId: patch.welcomeChannelId || undefined,
+                ticketCategoryId: patch.ticketCategoryId || undefined,
                 adminAlertChannelId: rooms.alerts?.id || undefined
             });
         } else {
@@ -5715,6 +5716,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
         let nextSettings = rpc?.settings
             ? guildSettingsMerge.mergeGuildSettings(rpc.settings, { ...settings, ...patch })
             : { ...settings, ...patch };
+        // ผลตั้งค่าทั้งหมดลงสำเนาฝั่งบอททันที หมวดตั๋ว ยศทีมงาน และ
+        // กัน raid ที่เพิ่งเปิดให้เองต้องอยู่ครบในชุดที่แผงหลักอ่าน
+        // โฮสต์ตอบค่าว่างหรือบันทึกไม่ผ่านรอบเดียว แผงหลักจะไม่ถอย
+        // จากพร้อมใช้ครบแปดเหลือหกทั้งที่ห้องและแผงวางครบแล้ว
+        writeGuildSettingsMirrorEntry(guild.id, nextSettings);
         // กดตั้งค่าทั้งหมดแล้วรายการยศขายยังว่างและเจ้าของไม่ได้ลบ
         // หมดเอง กู้เองก่อนวางแผงร้าน: ออเดอร์เดิม ยศชื่อตรงชุด
         // เริ่มต้น หรือสร้างชุดเริ่มต้น 3 ใบสิทธิ์ปลอดภัยให้เลย

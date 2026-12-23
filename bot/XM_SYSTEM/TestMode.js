@@ -826,12 +826,42 @@ function dmNoticeDb(libs) {
     }
 }
 
+// ชื่อสถานะเว็บกับ Discord ต่างกันแต่คือขั้นเดียวกัน เว็บเรียกสถานะจบ
+// delivered ส่วนที่นี่เรียก approved_test / delivered_test เดิมตัวจอง
+// เช็กชื่อเดียวเป๊ะ เว็บทักไปก่อนแล้วที่นี่ไม่เห็น เลยทักใบที่สองตาม
+// แปลงเป็นชื่อขั้นกลางชุดเดียวกับ lib/simulatedDmNotice.js ทุกทาง
+const DM_STATUS_GROUPS = {
+    awaiting: ['awaiting', 'awaiting_slip', 'pending_payment'],
+    slip_submitted: ['slip_submitted', 'pending_review'],
+    approved: ['approved', 'approved_test', 'delivered_test', 'delivered', 'paid'],
+    rejected: ['rejected', 'rejected_test'],
+    cancelled: ['cancelled', 'cancelled_test'],
+    expired: ['expired', 'expired_test']
+};
+const DM_STATUS_TO_GROUP = {};
+for (const [group, names] of Object.entries(DM_STATUS_GROUPS)) {
+    for (const name of names) DM_STATUS_TO_GROUP[name] = group;
+}
+function dmNoticeStatus(status) {
+    const clean = String(status || '').trim().toLowerCase();
+    return DM_STATUS_TO_GROUP[clean] || clean;
+}
+function dmNoticeEquivalents(status) {
+    const group = dmNoticeStatus(status);
+    return DM_STATUS_GROUPS[group] || [group].filter(Boolean);
+}
+
 function dmNoticeRow(db, order) {
     if (!db) return null;
     try {
-        return db.prepare(
-            'SELECT state, claim_id, message_id, claimed_at FROM test_order_dm_notices WHERE ref = ? AND status = ?'
-        ).get(order.ref, order.status) || null;
+        const equivalents = dmNoticeEquivalents(order.status);
+        const marks = equivalents.map(() => '?').join(', ');
+        const rows = db.prepare(
+            `SELECT status, state, claim_id, message_id, claimed_at
+             FROM test_order_dm_notices WHERE ref = ? AND status IN (${marks})`
+        ).all(order.ref, ...equivalents);
+        // แถวส่งแล้วของชื่อสถานะไหนก็ตามคือทักไปแล้ว ห้ามทักซ้ำ
+        return rows.find(row => row.state === 'sent') || rows[0] || null;
     } catch {
         return null;
     }
@@ -846,7 +876,8 @@ function recordDmNoticeSent(db, order, messageId = '') {
             ON CONFLICT(ref, status) DO UPDATE SET
                 state = 'sent', message_id = excluded.message_id,
                 sent_at = excluded.sent_at`)
-            .run(order.ref, order.status, String(order.buyerId || ''),
+            .run(order.ref, dmNoticeStatus(order.status),
+                String(order.buyerId || ''),
                 String(messageId || ''), Date.now(), Date.now());
     } catch { /* บันทึกไม่ได้ยังกันซ้ำด้วยประวัติ DM รอบหน้าได้ */ }
 }
@@ -864,7 +895,19 @@ const DM_STATUS_LABEL_FALLBACK = {
 function isDmOrderMessage(libs, message, client, channel, order) {
     if (!isScannedOwnBotMessage(message, client, channel)) return false;
     const text = messageAllText(message);
-    if (!text.includes(`ออเดอร์จำลอง \`${order.ref}\``)) return false;
+    // DM จากเว็บเป็นใบฝังคนละรูปแบบ ไม่มีหัวออเดอร์จำลองแบบที่นี่
+    // แต่มีเลขใบกับคำสถานะจำลองของขั้นเดียวกัน เจอแล้วถือว่าทักแล้ว
+    if (!text.includes(`ออเดอร์จำลอง \`${order.ref}\``)) {
+        if (!text.includes(order.ref)) return false;
+        const group = dmNoticeStatus(order.status);
+        if (group === 'approved') {
+            return /อนุมัติสลิปจำลอง|ส่งจำลองแล้ว/.test(text);
+        }
+        if (group === 'slip_submitted') {
+            return /ส่งสลิปจำลองแล้ว/.test(text);
+        }
+        return false;
+    }
     const labels = new Set([
         testOrderStatusText(libs, order),
         DM_STATUS_LABEL_FALLBACK[order.status]
@@ -900,7 +943,7 @@ async function findDmOrderMessages(libs, dmChannel, client, order,
 }
 
 async function notifyTestOrderDm(libs, interaction, client, order, options = {}) {
-    const doneKey = `${order.ref}:${order.status}`;
+    const doneKey = `${order.ref}:${dmNoticeStatus(order.status)}`;
     if (testOrderDmDone.has(doneKey)) return 'duplicate';
     if (!/^\d{15,22}$/.test(String(order.buyerId || ''))) return 'no-buyer';
     let user = interaction?.user?.id === String(order.buyerId)
@@ -959,7 +1002,7 @@ async function notifyTestOrderDm(libs, interaction, client, order, options = {})
                         (ref, status, buyer_id, state, claim_id, claimed_at)
                         VALUES (?, ?, ?, 'sending', ?, ?)
                         ON CONFLICT(ref, status) DO NOTHING`)
-                        .run(order.ref, order.status,
+                        .run(order.ref, dmNoticeStatus(order.status),
                             String(order.buyerId || ''), claimId, Date.now());
                     claimed = Number(inserted.changes) > 0;
                 } catch {
@@ -987,7 +1030,8 @@ async function notifyTestOrderDm(libs, interaction, client, order, options = {})
                         WHERE ref = ? AND status = ? AND claim_id = ?
                             AND claimed_at = ?`)
                         .run(claimId, Date.now(), String(order.buyerId || ''),
-                            order.ref, order.status, row.claim_id, row.claimed_at);
+                            order.ref, row.status || dmNoticeStatus(order.status),
+                            row.claim_id, row.claimed_at);
                     claimed = Number(taken.changes) > 0;
                 } catch {
                     claimed = true;
@@ -1015,8 +1059,8 @@ async function notifyTestOrderDm(libs, interaction, client, order, options = {})
         if (db) {
             try {
                 db.prepare(`UPDATE test_order_dm_notices SET state = 'failed'
-                    WHERE ref = ? AND status = ? AND claim_id = ?`)
-                    .run(order.ref, order.status, claimId);
+                    WHERE ref = ? AND claim_id = ?`)
+                    .run(order.ref, claimId);
             } catch { /* รอบหน้าตัวจองค้างจะถูกรับช่วงต่อเอง */ }
         }
         console.warn(`[TestMode] ทัก DM ออเดอร์จำลอง ${order.ref} ไม่สำเร็จ: ${err.message} ผู้ซื้ออาจปิด DM ไว้`);
@@ -1026,9 +1070,9 @@ async function notifyTestOrderDm(libs, interaction, client, order, options = {})
         try {
             db.prepare(`UPDATE test_order_dm_notices
                 SET state = 'sent', message_id = ?, sent_at = ?
-                WHERE ref = ? AND status = ? AND claim_id = ?`)
+                WHERE ref = ? AND claim_id = ?`)
                 .run(String(sentMessage?.id || ''), Date.now(),
-                    order.ref, order.status, claimId);
+                    order.ref, claimId);
         } catch { /* ประวัติ DM ยังกันซ้ำรอบหน้าได้ */ }
     }
     // บอทอีกเครื่องคนละฐานข้อมูลอาจส่งใบเดียวกันตัดหน้า ตัวจองในฐาน

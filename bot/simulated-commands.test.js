@@ -1120,3 +1120,32 @@ test('DM อนุมัติจำลอง: บอทอีกเครื่
     assert.equal(setup.messages[0].id, '799999999999999999',
         'ใบที่เก็บไว้คือใบแรกสุด ใบซ้ำของเครื่องนี้ถูกลบ');
 });
+
+test('DM อนุมัติจำลอง: เว็บทักไปก่อนแล้ว Discord ต้องไม่ทักใบที่สอง', async () => {
+    const setup = fakeDmSetup('dm-web-first.db');
+    // เว็บอนุมัติแล้วทัก DM ไปก่อน บันทึกจองใช้ชื่อสถานะฝั่งเว็บ delivered
+    // เดิมฝั่ง Discord เช็กเฉพาะ approved_test เลยไม่เห็นว่าทักไปแล้ว
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(setup.libs.testStore.dbPath);
+    try {
+        db.exec(`CREATE TABLE IF NOT EXISTS test_order_dm_notices (
+            ref TEXT NOT NULL, status TEXT NOT NULL,
+            buyer_id TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'sending',
+            claim_id TEXT NOT NULL DEFAULT '', message_id TEXT NOT NULL DEFAULT '',
+            claimed_at INTEGER NOT NULL DEFAULT 0, sent_at INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (ref, status))`);
+        db.prepare(`INSERT INTO test_order_dm_notices
+            (ref, status, buyer_id, state, claim_id, claimed_at, sent_at)
+            VALUES ('TEST-DM0005', 'delivered', ?, 'sent', 'web', ?, ?)`)
+            .run(setup.buyer.id, Date.now(), Date.now());
+    } finally {
+        db.close();
+    }
+    TestMode.__resetNotifyMemoryForTest();
+    const order = setup.orderFor('TEST-DM0005');
+    assert.equal(await setup.notify(order), 'duplicate');
+    assert.equal(setup.messages.length, 0, 'เว็บทักแล้ว Discord ห้ามทักซ้ำ');
+    // สถานะส่งมอบจำลองก็คือขั้นอนุมัติเดียวกัน ไม่ใช่ DM อีกใบ
+    assert.equal(await setup.notify({ ...order, status: 'delivered_test' }), 'duplicate');
+    assert.equal(setup.messages.length, 0);
+});
