@@ -66,6 +66,7 @@ const HomeDemo = lazy(() => import('../components/HomeDemo').then(m => ({ defaul
 const GrowthHub = lazy(() => import('../components/GrowthHub').then(m => ({ default: m.GrowthHub })));
 const FreeLibrary = lazy(() => import('../components/FreeLibrary').then(m => ({ default: m.FreeLibrary })));
 import { PricingCompare } from '../components/PricingCompare';
+import { EntitlementCard } from '../components/EntitlementCard';
 const CreatorOsPanel = lazy(() => import('../components/CreatorOsPanel').then(m => ({ default: m.CreatorOsPanel })));
 import { SafetyProof } from '../components/SafetyProof';
 import { BRAND_AVATAR_URL, BRAND_COVER_URL } from '../utils/brand';
@@ -102,6 +103,21 @@ interface CloudUserLike {
 import { parseReviewStats, productFromStorePath } from '../../lib/storeView.js';
 
 type StoreTab = 'catalog' | 'orders';
+
+function myEntitlementOrders(orders: WebOrder[]): WebOrder[] {
+  const seen = new Set<string>();
+  return [...orders]
+    .filter(o => o.entitlement && !o.isTest && (o.status === 'paid' || o.status === 'delivered'))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+    .filter(o => {
+      const e = o.entitlement!;
+      if (e.missingGuild) return true;
+      const key = `${e.guildId}:${e.ai ? 'ai' : e.productIds.join('+')}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
 type CategoryFilter = 'all' | 'digital' | 'service' | 'ai' | 'decos';
 type DecosTypeFilter = 'all' | 'avatar_decoration' | 'nameplate' | 'profile_effect' | 'bundle';
 
@@ -1150,11 +1166,9 @@ export function StorePage() {
       } else {
         setTopupVoucher('');
         await refreshWallet();
-        showToast(data.duplicate
+        showToast(data.messageTh || (data.duplicate
           ? `ซองนี้เติมเข้ากระเป๋าไปแล้ว ฿${data.amountReceived} ไม่ได้เติมซ้ำ`
-          : data.recovered
-            ? `ซองนี้รับไว้จากรอบก่อน เติม ฿${data.amountReceived} เข้ากระเป๋าให้ครบแล้ว`
-            : `เติมเงิน ฿${data.amountReceived} เข้ากระเป๋าสำเร็จ`, 'success');
+          : `เงินเข้าจริงแล้ว เติมเข้ากระเป๋า ฿${data.amountReceived} ใช้ซื้อของในหน้าร้านได้เลย`), 'success');
       }
     } catch {
       showToast('เติมเงินไม่สำเร็จ', 'error');
@@ -2328,6 +2342,7 @@ export function StorePage() {
                       </div>
                     );
                   })()}
+                  <EntitlementCard entitlement={lookupResult.entitlement} orderRef={lookupResult.ref} receiptSecret={lookupSecret} />
                   {lookupResult.deliveredItem && (
                     <pre className="mt-2 p-3 rounded-xl bg-black/50 font-mono text-emerald-200 whitespace-pre-wrap break-all">
                       {lookupResult.deliveredItem}
@@ -2445,6 +2460,30 @@ export function StorePage() {
                   ถอนเป็นเครดิตกระเป๋าเว็บเท่านั้น (ไม่โอนเงินสด) · ซื้อผ่านลิงก์ตัวเองและวงจรแนะนำกันเองไม่นับ
                   · ออเดอร์ที่คืนเงิน จะดึงค่าคอมฯ คืน
                 </p>
+              </div>
+            )}
+
+            {auth?.authenticated && myEntitlementOrders(myOrders).length > 0 && (
+              <div className="space-y-3">
+                <h2 className="text-sm font-bold text-white">สิทธิ์ของฉัน</h2>
+                <p className="text-[11px] leading-relaxed text-zinc-400">
+                  แพ็กและงานบริการที่จ่ายแล้วของคุณ โทเคนคงเหลือเป็นยอดปัจจุบันของแต่ละเซิร์ฟ
+                  กดปุ่มในการ์ดไปใช้ต่อได้เลย
+                </p>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {myEntitlementOrders(myOrders).map(o => (
+                    <EntitlementCard
+                      key={o.ref}
+                      entitlement={o.entitlement}
+                      orderRef={o.ref}
+                      receiptSecret={o.receiptSecret}
+                      onCopy={(text, message) => {
+                        void navigator.clipboard?.writeText(text).catch(() => {});
+                        showToast(message, 'success');
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
             )}
 
@@ -2603,6 +2642,18 @@ export function StorePage() {
                               </span>
                             )}
                           </div>
+                        )}
+                        {o.entitlement && (o.status === 'paid' || o.status === 'delivered' || o.status === 'pending_review') && (
+                          <EntitlementCard
+                            entitlement={o.entitlement}
+                            orderRef={o.ref}
+                            receiptSecret={o.receiptSecret}
+                            compact
+                            onCopy={(text, message) => {
+                              void navigator.clipboard?.writeText(text).catch(() => {});
+                              showToast(message, 'success');
+                            }}
+                          />
                         )}
                         {o.deliveredItem && (
                           <pre className="mt-1.5 p-2.5 rounded-xl bg-black/45 font-mono text-emerald-200 whitespace-pre-wrap break-all">

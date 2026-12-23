@@ -559,9 +559,16 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
   const [botStatus, setBotStatus] = useState<{
     state: string; labelTh: string; messageTh: string; online: boolean; canRetry: boolean;
   } | null>(null);
-  const [shopConfig, setShopConfig] = useState<{ WalletPhone: string; ProfitPercent: number }>({
+  const [shopConfig, setShopConfig] = useState<{
+    WalletPhone: string; ProfitPercent: number;
+    MainGuildId: string; Role_Customer_ID: string; Role_PlanPro_ID: string; Role_PlanStudio_ID: string;
+  }>({
     WalletPhone: '',
-    ProfitPercent: 50
+    ProfitPercent: 50,
+    MainGuildId: '',
+    Role_Customer_ID: '',
+    Role_PlanPro_ID: '',
+    Role_PlanStudio_ID: ''
   });
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [adminOrders, setAdminOrders] = useState<WebOrder[]>([]);
@@ -974,7 +981,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (cj?.ok && cj.config) {
         setShopConfig({
           WalletPhone: String(cj.config.WalletPhone || ''),
-          ProfitPercent: Number(cj.config.ProfitPercent || 50)
+          ProfitPercent: Number(cj.config.ProfitPercent || 50),
+          MainGuildId: String(cj.config.MainGuildId || ''),
+          Role_Customer_ID: String(cj.config.Role_Customer_ID || ''),
+          Role_PlanPro_ID: String(cj.config.Role_PlanPro_ID || ''),
+          Role_PlanStudio_ID: String(cj.config.Role_PlanStudio_ID || '')
         });
       }
       if (oj?.ok && Array.isArray(oj.orders)) setAdminOrders(oj.orders);
@@ -1660,7 +1671,11 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
       if (data?.ok && data.config) {
         setShopConfig({
           WalletPhone: String(data.config.WalletPhone || ''),
-          ProfitPercent: Number(data.config.ProfitPercent || shopConfig.ProfitPercent)
+          ProfitPercent: Number(data.config.ProfitPercent || shopConfig.ProfitPercent),
+          MainGuildId: String(data.config.MainGuildId || ''),
+          Role_Customer_ID: String(data.config.Role_Customer_ID || ''),
+          Role_PlanPro_ID: String(data.config.Role_PlanPro_ID || ''),
+          Role_PlanStudio_ID: String(data.config.Role_PlanStudio_ID || '')
         });
       }
       showToast(data?.ok ? 'บันทึกการตั้งค่าร้านแล้ว' : data?.error || 'บันทึกไม่สำเร็จ', data?.ok ? 'success' : 'error');
@@ -5654,6 +5669,41 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                   <p className="text-[11px] text-zinc-500">
                     เบอร์รับเงินที่บันทึก: <MaskedValue value={shopConfig.WalletPhone} kind="phone" label="เบอร์รับเงินร้าน" />
                   </p>
+                )}
+                {ownerAuthInfo.isOwner && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-zinc-400">
+                      ยศเซิร์ฟหลัก: ซื้อของหรือแพ็กจ่ายครบแล้วได้ยศทันทีทั้งเว็บและ Discord
+                      ใส่รหัสเซิร์ฟหลักกับรหัสยศในเซิร์ฟนั้น ลากยศบอทไว้เหนือยศที่จะมอบ
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {([
+                        ['MainGuildId', 'รหัสเซิร์ฟหลักของร้าน'],
+                        ['Role_Customer_ID', 'รหัสยศลูกค้า (ทุกสินค้า)'],
+                        ['Role_PlanPro_ID', 'รหัสยศแพ็ก Pro'],
+                        ['Role_PlanStudio_ID', 'รหัสยศแพ็ก Studio']
+                      ] as const).map(([field, label]) => (
+                        <input
+                          key={field}
+                          type="text"
+                          inputMode="numeric"
+                          value={shopConfig[field]}
+                          onChange={e => setShopConfig(prev => ({ ...prev, [field]: e.target.value.replace(/[^0-9]/g, '') }))}
+                          placeholder={label}
+                          aria-label={label}
+                          autoComplete="off"
+                          className="glass-input rounded-full px-4 py-2 text-xs font-mono"
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveShopConfig}
+                      className="btn-glow-white px-4 py-2 rounded-full text-xs font-extrabold cursor-pointer"
+                    >
+                      บันทึกยศเซิร์ฟหลัก
+                    </button>
+                  </div>
                 )}
                 {hasPerm('coupons') && (() => {
                   const storeCoupons = adminCoupons.filter(c => !c.code.startsWith('GAME-'));

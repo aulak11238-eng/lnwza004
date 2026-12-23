@@ -23,6 +23,7 @@ import { formatBaht } from '../utils/money';
 import { paymentDeadlineTextTh, voucherLinkErrorTh, voucherLinkLiveErrorTh } from '../utils/orderPay';
 import { isCloudSessionMatchingDiscord } from '../utils/cloudBinding';
 import { CouponField, useCouponField } from './CouponField';
+import { EntitlementCard } from './EntitlementCard';
 import { useOverlayScrollLock } from './CartDrawer';
 import {
   appliedCouponForScope,
@@ -88,6 +89,7 @@ interface CheckoutDraft {
   giftMessage?: string;
   serviceInviteUrl?: string;
   serviceThemeColor?: string;
+  entitlementGuildId?: string;
 }
 
 function loadCheckoutDraft(): CheckoutDraft {
@@ -116,6 +118,7 @@ export function CheckoutModal({
 }: CheckoutModalProps) {
   const {
     auth,
+    selectedGuildId,
     walletBalance,
     walletPhone: storeWalletPhone,
     refreshWallet,
@@ -145,6 +148,8 @@ export function CheckoutModal({
   const [referralInput, setReferralInput] = useState('');
   const [serviceInviteUrl, setServiceInviteUrl] = useState('');
   const [serviceThemeColor, setServiceThemeColor] = useState('');
+  // เซิร์ฟที่จะเปิดสิทธิ์แพ็ก AI/สมาชิก เลือกตั้งแต่ก่อนจ่าย สิทธิ์จะได้ไม่ค้างเพราะไม่รู้เซิร์ฟ
+  const [entitlementGuildId, setEntitlementGuildId] = useState('');
   // โค้ดตั้งต้นที่ส่งมาจากตะกร้า/เกม ลองใช้ให้ครั้งเดียวต่อการเปิดหนึ่งรอบ
   // ผู้ใช้ถอดคูปองเองแล้วต้องไม่ถูกใส่กลับ
   const initialCouponTriedRef = useRef('');
@@ -214,7 +219,14 @@ export function CheckoutModal({
   }, [open, guildShopId, auth?.authenticated]);
 
   const hasDecosItem = items.some(i => i.source === 'decos');
-  const hasServiceItem = items.some(i => i.category === 'service');
+  const hasServiceItem = items.some(i => i.category === 'service' || i.productId === 'ai_ultra_1m');
+  // แพ็ก AI/สมาชิกเปิดโควตาให้เซิร์ฟเดียว ต้องรู้เซิร์ฟก่อนจ่าย ไม่งั้นจ่ายแล้วสิทธิ์ค้างเงียบ
+  const needsEntitlementGuild = items.some(
+    i => i.category === 'ai' || i.category === 'plan' ||
+      ['ai_starter_50k', 'ai_pro_250k', 'ai_ultra_1m', 'plan_pro_30d', 'plan_studio_30d'].includes(i.productId)
+  );
+  const managedGuilds = auth?.managedGuilds || auth?.guilds || [];
+  const effectiveEntitlementGuildId = (entitlementGuildId || selectedGuildId || '').trim();
 
   const subtotalPreview = items.reduce((s, i) => s + i.price * i.qty, 0);
   const expandedPrices = items.flatMap(i => Array.from({ length: Math.max(1, i.qty) }, () => i.price));
@@ -276,6 +288,7 @@ export function CheckoutModal({
       }
       setServiceInviteUrl(draft.serviceInviteUrl || '');
       setServiceThemeColor(draft.serviceThemeColor || '');
+      setEntitlementGuildId(draft.entitlementGuildId || '');
       setContact(draft.contact || (auth?.user?.username ? `@${auth.user.username}` : ''));
       if (!guildShopId && auth?.authenticated) {
         void refreshWallet();
@@ -330,11 +343,12 @@ export function CheckoutModal({
           giftDiscordId,
           giftMessage,
           serviceInviteUrl,
-          serviceThemeColor
+          serviceThemeColor,
+          entitlementGuildId
         } satisfies CheckoutDraft)
       );
     } catch {}
-  }, [open, order, contact, note, manualDiscordId, decosRecipientId, giftDiscordId, giftMessage, serviceInviteUrl, serviceThemeColor]);
+  }, [open, order, contact, note, manualDiscordId, decosRecipientId, giftDiscordId, giftMessage, serviceInviteUrl, serviceThemeColor, entitlementGuildId]);
 
   useEffect(() => {
     if (!open || !order?.ref) return;
@@ -389,7 +403,14 @@ export function CheckoutModal({
         return;
       }
     }
+    if (!guildShopId && needsEntitlementGuild && !/^\d{15,22}$/.test(effectiveEntitlementGuildId)) {
+      showToast('เลือกเซิร์ฟเวอร์ที่จะเปิดสิทธิ์แพ็กนี้ก่อน โควตา AI ผูกกับเซิร์ฟเดียว จ่ายแล้วจะได้ใช้ได้ทันทีไม่ต้องรอแจ้งทีหลัง', 'warn');
+      return;
+    }
     const extraNotes = [
+      !guildShopId && (needsEntitlementGuild || hasServiceItem) && /^\d{15,22}$/.test(effectiveEntitlementGuildId)
+        ? `เซิร์ฟเวอร์ที่จะเปิดสิทธิ์: ${effectiveEntitlementGuildId}`
+        : '',
       hasDecosItem && decosRecipientId.trim() ? `ID ผู้รับกรอบ: ${decosRecipientId.trim()}` : '',
       hasServiceItem && serviceInviteUrl.trim() ? `ลิงก์เซิร์ฟ/Discord: ${serviceInviteUrl.trim()}` : '',
       hasServiceItem && serviceThemeColor.trim() ? `โทนสีงาน: ${serviceThemeColor.trim()}` : '',
@@ -399,7 +420,7 @@ export function CheckoutModal({
       .join(' | ');
 
     setCreating(true);
-    const orderFingerprint = JSON.stringify([guildShopId || '', items.map(i => [i.productId, i.qty]), appliedCoupon?.code || '', contact.trim()]);
+    const orderFingerprint = JSON.stringify([guildShopId || '', items.map(i => [i.productId, i.qty]), appliedCoupon?.code || '', contact.trim(), effectiveEntitlementGuildId]);
     if (!orderKeyRef.current || orderKeyRef.current.fingerprint !== orderFingerprint) {
       const rand = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
       orderKeyRef.current = { fingerprint: orderFingerprint, key: `web-${rand}` };
@@ -448,6 +469,7 @@ export function CheckoutModal({
             giftMessage: isGift ? giftMessage.trim() : '',
             referralCode: referralInput.trim().toUpperCase(),
             paymentPlan: hasServiceItem ? paymentPlan : 'full',
+            guildId: /^\d{15,22}$/.test(effectiveEntitlementGuildId) ? effectiveEntitlementGuildId : '',
             note: extraNotes
           })
         });
@@ -538,7 +560,7 @@ export function CheckoutModal({
       if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast(`รับยอดแล้ว (฿${data.amountReceived})`, 'success');
+      showToast(data.messageTh || (data.entitlementErrors?.length ? `เงินเข้าจริงแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${data.entitlementErrors[0]}` : `เงินเข้าจริงแล้ว ฿${data.amountReceived} สิทธิ์ออกแล้ว เช็กของที่ซื้อในหน้าออเดอร์นี้ได้เลย`), data.entitlementErrors?.length || data.stillDue > 0 ? 'warn' : 'success');
     } catch {
       showToast('เช็กซองไม่สำเร็จ', 'error');
     } finally {
@@ -568,6 +590,8 @@ export function CheckoutModal({
       await refreshWallet();
       if (data.pendingReview) {
         showToast('รับสลิปแล้ว รอแอดมินตรวจยอดก่อนส่งของ', 'info');
+      } else if (data.entitlementErrors?.length) {
+        showToast(`ยืนยันสลิปแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${data.entitlementErrors[0]}`, 'warn');
       } else {
         showToast(`ยืนยันสลิป ${data.bankName || ''} สำเร็จ`, 'success');
       }
@@ -634,7 +658,7 @@ export function CheckoutModal({
       if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast('จ่ายด้วยยอดกระเป๋าสำเร็จ', 'success');
+      showToast(data.entitlementErrors?.length ? `หักกระเป๋าแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${data.entitlementErrors[0]}` : 'จ่ายด้วยยอดกระเป๋าสำเร็จ', data.entitlementErrors?.length ? 'warn' : 'success');
     } catch {
       showToast('จ่ายด้วยยอดกระเป๋าไม่สำเร็จ', 'error');
     } finally {
@@ -693,7 +717,7 @@ export function CheckoutModal({
       if (data.order) onOrderChange?.(data.order);
       if (data.order?.deliveredItem) setDeliveredMsg(data.order.deliveredItem);
       await refreshWallet();
-      showToast('จ่ายงวดสุดท้ายครบแล้ว!', 'success');
+      showToast(data.entitlementErrors?.length ? `จ่ายงวดสุดท้ายแล้ว แต่เปิดสิทธิ์ยังไม่ครบ: ${data.entitlementErrors[0]}` : 'จ่ายงวดสุดท้ายครบแล้ว!', data.entitlementErrors?.length ? 'warn' : 'success');
     } catch {
       showToast('จ่ายงวดสุดท้ายไม่สำเร็จ', 'error');
     } finally {
@@ -1027,6 +1051,48 @@ export function CheckoutModal({
                 />
               </div>
 
+              {!guildShopId && (needsEntitlementGuild || hasServiceItem) && (
+                <div className="rounded-2xl border border-sky-400/30 bg-sky-500/[0.08] p-3.5 space-y-2.5">
+                  <label htmlFor="entitlement-guild" className="block text-xs font-bold text-white">
+                    เซิร์ฟเวอร์ที่จะเปิดสิทธิ์{needsEntitlementGuild ? ' (ต้องเลือก)' : ' (ถ้ามี)'}
+                  </label>
+                  <p className="text-[11px] leading-relaxed text-zinc-300">
+                    โควตา AI และงานจัดเซิร์ฟ/การ์ดประกาศผูกกับเซิร์ฟเดียว เลือกไว้ตอนนี้
+                    จ่ายครบแล้วเปิดให้เซิร์ฟนี้ทันที ใช้คำสั่ง /ai ใน Discord เซิร์ฟนั้นได้เลย
+                  </p>
+                  {managedGuilds.length > 0 ? (
+                    <select
+                      id="entitlement-guild"
+                      value={effectiveEntitlementGuildId}
+                      onChange={e => setEntitlementGuildId(e.target.value)}
+                      className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs"
+                    >
+                      <option value="">— เลือกเซิร์ฟเวอร์ของคุณ —</option>
+                      {managedGuilds.map(g => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}{g.botPresent === false ? ' (บอทยังไม่อยู่ในเซิร์ฟนี้)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="entitlement-guild"
+                      type="text"
+                      inputMode="numeric"
+                      value={entitlementGuildId}
+                      onChange={e => setEntitlementGuildId(e.target.value.replace(/[^0-9]/g, ''))}
+                      placeholder="รหัสเซิร์ฟเวอร์ Discord ตัวเลข 15–22 หลัก"
+                      className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono"
+                    />
+                  )}
+                  {!auth?.authenticated && (
+                    <p className="text-[11px] text-amber-200">
+                      เข้าสู่ระบบ Discord ก่อนจะเลือกเซิร์ฟจากรายการได้เลย ไม่ต้องพิมพ์รหัสเอง
+                    </p>
+                  )}
+                </div>
+              )}
+
               {!guildShopId && (
                 <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2.5">
                   <label className="flex items-center justify-between gap-2 text-xs font-semibold text-white cursor-pointer">
@@ -1181,6 +1247,8 @@ export function CheckoutModal({
               </p>
             </div>
 
+            <EntitlementCard entitlement={order.entitlement} orderRef={order.ref} receiptSecret={order.receiptSecret} onCopy={copyText} />
+
             {(deliveredMsg || order.deliveredItem) && (
               <div className="rounded-2xl bg-white/[0.05] border border-white/12 p-4 space-y-2">
                 <div className="flex items-center justify-between">
@@ -1216,6 +1284,7 @@ export function CheckoutModal({
                 มาเช็กทีหลังก็ได้ ไม่ต้องจ่ายซ้ำ
               </p>
             </div>
+            <EntitlementCard entitlement={order.entitlement} orderRef={order.ref} receiptSecret={order.receiptSecret} onCopy={copyText} />
           </div>
         ) : (
           <div className="space-y-4">

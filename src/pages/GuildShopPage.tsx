@@ -6,6 +6,7 @@ const CheckoutModal = lazy(() => import('../components/CheckoutModal').then(m =>
 import { loadRecentOrderRefs, type SavedRecentOrder } from '../utils/recentOrders';
 import { isPayableOrder, orderDueAmount, paymentDeadlineTextTh } from '../utils/orderPay';
 import { formatBaht } from '../utils/money';
+import { EntitlementCard } from '../components/EntitlementCard';
 import type { CartItem, GuildShopInfo, RoleShopItem, WebOrder } from '../types';
 
 // หน้าร้านสาธารณะต้องไม่โชว์เบอร์รับเงินเต็มเลย ปิดบางส่วนเสมอ
@@ -387,6 +388,7 @@ export function GuildShopPage() {
                       : ''}
                   </p>
                 )}
+                <EntitlementCard entitlement={lookedOrder.entitlement} orderRef={lookedOrder.ref} compact />
                 {!lookedOrder.isTest && paymentDeadlineTextTh(lookedOrder) && (
                   <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-500/12 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-100">
                     {paymentDeadlineTextTh(lookedOrder)}

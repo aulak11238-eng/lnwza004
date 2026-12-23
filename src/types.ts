@@ -153,6 +153,7 @@ export interface WebOrder {
   channel?: string;
   channelTh?: string;
   serviceStatus?: string;
+  autoDeliverError?: string;
   giftDiscordId?: string;
   giftMessage?: string;
   referralCode?: string;
@@ -191,6 +192,34 @@ export interface WebOrder {
     expiresAt: string | null;
     daysLeft: number;
   } | null;
+  // สรุปสิทธิ์หลังซื้อจากเซิร์ฟเวอร์ (lib/entitlementView.js)
+  // แพ็ก AI/ชุดใหญ่/งานจัดเซิร์ฟ/การ์ดประกาศ: ได้อะไร เซิร์ฟไหน โทเคนเหลือเท่าไหร่ ไปใช้ตรงไหน
+  entitlement?: OrderEntitlement | null;
+}
+
+export interface OrderEntitlement {
+  state: 'active' | 'unpaid' | 'pending_review' | 'pending_guild' | 'pending_activation' | 'pending_bot_invite' | 'simulated' | 'refunded' | 'cancelled';
+  stateLabelTh: string;
+  headlineTh: string;
+  productIds: string[];
+  guildId: string;
+  guildName: string;
+  missingGuild: boolean;
+  botPresent?: boolean | null;
+  benefits: { labelTh: string; detailTh: string }[];
+  ai: {
+    planName: string;
+    monthlyTokenLimit: number;
+    usedTokens: number | null;
+    remainingTokens: number | null;
+    maxOutputTokens: number;
+    resetAt: string | null;
+    matchesPurchase: boolean | null;
+  } | null;
+  planExpiresAt: string | null;
+  planDaysLeft: number | null;
+  actions: { labelTh: string; href: string; hintTh: string }[];
+  discordCommands: string[];
 }
 
 export interface GifAsset {
