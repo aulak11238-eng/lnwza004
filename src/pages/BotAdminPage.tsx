@@ -69,6 +69,7 @@ import { displayLegacyTestName } from '../utils/displayNames';
 import { downloadCsvFile } from '../utils/engagement';
 import { AdminUpgradeHub } from '../components/AdminUpgradeHub';
 import { DataHealthBanner } from '../components/DataHealthBanner';
+import { RenewalCenter } from '../components/RenewalCenter';
 import { SectionSkeleton } from '../components/LoadingSkeleton';
 import { DiscordUserPicker } from '../components/DiscordUserPicker';
 import { GuildCleanupPanel } from '../components/GuildCleanupPanel';
@@ -509,7 +510,7 @@ const ORDER_STATUS_THAI: Record<string, { label: string; cls: string }> = {
 };
 
 export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
-  const { auth, authChecked, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, refreshWallet, applyWalletBalance, showToast } =
+  const { auth, authChecked, selectedGuildId, setSelectedGuildId, openAuthModal, startDiscordOAuth, openGuildShop, refreshWallet, refreshGuilds, applyWalletBalance, showToast } =
     useApp();
   const selectedGuild = auth?.managedGuilds?.find(g => g.id === selectedGuildId) || null;
 
@@ -5128,6 +5129,26 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
               </div>
             </div>
             {ownerAuthInfo.isOwner && <DataHealthBanner headers={adminHeaders} />}
+            {(ownerAuthInfo.isOwner || hasPerm('orders')) && (
+              <RenewalCenter endpoint="/api/admin/renewals" headers={adminHeaders} title="ต่ออายุและใบค้างจ่ายของลูกค้าทั้งหมด" />
+            )}
+            {(auth?.guildDiagnostics || []).length > 0 && (
+              <div className="rounded-2xl border border-amber-400/30 bg-amber-500/[0.07] p-4 space-y-1.5">
+                <p className="text-xs font-bold text-amber-100">เซิร์ฟที่ยังไม่โผล่ในตัวเลือก และเหตุผล</p>
+                {(auth?.guildDiagnostics || []).map(d => (
+                  <p key={`${d.id}-${d.reasonTh}`} className="text-[11px] leading-relaxed text-amber-100/90">
+                    {d.name ? `${d.name} …${d.idTail || ''} — ` : ''}{d.reasonTh}
+                  </p>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => void refreshGuilds()}
+                  className="min-h-[44px] px-4 py-2 rounded-full text-xs font-bold border border-amber-300/40 text-amber-100 cursor-pointer"
+                >
+                  รีเฟรชรายชื่อเซิร์ฟ
+                </button>
+              </div>
+            )}
             {ownerAuthInfo.isOwner && (
               <details id="admin-backup-restore" className="w-full scroll-mt-32">
                 <summary className="min-h-[44px] inline-flex items-center px-2 text-xs font-semibold text-zinc-300 underline underline-offset-4 hover:text-white cursor-pointer">
@@ -5158,10 +5179,10 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 <button
                   type="button"
                   onClick={handleDownloadBackup}
-                  className="btn-glass px-3.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="btn-glow-white min-h-[52px] px-6 py-3 rounded-full text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>สำรองข้อมูลเข้ารหัส</span>
+                  <Download className="w-4 h-4" />
+                  <span>ดาวน์โหลดไฟล์สำรองเข้ารหัส</span>
                 </button>
                 <span aria-hidden="true" className="hidden sm:block w-px h-6 bg-white/15" />
                 <span className="text-xs text-rose-200/80 font-medium">การกระทำที่มีผลกระทบ:</span>
@@ -5291,9 +5312,12 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                 />
               )}
 
-              {shopFunnel && (
-                <div className="space-y-3 pt-1">
+              <div className="space-y-3 pt-1">
                   <div className="text-sm font-bold text-white">ลูกค้าเดินถึงขั้นไหน (30 วันล่าสุด)</div>
+                  {!shopFunnel && (
+                    <p className="text-xs text-zinc-400">กำลังโหลดตัวเลขทางเดินลูกค้า หรือโหลดไม่สำเร็จตอนนี้ เปิดหน้านี้อีกครั้งเพื่อเช็กตัวเลขล่าสุด</p>
+                  )}
+                  {shopFunnel && (<>
                   <div className="grid md:grid-cols-2 gap-4">
                     {Object.values(shopFunnel.real).map(ch => (
                       <div key={ch.labelTh} className="border border-white/[0.08] rounded-2xl p-4 space-y-2">
@@ -5320,8 +5344,8 @@ export function BotAdminPage({ initialTab = 'guild' }: BotAdminPageProps) {
                       `${ch.labelTh} ${ch.steps.map(s => `${s.labelTh} ${s.events}`).join(' · ')}`).join(' | ')}
                   </div>
                   <div className="text-xs text-zinc-500">{shopFunnel.noteTh}</div>
+                  </>)}
                 </div>
-              )}
             </div>
           )}
 

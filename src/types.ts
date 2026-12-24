@@ -15,7 +15,20 @@ export interface ManagedGuild {
   owner?: boolean;
   isOwner?: boolean;
   isAdmin?: boolean;
+  canManage?: boolean;
+  isMain?: boolean;
+  idTail?: string;
+  memberKnown?: boolean;
+  reasonTh?: string;
   directInviteUrl?: string | null;
+}
+
+export interface GuildDiagnostic {
+  id: string;
+  idTail?: string;
+  name: string;
+  isMain?: boolean;
+  reasonTh: string;
 }
 
 export interface AuthStatus {
@@ -37,6 +50,9 @@ export interface AuthStatus {
   user?: DiscordUser | null;
   guilds?: ManagedGuild[];
   managedGuilds?: ManagedGuild[];
+  entitlementGuilds?: ManagedGuild[];
+  guildDiagnostics?: GuildDiagnostic[];
+  guildsFetchedAt?: number | null;
   lastInstalledGuild?: { id: string; name: string } | null;
 }
 

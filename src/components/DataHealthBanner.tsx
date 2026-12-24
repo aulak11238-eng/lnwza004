@@ -17,6 +17,7 @@ interface DataHealth {
     guildSettings?: number;
   };
   warnings?: string[];
+  ownerStepsTh?: string[];
 }
 
 export function DataHealthBanner({
@@ -25,17 +26,21 @@ export function DataHealthBanner({
   headers: () => Record<string, string>;
 }) {
   const [health, setHealth] = useState<DataHealth | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let alive = true;
     fetch('/api/admin/overview', { headers: headers(), credentials: 'include' })
       .then(res => res.json().catch(() => null))
       .then(data => {
-        if (alive && data?.ok && data.overview?.dataHealth) {
+        if (!alive) return;
+        if (data?.ok && data.overview?.dataHealth) {
           setHealth(data.overview.dataHealth as DataHealth);
+        } else {
+          setLoadFailed(true);
         }
       })
-      .catch(() => {});
+      .catch(() => { if (alive) setLoadFailed(true); });
     return () => {
       alive = false;
     };
@@ -44,9 +49,21 @@ export function DataHealthBanner({
   }, []);
 
   const warnings = Array.isArray(health?.warnings) ? health.warnings : [];
+  if (!health && loadFailed) {
+    return (
+      <div role="alert" className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4">
+        <p className="text-sm font-extrabold text-amber-100">เช็กสุขภาพข้อมูลไม่ได้ตอนนี้</p>
+        <p className="text-xs leading-relaxed text-amber-100/90">
+          โหลดสถานะโฟลเดอร์ข้อมูลไม่สำเร็จ อย่าเพิ่งเผยแพร่รุ่นใหม่จนกว่าจะเช็กได้
+          และดาวน์โหลดไฟล์สำรองเข้ารหัสเก็บไว้นอกเครื่องก่อนทุกครั้ง
+        </p>
+      </div>
+    );
+  }
   if (!health || (!health.freshDatabase && !health.insideAppDir && warnings.length === 0)) {
     return null;
   }
+  const ownerSteps = Array.isArray(health.ownerStepsTh) ? health.ownerStepsTh : [];
 
   const counts = health.counts || {};
   const openBackup = () => {
@@ -81,6 +98,11 @@ export function DataHealthBanner({
             กระเป๋าเซิร์ฟ {Number(counts.guildWalletAccounts || 0).toLocaleString('th-TH')} บัญชี ·
             ตั้งค่าเซิร์ฟ {Number(counts.guildSettings || 0).toLocaleString('th-TH')} เซิร์ฟ
           </p>
+          {ownerSteps.length > 0 && (
+            <ol className="list-decimal pl-5 space-y-1 text-xs leading-relaxed text-rose-100/90">
+              {ownerSteps.map(step => <li key={step}>{step}</li>)}
+            </ol>
+          )}
           <p className="text-xs leading-relaxed text-rose-100/80">
             ดาวน์โหลดไฟล์สำรองเข้ารหัสเก็บไว้นอกเครื่องก่อนเผยแพร่ทุกครั้ง
             ไฟล์ไม่มีเบอร์รับเงินและรหัสลับ กู้คืนแล้วเจ้าของกรอกเบอร์รับเงินเอง
@@ -91,10 +113,10 @@ export function DataHealthBanner({
       <button
         type="button"
         onClick={openBackup}
-        className="btn-glow-white min-h-[44px] px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+        className="btn-glow-white min-h-[52px] w-full sm:w-auto px-6 py-3 rounded-full text-sm font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
       >
         <Download className="w-3.5 h-3.5" />
-        <span>ไปดาวน์โหลดไฟล์สำรองเข้ารหัส</span>
+        <span>ดาวน์โหลดไฟล์สำรองเข้ารหัสตอนนี้</span>
       </button>
     </div>
   );

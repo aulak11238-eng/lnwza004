@@ -76,6 +76,7 @@ import { TICKET_PANEL_IMAGE_URL, cardImageUrl } from '../../lib/freeImages.js';
 import { getProductVisualMeta, resolveProductImage, type ProductVisualKind } from '../utils/productMedia';
 import { formatBaht } from '../utils/money';
 import { recordShopFunnel } from '../utils/shopFunnel';
+import { RenewalCenter } from '../components/RenewalCenter';
 import { SERVER_TEMPLATE_COUNT } from '../utils/templateStats';
 import { downloadReceiptImage } from '../utils/receiptCanvas';
 import { loadRecentOrderRefs, removeRecentOrderRef, saveRecentOrderRef, type SavedRecentOrder } from '../utils/recentOrders';
@@ -2493,6 +2494,10 @@ export function StorePage() {
                   · ออเดอร์ที่คืนเงิน จะดึงค่าคอมฯ คืน
                 </p>
               </div>
+            )}
+
+            {auth?.authenticated && (
+              <RenewalCenter endpoint="/api/me/renewals" />
             )}
 
             {auth?.authenticated && myEntitlementOrders(myOrders).length > 0 && (

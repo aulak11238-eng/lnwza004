@@ -57,6 +57,23 @@ function stockStatusBadge(p) {
     return `🟢 พร้อมส่ง (${count})`;
 }
 
+// ตัวเลขทางเดินลูกค้าฝั่ง Discord ทางซื้อทันทีต้องนับครบขั้นเหมือนร้านหลัก
+// บันทึกพลาดห้ามขวางการขาย
+async function recordStockFunnel(store, order, step) {
+    try {
+        const { createAnalytics } = await import('../../lib/analyticsOps.js');
+        createAnalytics(store.db).recordShopOrderStep(order, step, { channel: 'discord' });
+    } catch {}
+}
+async function recordStockView(store, userId, productId) {
+    try {
+        const { createAnalytics } = await import('../../lib/analyticsOps.js');
+        createAnalytics(store.db).recordShopJourneyStep({
+            channel: 'discord', step: 'view_product', actorId: userId, ref: productId
+        });
+    } catch {}
+}
+
 async function StockPanel(customColor) {
     const store = await loadStore();
     const items = store.listPublicStock();
@@ -97,6 +114,7 @@ async function Handle(interaction) {
         const store = await loadStore();
         const prod = store.listPublicStock().find(x => x.id === interaction.values[0]);
         if (!prod) return interaction.reply({ content: '❌ ไม่พบสินค้านี้แล้ว', flags: MessageFlags.Ephemeral });
+        void recordStockView(store, interaction.user.id, prod.id);
         const badge = stockStatusBadge(prod);
         const outOfStock = !prod.unlimited && Number(prod.availableCount) <= 0;
         const fields = [
@@ -166,6 +184,8 @@ async function Handle(interaction) {
                 );
             }
 
+            void recordStockFunnel(store, paidOrder, 'order_created');
+            void recordStockFunnel(store, paidOrder, 'paid');
             // แพ็ก AI/สมาชิกต้องเปิดโควตาจริงตรงนี้ เดิมทางนี้ไม่เคยเรียกตัวเปิดสิทธิ์
             // จ่ายแล้วได้แค่ข้อความ "เปิดสิทธิ์สำเร็จ" แต่โควตาไม่ขยับเงียบ ๆ
             let entitlementErrors = [];
@@ -190,6 +210,9 @@ async function Handle(interaction) {
                 try { store.markOrderAutoDeliverError(paidOrder.ref, `เปิดสิทธิ์ไม่ครบ: ${err.message}`); } catch {}
             }
 
+            if (!entitlementErrors.length) {
+                void recordStockFunnel(store, paidOrder, 'entitlement_granted');
+            }
             // ยศสินค้ามอบในเซิร์ฟปลายทางที่บันทึกในออเดอร์เท่านั้น
             // ปลายทางคนละเซิร์ฟกับที่กด ต้องไปมอบที่นั่น ไม่มอบผิดเซิร์ฟ
             if (paidOrder.roleId) {

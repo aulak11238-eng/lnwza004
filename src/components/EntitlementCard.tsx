@@ -35,13 +35,15 @@ export function EntitlementCard({
   compact?: boolean;
   onCopy?: (text: string, message: string) => void;
 }) {
-  const { auth, selectedGuildId, showToast } = useApp();
+  const { auth, selectedGuildId, showToast, refreshGuilds } = useApp();
   const [attached, setAttached] = useState<OrderEntitlement | null>(null);
   const [attachGuildId, setAttachGuildId] = useState('');
   const [attaching, setAttaching] = useState(false);
   if (!entitlement) return null;
   const e = attached || entitlement;
-  const managedGuilds = auth?.managedGuilds || auth?.guilds || [];
+  const managedGuilds = auth?.entitlementGuilds?.length
+    ? auth.entitlementGuilds
+    : (auth?.managedGuilds || auth?.guilds || []);
   const effectiveAttachGuildId = (attachGuildId || selectedGuildId || '').trim();
 
   // ใบเก่าจ่ายแล้วสิทธิ์ค้างเพราะไม่รู้เซิร์ฟ เลือกเซิร์ฟตรงนี้ระบบเปิดให้ทันที
@@ -217,7 +219,7 @@ export function EntitlementCard({
 
       {e.missingGuild && orderRef && (
         <div className="space-y-2">
-          {managedGuilds.length > 0 ? (
+          {managedGuilds.length > 0 && (
             <select
               aria-label="เลือกเซิร์ฟเวอร์ที่จะเปิดสิทธิ์"
               value={effectiveAttachGuildId}
@@ -227,21 +229,31 @@ export function EntitlementCard({
               <option value="">— เลือกเซิร์ฟเวอร์ของคุณ —</option>
               {managedGuilds.map(g => (
                 <option key={g.id} value={g.id}>
-                  {g.name}{g.botPresent === false ? ' (บอทยังไม่อยู่ในเซิร์ฟนี้)' : ''}
+                  {g.name}{g.isMain ? ' (เซิร์ฟหลักของร้าน)' : ''} …{g.idTail || g.id.slice(-4)}{g.botPresent === false ? ' (บอทยังไม่อยู่ในเซิร์ฟนี้)' : ''}
                 </option>
               ))}
             </select>
-          ) : (
+          )}
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               inputMode="numeric"
               aria-label="รหัสเซิร์ฟเวอร์ที่จะเปิดสิทธิ์"
               value={attachGuildId}
               onChange={ev => setAttachGuildId(ev.target.value.replace(/[^0-9]/g, ''))}
-              placeholder="รหัสเซิร์ฟเวอร์ Discord ตัวเลข 15–22 หลัก"
-              className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono"
+              placeholder="ไม่เห็นเซิร์ฟที่ต้องการ พิมพ์รหัสเซิร์ฟเองได้ ตัวเลข 15–22 หลัก"
+              className="glass-input flex-1 min-w-[220px] rounded-2xl px-4 py-2.5 text-xs font-mono"
             />
-          )}
+            {auth?.authenticated && (
+              <button
+                type="button"
+                onClick={() => void refreshGuilds()}
+                className="min-h-[44px] px-4 py-2 rounded-full text-xs font-bold border border-white/20 text-white cursor-pointer"
+              >
+                รีเฟรชรายชื่อเซิร์ฟ
+              </button>
+            )}
+          </div>
           <button
             type="button"
             disabled={attaching}

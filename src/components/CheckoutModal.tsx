@@ -122,6 +122,7 @@ export function CheckoutModal({
     walletBalance,
     walletPhone: storeWalletPhone,
     refreshWallet,
+    refreshGuilds,
     openAuthModal,
     setCartDrawerOpen,
     showToast
@@ -225,7 +226,11 @@ export function CheckoutModal({
     i => i.category === 'ai' || i.category === 'plan' ||
       ['ai_starter_50k', 'ai_pro_250k', 'ai_ultra_1m', 'plan_pro_30d', 'plan_studio_30d'].includes(i.productId)
   );
-  const managedGuilds = auth?.managedGuilds || auth?.guilds || [];
+  // ตัวเลือกปลายทางเปิดสิทธิ์: ทุกเซิร์ฟที่บอทอยู่และบัญชีนี้เป็นสมาชิก
+  // เซิร์ฟหลักอยู่บนสุดเสมอ ไม่ใช่เฉพาะเซิร์ฟที่ดูแลได้
+  const managedGuilds = auth?.entitlementGuilds?.length
+    ? auth.entitlementGuilds
+    : (auth?.managedGuilds || auth?.guilds || []);
   const effectiveEntitlementGuildId = (entitlementGuildId || selectedGuildId || '').trim();
 
   const subtotalPreview = items.reduce((s, i) => s + i.price * i.qty, 0);
@@ -1060,7 +1065,7 @@ export function CheckoutModal({
                     โควตา AI และงานจัดเซิร์ฟ/การ์ดประกาศผูกกับเซิร์ฟเดียว เลือกไว้ตอนนี้
                     จ่ายครบแล้วเปิดให้เซิร์ฟนี้ทันที ใช้คำสั่ง /ai ใน Discord เซิร์ฟนั้นได้เลย
                   </p>
-                  {managedGuilds.length > 0 ? (
+                  {managedGuilds.length > 0 && (
                     <select
                       id="entitlement-guild"
                       value={effectiveEntitlementGuildId}
@@ -1070,20 +1075,39 @@ export function CheckoutModal({
                       <option value="">— เลือกเซิร์ฟเวอร์ของคุณ —</option>
                       {managedGuilds.map(g => (
                         <option key={g.id} value={g.id}>
-                          {g.name}{g.botPresent === false ? ' (บอทยังไม่อยู่ในเซิร์ฟนี้)' : ''}
+                          {g.name}{g.isMain ? ' (เซิร์ฟหลักของร้าน)' : ''} …{g.idTail || g.id.slice(-4)}{g.botPresent === false ? ' (บอทยังไม่อยู่ในเซิร์ฟนี้)' : ''}
                         </option>
                       ))}
                     </select>
-                  ) : (
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
-                      id="entitlement-guild"
                       type="text"
                       inputMode="numeric"
+                      aria-label="พิมพ์รหัสเซิร์ฟเวอร์เอง"
                       value={entitlementGuildId}
                       onChange={e => setEntitlementGuildId(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="รหัสเซิร์ฟเวอร์ Discord ตัวเลข 15–22 หลัก"
-                      className="glass-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono"
+                      placeholder="ไม่เห็นเซิร์ฟที่ต้องการ พิมพ์รหัสเซิร์ฟเองได้ ตัวเลข 15–22 หลัก"
+                      className="glass-input flex-1 min-w-[220px] rounded-2xl px-4 py-2.5 text-xs font-mono"
                     />
+                    {auth?.authenticated && (
+                      <button
+                        type="button"
+                        onClick={() => void refreshGuilds()}
+                        className="min-h-[44px] px-4 py-2 rounded-full text-xs font-bold border border-white/20 text-white cursor-pointer"
+                      >
+                        รีเฟรชรายชื่อเซิร์ฟ
+                      </button>
+                    )}
+                  </div>
+                  {(auth?.guildDiagnostics || []).length > 0 && (
+                    <ul className="space-y-1">
+                      {(auth?.guildDiagnostics || []).slice(0, 4).map(d => (
+                        <li key={`${d.id}-${d.reasonTh}`} className="text-[11px] leading-relaxed text-amber-200">
+                          {d.name ? `${d.name} …${d.idTail || ''} — ` : ''}{d.reasonTh}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                   {!auth?.authenticated && (
                     <p className="text-[11px] text-amber-200">

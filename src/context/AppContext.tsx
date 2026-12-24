@@ -34,6 +34,7 @@ interface AppContextValue {
   authChecked: boolean;
   authConnecting: boolean;
   refreshAuth: () => Promise<AuthStatus | null>;
+  refreshGuilds: () => Promise<AuthStatus | null>;
   authModalOpen: boolean;
   authDiagError: string;
   blockedPopupUrl: string;
@@ -378,6 +379,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAuthChecked(true);
     }
   }, [clearAccountLocalState]);
+
+  // ดึงรายชื่อเซิร์ฟจาก Discord ใหม่ทันที เซิร์ฟที่เพิ่งเข้าหรือเพิ่งเชิญบอท
+  // จะโผล่ในตัวเลือกเลย ไม่ต้องออกจากระบบแล้วเข้าใหม่
+  const refreshGuilds = useCallback(async (): Promise<AuthStatus | null> => {
+    try {
+      const res = await fetch('/api/auth/refresh-guilds', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store'
+      });
+      const data = (await res.json().catch(() => null)) as AuthStatus | null;
+      if (res.ok && data?.ok) {
+        setAuth(prev => ({ ...(prev || data), ...data }));
+        return data;
+      }
+    } catch {}
+    return refreshAuth();
+  }, [refreshAuth]);
 
   const refreshSavedCoupons = useCallback(async () => {
     try {
@@ -858,6 +877,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     authChecked,
     authConnecting,
     refreshAuth,
+    refreshGuilds,
     authModalOpen,
     authDiagError,
     blockedPopupUrl,
@@ -908,6 +928,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     authChecked,
     authConnecting,
     refreshAuth,
+    refreshGuilds,
     authModalOpen,
     authDiagError,
     blockedPopupUrl,
