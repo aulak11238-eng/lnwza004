@@ -2824,6 +2824,40 @@ function buildClient(withMembersIntent = true) {
             }
         })();
 
+        // หลังเผยแพร่หรือบอทเริ่มรอบใหม่ แผงร้านต้องเป็นปัจจุบันเอง
+        // ไม่รอใครกดตั้งค่าทั้งหมด แผงเก่าตัวเลขไม่ตรงสินค้าจริงถูกแก้ใบเดิม
+        void (async () => {
+            let productCount = null;
+            try {
+                const stats = await callHostRpc('get_store_stats_ipc', {}, 5000);
+                if (stats?.ok && Number.isFinite(Number(stats.productCount))) {
+                    productCount = Number(stats.productCount);
+                }
+            } catch {}
+            for (const g of client.guilds.cache.values()) {
+                try {
+                    const gs = loadGuildSettings(g.id);
+                    const configured = gs.setupTemplateId || gs.paymentLogChannelId
+                        || gs.walletPhone
+                        || (Array.isArray(gs.roleShopItems) && gs.roleShopItems.length);
+                    if (!configured) continue;
+                    const result = await refreshStaleSystemPanels(g, {
+                        settings: gs,
+                        productCount,
+                        forceKinds: ['shop_home', 'roleshop', 'control', 'testmode']
+                    });
+                    if (result?.refreshed?.length) {
+                        console.log(`[panelRefresh] เซิร์ฟ ${g.id} รีเฟรชแผงหลังบอทเริ่ม ${result.refreshed.length} ใบ รุ่น ${BOT_VERSION}`);
+                    }
+                    for (const err of result?.errors || []) {
+                        console.error('[panelRefresh]', g.id, err);
+                    }
+                } catch (err) {
+                    console.error('[panelRefresh] รีเฟรชแผงหลังบอทเริ่มไม่สำเร็จ', g.id, err.message);
+                }
+            }
+        })();
+
         // Throttled Server Stats Channel Counters (updates only existing named counter channels)
         const refreshStatsChannels = async () => {
             try {
@@ -4290,11 +4324,42 @@ function buildClient(withMembersIntent = true) {
                     .map(b => `${b.item?.title || 'ยศที่ตั้งไว้'}: ${b.reason}`);
             }
         } catch {}
+        // จำนวนสินค้าจริงจากแคตตาล็อกโฮสต์ แยกจากจำนวนยศขาย
+        // แผงร้านตัวเลขไม่ตรงปัจจุบันนับว่าแผงเก่า ร้านยังไม่พร้อมใช้
+        let catalogProductCount = null;
+        try {
+            const stats = await callHostRpc('get_store_stats_ipc', {}, 2500);
+            if (stats?.ok && Number.isFinite(Number(stats.productCount))) {
+                catalogProductCount = Number(stats.productCount);
+            }
+        } catch {}
+        let shopPanelStale = false;
+        try {
+            await panelDedupeReady;
+            if (shopPanelMessage && panelDedupeApi?.assessBotPanelStaleness) {
+                shopPanelStale = panelDedupeApi.assessBotPanelStaleness(shopPanelMessage, {
+                    botUserId: client.user?.id || '',
+                    productCount: catalogProductCount,
+                    roleItemCount: roleShopItemCount
+                        ?? guildSettingsMerge.roleShopItemsOf(settings).length
+                }).stale;
+            }
+        } catch {}
+        const guardLogChannel = settings.automod?.logChannelId
+            ? interaction.guild?.channels?.cache?.get(settings.automod.logChannelId) : null;
+        const guardLogChannelReady = settings.automod?.logChannelId
+            ? Boolean(guardLogChannel && interaction.guild?.members?.me
+                && guardLogChannel.permissionsFor?.(interaction.guild.members.me)
+                    ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]))
+            : undefined;
         const opts = {
             guildName: interaction.guild?.name || '', ownerId: interaction.user.id,
             settings, extras: {
-                productCount: roleShopItemCount
+                productCount: catalogProductCount
+                    ?? roleShopItemCount
                     ?? (Array.isArray(settings.roleShopItems) ? settings.roleShopItems.length : 0),
+                shopPanelStale,
+                settingsReady: Boolean(settings.setupTemplateId || shopPanelPosted || ticketPanelPosted || controlPanelPosted),
                 roleShopItemCount, blockedRoleShopItemCount, unknownRoleShopItemCount, roleShopBlockedReasons,
                 verifyPanelPosted, verifyRoleId, shopPanelPosted, ticketPanelPosted,
                 controlPanelPosted, setupBlocked, pendingTasks, catDbReady: cardDbStatus.ready,
@@ -4307,8 +4372,7 @@ function buildClient(withMembersIntent = true) {
                     ? Boolean(interaction.guild?.channels?.cache?.get(settings.ticketCategoryId)) : undefined,
                 staffRoleExists: settings.staffRoleId
                     ? Boolean(interaction.guild?.roles?.cache?.get(settings.staffRoleId)) : undefined,
-                guardLogChannelReady: settings.automod?.logChannelId
-                    ? Boolean(interaction.guild?.channels?.cache?.get(settings.automod.logChannelId)) : undefined,
+                guardLogChannelReady,
                 supportReady: hostAnswered ? true : undefined,
                 aiReady: hostAnswered ? true : undefined,
                 // ตัวที่ตอบแผงนี้คือรุ่นไหนเครื่องไหน เห็นตรงบนแผงเลย
@@ -5370,7 +5434,11 @@ async function resolveStudioEmbedImage(rawUrl, index = 0) {
             }
             const messages = [...byId.values()];
             const plan = panelDedupeApi.planPanelRefresh(messages, {
-                botUserId: client.user?.id || ''
+                botUserId: client.user?.id || '',
+                productCount: context.productCount ?? null,
+                roleItemCount: context.roleItemCount
+                    ?? guildSettingsMerge.roleShopItemsOf(context.settings || loadGuildSettings(guild.id)).length,
+                forceKinds: context.forceKinds || []
             });
             for (const item of plan.refresh) {
                 try {

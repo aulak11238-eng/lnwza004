@@ -322,7 +322,7 @@ function catalogPayload(libs, interaction) {
     });
 }
 
-function cartPayload(libs, interaction) {
+async function cartPayload(libs, interaction) {
     const session = libs.carts.get(interaction.guildId, interaction.user.id);
     const products = catalogProducts(libs);
     const { subtotal } = libs.v2.resolveCartLines(session, products);
@@ -334,7 +334,7 @@ function cartPayload(libs, interaction) {
             couponPreview = null;
         }
     }
-    const guildCtx = guildOptionsFor(interaction, libs, session.giftUserId || interaction.user.id);
+    const guildCtx = await guildOptionsFor(interaction, libs, session.giftUserId || interaction.user.id);
     return libs.v2.buildCartPayload({
         session,
         products,
@@ -390,17 +390,36 @@ function mainGuildIdOf(libs) {
     return /^\d{15,22}$/.test(id) ? id : '';
 }
 
-// ตัวเลือกเซิร์ฟปลายทางในตะกร้า: เซิร์ฟหลักตั้งไว้ก่อน เซิร์ฟที่กดอยู่
-// และเซิร์ฟที่บอทอยู่และผู้รับสิทธิ์เป็นสมาชิกตามแคช ไม่โชว์ชื่อเซิร์ฟ
-// ที่ผู้ซื้อไม่ได้อยู่ เซิร์ฟที่แคชสมาชิกไม่ครบใส่รหัสเองได้จากปุ่มในตะกร้า
-function guildOptionsFor(interaction, libs, recipientId = '') {
+// ตัวเลือกเซิร์ฟปลายทางในตะกร้า: เซิร์ฟหลักมาก่อน เซิร์ฟที่กดอยู่
+// และทุกเซิร์ฟที่บอทอยู่และผู้รับสิทธิ์เป็นสมาชิกจริง เดิมดูแค่แคชสมาชิก
+// แคชไม่ครบหลังบอทเริ่มใหม่ เซิร์ฟที่อยู่จริงเลยหายจากตัวเลือก ตอนนี้
+// เจ้าของเซิร์ฟเห็นทันที ที่เหลือดึงสมาชิกจริงรายเซิร์ฟแบบขนานมีเพดานเวลา
+async function guildOptionsFor(interaction, libs, recipientId = '') {
     const mainGuildId = mainGuildIdOf(libs);
     const currentGuildId = /^\d{15,22}$/.test(String(interaction.guildId || ''))
         ? String(interaction.guildId) : '';
+    const recipient = String(recipientId || interaction.user.id || '');
+    const guilds = [...(interaction.client?.guilds?.cache?.values() || [])];
+    const memberChecks = await Promise.all(guilds.map(async guild => {
+        if (guild.id === mainGuildId || guild.id === currentGuildId) return true;
+        if (recipient && guild.ownerId === recipient) return true;
+        if (guild.members?.cache?.has(recipient)
+            || guild.members?.cache?.has(interaction.user.id)) return true;
+        const fetchOne = id => Promise.race([
+            guild.members.fetch(id).catch(() => null),
+            new Promise(resolve => setTimeout(() => resolve(null), 2500))
+        ]);
+        const member = recipient ? await fetchOne(recipient) : null;
+        if (member) return true;
+        if (recipient && recipient !== interaction.user.id) {
+            return Boolean(await fetchOne(interaction.user.id));
+        }
+        return false;
+    }));
     const options = [];
     const seen = new Set();
     const push = (id, name) => {
-        if (!/^\d{15,22}$/.test(String(id || '')) || seen.has(id) || options.length >= 25) return;
+        if (!/^\d{15,22}$/.test(String(id || '')) || seen.has(id)) return;
         seen.add(id);
         options.push({ id, name: name || '', isMain: id === mainGuildId, isCurrent: id === currentGuildId });
     };
@@ -408,13 +427,9 @@ function guildOptionsFor(interaction, libs, recipientId = '') {
         push(mainGuildId, interaction.client?.guilds?.cache?.get(mainGuildId)?.name || 'เซิร์ฟหลักของร้าน');
     }
     if (currentGuildId) push(currentGuildId, interaction.guild?.name || '');
-    for (const guild of interaction.client?.guilds?.cache?.values() || []) {
-        if (options.length >= 25) break;
-        if (guild.members?.cache?.has(interaction.user.id)
-            || (recipientId && guild.members?.cache?.has(recipientId))) {
-            push(guild.id, guild.name || '');
-        }
-    }
+    guilds.forEach((guild, index) => {
+        if (memberChecks[index]) push(guild.id, guild.name || '');
+    });
     return { options, mainGuildId, currentGuildId };
 }
 
@@ -630,7 +645,13 @@ let libsCache = null;
 // ตัวเลข funnel ฝั่ง Discord: ดูสินค้า ใส่ตะกร้า สร้างออเดอร์ จ่ายสำเร็จ ได้สิทธิ์
 // บันทึกพลาดห้ามขวางการขาย ใบจำลองแยกถังใน analytics เอง
 function recordFunnel(libs, event) {
-    try { libs?.analytics?.record({ channel: 'discord', ...event }); } catch {}
+    try {
+        if (libs?.analytics?.recordShopJourneyStep) {
+            libs.analytics.recordShopJourneyStep({ channel: 'discord', ...event });
+        } else {
+            libs?.analytics?.record({ channel: 'discord', ...event });
+        }
+    } catch {}
 }
 function recordOrderFunnel(libs, order, step) {
     try { libs?.analytics?.recordShopOrderStep(order, step, { channel: 'discord' }); } catch {}
@@ -801,7 +822,7 @@ async function sendCheckout(interaction, libs, order, { replacePanel = false } =
         }
     }
     const base = webBaseUrl();
-    const guildCtx = guildOptionsFor(
+    const guildCtx = await guildOptionsFor(
         interaction, libs, order?.giftDiscordId || order?.discordUserId || interaction.user.id);
     const payload = libs.v2.buildCheckoutPayload({
         order,
@@ -1047,7 +1068,7 @@ async function applyTargetGuildToCart(interaction, libs, chosenGuildId) {
         interaction, libs, chosenGuildId, session.giftUserId || userId);
     if (!chosen.ok) return replyError(interaction, chosen.error);
     libs.carts.setTargetGuild(guildId, userId, String(chosenGuildId).trim(), chosen.name);
-    return interaction.update(cartPayload(libs, interaction));
+    return interaction.update(await cartPayload(libs, interaction));
 }
 
 // ใบเก่าที่ยังไม่ระบุปลายทาง เลือกเซิร์ฟในหน้าจ่ายเงินแล้วบันทึกใบนั้นเลย
@@ -1167,7 +1188,7 @@ async function Handle(interaction) {
                     if (!preview.valid) return replyError(interaction, `คูปองนี้ใช้ไม่ได้: ${preview.reason}`);
                 }
                 carts.setCoupon(guildId, userId, code);
-                return interaction.reply(cartPayload(libs, interaction));
+                return interaction.reply(await cartPayload(libs, interaction));
             }
             if (action === 'ask_submit') {
                 if (Date.now() - (askCooldown.get(userId) || 0) < 3000) {
@@ -1210,7 +1231,7 @@ async function Handle(interaction) {
                 });
                 if (!refCheck.ok) return replyError(interaction, refCheck.error);
                 carts.setReferral(guildId, userId, refCheck.code);
-                return interaction.reply(cartPayload(libs, interaction));
+                return interaction.reply(await cartPayload(libs, interaction));
             }
             return replyError(interaction, 'ฟอร์มนี้เป็นแผงร้านรุ่นเก่า ใช้ต่อไม่ได้ กดปุ่มเปิดร้านในแผงหลักเพื่อเปิดแผงล่าสุด');
         }
@@ -1221,7 +1242,7 @@ async function Handle(interaction) {
             const giftCheck = v2.validateGift({ buyerId: userId, giftUserId: giftId, giftIsBot: Boolean(giftUser?.bot) });
             if (!giftCheck.ok) return replyError(interaction, giftCheck.error);
             carts.setGift(guildId, userId, giftCheck.giftUserId);
-            return interaction.update(cartPayload(libs, interaction));
+            return interaction.update(await cartPayload(libs, interaction));
         }
 
         if (interaction.isStringSelectMenu() && action === 'category') {
@@ -1258,25 +1279,25 @@ async function Handle(interaction) {
             case 'add':
                 return addToCart(interaction, libs, arg);
             case 'cart':
-                return interaction.update(cartPayload(libs, interaction));
+                return interaction.update(await cartPayload(libs, interaction));
             case 'back':
                 return interaction.update(catalogPayload(libs, interaction));
             case 'remove':
                 carts.remove(guildId, userId, arg);
-                return interaction.update(cartPayload(libs, interaction));
+                return interaction.update(await cartPayload(libs, interaction));
             case 'clear':
                 carts.clear(guildId, userId);
-                return interaction.update(cartPayload(libs, interaction));
+                return interaction.update(await cartPayload(libs, interaction));
             case 'gift_clear':
                 carts.setGift(guildId, userId, '');
-                return interaction.update(cartPayload(libs, interaction));
+                return interaction.update(await cartPayload(libs, interaction));
             case 'ref':
                 return interaction.showModal(v2.buildReferralModal({ ownerId: userId }));
             case 'coupon':
                 return interaction.showModal(v2.buildCouponModal({ ownerId: userId }));
             case 'coupon_clear':
                 carts.setCoupon(guildId, userId, '');
-                return interaction.update(cartPayload(libs, interaction));
+                return interaction.update(await cartPayload(libs, interaction));
             case 'reviews': {
                 const reviews = reviewSummaries(libs);
                 return interaction.update(v2.buildReviewsPayload({
@@ -1456,14 +1477,14 @@ async function Handle(interaction) {
                     if (!stockCheck.ok) return replyError(interaction, stockCheck.error);
                     // สินค้าผูกเซิร์ฟต้องเลือกปลายทางก่อนสร้างออเดอร์ทุกครั้ง
                     // ค่าเริ่มต้นเซิร์ฟหลักโชว์ในตะกร้าแล้ว เปลี่ยนได้ก่อนกดจ่าย
-                    const guildCtx = guildOptionsFor(interaction, libs, session.giftUserId || userId);
+                    const guildCtx = await guildOptionsFor(interaction, libs, session.giftUserId || userId);
                     const guildCheck = v2.validateCartTargetGuild({
                         session, products,
                         guildOptions: guildCtx.options,
                         mainGuildId: guildCtx.mainGuildId,
                         currentGuildId: guildCtx.currentGuildId
                     });
-                    if (!guildCheck.ok) return interaction.update(cartPayload(libs, interaction));
+                    if (!guildCheck.ok) return interaction.update(await cartPayload(libs, interaction));
                     if (guildCheck.needsTargetGuild) {
                         const chosen = await validateChosenGuild(
                             interaction, libs, guildCheck.targetGuildId,

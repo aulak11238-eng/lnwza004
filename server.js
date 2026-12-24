@@ -36,7 +36,7 @@ import { AI_PLAN_PRESETS, createAiQuotaManager, extractGuildIdFromOrder } from '
 import { buildEntitlementView } from './lib/entitlementView.js';
 import { createPlanManager, listPlans } from './lib/plans.js';
 import { createOrderFinalizer } from './lib/orderFinalize.js';
-import { createRenewalReminders } from './lib/renewalReminders.js';
+import { buildRenewalCenter, createRenewalReminders } from './lib/renewalReminders.js';
 import { createPostPayQueue } from './lib/postPayQueue.js';
 import { createReviewManager } from './lib/reviews.js';
 import { createFreeUsageStore } from './lib/freeUsage.js';
@@ -157,6 +157,7 @@ const aiLimiter = createRateLimiter({ windowMs: 60_000, max: 20, message: 'ส�
 const orderLimiter = createRateLimiter({ windowMs: 60_000, max: 10, message: 'สร้างออเดอร์ถี่เกินไป รอแป๊บ' });
 const reviewLimiter = createRateLimiter({ windowMs: 60_000, max: 8, message: 'ส่งรีวิวถี่เกินไป รอแป๊บ' });
 const catGameLimiter = createRateLimiter({ windowMs: 60_000, max: 60, message: 'กดเร็วไปหน่อย รอสักครู่ค่อยเปิดซองต่อนะ' });
+const analyticsLimiter = createRateLimiter({ windowMs: 60_000, max: 180, message: 'ส่งตัวเลขถี่เกินไป รอสักครู่' });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -889,7 +890,7 @@ app.get('/robots.txt', (_req, res) => {
     baseUrl: resolvePublicBaseUrl()
   }));
 });
-app.post('/api/analytics/event', aiLimiter, (req, res) => {
+app.post('/api/analytics/event', analyticsLimiter, (req, res) => {
   const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
   // หน้าเว็บส่งได้เฉพาะดูสินค้า/ใส่ตะกร้า ขั้นเงิน (สร้างออเดอร์ จ่าย ได้สิทธิ์)
   // เซิร์ฟเวอร์บันทึกเองจากออเดอร์จริง ใครส่งขั้นเงินมาจากเบราว์เซอร์ก็ปั่นตัวเลขไม่ได้
@@ -898,7 +899,9 @@ app.post('/api/analytics/event', aiLimiter, (req, res) => {
     return res.status(400).json({ ok: false, error: 'ขั้นเหตุการณ์นี้หน้าเว็บส่งไม่ได้' });
   }
   const ref = String(req.body?.ref || '').trim();
-  const result = analytics.record({
+  // ใส่ตะกร้าจากหน้ารวมโดยไม่เปิดรายละเอียดก็แปลว่าเห็นสินค้าแล้ว
+  // ตัวบันทึกเส้นทางเติมขั้นดูสินค้าให้ ตัวเลขไม่ย้อนขั้น
+  const result = analytics.recordShopJourneyStep({
     channel: 'web',
     step,
     actorId: session?.user?.id || String(req.body?.deviceId || '').slice(0, 128),
@@ -1335,16 +1338,19 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
 let cachedBotGuildIds = [];
+let cachedBotGuilds = [];
 let cachedBotGuildsAt = 0;
 
-async function resolveBotGuildIds() {
+async function resolveBotGuilds() {
   if (Array.isArray(bot.runtime.guilds) && bot.runtime.guilds.length) {
-    return bot.runtime.guilds.map(g => String(g.id));
+    return bot.runtime.guilds
+      .map(g => ({ id: String(g.id), name: String(g.name || '') }))
+      .filter(g => /^\d{15,22}$/.test(g.id));
   }
   const botToken = String(process.env['DISCORD_BOT_TOKEN'] || '').trim();
-  if (!botToken) return [];
-  if (Date.now() - cachedBotGuildsAt < 60_000 && cachedBotGuildIds.length) {
-    return cachedBotGuildIds;
+  if (!botToken) return cachedBotGuilds;
+  if (Date.now() - cachedBotGuildsAt < 60_000 && cachedBotGuilds.length) {
+    return cachedBotGuilds;
   }
   try {
     const r = await fetch(`${DISCORD_API_BASE}/users/@me/guilds`, {
@@ -1354,13 +1360,20 @@ async function resolveBotGuildIds() {
     if (r.ok) {
       const list = await r.json().catch(() => []);
       if (Array.isArray(list)) {
-        cachedBotGuildIds = list.map(g => String(g.id));
+        cachedBotGuilds = list
+          .map(g => ({ id: String(g.id), name: String(g.name || '') }))
+          .filter(g => /^\d{15,22}$/.test(g.id));
+        cachedBotGuildIds = cachedBotGuilds.map(g => g.id);
         cachedBotGuildsAt = Date.now();
-        return cachedBotGuildIds;
+        return cachedBotGuilds;
       }
     }
   } catch {}
-  return cachedBotGuildIds;
+  return cachedBotGuilds;
+}
+
+async function resolveBotGuildIds() {
+  return (await resolveBotGuilds()).map(g => g.id);
 }
 
 function getEffectiveAdminDiscordIds() {
@@ -1575,6 +1588,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       throw new Error('Failed to load Discord user profile');
     }
     const guilds = guildsRes.ok ? await guildsRes.json().catch(() => []) : [];
+    const guildsLoadFailed = !guildsRes.ok;
 
     const botToken = String(process.env['DISCORD_BOT_TOKEN'] || '').trim();
     if (oauthCfg.backupGuildId && botToken && String(tokenData.scope || '').includes('guilds.join')) {
@@ -1606,6 +1620,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       scope: String(tokenData.scope || ''),
       user,
       guilds: Array.isArray(guilds) ? guilds : [],
+      guildsFetchedAt: guildsLoadFailed ? 0 : Date.now(),
       lastInstalledGuild
     });
 
@@ -1630,11 +1645,30 @@ app.get('/api/auth/status', async (req, res) => {
   const appBase = resolveAppUrlForRequest(req);
   const oauthCfg = getOAuthConfigStatus(appBase);
   const sid = req.cookies?.[SESSION_COOKIE_NAME];
-  const session = getDiscordSession(sid);
-  const [botGuildIds, oauthProbe] = await Promise.all([
-    session ? resolveBotGuildIds() : Promise.resolve([]),
+  let session = getDiscordSession(sid);
+  // รายชื่อเซิร์ฟเป็นภาพถ่ายตอนล็อกอิน เข้าเซิร์ฟหรือเชิญบอททีหลังต้องโผล่เอง
+  // เก่ากว่า 10 นาทีหรือดึงพลาดรอบล็อกอิน ดึงใหม่ตรงนี้เลย ไม่รอเจ้าของกดเอง
+  if (session?.accessToken
+    && Date.now() - Number(session.guildsFetchedAt || 0) > 10 * 60_000) {
+    try {
+      const guildsRes = await fetch(`${DISCORD_API_BASE}/users/@me/guilds`, {
+        headers: { Authorization: `Bearer ${session.accessToken}` },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (guildsRes.ok) {
+        const guilds = await guildsRes.json().catch(() => null);
+        if (Array.isArray(guilds)) {
+          session = updateDiscordSession(sid, { guilds, guildsFetchedAt: Date.now() }) || session;
+          cachedBotGuildsAt = 0;
+        }
+      }
+    } catch {}
+  }
+  const [botGuilds, oauthProbe] = await Promise.all([
+    session ? resolveBotGuilds() : Promise.resolve([]),
     probeDiscordClientCredentials()
   ]);
+  const botGuildIds = botGuilds.map(g => g.id);
   const adminIds = getEffectiveAdminDiscordIds();
   const actor = auth.getActorInfo(req);
   const effectiveClientId = oauthCfg.clientId || bot.runtime.botId || '';
@@ -1657,7 +1691,10 @@ app.get('/api/auth/status', async (req, res) => {
     isOwner: Boolean(actor.isOwner),
     role: actor.role,
     permissions: actor.permissions,
-    ...buildPublicSessionView(session, botGuildIds, adminIds, effectiveClientId)
+    ...buildPublicSessionView(session, botGuildIds, adminIds, effectiveClientId, {
+      mainGuildId: mainGuildRoleConfig().guildId,
+      botGuilds
+    })
   });
 });
 
@@ -1681,8 +1718,9 @@ app.post('/api/auth/refresh-guilds', async (req, res) => {
       return res.status(400).json({ ok: false, error: `ดึงรายชื่อเซิร์ฟเวอร์จาก Discord ไม่สำเร็จ (HTTP ${guildsRes.status})` });
     }
     const guilds = await guildsRes.json().catch(() => []);
-    const updated = updateDiscordSession(sid, { guilds: Array.isArray(guilds) ? guilds : session.guilds });
-    const botGuildIds = await resolveBotGuildIds();
+    const updated = updateDiscordSession(sid, { guilds: Array.isArray(guilds) ? guilds : session.guilds, guildsFetchedAt: Date.now() });
+    const botGuilds = await resolveBotGuilds();
+    const botGuildIds = botGuilds.map(g => g.id);
     const oauthCfg = getOAuthConfigStatus(resolveAppUrlForRequest(req));
     const adminIds = getEffectiveAdminDiscordIds();
     const actor = auth.getActorInfo(req);
@@ -1693,7 +1731,10 @@ app.post('/api/auth/refresh-guilds', async (req, res) => {
       isOwner: Boolean(actor.isOwner),
       role: actor.role,
       permissions: actor.permissions,
-      ...buildPublicSessionView(updated, botGuildIds, adminIds, oauthCfg.clientId)
+      ...buildPublicSessionView(updated, botGuildIds, adminIds, oauthCfg.clientId, {
+        mainGuildId: mainGuildRoleConfig().guildId,
+        botGuilds
+      })
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -3358,6 +3399,28 @@ app.get('/api/store/my-plan', (req, res) => {
   if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
   const guildId = String(req.query.guildId || '');
   res.json({ ok: true, subscriptions: planManager.listSubscriptions(session.user.id, { guildId }), effective: guildId ? planManager.getEffectivePlan({ discordUserId: session.user.id, guildId }) : null, summary: planManager.getUserPlanSummary(session.user.id) });
+});
+// รายการต่ออายุแพ็กและใบค้างจ่าย เห็นชัดทั้งลูกค้าและเจ้าของ แม้ยังไม่มีข้อมูล
+app.get('/api/me/renewals', (req, res) => {
+  const session = getDiscordSession(req.cookies?.[SESSION_COOKIE_NAME]);
+  if (!session?.user?.id) return res.status(401).json({ ok: false, error: 'ล็อกอิน Discord ก่อน' });
+  const center = buildRenewalCenter({
+    subscriptions: planManager.listSubscriptions(session.user.id),
+    orders: store.readWebOrders(),
+    viewerDiscordId: session.user.id
+  });
+  res.json({ ok: true, ...center });
+});
+app.get('/api/admin/renewals', (req, res) => {
+  const actor = auth.getActorInfo(req);
+  if (!actor.authenticated || !(actor.isOwner || actor.permissions.length)) {
+    return res.status(401).json({ ok: false, error: 'ต้องปลดล็อกแอดมินก่อน' });
+  }
+  const center = buildRenewalCenter({
+    subscriptions: planManager.listExpiringSoon(30),
+    orders: store.readWebOrders()
+  });
+  res.json({ ok: true, ...center });
 });
 // --- Checkout trust: refund/dispute, reconciliation, subscription, receipt ---
 app.post('/api/store/orders/:ref/refund-case', voucherLimiter, (req, res) => {
